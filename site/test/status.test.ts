@@ -45,7 +45,7 @@ describe('the status page', () => {
     arrange();
     startStatusPage();
     await settle();
-    expect(el('state').textContent).toContain('目前連不上服務');
+    expect(el('state').textContent).toContain('目前無法連線至服務');
     expect(el('state').className).toBe('state down');
   });
 

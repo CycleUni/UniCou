@@ -16,7 +16,7 @@ import '../peer/peer_fixtures.dart';
 
 const _wide = Size(1280, 900);
 const _button = ValueKey('live-projector-window');
-const _blockedText = '瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次';
+const _blockedText = '瀏覽器已封鎖新視窗。請允許本站開啟彈出式視窗，再試一次。';
 
 final _items = [setItemJson('a1', prompt: '第一題'), setItemJson('a2', prompt: '第二題'), setItemJson('a3', prompt: '第三題')];
 
@@ -313,7 +313,7 @@ void main() {
         expect(window.closes, 1);
         // Still here: the browser refused. The question goes, the words say what to do, no console appears.
         await tester.pumpAndSettle(const Duration(seconds: 1));
-        expect(find.text('可以關閉這個視窗了。'), findsOneWidget);
+        expect(find.text('你可以關閉此視窗。'), findsOneWidget);
         expect(find.byKey(const ValueKey('projector-prompt')), findsNothing);
         expect(find.byKey(const ValueKey('live-reveal')), findsNothing);
         // And it can be tried again.

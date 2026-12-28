@@ -61,7 +61,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
 
   resolve.addEventListener('click', async () => {
-    if (!(await confirmDialog(t('標記為已處理？同一內容的其他未處理檢舉也會一起標記。這不會刪除內容。'), t('標記為已處理')))) return;
+    if (!(await confirmDialog(t('確定要標記為已處理嗎？同一內容的其他未處理檢舉也會一併標記，內容不會刪除。'), t('標記為已處理')))) return;
     await guarded(resolve, async () => {
       await api('POST', `${path}/resolve`);
       toast(t('已標記為已處理'));
@@ -71,7 +71,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     });
   });
   unshare.addEventListener('click', async () => {
-    const ok = await confirmDialog(t('關閉這份題目集的分享連結？連結會立即失效。別人已存的副本會保留，擁有者也可以再次分享（會是新的連結）。'), t('關閉分享連結'));
+    const ok = await confirmDialog(t('確定要關閉此題目集的分享連結嗎？連結將立即失效。其他人已儲存的副本會保留，擁有者可再次分享並產生新連結。'), t('關閉分享連結'));
     if (!ok) return;
     await guarded(unshare, async () => {
       await api('DELETE', `${path}/share`);

@@ -72,7 +72,7 @@ void main() {
     await open(tester, api);
     await tap(tester, 'ai-notice-open');
     await tap(tester, 'ai-undo-a');
-    expect(find.text('「線性代數」會改回修改前的內容：'), findsOneWidget);
+    expect(find.text('「線性代數」將恢復為修改前的內容：'), findsOneWidget);
     expect(find.text('星期：週一'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
@@ -99,7 +99,7 @@ void main() {
     await tap(tester, 'ai-notice-open');
     await tap(tester, 'ai-undo-a');
     await tap(tester, 'ai-undo-ok');
-    expect(find.textContaining('這個項目之後又被修改過'), findsOneWidget);
+    expect(find.textContaining('此項目之後又有修改'), findsOneWidget);
     expect(api.calls('GET', '/ai-changes'), hasLength(2));
     expect(find.byKey(const ValueKey('ai-undo-a')), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 10));
@@ -115,7 +115,7 @@ void main() {
     ]);
     await open(tester, api);
     await tap(tester, 'ai-notice-close');
-    expect(find.textContaining('任何裝置'), findsOneWidget);
+    expect(find.textContaining('所有裝置'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(api.calls('PUT', '/ai-changes/dismissals'), isEmpty);

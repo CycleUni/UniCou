@@ -89,7 +89,7 @@ void main() {
         {'POST /shared-question-sets/open': (o) async => json(set())},
         link,
         name: '分享的題目集',
-        says: ['消費者行為重點', '林同學 分享', '存到我的題目集'],
+        says: ['消費者行為重點', '林同學 分享', '儲存至我的題目集'],
         never: ['分享的題目集'],
       );
     });
@@ -190,7 +190,7 @@ void main() {
   }
 
   testWidgets('a page this version does not have: one sentence says what to do', (tester) async {
-    await open(tester, {}, '/brand-new/page', name: '請更新 UniCou', says: ['目前的版本還不支援這個頁面，請重新整理。', '回首頁'], never: ['請更新 UniCou']);
+    await open(tester, {}, '/brand-new/page', name: '請更新 UniCou', says: ['目前版本不支援此頁面，請重新整理。', '回首頁'], never: ['請更新 UniCou']);
     // No empty band either.
     expect(headHeight(tester), 1);
   });

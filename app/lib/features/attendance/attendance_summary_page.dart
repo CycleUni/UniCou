@@ -99,13 +99,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
         onRetry: () => ref.invalidate(attendanceSummaryProvider(widget.courseId)),
         describeError: ErrorCodeMapper.describe,
         isEmpty: (s) => s.closedSessions == 0,
-        empty: EmptyView(
-          key: const ValueKey('summary-empty'),
-          icon: AppIcons.table,
-          kind: EmptyKind.ended,
-          message: l10n.attSummaryEmpty,
-          hint: l10n.emptyStatsHint,
-        ),
+        empty: EmptyView(key: const ValueKey('summary-empty'), icon: AppIcons.table, kind: EmptyKind.ended, message: l10n.attSummaryEmpty),
         data: (s) => ListView(
           padding: const EdgeInsets.all(16),
           children: [

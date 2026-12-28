@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Characters the app uses that the bundled subsets lack today.
 const _knownGaps = {
-  'assets/fonts/NotoSerifTC-Bold.otf': '篩',
+  'assets/fonts/NotoSerifTC-Bold.otf': '篩攝觸鑑雙',
   'assets/fonts/NotoSansTC-Bold.otf': '',
   'assets/fonts/NotoSansTC-Regular.otf': '',
 };

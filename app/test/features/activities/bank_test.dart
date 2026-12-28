@@ -277,7 +277,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('new-exam')));
     await tester.pumpAndSettle();
     expect(find.text('新增考卷'), findsOneWidget);
-    expect(find.text('考卷必須有標題；開考前學生就看得到，請不要寫出題目內容'), findsOneWidget);
+    expect(find.text('考卷必須設定標題。學生在開考前即可看到標題，請勿包含題目內容。'), findsOneWidget);
     expect(find.byKey(const ValueKey('item-add')), findsOneWidget);
     expect(find.text('點選圓圈標記正確答案（可不設正確答案）'), findsOneWidget);
   });
@@ -287,7 +287,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities', size: large);
     await tester.tap(find.byKey(const ValueKey('new-exam')));
     await tester.pumpAndSettle();
-    expect(find.text('考卷必須有標題；開考前學生就看得到，請不要寫出題目內容'), findsOneWidget);
+    expect(find.text('考卷必須設定標題。學生在開考前即可看到標題，請勿包含題目內容。'), findsOneWidget);
     expect(find.byKey(const ValueKey('item-add')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('new-activity')));

@@ -34,7 +34,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('new-schedule')));
     await tester.pumpAndSettle();
-    expect(find.text('日期和時間是課程所在地（東京）的時間；已經過去的時間不會建立。'), findsOneWidget);
+    expect(find.text('日期與時間以課程所在地（東京）為準；已過去的時間不會建立點名單。'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('create-schedule')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-schedule')));

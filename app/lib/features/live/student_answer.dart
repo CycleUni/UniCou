@@ -146,7 +146,6 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
                           icon: AppIcons.fileQuestionMark,
                           kind: EmptyKind.ended,
                           message: l10n.liveNoneOpen,
-                          hint: l10n.emptyStudentActHint,
                         )
                       : const SizedBox.shrink())
                 : _peer.contains(current)

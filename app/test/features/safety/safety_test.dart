@@ -139,7 +139,7 @@ void main() {
       await tester.tap(key('confirm-ok'));
       await tester.pumpAndSettle();
       expect(bodyOf(api.calls('POST', '/me/blocks').single), {'user_id': friendId});
-      expect(find.text('你已封鎖這個人'), findsOneWidget);
+      expect(find.text('你已封鎖此使用者'), findsOneWidget);
       expect(key('profile-add'), findsNothing);
       expect(key('profile-timetable'), findsNothing);
 

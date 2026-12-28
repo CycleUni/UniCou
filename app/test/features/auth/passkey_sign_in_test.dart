@@ -74,7 +74,7 @@ void main() {
     await bootApp(tester, api, location: '/login', config: shared, extra: on(TargetPlatform.iOS));
     system.answer({'id': 'cred'});
     await tester.pumpAndSettle();
-    expect(find.text('通行密鑰驗證失敗，請再試一次。'), findsOneWidget);
+    expect(find.text('通行密鑰驗證失敗，請再試一次'), findsOneWidget);
     expect(system.offering, isFalse);
     expect(challenges, 1);
   });

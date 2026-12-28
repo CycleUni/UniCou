@@ -130,7 +130,7 @@ void main() {
       expect(tester.widget<UBadge>(find.byKey(const ValueKey('nav-badge-課表'))).count, 1);
       await openSheet(tester);
       expect(find.text('https://unicou.test/@ken'), findsOneWidget);
-      expect(find.text('收到的'), findsOneWidget);
+      expect(find.text('收到的請求'), findsOneWidget);
       expect(find.text('@chen'), findsOneWidget);
       expect(find.text('@huang · 等待對方接受'), findsOneWidget);
 
@@ -537,14 +537,14 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('privacy-public')));
       await tester.pumpAndSettle();
       expect(sent.last, {'timetable_visibility': 'public'});
-      expect(find.text('任何取得連結的人都能查看，包括未登入的訪客'), findsOneWidget);
+      expect(find.text('任何取得連結的人皆可查看，包括未登入的訪客'), findsOneWidget);
       expect((c.read(authStateProvider) as SignedIn).timetableVisibility, TimetableVisibility.public);
 
       expect(find.text('任何取得你連結的人都可以送出好友請求'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('privacy-requests-open')));
       await tester.pumpAndSettle();
       expect(sent.last, {'friend_requests_open': false});
-      expect(find.text('只能當面掃描你的好友條碼加入'), findsOneWidget);
+      expect(find.text('僅接受當面掃描好友條碼加入'), findsOneWidget);
     });
   });
 }

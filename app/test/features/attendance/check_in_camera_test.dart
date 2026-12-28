@@ -198,9 +198,9 @@ void main() {
     final cameras = Cameras();
     final api = await _open(tester, cameras);
     for (final (raw, text) in [
-      (qr(sheet: 'old'), '這不是這張點名單的 QR，請掃描投影上現在的 QR'),
-      ('https://example.com/hello', '這不是 UniCou 的點名 QR'),
-      (qr(inMs: -1), 'QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。'),
+      (qr(sheet: 'old'), '此 QR code 不屬於本次點名，請掃描投影畫面目前顯示的 QR code'),
+      ('https://example.com/hello', '此 QR code 不是 UniCou 的點名 QR code'),
+      (qr(inMs: -1), 'QR code 中的點名碼已過期。請重新掃描，或輸入投影畫面目前顯示的點名碼。'),
     ]) {
       await _show(tester, cameras, raw);
       expect(find.text(text), findsOneWidget);

@@ -190,7 +190,7 @@ void main() {
     await tester.tap(keyed('exam-monitor-tab-feed'));
     await tester.pumpAndSettle();
     String line(String id) => text(tester, 'exam-monitor-event-$id-text');
-    expect(line('gone'), '離開作答畫面 1 分 30 秒，沒有收到返回紀錄 · 裝置時間 10:00:00');
+    expect(line('gone'), '離開作答畫面 1 分 30 秒，未收到返回紀錄 · 裝置時間 10:00:00');
     expect(line('lost'), '離開作答畫面，時間長度不明 · 裝置時間 10:00:00');
     expect(line('late'), '離開作答畫面 9 秒 · 交卷後 · 裝置時間 10:00:00–10:00:09');
     expect(line('own'), '貼上在本考卷複製的文字 2 次');

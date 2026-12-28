@@ -246,7 +246,7 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
-    expect(find.text('這一題是新的題型，請更新 App（網頁版重新整理）後再作答。'), findsOneWidget);
+    expect(find.text('此題為新題型，請更新 App（網頁版請重新整理）後再作答。'), findsOneWidget);
     expect(find.byKey(const ValueKey('answer-text')), findsNothing);
     final submit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton)));
     expect(submit.onPressed, isNull);

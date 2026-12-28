@@ -6,7 +6,7 @@ import { BASE, type AdminReport, type AdminReportDetail, type ReportedItem, type
 import { t, type Msg } from './i18n';
 import { badge, fmtTime, h } from './ui';
 
-export const KIND: Record<ReportKind, Msg> = { reply: '討論留言', question: '課堂問答提問', user: '個人', question_set: '分享的題目集' };
+export const KIND: Record<ReportKind, Msg> = { reply: '討論留言', question: '提問牆提問', user: '個人', question_set: '分享的題目集' };
 export const REASON: Record<ReportReason, Msg> = { spam: '垃圾訊息或廣告', harassment: '騷擾或霸凌', inappropriate: '不當內容', other: '其他' };
 
 const userText = (text: string, extra = '') => h('div', { class: `user-text ${extra}`.trim() }, text);
@@ -94,7 +94,7 @@ function content(r: AdminReportDetail): (HTMLElement | null)[] {
         ? [h('p', { class: 'muted' }, t('內容已不存在'))]
         : [r.target.removed ? h('p', {}, badge(t('此留言已刪除'), 'muted')) : null, box(r.target.body)];
     case 'question':
-      return [h('p', { class: 'muted' }, t('問答牆是匿名的，這裡看不到提問內容與提問者。課程的教師與助教可以在 App 的問答牆查看並隱藏提問。'))];
+      return [h('p', { class: 'muted' }, t('提問牆為匿名，此處不顯示提問內容與提問者。課程的教師與助教可在 App 的提問牆查看並隱藏提問。'))];
     case 'user':
       return [];
     case 'question_set':

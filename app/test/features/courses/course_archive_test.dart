@@ -100,7 +100,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('archive-course')));
     await tester.pumpAndSettle();
     expect(find.text('封存「微積分」？'), findsOneWidget);
-    expect(find.textContaining('變成唯讀'), findsWidgets);
+    expect(find.textContaining('轉為唯讀'), findsWidgets);
 
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();

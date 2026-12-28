@@ -240,7 +240,6 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
                 key: const ValueKey('ann-empty'),
                 icon: AppIcons.megaphone,
                 message: l10n.annEmpty,
-                hint: staff ? null : l10n.emptyStudentAnnHint,
                 action: staff && !archived
                     ? UButton(key: const ValueKey('ann-empty-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew))
                     : null,

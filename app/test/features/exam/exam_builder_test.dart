@@ -253,7 +253,7 @@ void main() {
     final sw = tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-setting')));
     expect(sw.value, isTrue);
     expect(sw.onChanged, isNull);
-    expect(find.textContaining('作答監控設定不能變更'), findsOneWidget);
+    expect(find.textContaining('無法變更作答監控設定'), findsOneWidget);
   });
 
   group('questions per page', () {

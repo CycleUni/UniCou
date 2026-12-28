@@ -14,7 +14,7 @@ interface Status {
 const TEXT = {
   ok: '服務正常 · All systems working',
   degraded: '部分功能可能異常 · Some features may not be working',
-  down: '目前連不上服務 · The service cannot be reached',
+  down: '目前無法連線至服務 · The service cannot be reached',
 };
 
 function byId(id: string): HTMLElement {

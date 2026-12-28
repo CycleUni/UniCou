@@ -264,7 +264,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-ff-enable-confirm')));
       await tester.pumpAndSettle();
-      expect(find.text('還有已繳交的作業沒有分數或文字評語，全部評完才能開啟回饋先行'), findsOneWidget);
+      expect(find.text('仍有已繳交的作業沒有分數或文字評語，全部批改完成後才能開啟回饋先行'), findsOneWidget);
     });
 
     testWidgets('follow the class: accept a response, remind, switch off', (tester) async {

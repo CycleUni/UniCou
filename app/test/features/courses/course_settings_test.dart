@@ -139,7 +139,7 @@ void main() {
     final c = await bootApp(tester, api, location: '/courses/c1');
     // D35: a full-page explanation with a way back, not the raw forbidden error.
     expect(find.byKey(const ValueKey('course-forbidden')), findsOneWidget);
-    expect(find.text('您已無法存取本課程'), findsOneWidget);
+    expect(find.text('你已無法存取本課程'), findsOneWidget);
     await tester.tap(find.byType(UBackButton));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses');

@@ -152,7 +152,7 @@ void main() {
         extra: [appUpdaterProvider.overrideWithValue(AppUpdater(web: true, reload: () => reloads++))],
       );
       expect(byKey('update-needed'), findsOneWidget);
-      expect(find.text('目前的版本還不支援這個頁面，請重新整理。'), findsOneWidget);
+      expect(find.text('目前版本不支援此頁面，請重新整理。'), findsOneWidget);
       await tester.tap(byKey('get-newest-app'));
       expect(reloads, 1);
       await tester.tap(byKey('update-needed-home'));

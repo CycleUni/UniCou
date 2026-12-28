@@ -51,7 +51,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B2 林小明'), findsOneWidget);
     expect(find.text('最近答對率 20%（門檻 40%）'), findsOneWidget);
-    expect(find.textContaining('系統不會通知任何人'), findsOneWidget);
+    expect(find.textContaining('不會通知任何人'), findsOneWidget);
     expect(find.textContaining('隨堂題一'), findsNothing);
     await tester.tap(find.text('最近答對率 20%（門檻 40%）'));
     await tester.pumpAndSettle();
@@ -109,7 +109,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ew-note-save')));
     await tester.pumpAndSettle();
     expect(find.text('已約談'), findsOneWidget);
-    expect(find.text('決定之後又出現：作業逾期未繳'), findsOneWidget);
+    expect(find.text('決定後新增的原因：作業逾期未繳'), findsOneWidget);
     expect(api.calls('GET', '/courses/c1/early-warning'), hasLength(1));
   });
 
@@ -126,7 +126,7 @@ void main() {
       },
     });
     await bootApp(tester, api, location: _path, size: _large);
-    expect(find.textContaining('建議第 4 週後再看'), findsOneWidget);
+    expect(find.textContaining('建議於第 4 週後查看'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('ew-exclude-u2')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('ew-tab-excluded')));

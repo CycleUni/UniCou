@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 ---
 
 <Layout title="教師審核">
-  <p class="muted">學生在 App 申請教師帳號，由申請時選的學校的校方或平台管理員審核；學校不在清單中的申請只有平台管理員審核。核准後對方立即可以開課，退回時對方會在 App 看到理由並可修改後重新申請。</p>
+  <p class="muted">教師申請由所選學校的校方或平台管理員審核；學校不在清單中時，僅由平台管理員審核。核准後，申請人可立即開課；退回時，申請人可在 App 查看理由並重新申請。</p>
   <p id="school-email-hint" class="muted" hidden>「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請確認對方的任教身分。</p>
   <form id="filters" class="filters">
     <label class="f">狀態
@@ -121,11 +121,11 @@ import Layout from '../layouts/Layout.astro';
   }
 
   async function approve(a: App, btn: HTMLButtonElement) {
-    const ok = await confirmDialog(t('核准「{name}」的教師申請？核准後對方立即成為教師、可以開課。', { name: a.user.display_name }), t('核准'));
+    const ok = await confirmDialog(t('確定要核准「{name}」的教師申請嗎？核准後，對方將立即成為教師並可開課。', { name: a.user.display_name }), t('核准'));
     if (!ok) return;
     await act(btn, async () => {
       const res = await api<App & { promoted: boolean }>('POST', `/admin/teacher-applications/${a.id}/approve`);
-      toast(res.promoted ? t('已核准，對方已成為教師') : t('已核准（對方原本就是教師）'));
+      toast(res.promoted ? t('已核准，對方已成為教師') : t('已核准（對方已是教師）'));
       void list.reload();
       void refreshCounts();
     });
@@ -150,7 +150,7 @@ import Layout from '../layouts/Layout.astro';
       const body = h(
         'form',
         { class: 'form', method: 'dialog', novalidate: true },
-        h('label', { class: 'f' }, t('退回理由（申請人會在 App 看到）'), input),
+        h('label', { class: 'f' }, t('退回理由（申請人可在 App 查看）'), input),
         count,
         error,
         h(

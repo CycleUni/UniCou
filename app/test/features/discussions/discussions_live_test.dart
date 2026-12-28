@@ -141,7 +141,7 @@ void main() {
         'next_cursor': null,
       }),
     });
-    expect(find.textContaining('1 則回覆'), findsOneWidget);
+    expect(find.textContaining('1 則留言'), findsOneWidget);
     api.live.last.push(
       'discussion.changed',
       data: {
@@ -153,7 +153,7 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('2 則回覆'), findsOneWidget);
+    expect(find.textContaining('2 則留言'), findsOneWidget);
     api.live.last.push(
       'discussion.changed',
       data: {

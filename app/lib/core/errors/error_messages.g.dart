@@ -212,7 +212,6 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_qimport_errInvalidRows' => l.err_qimport_errInvalidRows,
   'err_qimport_errNoHeader' => l.err_qimport_errNoHeader,
   'err_qimport_errNothingToExport' => l.err_qimport_errNothingToExport,
-  'err_qimport_errQtiVersion' => l.err_qimport_errQtiVersion,
   'err_qimport_errTooLarge' => l.err_qimport_errTooLarge,
   'err_qimport_errTooManyRows' => l.err_qimport_errTooManyRows,
   'err_qimport_errUnreadable' => l.err_qimport_errUnreadable,

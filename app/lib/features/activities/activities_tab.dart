@@ -99,12 +99,7 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       filter: (a) => a.kind != 'exam',
       // D22: students cannot create questions; the empty state states what will appear instead.
-      empty: EmptyView(
-        key: const ValueKey('student-activities-empty'),
-        icon: AppIcons.fileQuestionMark,
-        message: l10n.actStudentEmpty,
-        hint: l10n.emptyStudentActHint,
-      ),
+      empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: AppIcons.fileQuestionMark, message: l10n.actStudentEmpty),
       itemBuilder: (context, a) => UListRow(
         key: ValueKey('activity-${a.id}'),
         leading: Icon(actIcon(a)),

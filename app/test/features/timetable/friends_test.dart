@@ -118,7 +118,7 @@ void main() {
       await tester.tap(key('friend-menu-remove'));
       await tester.pumpAndSettle();
       expect(removed, isEmpty);
-      expect(find.textContaining('確定刪除「林同學」'), findsOneWidget);
+      expect(find.textContaining('確定要移除「林同學」嗎？'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('confirm-ok')));
       await tester.pumpAndSettle();
       expect(removed, hasLength(1));

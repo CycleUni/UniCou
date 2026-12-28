@@ -113,8 +113,8 @@ void main() {
     expect(find.byKey(const ValueKey('import-conflicts-note')), findsOneWidget);
     expect(find.textContaining('與「陳同學」自填的學號相同'), findsOneWidget);
     // A name that is missing is said, on top and in its row.
-    expect(find.textContaining('有 1 位沒有姓名'), findsOneWidget);
-    expect(find.textContaining('先顯示為「b2」'), findsOneWidget);
+    expect(find.textContaining('1 位學生沒有姓名'), findsOneWidget);
+    expect(find.textContaining('將顯示為「b2」'), findsOneWidget);
     await tester.tap(find.text('確認匯入 2 位'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('import-conflicts-done')), findsOneWidget);

@@ -167,13 +167,7 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
               return _c.refresh();
             },
             isEmpty: (c) => c.items.isEmpty || !_components.any((k) => k.available),
-            empty: EmptyView(
-              key: const ValueKey('grades-empty'),
-              icon: AppIcons.table,
-              kind: EmptyKind.ended,
-              message: l10n.gradeEmpty,
-              hint: l10n.emptyStatsHint,
-            ),
+            empty: EmptyView(key: const ValueKey('grades-empty'), icon: AppIcons.table, kind: EmptyKind.ended, message: l10n.gradeEmpty),
             data: (context, c) => ListView(
               key: const ValueKey('grades'),
               padding: const EdgeInsets.all(16),

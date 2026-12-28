@@ -39,7 +39,7 @@ describe('reports: what users wrote is only ever text', () => {
 describe('reports: what is left out', () => {
   it('a class question says why there is nothing to see, and names no account', () => {
     const el = reportDetail(detail(kinds.question!, { person: null }));
-    expect(el.textContent).toContain('問答牆是匿名的');
+    expect(el.textContent).toContain('提問牆為匿名');
     expect(el.textContent).not.toContain('內容所屬帳號');
     expect(el.querySelector('a[href*="/users/"]')).toBeNull();
   });

@@ -814,10 +814,6 @@
       "status": 409
     },
     {
-      "code": "qimport.errQtiVersion",
-      "status": 400
-    },
-    {
       "code": "qimport.errTooLarge",
       "status": 413
     },

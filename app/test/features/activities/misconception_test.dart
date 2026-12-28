@@ -129,7 +129,7 @@ void main() {
     expect(find.text('1. 甲觀念'), findsOneWidget);
     expect(find.text('3. 丙觀念'), findsOneWidget);
     expect(find.textContaining('丁觀念'), findsNothing);
-    expect(find.text('12 人（60%）選了這類答案，共 20 人作答'), findsOneWidget);
+    expect(find.text('12 人（60%）選擇此類答案，共 20 人作答'), findsOneWidget);
     expect(find.text('出現在第 1 題、第 3 題'), findsNWidgets(3));
     await expectAccessible(tester);
     handle.dispose();
@@ -139,7 +139,7 @@ void main() {
     var status = 'insufficient_data';
     final api = await staff((o) async => json({...analysisJson(), 'misconception_status': status, 'misconceptions': <Object>[]}));
     await bootApp(tester, api, location: page, size: const Size(900, 3000));
-    expect(find.textContaining('作答不到 10 人'), findsOneWidget);
+    expect(find.textContaining('作答人數未達 10 人'), findsOneWidget);
     status = 'none';
     await tester.tap(find.byKey(const ValueKey('analysis-refresh')));
     await tester.pumpAndSettle();
@@ -178,7 +178,7 @@ void main() {
     );
     await bootApp(tester, api, location: page, size: const Size(900, 3000));
     expect(find.text('錯誤集中：建議重新講解'), findsOneWidget);
-    expect(find.textContaining('80% 選了同一個答案「乙」'), findsOneWidget);
+    expect(find.textContaining('80% 選擇相同答案「乙」'), findsOneWidget);
     expect(find.text('迷思概念：把重量當質量'), findsOneWidget);
     expect(find.text('錯誤分散：建議先複習基礎'), findsOneWidget);
     expect(find.byKey(const ValueKey('analysis-wrong-c')), findsNothing);

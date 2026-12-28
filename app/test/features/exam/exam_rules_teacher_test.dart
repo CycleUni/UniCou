@@ -88,9 +88,9 @@ void main() {
 
         await tapKey(tester, 'exam-score-on-submit');
         await tapKey(tester, 'exam-review');
-        await tester.tap(find.text('只有總分').last);
+        await tester.tap(find.text('僅總分').last);
         await tester.pumpAndSettle();
-        expect(text(tester, 'exam-review-hint'), contains('只看得到總分'));
+        expect(text(tester, 'exam-review-hint'), contains('僅可查看總分'));
 
         // The class choice has no latest end of its own.
         await tester.ensureVisible(find.text('全班同時結束'));
@@ -349,8 +349,8 @@ void main() {
     testWidgets('ending says what happens to students still writing', (tester) async {
       await openConsole(tester);
       await tapKey(tester, 'live-stop');
-      expect(find.textContaining('即使個人的作答時間還沒到'), findsOneWidget);
-      expect(find.textContaining('尚未開始的學生不能再開始'), findsOneWidget);
+      expect(find.textContaining('包括作答時間尚未結束者'), findsOneWidget);
+      expect(find.textContaining('尚未開始的學生將無法開始作答'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -363,7 +363,7 @@ void main() {
         },
       );
       await tapKey(tester, 'live-stop');
-      expect(find.textContaining('其他學生會立即停止作答'), findsOneWidget);
+      expect(find.textContaining('其他學生將立即停止作答'), findsOneWidget);
       expect(find.text('結束，保留延長時間'), findsOneWidget);
       expect(find.textContaining(CourseZone.of('tw').shortDateTime(_now + 5 * _hour)), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -395,7 +395,7 @@ void main() {
       await connectLive(tester, api);
       await tapKey(tester, 'live-reveal');
       if (keyed('confirm-ok').evaluate().isNotEmpty) await tapKey(tester, 'confirm-ok');
-      expect(find.textContaining('還有學生的作答時間、延時或補考尚未結束'), findsOneWidget);
+      expect(find.textContaining('部分學生的作答時間、延時或補考尚未結束'), findsOneWidget);
       expect(find.text('7 學生庚'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
@@ -484,7 +484,7 @@ void main() {
     await tapKey(tester, 'exam-windows-add');
     await tapKey(tester, 'window-student-s3');
     await tapKey(tester, 'window-makeup');
-    expect(text(tester, 'window-makeup-hint'), contains('從學生開始作答起算'));
+    expect(text(tester, 'window-makeup-hint'), contains('自學生開始作答起算'));
     expect(find.text('補考時段長度（分鐘，最多 180）'), findsOneWidget);
   });
 

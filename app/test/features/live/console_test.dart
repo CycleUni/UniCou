@@ -328,30 +328,30 @@ void main() {
 
     final toggle = find.byKey(const ValueKey('live-toggle-exam-key'));
     expect(toggle, findsOneWidget);
-    expect(find.text('顯示正解'), findsOneWidget);
+    expect(find.text('顯示正確答案'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
     expect(find.byKey(const ValueKey('correct-rate')), findsNothing);
     expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
 
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(find.text('隱藏正解'), findsOneWidget);
+    expect(find.text('隱藏正確答案'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
     expect(find.byKey(const ValueKey('correct-rate')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
 
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(find.text('顯示正解'), findsOneWidget);
+    expect(find.text('顯示正確答案'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
 
     // Reveal again, then reopen on a new run: toggle resets back to off.
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(find.text('隱藏正解'), findsOneWidget);
+    expect(find.text('隱藏正確答案'), findsOneWidget);
     api.live.last.push('activity.opened', seq: 2, data: {...openExamLive, 'run_no': 2});
     await settle(tester);
-    expect(find.text('顯示正解'), findsOneWidget);
+    expect(find.text('顯示正確答案'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
 
     await tester.pumpWidget(const SizedBox());

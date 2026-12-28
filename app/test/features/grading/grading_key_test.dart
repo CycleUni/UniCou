@@ -73,7 +73,7 @@ void main() {
     );
 
     await tapKey(tester, 'grading-edit-key');
-    expect(find.text('儲存後會重算本輪所有自動給分的答案；人工給過的分數不會被覆蓋。'), findsOneWidget);
+    expect(find.text('儲存後將重新計算本輪所有自動計分的答案，人工評分不受影響。'), findsOneWidget);
     await typeIn(tester, 'grading-key-field', ' taipei \n\n');
     await tapKey(tester, 'grading-key-save');
     expect(put, {'correct_text': 'taipei', 'rev': 3});

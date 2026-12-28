@@ -114,7 +114,7 @@ describe('question set expiry: notice and deletion', () => {
     expect(await inbox(u)).toEqual([
       {
         title: '題目集將在 30 天後清除：Midterm',
-        body: '已經一年沒有人使用。想保留的話，打開一次就可以。',
+        body: '已超過一年未使用。如需保留，請開啟題目集一次。',
         link: '/questions?tab=sets',
         created_at: T0,
       },

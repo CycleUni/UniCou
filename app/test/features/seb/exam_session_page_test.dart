@@ -58,7 +58,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('exam-code-field')), 'ABCD-EFGH');
       await tester.tap(find.byKey(const ValueKey('exam-code-submit')));
       await tester.pumpAndSettle();
-      expect(find.text('登入碼不對或已過期，請重新取得'), findsOneWidget);
+      expect(find.text('登入碼錯誤或已過期，請重新取得'), findsOneWidget);
     });
   });
 

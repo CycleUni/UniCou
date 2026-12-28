@@ -76,7 +76,7 @@ void main() {
     api.live.last.push('activity.updated', seq: 2, data: _state(held: true));
     await _settle(tester);
     expect(find.byKey(const ValueKey('decision-rec-discuss')), findsOneWidget);
-    expect(find.textContaining('答對 50%'), findsOneWidget);
+    expect(find.textContaining('答對率 50%'), findsOneWidget);
     expect(find.text('最多學生誤選 B（40%）'), findsOneWidget);
     expect(find.textContaining('閾值 global_v1'), findsOneWidget);
     // No verification question linked: the button says why it is off.

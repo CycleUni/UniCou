@@ -101,7 +101,7 @@ void main() {
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
     await expandAdvanced(tester);
     expect(find.textContaining('用 Config Key 進入'), findsOneWidget);
-    expect(find.textContaining('不在教室網路'), findsOneWidget);
+    expect(find.textContaining('不在考場網路範圍內'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('sec-ip-allow')), '10.0.0.0/8\n192.168.1.0/24');
     await tester.tap(find.byKey(const ValueKey('seb-strict-nonce')));
     await tester.tap(find.byKey(const ValueKey('seb-save')));

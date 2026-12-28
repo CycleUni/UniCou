@@ -23,14 +23,14 @@ import { oneWrite } from './oneWrite';
 const CONTENT = {
   'zh-TW': {
     title: '範例課程',
-    description: '這是系統建立的範例，裡面沒有任何學生。看完後可以在課程頁一鍵刪除。',
+    description: '系統建立的範例課程，不含學生資料。檢視後可在課程頁面刪除。',
     attendance: '範例點名',
     question: {
       title: '範例：單選題',
-      prompt: '上課中想確認大家有沒有跟上，最適合用哪個功能？',
-      options: ['出一題即時提問', '等期中考再說', '下課後寄信'],
+      prompt: '上課時要確認學生是否理解，最適合使用哪個功能？',
+      options: ['開放一題即時作答', '等待期中考', '課後寄送郵件'],
     },
-    text: { title: '範例：問答題', prompt: '今天的內容，哪一個部分你最想再聽一次？' },
+    text: { title: '範例：問答題', prompt: '今天的課程內容中，哪一部分需要再次說明？' },
     exam: {
       title: '範例：小考',
       q1: { prompt: '1 + 1 = ?', options: ['1', '2', '3'] },

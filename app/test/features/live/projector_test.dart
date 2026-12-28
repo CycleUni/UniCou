@@ -197,8 +197,8 @@ void main() {
     );
     await openProjector(tester, api, liveActivity(type: 'text'));
     expect(find.byKey(const ValueKey('wall-empty')), findsOneWidget);
-    expect(find.text('等待同學作答…'), findsOneWidget);
-    expect(find.textContaining('打開 UniCou'), findsOneWidget);
+    expect(find.text('等待作答…'), findsOneWidget);
+    expect(find.textContaining('開啟 UniCou'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
