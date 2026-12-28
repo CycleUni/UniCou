@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
-import { closeAndSettle, liveCourse, openSheet, openSocket } from '../helpers/live';
+import { closeAndSettle, connect, liveCourse, openSheet, openSocket } from '../helpers/live';
 
 async function homeSocket(user: { id: string }) {
   const t = await call('POST', '/me/live/ticket', { headers: await bearer(user) });
@@ -79,6 +79,61 @@ describe('GET /me/live/ws', () => {
       s.send('hello', {});
       expect((await s.next('snapshot')).type).toBe('snapshot'); // the rest stay open
     }
+  });
+
+  it('a copy of the App that is alone with Home hears of changes on its course socket, not through UserLive', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0];
+    if (!student) throw new Error('student');
+    const home = (await homeSocket(student)).socket;
+    const course = (await connect(lc, student)).socket;
+    if (!home || !course) throw new Error('sockets');
+    home.send('hello', { last_seq: null, device_id: 'phone' });
+    expect((await home.next('snapshot')).data).toEqual({ alone: true });
+    course.send('hello', { last_seq: null, device_id: 'phone', home: true });
+    await course.next('snapshot');
+
+    const sheet = await openSheet(lc);
+    const nudge = await course.next('home.changed');
+    expect(nudge).toMatchObject({ seq: 0, data: { op: 'upsert', item: { id: sheet.id, role: 'student' } } });
+    expect((nudge.data as { item: unknown }).item).toEqual(await homeItem(student, sheet.id));
+    await expect(home.next('home.changed', 500)).rejects.toThrow(/timeout/);
+
+    // Home opened on a second device: it needs the nudge, so both hear it from UserLive again.
+    const laptop = (await homeSocket(student)).socket;
+    if (!laptop) throw new Error('socket');
+    laptop.send('hello', { last_seq: null, device_id: 'laptop' });
+    expect((await laptop.next('snapshot')).data).toEqual({ alone: false });
+    expect((await home.next('home.alone')).data).toEqual({ alone: false });
+    course.send('home', { alone: false });
+    await closeAndSettle(lc, sheet.id);
+    const removed = { course_id: lc.cid, kind: 'attendance', op: 'remove', id: sheet.id };
+    for (const s of [home, laptop]) expect((await s.next('home.changed')).data).toEqual(removed);
+    expect(course.messages.filter((m) => m.type === 'home.changed')).toHaveLength(1);
+
+    // And closed there again.
+    laptop.ws.close(1000, 'bye');
+    expect((await home.next('home.alone')).data).toEqual({ alone: true });
+    course.send('home', { alone: true });
+    await openSheet(lc);
+    expect((await course.next('home.changed')).data).toMatchObject({ op: 'upsert' });
+    await expect(home.next('home.changed', 500)).rejects.toThrow(/timeout/);
+  });
+
+  it('an App that does not say it (1.0.0) is nudged through UserLive though it is in the course', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0];
+    if (!student) throw new Error('student');
+    const home = (await homeSocket(student)).socket;
+    const course = (await connect(lc, student)).socket;
+    if (!home || !course) throw new Error('sockets');
+    home.send('hello', { last_seq: null });
+    expect((await home.next('snapshot')).data).toEqual({ alone: false });
+    course.send('hello', { last_seq: null, client: 'ios', app_version: '1.0.0', device_id: 'phone' });
+    await course.next('snapshot');
+    const sheet = await openSheet(lc);
+    expect((await home.next('home.changed')).data).toMatchObject({ op: 'upsert', item: { id: sheet.id } });
+    expect(course.messages.some((m) => m.type === 'home.changed')).toBe(false);
   });
 
   it('does not nudge people outside the course', async () => {

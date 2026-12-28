@@ -11,7 +11,9 @@ import '../../core/network/api_base.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/platform/capabilities.dart';
+import '../../core/platform/device_id.dart';
 import '../../core/realtime/course_changed.dart' show spreadChanged;
+import '../../core/realtime/home_relay.dart';
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider, liveLinger;
 import '../../core/realtime/live_socket.dart';
 import '../../core/time/clock.dart';
@@ -36,6 +38,7 @@ const homeNudgeSpread = Duration(seconds: 3);
 /// they light or clear the unread dot and reach the open notification page, never a toast — in class or in an
 /// exam a push only lights the dot. The signed-in shell keeps this provider alive, so the socket (and the dot)
 /// stays up on course pages above the shell too, not only while Home is showing.
+/// In a course the nudges come over the course's own socket while no other copy of the App has Home open ([HomeRelay]).
 /// The first connect uses the ticket `GET /me/home` handed out, so opening Home costs no ticket request. Same dialing rules as the course channel:
 /// retries only while someone is using the app, native apps drop it after a while in the background.
 final homeLiveProvider = Provider.autoDispose<HomeLive>((ref) {
@@ -63,8 +66,11 @@ class HomeLive {
       connector: _ref.read(liveConnectorProvider),
       fetchProtocols: _fetchProtocols,
       canRetry: () => activity.active.value,
+      helloExtra: () => {'device_id': _ref.read(liveClientIdProvider)},
     );
     _sub = _socket.events.listen(_onEvent);
+    _relayed = _relay.changes.listen(_onEvent);
+    _socket.status.addListener(_onStatus);
     activity.active.addListener(_onActivity);
     _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
     scheduleMicrotask(_socket.start);
@@ -74,6 +80,8 @@ class HomeLive {
   late final LiveSocket _socket;
   late final ActivityMonitor _activity;
   late final StreamSubscription<LiveEnvelope> _sub;
+  late final HomeRelay _relay = _ref.read(homeRelayProvider);
+  late final StreamSubscription<LiveEnvelope> _relayed;
   AppLifecycleListener? _lifecycle;
   Timer? _debounce;
   Timer? _background;
@@ -114,9 +122,17 @@ class HomeLive {
     return auth is SignedIn ? auth.userId : null;
   }
 
+  /// Without a socket this copy does not hear of another one that opens Home.
+  void _onStatus() {
+    if (_socket.status.value != LiveStatus.open) _relay.setAlone(false);
+  }
+
   void _onEvent(LiveEnvelope e) {
     switch (e.type) {
+      case 'home.alone':
+        _relay.setAlone(e.data['alone'] == true);
       case 'snapshot':
+        _relay.setAlone(e.data['alone'] == true);
         // The first connect follows Home's own fetch; a reconnect may have missed nudges. A deploy drops every
         // Home socket at once, so the re-read after a reconnect is spread like a nudge's. That re-read also
         // settles the unread dot (its `has_unread`): a notification that arrived while the socket was down
@@ -211,6 +227,9 @@ class HomeLive {
     _lifecycle?.dispose();
     _activity.active.removeListener(_onActivity);
     unawaited(_sub.cancel());
+    unawaited(_relayed.cancel());
+    _socket.status.removeListener(_onStatus);
+    _relay.setAlone(false);
     unawaited(_socket.dispose());
   }
 }

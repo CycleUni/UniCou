@@ -185,6 +185,8 @@ export type CheckinRow = {
   rev: number;
   /** 1 = the app reported a mocked location; null = not reported. */
   mock_location: number | null;
+  /** The request that made this check-in (requestJson; column added by units/examStore); a staff change leaves it. */
+  request_json?: string | null;
 };
 
 export type SubmissionRow = {
@@ -234,6 +236,8 @@ export type AnswerRow = {
   rev: number;
   /** M5-B06 (column added by units/examStore): automatic exam score. */
   score?: number | null;
+  /** The request that made rev 1 (requestJson; column added by units/examStore); the request of a later rev has its own row in `idem`. */
+  request_json?: string | null;
 };
 
 export type OutboxRow = {
@@ -246,6 +250,28 @@ export type OutboxRow = {
   attempts: number;
   next_at: number;
 };
+
+/** An accepted request as its repeat is answered: the same key and body get `response_json`, another body is refused. */
+export type AcceptedRequest = { hash: string; unit_id: string; response_json: string };
+
+/**
+ * The request behind a new check-in or answer, for that row's own `request_json`: an accepted write then costs no second row
+ * in `idem`. Only the first request of a row goes here, so the retry of an older one never replaces a later answer.
+ */
+export const requestJson = (userId: string, key: string, hash: string, response: unknown): string =>
+  JSON.stringify({ user_id: userId, key, hash, response });
+
+/** `row`'s own request, if it is this one (a group's answer is shared: the user must match too). */
+export function requestOf(
+  row: { request_json?: string | null } | null,
+  unitId: string,
+  userId: string,
+  key: string,
+): AcceptedRequest | null {
+  if (row?.request_json == null) return null;
+  const r = JSON.parse(row.request_json) as { user_id: string; key: string; hash: string; response: unknown };
+  return r.user_id === userId && r.key === key ? { hash: r.hash, unit_id: unitId, response_json: JSON.stringify(r.response) } : null;
+}
 
 /** The tables that became WITHOUT ROWID (init converts the ones older code made). */
 const COMPACT_TABLES = [
@@ -464,6 +490,19 @@ export class Store {
       .toArray();
   }
 
+  /** The latest `limit` changes of a sheet, oldest first. Sorted here, like answers(). */
+  latestCheckins(attendanceId: string, limit: number): Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag'>[] {
+    return this.sql
+      .exec<Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag' | 'lseq'>>(
+        `SELECT user_id, status, gps_flag, lseq FROM live_checkins WHERE attendance_id = ? AND rev >= 1`,
+        attendanceId,
+      )
+      .toArray()
+      .sort((a, b) => a.lseq - b.lseq)
+      .slice(-limit)
+      .map(({ user_id, status, gps_flag }) => ({ user_id, status, gps_flag }));
+  }
+
   checkinsAfter(attendanceId: string, cursor: number, limit: number): CheckinRow[] {
     return this.sql
       .exec<CheckinRow>(
@@ -498,10 +537,9 @@ export class Store {
   }
 
   /**
-   * Per-status counts plus the flagged totals, in one scan of the sheet (this runs on every check-in, so
-   * the old three scans — the review count with a per-row EXISTS over the same sheet — were quadratic in
-   * class size). needs_review: location out of range / low accuracy / mocked, or a device another student
-   * of the same sheet also used; not those staff confirmed. A shared device is the duplicate-device set
+   * Per-status counts plus the flagged totals, in one statement. It reads the sheet up to three times, so while people check
+   * in it runs once per LIVE_STATS_THROTTLE_MS, not on every check-in. needs_review: location out of range / low accuracy /
+   * mocked, or a device another student of the same sheet also used; not those staff confirmed. A shared device is the duplicate-device set
    * joined once, which is the same set the EXISTS found row by row (one row per student on a sheet).
    */
   statusCounts(attendanceId: string): Record<string, number> {
@@ -743,14 +781,11 @@ export class Store {
   }
 
   // idempotency: kept as long as the unit's data (deleteUnit), which is IDEMPOTENCY_TTL after it closed. No sweep of its own.
-  idem(userId: string, key: string): { hash: string; response_json: string; unit_id: string } | null {
+  // A check-in and the first request of an answer are in their own row instead (requestJson).
+  idem(userId: string, key: string): AcceptedRequest | null {
     return (
       this.sql
-        .exec<{ hash: string; response_json: string; unit_id: string }>(
-          `SELECT hash, response_json, unit_id FROM idem WHERE user_id = ? AND key = ?`,
-          userId,
-          key,
-        )
+        .exec<AcceptedRequest>(`SELECT hash, response_json, unit_id FROM idem WHERE user_id = ? AND key = ?`, userId, key)
         .toArray()[0] ?? null
     );
   }
