@@ -6334,6 +6334,10 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 **長說明**（`UHelpText`）：操作與功能的說明超過三行時只顯示兩行，點一下展開；螢幕報讀一次讀出全文。隱私、後果、限制與不能復原的提醒一律顯示全文。
 
+**首頁的複習卡片**（`app/lib/features/study/study_home_card.dart`）可以收合成一行「錯題複習（題數）」，預設展開；選擇依使用者記在裝置上（`home_review_folded`）。
+
+**課程時間**：欄位、按鈕、標籤或粗體數值只顯示裝置時間，課程時間在下方以小字顯示（`CourseZone.note`）；一般文字才寫在同一行（`withCourse`）。
+
 **題目圖片**（`app/lib/features/activities/media_viewer.dart`）
 
 - 點圖片會占滿整個視窗；雙指、滾輪、點兩下或按鈕縮放，最多 8 倍；Esc、返回或關閉鈕離開。圖片角落有放大標記。解碼上限為每邊 4096 px。

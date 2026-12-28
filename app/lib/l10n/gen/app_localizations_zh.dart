@@ -9879,6 +9879,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studyTitle => '錯題複習';
 
   @override
+  String get studyFold => '收合';
+
+  @override
+  String studyFolded(int count) {
+    return '錯題複習（$count）';
+  }
+
+  @override
   String get studyEmpty => '目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。';
 
   @override

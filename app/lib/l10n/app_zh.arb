@@ -6266,6 +6266,15 @@
   "joinLinkCopy": "複製邀請連結",
   "joinLinkCopied": "已複製邀請連結。學生開啟連結即可加入課程。",
   "studyTitle": "錯題複習",
+  "studyFold": "收合",
+  "studyFolded": "錯題複習（{count}）",
+  "@studyFolded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "studyEmpty": "目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。",
   "studyDueCount": "今天有 {count} 題要複習",
   "@studyDueCount": {
