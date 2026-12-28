@@ -361,6 +361,11 @@ class _TimelineRow extends StatelessWidget {
               style: theme.textTheme.labelLarge?.merge(remaining),
             )
           : null;
+      final tag = PaperTag(
+        current ? l10n.homeInProgress : l10n.homeNext,
+        key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
+        variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
+      );
       // Same object card as the course list: inset rounded spine, everything left-aligned.
       // In progress: a brick frame, like the class in progress on the timetable.
       return HomeCoverCard(
@@ -381,18 +386,11 @@ class _TimelineRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        PaperTag(
-                          current ? l10n.homeInProgress : l10n.homeNext,
-                          key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
-                          variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
-                        ),
-                        const Spacer(),
-                        ?tail,
-                      ],
-                    ),
-                    const SizedBox(height: 10),
+                    // Alone, the tag ends the last line instead: a line of its own would be empty but for it.
+                    if (tail != null) ...[
+                      Row(children: [tag, const Spacer(), tail]),
+                      const SizedBox(height: 8),
+                    ],
                     Text(
                       row.courseTitle,
                       maxLines: 2,
@@ -407,11 +405,21 @@ class _TimelineRow extends StatelessWidget {
                       style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
                     ),
                     const SizedBox(height: 12),
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
                       children: [
-                        Icon(AppIcons.clock, size: 15, color: c.muted),
-                        const SizedBox(width: 6),
-                        Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(AppIcons.clock, size: 15, color: c.muted),
+                            const SizedBox(width: 6),
+                            Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                          ],
+                        ),
+                        if (tail == null) tag,
                       ],
                     ),
                     if (current && end > start) ...[
@@ -555,6 +563,12 @@ class _TodoRow extends StatelessWidget {
       ),
     );
     final roster = t.rosterCount;
+    final where = Text(
+      '${t.courseTitle} · ${t.isReview ? l10n.homeToReview : l10n.homeToSubmit}',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodyMedium,
+    );
     return UObjectCard(
       key: ValueKey('home-todo-${t.assignmentId}'),
       onTap: () => context.go('${Routes.courseTab(t.courseId, 'assignments')}/${t.assignmentId}'),
@@ -570,40 +584,47 @@ class _TodoRow extends StatelessWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 2),
-                  Text(
-                    '${t.courseTitle} · ${t.isReview ? l10n.homeToReview : l10n.homeToSubmit}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
+                  if (t.isReview) ...[
+                    where,
+                    const SizedBox(height: 8),
+                    UProgressBar(
+                      key: ValueKey('home-todo-progress-${t.assignmentId}'),
+                      value: roster > 0 ? (t.submittedCount / roster).clamp(0.0, 1.0) : 0,
+                      color: c.ink,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  // The due time ends the last line, so that the title has the whole width.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: t.isReview ? Text(l10n.homeSubmittedOf(t.submittedCount, roster), style: theme.textTheme.labelSmall) : where,
+                      ),
+                      const SizedBox(width: 8),
+                      _fitted(context, chip),
+                    ],
                   ),
-                  // Not in the tag, which would shrink until nobody could read it.
+                  // Under the due time, not in the tag, which would shrink until nobody could read it.
                   if (t.dueAt case final due? when due > now.millisecondsSinceEpoch)
                     if (zone.note(l10n, due) case final note?)
-                      Text(note, key: ValueKey('home-todo-course-time-${t.assignmentId}'), style: theme.textTheme.bodySmall),
-                  if (t.isReview) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      key: ValueKey('home-todo-progress-${t.assignmentId}'),
-                      children: [
-                        Expanded(
-                          child: UProgressBar(value: roster > 0 ? (t.submittedCount / roster).clamp(0.0, 1.0) : 0, color: c.ink),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          note,
+                          key: ValueKey('home-todo-course-time-${t.assignmentId}'),
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.bodySmall,
                         ),
-                        const SizedBox(width: 8),
-                        // Wraps rather than overflowing on narrow rows with large text.
-                        Flexible(child: Text(l10n.homeSubmittedOf(t.submittedCount, roster), style: theme.textTheme.labelSmall)),
-                      ],
-                    ),
-                  ],
+                      ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Align(alignment: Alignment.topRight, child: _fitted(context, chip)),
           ],
         ),
       ),

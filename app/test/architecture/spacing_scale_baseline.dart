@@ -29,7 +29,7 @@ const knownOffScaleSpacing = <String, List<num>>{
   'lib/features/exam/score_correction_page.dart': [2, 2],
   'lib/features/home/home_header.dart': [2, 10],
   'lib/features/home/home_page.dart': [10],
-  'lib/features/home/home_sections.dart': [2, 2, 2, 2, 2, 2, 2, 2, 2, 6, 6, 6, 6, 10, 14],
+  'lib/features/home/home_sections.dart': [2, 2, 2, 2, 2, 2, 2, 2, 2, 6, 6, 6, 6, 14],
   'lib/features/home/home_widgets.dart': [10, 10, 10],
   'lib/features/live/class_feedback.dart': [2, 6, 10],
   'lib/features/live/draws.dart': [6],
