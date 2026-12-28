@@ -20,7 +20,7 @@ function fakeApi(answer: Answer = () => ({ status: 200, body: {} }), scopes: rea
       return Promise.resolve({ ok: true, data: answer(input) });
     },
   } as unknown as McpGatewayRpc;
-  return { calls, api: apiFor(gateway, 'ticket', scopes, undefined, 'https://unicou.app') };
+  return { calls, api: apiFor(gateway, 'ticket', scopes, undefined, 'https://unicou.app', Promise.resolve(true)) };
 }
 
 function tool(name: string) {

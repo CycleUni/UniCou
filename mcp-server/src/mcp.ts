@@ -80,19 +80,42 @@ export function personAt({ mcpReq }: Pick<ServerContext, 'mcpReq'>, locale: Prop
   };
 }
 
+type Input = Tool['input'];
+type Described = { '~standard': Input['~standard'] };
+const described = new WeakMap<Input, Described>();
+/**
+ * The tool's schema, turned into JSON Schema once per isolate. A server is made for every request, and the SDK would convert all the
+ * schemas again at each tools/list: most of that request's CPU time.
+ */
+function describedOnce(input: Input): Described {
+  const known = described.get(input);
+  if (known) return known;
+  const standard = input['~standard'];
+  let json: Record<string, unknown> | undefined;
+  const once: Described = {
+    '~standard': {
+      ...standard,
+      jsonSchema: { ...standard.jsonSchema, input: (options) => (json ??= standard.jsonSchema.input(options)) },
+    },
+  };
+  described.set(input, once);
+  return once;
+}
+
 function serverFor(props: Props, kinds: readonly McpKind[], tools: readonly Tool[], api: ToolApi): McpServer {
   const server = new McpServer(
     { name: 'unicou', title: 'UniCou', version: '1.0.0' },
     { instructions: [COMMON, ...kinds.map((kind) => INSTRUCTIONS[kind])].join(' '), capabilities: { tools: { listChanged: false } } },
   );
   for (const tool of tools) {
-    const title = tool.title[props.locale];
+    // One text for every client: the protocol has no translations, and an app keeps the list whatever language it is in later.
+    const title = tool.title.en;
     server.registerTool(
       tool.name,
       {
         title,
         description: tool.description,
-        inputSchema: tool.input,
+        inputSchema: describedOnce(tool.input),
         annotations: {
           title,
           readOnlyHint: tool.effect === 'read',
@@ -130,22 +153,32 @@ function serverFor(props: Props, kinds: readonly McpKind[], tools: readonly Tool
   return server;
 }
 
-/** The tools this body calls: normally one, several in a batch of the older protocol. */
-function calledTools(body: unknown): unknown[] {
-  return (Array.isArray(body) ? body : [body]).flatMap((message: unknown) => {
-    const m = message as { method?: unknown; params?: { name?: unknown } | null } | null;
-    return m?.method === 'tools/call' ? [m.params?.name] : [];
-  });
+type Message = { method?: unknown; params?: { name?: unknown } | null } | null | undefined;
+/** Normally one message, several in a batch of the older protocol. */
+const messagesOf = (body: unknown) => (Array.isArray(body) ? body : [body]) as Message[];
+
+/**
+ * An MCP request whose token is valid. `check` is the API's word on the connection behind it (oauth.ts): undefined, or the refusal to
+ * answer with. It is asked at the same time as whatever a tool reads. Nothing read is given out before it is in, and nothing is
+ * changed before it either (tools/api.ts).
+ */
+export async function serveMcp(request: Request, env: Env, ctx: McpContext, check: Promise<Response | undefined>): Promise<Response> {
+  const [refused, answer] = await Promise.all([check, answerTo(request, env, ctx, check)]);
+  if (refused === undefined) return answer;
+  await answer.body?.cancel();
+  return refused;
 }
 
-/** An MCP request whose token has been checked (oauth.ts). Stateless: a server is made for it and forgotten. */
-export async function serveMcp(request: Request, env: Env, ctx: McpContext): Promise<Response> {
+/** Stateless: a server is made for the request and forgotten. */
+async function answerTo(request: Request, env: Env, ctx: McpContext, check: Promise<Response | undefined>): Promise<Response> {
   const { props, auth } = ctx;
   // Without offline_access: that is between the client and the authorization server, not something a tool needs.
   const scopes = MCP_ALL_SCOPES.filter((scope) => auth.scope.includes(scope));
   const granted = (tool: Tool) => tool.scopes.some((scope) => scopes.includes(scope));
 
   let parsedBody: unknown;
+  let called: unknown[] = [];
+  let listing = false;
   if (request.method === 'POST') {
     const body = await readRequestBody(request, MAX_BODY);
     if (body.tooLarge) return jsonRpcError(413, -32_000, 'Request too large. Send less at a time, such as fewer questions.');
@@ -154,10 +187,12 @@ export async function serveMcp(request: Request, env: Env, ctx: McpContext): Pro
     } catch {
       return jsonRpcError(400, -32_700, 'Parse error');
     }
+    const messages = messagesOf(parsedBody);
+    called = messages.flatMap((m) => (m?.method === 'tools/call' ? [m.params?.name] : []));
+    listing = messages.some((m) => m?.method === 'tools/list');
     // A tool the person did not allow is not listed, but a client may know it: tell it which scope to ask for. The granted ones
     // are named too, because clients ask for exactly this list and would lose them. Not for a role the person does not have: they
     // could never allow it, and the client would ask forever. Such a tool is unknown, like any other wrong name.
-    const called = calledTools(parsedBody);
     const offered = (scope: McpScope) => props.kinds.includes(kindOfScope(scope));
     const missing = TOOLS.filter((tool) => called.includes(tool.name) && !granted(tool)).flatMap((tool) => tool.scopes.filter(offered));
     if (missing.length) {
@@ -165,9 +200,11 @@ export async function serveMcp(request: Request, env: Env, ctx: McpContext): Pro
     }
   }
 
-  const tools = TOOLS.filter(granted);
+  // Only what this request can use: registering all of them takes longer than most calls.
+  const tools = TOOLS.filter((tool) => (listing || called.includes(tool.name)) && granted(tool));
   const kinds = [...new Set(scopes.map(kindOfScope))];
-  const api = apiFor(env.API, props.ticket, scopes, request.headers.get('CF-Connecting-IP') ?? undefined, env.PUBLIC_ORIGIN);
+  const allowed = check.then((refused) => refused === undefined);
+  const api = apiFor(env.API, props.ticket, scopes, request.headers.get('CF-Connecting-IP') ?? undefined, env.PUBLIC_ORIGIN, allowed);
   const handler = createMcpHandler(() => serverFor(props, kinds, tools, api), {
     // Nothing here ever changes on its own, so nobody needs to keep a stream open.
     maxSubscriptions: 0,

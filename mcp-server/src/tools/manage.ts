@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { apiPage, ToolError, type ToolApi } from './api';
 import { defineTool, empty, moment, paging, toMs, uuid, type Tool } from './define';
+import { together } from './many';
 import { pick, row, rows, type Row } from './shape';
 
 const ADMIN = 'admin:manage';
@@ -97,8 +98,8 @@ const PERIODS_REACH =
   'Courses without a table of their own take their class times from this one, so their times change for everyone in them.';
 
 async function aboutSchoolPeriods(api: ToolApi, school_id: string): Promise<Row> {
-  const school = await schoolOf(api, school_id);
-  return { school: school.name, now: table(await api.get(`/admin/schools/${school_id}/periods`)) };
+  const [school, now] = await together(schoolOf(api, school_id), api.get(`/admin/schools/${school_id}/periods`));
+  return { school: school.name, now: table(now) };
 }
 
 export const manageTools: Tool[] = [
@@ -107,7 +108,7 @@ export const manageTools: Tool[] = [
     title: ['核准教師申請', 'Approve a teacher application'],
     description:
       'Approve one pending application for the teacher role. The applicant can create courses at once and is notified. It cannot be taken back.',
-    input: z.object({ application_id: applicationId }),
+    input: () => z.object({ application_id: applicationId }),
     effect: 'publish',
     untrusted: true,
     confirm: async ({ application_id }, api) => ({
@@ -123,7 +124,7 @@ export const manageTools: Tool[] = [
     title: ['退回教師申請', 'Reject a teacher application'],
     description:
       'Reject one pending application for the teacher role with a reason. The applicant sees the reason and is notified. It cannot be taken back.',
-    input: z.object({ application_id: applicationId, reason: z.string().trim().min(1).max(500).describe('The applicant reads it.') }),
+    input: () => z.object({ application_id: applicationId, reason: z.string().trim().min(1).max(500).describe('The applicant reads it.') }),
     effect: 'publish',
     untrusted: true,
     confirm: async ({ application_id, reason }, api) => ({
@@ -141,11 +142,12 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'list_reports', {
     title: ['檢舉列表', 'Reports'],
     description: 'List reports of content and people, newest first: open ones unless status says otherwise. Platform administrators only.',
-    input: z.object({
-      status: z.enum(['open', 'resolved']).default('open'),
-      kind: z.enum(['reply', 'question', 'user', 'question_set']).optional(),
-      ...paging,
-    }),
+    input: () =>
+      z.object({
+        status: z.enum(['open', 'resolved']).default('open'),
+        kind: z.enum(['reply', 'question', 'user', 'question_set']).optional(),
+        ...paging,
+      }),
     untrusted: true,
     run: async ({ status, kind, ...page }, api) =>
       apiPage(api, '/admin/reports', page, { status, kind }, (r) =>
@@ -156,7 +158,7 @@ export const manageTools: Tool[] = [
     title: ['檢舉內容', 'Report'],
     description:
       'Get one report with everything reported, who reported it and whose content it is. Each read is written in the audit log. Platform administrators only.',
-    input: z.object({ report_id: reportId }),
+    input: () => z.object({ report_id: reportId }),
     untrusted: true,
     run: async ({ report_id }, api) =>
       pick(
@@ -169,7 +171,7 @@ export const manageTools: Tool[] = [
     title: ['結案檢舉', 'Resolve a report'],
     description:
       'Mark a report as handled. Every open report about the same content is closed with it, and it cannot be reopened. Nothing is removed and nobody is notified.',
-    input: z.object({ report_id: reportId }),
+    input: () => z.object({ report_id: reportId }),
     effect: 'change',
     untrusted: true,
     async confirm({ report_id }, api) {
@@ -188,7 +190,7 @@ export const manageTools: Tool[] = [
     title: ['關閉被檢舉的分享', 'Turn off a reported share link'],
     description:
       'Turn off the share link of a reported question set. The owner can share it again with a new link; the old link cannot be restored.',
-    input: z.object({ report_id: reportId }),
+    input: () => z.object({ report_id: reportId }),
     effect: 'change',
     untrusted: true,
     async confirm({ report_id }, api) {
@@ -212,12 +214,13 @@ export const manageTools: Tool[] = [
     title: ['停權、停用或修改使用者', 'Suspend or change a user'],
     description:
       'Suspend or reinstate an account, deactivate or reactivate it or, for platform administrators, set its school. Roles are not changed here. Never administrators or your own account. Give only what changes.',
-    input: z.object({
-      user_id: userId,
-      suspended: z.boolean().optional().describe('true: suspend (停權). false: reinstate.'),
-      active: z.boolean().optional().describe('false: deactivate (停用). true: reactivate.'),
-      school_id: schoolId.nullable().optional().describe('New school, or null for none. Platform administrators only.'),
-    }),
+    input: () =>
+      z.object({
+        user_id: userId,
+        suspended: z.boolean().optional().describe('true: suspend (停權). false: reinstate.'),
+        active: z.boolean().optional().describe('false: deactivate (停用). true: reactivate.'),
+        school_id: schoolId.nullable().optional().describe('New school, or null for none. Platform administrators only.'),
+      }),
     effect: 'change',
     untrusted: true,
     confirm: aboutUser,
@@ -232,7 +235,7 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'admin_set_course_archived', {
     title: ['封存或取消封存課程', 'Archive or reopen a course'],
     description: 'Archive any course as an administrator, or take it out of the archive.',
-    input: z.object({ course_id: courseId, archived: z.boolean() }),
+    input: () => z.object({ course_id: courseId, archived: z.boolean() }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, archived }, api) {
@@ -253,10 +256,11 @@ export const manageTools: Tool[] = [
     title: ['指派課程教師', 'Assign a course teacher'],
     description:
       'Give a course whose teacher deleted their account a new primary teacher, named by the email address of an existing teacher account. It cannot be taken back. Platform administrators only.',
-    input: z.object({
-      course_id: courseId,
-      email: z.string().trim().max(254).describe('Email address of the new teacher, as the user gave it.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        email: z.string().trim().max(254).describe('Email address of the new teacher, as the user gave it.'),
+      }),
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, email }, api) {
@@ -282,7 +286,7 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'create_school', {
     title: ['新增學校', 'Add a school'],
     description: 'Add a school. Everyone can pick it at once. Platform administrators only.',
-    input: z.object({ name: schoolName }),
+    input: () => z.object({ name: schoolName }),
     effect: 'publish',
     confirm: ({ name }) => Promise.resolve({ action: 'add a school that everyone can pick', name }),
     run: async ({ name }, api) => pick(await api.post('/admin/schools', { name }), 'id', 'name'),
@@ -290,11 +294,12 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'update_school', {
     title: ['修改學校', 'Change a school'],
     description: 'Rename a school or set the term calendar of its new courses. Platform administrators only. Give only what changes.',
-    input: z.object({
-      school_id: schoolId,
-      name: schoolName.optional(),
-      term_region: z.string().max(10).nullable().optional().describe('Calendar region such as tw; null for the platform default.'),
-    }),
+    input: () =>
+      z.object({
+        school_id: schoolId,
+        name: schoolName.optional(),
+        term_region: z.string().max(10).nullable().optional().describe('Calendar region such as tw; null for the platform default.'),
+      }),
     effect: 'change',
     async confirm({ school_id, name, term_region }, api) {
       if (name === undefined && term_region === undefined) throw new ToolError('Give a name or a term_region.', 400);
@@ -314,7 +319,7 @@ export const manageTools: Tool[] = [
     title: ['刪除學校', 'Delete a school'],
     description:
       'Delete a school that nobody belongs to, for good. Refused while it has members, or sign-in or roster settings (delete those in UniCou). Platform administrators only.',
-    input: z.object({ school_id: schoolId }),
+    input: () => z.object({ school_id: schoolId }),
     effect: 'change',
     async confirm({ school_id }, api) {
       const s = await schoolOf(api, school_id);
@@ -340,19 +345,20 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'get_site_notice', {
     title: ['全站公告', 'Site notice'],
     description: 'Get the site notice as stored, or null. Platform administrators only.',
-    input: empty,
+    input: () => empty,
     run: async (_args, api) => ({ notice: await noticeOf(api) }),
   }),
   defineTool(ADMIN, 'set_site_notice', {
     title: ['發布全站公告', 'Publish a site notice'],
     description:
       'Publish the site notice, replacing the current one: a banner for everyone and a message in every account’s inbox, at once. The messages cannot be recalled. Platform administrators only.',
-    input: z.object({
-      level: z.enum(['info', 'warning']).default('info'),
-      message_zh: z.string().trim().min(1).max(300).describe('Traditional Chinese.'),
-      message_en: z.string().trim().max(300).optional(),
-      ends_at: moment('When the banner stops by itself.').optional(),
-    }),
+    input: () =>
+      z.object({
+        level: z.enum(['info', 'warning']).default('info'),
+        message_zh: z.string().trim().min(1).max(300).describe('Traditional Chinese.'),
+        message_en: z.string().trim().max(300).optional(),
+        ends_at: moment('When the banner stops by itself.').optional(),
+      }),
     effect: 'publish',
     confirm: async (args, api) => ({
       reaches: 'everyone: a banner on the site, and a message in the inbox of every active account that cannot be recalled',
@@ -372,7 +378,7 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'remove_site_notice', {
     title: ['撤下全站公告', 'Remove the site notice'],
     description: 'Take the site notice down. Messages already in inboxes stay. Platform administrators only.',
-    input: empty,
+    input: () => empty,
     effect: 'change',
     async confirm(_args, api) {
       const notice = await noticeOf(api);
@@ -389,13 +395,13 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'get_school_periods', {
     title: ['學校節次表', 'Class periods of a school'],
     description: 'Get the class-period table of a school. own=false: the school has none and uses the platform default.',
-    input: z.object({ school_id: schoolId }),
+    input: () => z.object({ school_id: schoolId }),
     run: async ({ school_id }, api) => table(await api.get(`/admin/schools/${school_id}/periods`)),
   }),
   defineTool(ADMIN, 'set_school_periods', {
     title: ['設定學校節次表', 'Set the class periods of a school'],
     description: 'Replace the class-period table of a school. Refused when a class of one of its courses would no longer fit.',
-    input: z.object({ school_id: schoolId, periods }),
+    input: () => z.object({ school_id: schoolId, periods }),
     effect: 'publish',
     confirm: async ({ school_id, periods: next }, api) => ({
       reaches: PERIODS_REACH,
@@ -407,7 +413,7 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'reset_school_periods', {
     title: ['學校節次表改回預設', 'Reset the class periods of a school'],
     description: "Remove a school's own class-period table so that it uses the platform default again.",
-    input: z.object({ school_id: schoolId }),
+    input: () => z.object({ school_id: schoolId }),
     effect: 'publish',
     confirm: async ({ school_id }, api) => ({
       reaches: PERIODS_REACH,
@@ -419,13 +425,13 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'get_default_periods', {
     title: ['預設節次表', 'Default class periods'],
     description: 'Get the platform default class-period table. own=false: the built-in table. Super administrators only.',
-    input: empty,
+    input: () => empty,
     run: async (_args, api) => table(await api.get('/admin/settings/periods')),
   }),
   defineTool(ADMIN, 'set_default_periods', {
     title: ['設定預設節次表', 'Set the default class periods'],
     description: 'Replace the platform default class-period table, used by every school without its own. Super administrators only.',
-    input: z.object({ periods }),
+    input: () => z.object({ periods }),
     effect: 'publish',
     confirm: async ({ periods: next }, api) => ({
       reaches: `Every school without a table of its own. ${PERIODS_REACH}`,
@@ -437,7 +443,7 @@ export const manageTools: Tool[] = [
   defineTool(ADMIN, 'reset_default_periods', {
     title: ['預設節次表改回內建', 'Reset the default class periods'],
     description: 'Remove the platform default class-period table so that the built-in one applies. Super administrators only.',
-    input: empty,
+    input: () => empty,
     effect: 'publish',
     confirm: async (_args, api) => ({
       reaches: `Every school without a table of its own. ${PERIODS_REACH}`,

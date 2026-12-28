@@ -110,15 +110,16 @@ export const activityTools: Tool[] = [
   defineTool('teacher:content', 'create_exam', {
     title: ['建立考卷草稿', 'Create an exam draft'],
     description: `Create an exam as a draft in a course. Every question needs points. Students see nothing until the teacher opens or schedules it. Each call creates a new exam. ${SIZE} ${importing('section')}`,
-    input: z.object({
-      course_id: courseId,
-      title: title.describe('Name of the exam, as students will see it.'),
-      folder_id: folder.optional(),
-      duration_minutes: z.number().int().min(1).max(180).optional().describe('Time limit. Omit for none.'),
-      tags: tags.optional(),
-      settings: examSettings.optional(),
-      questions: z.array(questionInput).min(1).max(100),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        title: title.describe('Name of the exam, as students will see it.'),
+        folder_id: folder.optional(),
+        duration_minutes: z.number().int().min(1).max(180).optional().describe('Time limit. Omit for none.'),
+        tags: tags.optional(),
+        settings: examSettings.optional(),
+        questions: z.array(questionInput).min(1).max(100),
+      }),
     effect: 'create',
     async run({ course_id, duration_minutes, settings, questions, ...rest }, api) {
       const made = await api.post(`/courses/${course_id}/activities`, {
@@ -136,7 +137,7 @@ export const activityTools: Tool[] = [
     title: ['建立互評草稿', 'Create a peer review draft'],
     description:
       'Create a peer review as a draft: students rate groups by the given criteria. The course needs groups before it is opened. Each call creates a new one.',
-    input: z.object({ course_id: courseId, title, folder_id: folder.optional(), mode: peerMode.default('inter'), criteria }),
+    input: () => z.object({ course_id: courseId, title, folder_id: folder.optional(), mode: peerMode.default('inter'), criteria }),
     effect: 'create',
     async run({ course_id, mode, criteria: list, ...rest }, api) {
       const body = { ...rest, kind: 'peer', status: 'draft', peer: { mode, criteria: list } };
@@ -147,21 +148,22 @@ export const activityTools: Tool[] = [
     title: ['修改活動設定', 'Change the settings of an activity'],
     description:
       'Change an activity: name, folder, tags, time limit, how it is answered, exam settings or the criteria of a peer review. Only the given fields change; the questions are changed with edit_questions. Name, folder and tags can always be changed, the rest only before it is opened. It opens nothing.',
-    input: z.object({
-      activity_id: activityId,
-      title: title.optional(),
-      folder_id: folder.nullable().optional().describe('Folder id, from list_folders; null takes it out of its folder.'),
-      tags: tags.optional(),
-      status: z.enum(['draft', 'ready']).optional().describe('ready: complete, and the teacher can open it. Students see neither.'),
-      duration_minutes: z.number().int().min(1).max(180).nullable().optional().describe('Time limit; null removes it.'),
-      answer_mode: z.enum(['individual', 'group']).optional(),
-      anonymous: z.boolean().optional().describe('true hides from everyone who answered what.'),
-      allow_revise: z.boolean().optional().describe('Students may change their answer while it is open.'),
-      show_names: z.boolean().optional().describe('Show names next to written answers on the projector.'),
-      exam_settings: examSettings.optional(),
-      peer_mode: peerMode.optional(),
-      peer_criteria: criteria.optional().describe('Replaces all criteria of the peer review.'),
-    }),
+    input: () =>
+      z.object({
+        activity_id: activityId,
+        title: title.optional(),
+        folder_id: folder.nullable().optional().describe('Folder id, from list_folders; null takes it out of its folder.'),
+        tags: tags.optional(),
+        status: z.enum(['draft', 'ready']).optional().describe('ready: complete, and the teacher can open it. Students see neither.'),
+        duration_minutes: z.number().int().min(1).max(180).nullable().optional().describe('Time limit; null removes it.'),
+        answer_mode: z.enum(['individual', 'group']).optional(),
+        anonymous: z.boolean().optional().describe('true hides from everyone who answered what.'),
+        allow_revise: z.boolean().optional().describe('Students may change their answer while it is open.'),
+        show_names: z.boolean().optional().describe('Show names next to written answers on the projector.'),
+        exam_settings: examSettings.optional(),
+        peer_mode: peerMode.optional(),
+        peer_criteria: criteria.optional().describe('Replaces all criteria of the peer review.'),
+      }),
     effect: 'change',
     async run({ activity_id, duration_minutes, exam_settings, peer_mode, peer_criteria, ...rest }, api) {
       const now = await get(api, activity_id);
@@ -184,17 +186,18 @@ export const activityTools: Tool[] = [
     description:
       'Change, add, remove or reorder the questions of an activity that has not been opened yet. In change only the given fields differ; pictures and parts stay. Once students were given the questions they cannot be edited. ' +
       `${SIZE} ${importing('section')}`,
-    input: z.object({
-      activity_id: activityId,
-      change: z.array(questionChange).max(100).default([]),
-      remove: z.array(z.uuid()).max(100).default([]).describe('Ids of questions to remove.'),
-      add: z
-        .array(questionInput)
-        .max(100)
-        .default([])
-        .describe('New questions, put at the end. One without section joins the part of the question before it; null: in none.'),
-      order: z.array(z.uuid()).max(100).optional().describe('Ids of all questions that stay, in the new order.'),
-    }),
+    input: () =>
+      z.object({
+        activity_id: activityId,
+        change: z.array(questionChange).max(100).default([]),
+        remove: z.array(z.uuid()).max(100).default([]).describe('Ids of questions to remove.'),
+        add: z
+          .array(questionInput)
+          .max(100)
+          .default([])
+          .describe('New questions, put at the end. One without section joins the part of the question before it; null: in none.'),
+        order: z.array(z.uuid()).max(100).optional().describe('Ids of all questions that stay, in the new order.'),
+      }),
     effect: 'change',
     async confirm({ activity_id, ...edits }, api) {
       const now = await get(api, activity_id);
@@ -209,7 +212,7 @@ export const activityTools: Tool[] = [
   defineTool('teacher:content', 'list_question_sources', {
     title: ['可取用題目的課程', 'Courses to take questions from'],
     description: 'List the other courses the user teaches whose questions can be used in this one (add_questions_from_course).',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     run: async ({ course_id }, api) => ({
       results: rows((await api.get(`/courses/${course_id}/question-sources`)).results).map((c) =>
         pick(c, 'id', 'title', 'semester', 'archived'),
@@ -220,14 +223,15 @@ export const activityTools: Tool[] = [
     title: ['從其他課程加入題目', 'Add questions from another course'],
     description:
       'Copy questions, with their pictures, from another course into an activity of this one that has not been opened yet. The source stays as it is. Find the questions with list_activities and get_activity in the source course.',
-    input: z.object({
-      course_id: courseId.describe('The course of the activity that gets the questions.'),
-      activity_id: activityId.describe('The exam or question set that gets them.'),
-      source_course_id: uuid('Course id, from list_question_sources.'),
-      question_ids: z.array(z.uuid()).min(1).max(100).describe('Question ids, from get_activity.'),
-      points: z.number().min(0).max(1000).multipleOf(0.01).optional().describe('For exams: points of each question that had none.'),
-      section: section.optional().describe('Heading of the part they go into. Omitted: the last part; null: none.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId.describe('The course of the activity that gets the questions.'),
+        activity_id: activityId.describe('The exam or question set that gets them.'),
+        source_course_id: uuid('Course id, from list_question_sources.'),
+        question_ids: z.array(z.uuid()).min(1).max(100).describe('Question ids, from get_activity.'),
+        points: z.number().min(0).max(1000).multipleOf(0.01).optional().describe('For exams: points of each question that had none.'),
+        section: section.optional().describe('Heading of the part they go into. Omitted: the last part; null: none.'),
+      }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, activity_id, source_course_id, question_ids }, api) {
@@ -257,19 +261,20 @@ export const activityTools: Tool[] = [
   defineTool('teacher:content', 'duplicate_activity', {
     title: ['複製活動', 'Duplicate an activity'],
     description: 'Make a copy of an activity in the same course, without answers. Students do not see the copy until it is opened.',
-    input: z.object({ activity_id: activityId }),
+    input: () => z.object({ activity_id: activityId }),
     effect: 'create',
     run: async ({ activity_id }, api) => saved(await api.post(`/activities/${activity_id}/duplicate`)),
   }),
   defineTool('teacher:content', 'copy_activities', {
     title: ['複製活動到課程', 'Copy activities between courses'],
     description: 'Copy whole activities, with pictures and without answers, from one course the user teaches into another.',
-    input: z.object({
-      course_id: courseId.describe('The course that gets the copies.'),
-      source_course_id: uuid('The course they are copied from.'),
-      activity_ids: z.array(z.uuid()).min(1).max(100),
-      folder_id: folder.optional().describe('Folder of the receiving course.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId.describe('The course that gets the copies.'),
+        source_course_id: uuid('The course they are copied from.'),
+        activity_ids: z.array(z.uuid()).min(1).max(100),
+        folder_id: folder.optional().describe('Folder of the receiving course.'),
+      }),
     effect: 'create',
     untrusted: true,
     async confirm({ course_id, source_course_id, activity_ids, folder_id }, api) {
@@ -295,7 +300,7 @@ export const activityTools: Tool[] = [
     title: ['刪除活動', 'Delete an activity'],
     description:
       'Delete a question, set, peer review or exam with its answers. It disappears for students too and leaves the statistics and grades. It can be put back for 30 days (restore_deleted), except for some records.',
-    input: z.object({ activity_id: activityId }),
+    input: () => z.object({ activity_id: activityId }),
     effect: 'change',
     async confirm({ activity_id }, api) {
       const now = await get(api, activity_id);
@@ -322,13 +327,14 @@ export const activityTools: Tool[] = [
     title: ['設定開放時間', 'Schedule an activity'],
     description:
       'Set when an activity opens by itself (and closes), move it, or remove the schedule. Only for an activity that is ready. At that time students get it without anybody pressing a button.',
-    input: z.object({
-      activity_id: activityId,
-      open_at: moment('When it opens.')
-        .nullable()
-        .describe('ISO 8601 with an offset, e.g. 2026-09-14T09:00:00+08:00; null removes the schedule.'),
-      close_at: moment('When it closes.').optional(),
-    }),
+    input: () =>
+      z.object({
+        activity_id: activityId,
+        open_at: moment('When it opens.')
+          .nullable()
+          .describe('ISO 8601 with an offset, e.g. 2026-09-14T09:00:00+08:00; null removes the schedule.'),
+        close_at: moment('When it closes.').optional(),
+      }),
     effect: 'publish',
     async confirm({ activity_id, open_at, close_at }, api) {
       const now = await get(api, activity_id);
@@ -355,14 +361,15 @@ export const activityTools: Tool[] = [
     title: ['標記選項的迷思', 'Tag options with misconceptions'],
     description:
       'Note on wrong options which misunderstanding they reveal. Only teachers see it, no score changes, and it works after the question was answered too.',
-    input: z.object({
-      activity_id: activityId,
-      options: z
-        .array(z.object({ option_id: uuid('Option id, from get_activity.'), misconception: z.string().trim().min(1).max(60).nullable() }))
-        .min(1)
-        .max(200)
-        .describe('null removes the note.'),
-    }),
+    input: () =>
+      z.object({
+        activity_id: activityId,
+        options: z
+          .array(z.object({ option_id: uuid('Option id, from get_activity.'), misconception: z.string().trim().min(1).max(60).nullable() }))
+          .min(1)
+          .max(200)
+          .describe('null removes the note.'),
+      }),
     effect: 'change',
     async run({ activity_id, options }, api) {
       const { rev } = await get(api, activity_id);
@@ -374,7 +381,7 @@ export const activityTools: Tool[] = [
     title: ['學習設定與結果', 'Learning settings and results'],
     description:
       'For one choice question: whether students are asked how sure they are and why they chose, which question checks the same idea again, and what came out of it for the class. Never says who wrote what.',
-    input: z.object({ activity_id: activityId }),
+    input: () => z.object({ activity_id: activityId }),
     untrusted: true,
     async run({ activity_id }, api) {
       const [learning, reasons] = await Promise.all([
@@ -395,12 +402,13 @@ export const activityTools: Tool[] = [
     title: ['修改學習設定', 'Change the learning settings'],
     description:
       'For one choice question: ask students how sure they are, ask for a one-line reason, or link a second question that checks the same idea (list_transfer_suggestions). Only the given fields change.',
-    input: z.object({
-      activity_id: activityId,
-      confidence: z.boolean().optional().describe('Ask how sure they are.'),
-      transfer_activity_id: z.uuid().nullable().optional().describe('The question that checks the same idea; null removes the link.'),
-      ask_reason: z.boolean().optional().describe('Ask for a one-line reason.'),
-    }),
+    input: () =>
+      z.object({
+        activity_id: activityId,
+        confidence: z.boolean().optional().describe('Ask how sure they are.'),
+        transfer_activity_id: z.uuid().nullable().optional().describe('The question that checks the same idea; null removes the link.'),
+        ask_reason: z.boolean().optional().describe('Ask for a one-line reason.'),
+      }),
     effect: 'publish',
     async confirm({ activity_id, ...changes }, api) {
       const linked = changes.transfer_activity_id;
@@ -434,7 +442,7 @@ export const activityTools: Tool[] = [
   defineTool('teacher:content', 'list_transfer_suggestions', {
     title: ['適合再驗證的題目', 'Questions to check the idea again'],
     description: 'List questions of the course that check the same idea as this one, to be linked with update_learning_settings.',
-    input: z.object({ activity_id: activityId }),
+    input: () => z.object({ activity_id: activityId }),
     run: async ({ activity_id }, api) => ({
       results: rows((await api.get(`/activities/${activity_id}/transfer/suggestions`)).suggestions).map((s) =>
         pick(s, 'activity_id', 'title', 'shared_misconceptions', 'shared_tags'),
@@ -445,7 +453,7 @@ export const activityTools: Tool[] = [
     title: ['班級信心與答對情況', 'Class confidence and correctness'],
     description:
       'How well the confidence of the class fits its answers, and the questions many got wrong while being sure. Class totals only.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     async run({ course_id }, api) {
       const body = await api.get(`/courses/${course_id}/calibration`);
       return {

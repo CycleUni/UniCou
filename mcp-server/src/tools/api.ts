@@ -120,8 +120,11 @@ export function apiFor(
   scopes: readonly string[],
   clientIp: string | undefined,
   origin: string,
+  /** Resolves to whether the connection may still be used. Reads do not wait for it (mcp.ts throws them away); a change does. */
+  allowed: Promise<boolean>,
 ): ToolApi {
   const call = async (method: McpMethod, path: string, extra: { query?: Record<string, string>; body?: Row; idempotencyKey?: string }) => {
+    if (method !== 'GET' && !(await allowed)) throw new ToolError(CONNECTION.revoked, 'revoked');
     const answer = await ask(gateway.call(ticket, { scopes: [...scopes], method, path, clientIp, ...extra }));
     if (!answer.ok) throw new ToolError(CONNECTION[answer.code], answer.code);
     const { status, body } = answer.data;
@@ -144,6 +147,36 @@ export function apiFor(
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ticket}\n${text}`));
       return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
     },
+  };
+}
+
+/**
+ * The same API, reading each address only once until something is changed. For a call that shows what it is about to do and then does
+ * it: both halves start from the same reads, and the second must act on what the first one showed.
+ */
+export function readingOnce(api: ToolApi): ToolApi {
+  const known = new Map<string, Promise<Row>>();
+  const changed =
+    <A extends unknown[]>(send: (...args: A) => Promise<Row>) =>
+    async (...args: A): Promise<Row> => {
+      try {
+        return await send(...args);
+      } finally {
+        known.clear();
+      }
+    };
+  return {
+    ...api,
+    get(path, query) {
+      const key = JSON.stringify([path, query ?? {}]);
+      const found = known.get(key) ?? api.get(path, query);
+      known.set(key, found);
+      return found;
+    },
+    post: changed((...args: Parameters<ToolApi['post']>) => api.post(...args)),
+    put: changed((...args: Parameters<ToolApi['put']>) => api.put(...args)),
+    patch: changed((...args: Parameters<ToolApi['patch']>) => api.patch(...args)),
+    delete: changed((...args: Parameters<ToolApi['delete']>) => api.delete(...args)),
   };
 }
 

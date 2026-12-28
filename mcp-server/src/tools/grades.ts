@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { localPage, ToolError, type ToolApi } from './api';
 import { namesakes, person } from './common';
 import { activityId, courseId, defineTool, paging, uuid, type Tool } from './define';
-import { everyPage, oneByOne, PEOPLE } from './many';
+import { everyPage, oneByOne, PEOPLE, together } from './many';
 import { pick, row, rows, start, type Row } from './shape';
 
 const itemId = uuid('Question id, from get_activity.');
@@ -48,8 +48,10 @@ interface ExamGrades {
   grades: { user_id: string; score: number | null }[];
 }
 async function examGrades({ activity_id, item_id, grades }: ExamGrades, api: ToolApi) {
-  const activity = await api.get(`/activities/${activity_id}`);
-  const found = await everyPage(api, `/activities/${activity_id}/responses`, { item: item_id });
+  const [activity, found] = await together(
+    api.get(`/activities/${activity_id}`),
+    everyPage(api, `/activities/${activity_id}/responses`, { item: item_id }),
+  );
   const of = matched(grades, found, 'No answer to this question from');
   return {
     activity,
@@ -73,8 +75,10 @@ interface SubmissionGrades {
   grades: { user_id: string; score?: number | null | undefined; feedback?: string | undefined }[];
 }
 async function submissionGrades({ course_id, assignment_id, grades }: SubmissionGrades, api: ToolApi) {
-  const assignment = await assignmentOf(api, course_id, assignment_id);
-  const found = await everyPage(api, `/assignments/${assignment_id}/submissions`);
+  const [assignment, found] = await together(
+    assignmentOf(api, course_id, assignment_id),
+    everyPage(api, `/assignments/${assignment_id}/submissions`),
+  );
   const handedIn = found.filter((s) => s.submitted !== false);
   const of = matched(grades, handedIn, 'Nothing handed in by').map(({ now, ...g }) => ({
     now,
@@ -193,19 +197,20 @@ export const gradeTools: Tool[] = [
     title: ['批改考試作答', 'Grade exam answers'],
     description:
       'Set the score of up to 10 students for one question of a closed exam; call it again for more. For questions graded by hand, and to override an automatic score. If the answer key is wrong for everyone use correct_answer_key instead. Read the answers first with list_activity_responses.',
-    input: z.object({
-      activity_id: activityId,
-      item_id: itemId,
-      grades: z
-        .array(
-          z.object({
-            user_id: studentId,
-            score: z.number().min(0).nullable().describe('null removes the score given by hand; an automatic one comes back.'),
-          }),
-        )
-        .min(1)
-        .max(PEOPLE),
-    }),
+    input: () =>
+      z.object({
+        activity_id: activityId,
+        item_id: itemId,
+        grades: z
+          .array(
+            z.object({
+              user_id: studentId,
+              score: z.number().min(0).nullable().describe('null removes the score given by hand; an automatic one comes back.'),
+            }),
+          )
+          .min(1)
+          .max(PEOPLE),
+      }),
     effect: 'change',
     untrusted: true,
     async confirm(args, api) {
@@ -233,20 +238,21 @@ export const gradeTools: Tool[] = [
     title: ['批改作業', 'Grade submissions'],
     description:
       'Set the score, the feedback or both of up to 10 students for one assignment; call it again for more. What is left out stays as it is. Only for students who handed something in: see list_submissions.',
-    input: z.object({
-      course_id: courseId,
-      assignment_id: uuid('Assignment id, from list_assignments.'),
-      grades: z
-        .array(
-          z.object({
-            user_id: studentId,
-            score: z.number().min(0).nullable().optional().describe('null removes the score.'),
-            feedback: z.string().max(2000).optional().describe('The student reads it. An empty string removes it.'),
-          }),
-        )
-        .min(1)
-        .max(PEOPLE),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        assignment_id: uuid('Assignment id, from list_assignments.'),
+        grades: z
+          .array(
+            z.object({
+              user_id: studentId,
+              score: z.number().min(0).nullable().optional().describe('null removes the score.'),
+              feedback: z.string().max(2000).optional().describe('The student reads it. An empty string removes it.'),
+            }),
+          )
+          .min(1)
+          .max(PEOPLE),
+      }),
     effect: 'change',
     untrusted: true,
     async confirm(args, api) {
@@ -280,11 +286,12 @@ export const gradeTools: Tool[] = [
     title: ['公布作業成績', 'Release assignment scores'],
     description:
       'Show the scores and feedback of an assignment to its students, or hide them again. Showing them notifies the whole class. An exam is released with set_live_options.',
-    input: z.object({
-      course_id: courseId,
-      assignment_id: uuid('Assignment id, from list_assignments.'),
-      released: z.boolean().describe('true shows them, false hides them again.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        assignment_id: uuid('Assignment id, from list_assignments.'),
+        released: z.boolean().describe('true shows them, false hides them again.'),
+      }),
     effect: 'publish',
     async confirm({ course_id, assignment_id, released }, api) {
       const now = await assignmentOf(api, course_id, assignment_id);
@@ -307,7 +314,7 @@ export const gradeTools: Tool[] = [
     title: ['更正紀錄', 'Corrections'],
     description:
       'List the corrections made to the answer key of a closed exam: which question, the key before and after, why, by whom, and whose score changed.',
-    input: z.object({ activity_id: activityId, ...paging }),
+    input: () => z.object({ activity_id: activityId, ...paging }),
     untrusted: true,
     async run({ activity_id, ...page }, api) {
       const { results } = await api.get(`/activities/${activity_id}/corrections`);
@@ -321,12 +328,11 @@ export const gradeTools: Tool[] = [
     title: ['更正答案並重新計分', 'Correct the answer key'],
     description:
       'Correct the answer key of one question of a closed exam and grade everyone again. Students whose score changes are told, with the reason. Cannot be taken back; only another correction changes it again. Give option_ids, accepted_texts or numeric to match the type of the question. Image regions (hotspot) are corrected in UniCou.',
-    input: correctionInput,
+    input: () => correctionInput,
     effect: 'publish',
     untrusted: true,
     async confirm(args, api) {
-      const { preview } = await correction(args, api);
-      const activity = await api.get(`/activities/${args.activity_id}`);
+      const [{ preview }, activity] = await together(correction(args, api), api.get(`/activities/${args.activity_id}`));
       return {
         exam: activity.title,
         question: start(rows(activity.items).find((i) => i.id === args.item_id)?.prompt) ?? `id ${args.item_id}`,
@@ -360,34 +366,35 @@ export const gradeTools: Tool[] = [
     title: ['成績計算方式', 'Grade scheme'],
     description:
       'Get how the course grade is computed: the weight of each component in percent, what being late or on leave counts (percent of present; null leaves the session out), and whether students see their grade.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     run: async ({ course_id }, api) => scheme(await api.get(`/courses/${course_id}/grade-scheme`)),
   }),
   defineTool('teacher:grades', 'update_grade_scheme', {
     title: ['修改成績計算方式', 'Change the grade scheme'],
     description:
       'Change how the course grade is computed, for everyone at once. Only the given fields change; all weights together must be 100. Showing grades to students notifies the class.',
-    input: z.object({
-      course_id: courseId,
-      weights: z
-        .object(
-          Object.fromEntries(WEIGHTS.map((w) => [w, percent.optional()])) as Record<
-            (typeof WEIGHTS)[number],
-            z.ZodOptional<typeof percent>
-          >,
-        )
-        .optional(),
-      late_credit: percent.optional(),
-      leave_credit: percent.nullable().optional().describe('null leaves sessions on leave out of the count.'),
-      visible_to_students: z.boolean().optional(),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        weights: z
+          .object(
+            Object.fromEntries(WEIGHTS.map((w) => [w, percent.optional()])) as Record<
+              (typeof WEIGHTS)[number],
+              z.ZodOptional<typeof percent>
+            >,
+          )
+          .optional(),
+        late_credit: percent.optional(),
+        leave_credit: percent.nullable().optional().describe('null leaves sessions on leave out of the count.'),
+        visible_to_students: z.boolean().optional(),
+      }),
     effect: 'publish',
     async confirm(args, api) {
-      const { now, next } = await schemeAfter(args, api);
+      const [{ now, next }, course] = await together(schemeAfter(args, api), api.get(`/courses/${args.course_id}`));
       const total = Object.values(next.weights).reduce<number>((sum, w) => sum + w, 0);
       if (Object.keys(next.weights).length > 0 && total !== 100) throw new ToolError(`The weights add up to ${total}, not 100.`, 400);
       return {
-        course: (await api.get(`/courses/${args.course_id}`)).title,
+        course: course.title,
         now: scheme(now),
         new: next,
         note: `The grade of every student in the course is computed anew.${
@@ -403,19 +410,20 @@ export const gradeTools: Tool[] = [
   defineTool('teacher:grades', 'get_alert_settings', {
     title: ['學習預警設定', 'Alert settings'],
     description: 'Get the rules by which a course warns its teachers about students: which are on, and their thresholds.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     run: async ({ course_id }, api) => settings(await api.get(`/courses/${course_id}/alert-settings`)),
   }),
   defineTool('teacher:grades', 'update_alert_settings', {
     title: ['修改學習預警設定', 'Change alert settings'],
     description:
       'Change the rules by which a course warns its teachers about students. Only the given fields change. Students are not told. It takes effect with the next daily check.',
-    input: z.object({
-      course_id: courseId,
-      enabled: z.boolean().optional().describe('false turns all warnings of the course off.'),
-      ...rules,
-      department: z.string().trim().max(60).optional().describe('For the statistics of the school. An empty string removes it.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        enabled: z.boolean().optional().describe('false turns all warnings of the course off.'),
+        ...rules,
+        department: z.string().trim().max(60).optional().describe('For the statistics of the school. An empty string removes it.'),
+      }),
     effect: 'change',
     async run({ course_id, enabled, department, ...given }, api) {
       const at = `/courses/${course_id}/alert-settings`;
@@ -434,12 +442,13 @@ export const gradeTools: Tool[] = [
     title: ['學習警示', 'Learning alerts'],
     description:
       'List the warnings about students of a course: which rule was met, the value and its threshold, and how it was handled. By default only those that still apply.',
-    input: z.object({
-      course_id: courseId,
-      status: z.enum(['open', 'cared', 'resolved']).optional(),
-      include_cleared: z.boolean().default(false).describe('true also lists those whose condition no longer applies.'),
-      ...paging,
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        status: z.enum(['open', 'cared', 'resolved']).optional(),
+        include_cleared: z.boolean().default(false).describe('true also lists those whose condition no longer applies.'),
+        ...paging,
+      }),
     untrusted: true,
     async run({ course_id, status, include_cleared, ...page }, api) {
       const { results } = await api.get(`/courses/${course_id}/alerts`, { status, include_cleared: include_cleared ? 1 : undefined });
@@ -450,12 +459,13 @@ export const gradeTools: Tool[] = [
     title: ['處理學習警示', 'Handle a learning alert'],
     description:
       'Set the status or the note of one warning about a student. Only teachers and assistants of the course see both; the student is not told.',
-    input: z.object({
-      course_id: courseId,
-      alert_id: alertId,
-      status: z.enum(['open', 'cared', 'resolved']).optional().describe('cared: someone looked after the student.'),
-      note: z.string().trim().max(1000).optional().describe('Replaces the note. An empty string removes it.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        alert_id: alertId,
+        status: z.enum(['open', 'cared', 'resolved']).optional().describe('cared: someone looked after the student.'),
+        note: z.string().trim().max(1000).optional().describe('Replaces the note. An empty string removes it.'),
+      }),
     effect: 'change',
     untrusted: true,
     async run({ course_id, alert_id, status, note }, api) {
@@ -468,7 +478,7 @@ export const gradeTools: Tool[] = [
     title: ['傳送關懷訊息', 'Send a care message'],
     description:
       'Send a short message to the student of one warning, as a notification from the course. Once per warning. It cannot be taken back, and UniCou keeps no copy of the text.',
-    input: z.object({ course_id: courseId, alert_id: alertId, message: z.string().trim().min(1).max(200) }),
+    input: () => z.object({ course_id: courseId, alert_id: alertId, message: z.string().trim().min(1).max(200) }),
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, alert_id, message }, api) {
@@ -485,17 +495,18 @@ export const gradeTools: Tool[] = [
     title: ['決定預警名單', 'Decide on an early warning'],
     description:
       "Record the teacher's decision on one student suggested by get_early_warning: on the list, not on it, or undecided. Only for a decision the user made. Nothing is sent to the student or the school.",
-    input: z.object({
-      course_id: courseId,
-      user_id: studentId,
-      decision: z.enum(['confirmed', 'excluded', 'undecided']),
-      note: z
-        .string()
-        .trim()
-        .max(500)
-        .optional()
-        .describe('Omit to keep the note. An empty string removes it. excluded always removes it.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        user_id: studentId,
+        decision: z.enum(['confirmed', 'excluded', 'undecided']),
+        note: z
+          .string()
+          .trim()
+          .max(500)
+          .optional()
+          .describe('Omit to keep the note. An empty string removes it. excluded always removes it.'),
+      }),
     effect: 'change',
     untrusted: true,
     async run({ course_id, user_id, decision, note }, api) {

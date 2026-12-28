@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { McpScope } from '../../../api/src/mcp/contract';
 import type { Locale } from '../i18n';
-import type { ToolApi } from './api';
+import { readingOnce, type ToolApi } from './api';
 import { AskPerson, question } from './person';
 import { DEFAULT_LIMIT, MAX_LIMIT, type Row } from './shape';
 
@@ -11,7 +11,8 @@ export interface Tool {
   scopes: readonly McpScope[];
   title: Record<Locale, string>;
   description: string;
-  input: z.ZodObject;
+  /** Built when it is first read: a new isolate would otherwise spend its first request on the schemas of every tool. */
+  readonly input: z.ZodObject;
   /**
    * `read` changes nothing, `create` adds something only this person sees, `change` edits or deletes what is there, `publish` reaches
    * other people at once.
@@ -42,10 +43,11 @@ async function confirmed<A extends Row>(
   name: string,
   title: Record<Locale, string>,
   { confirm, ...args }: A & { confirm?: string },
-  api: ToolApi,
+  given: ToolApi,
   about: (args: A, api: ToolApi) => Promise<Row>,
   run: (args: A, api: ToolApi) => Promise<Row>,
 ): Promise<Row> {
+  const api = readingOnce(given);
   const will = await about(args as unknown as A, api);
   const code = await api.seal(JSON.stringify([name, args, will]));
   const { person } = api;
@@ -72,7 +74,8 @@ export function defineTool<S extends z.ZodObject>(
   tool: {
     title: [zh: string, en: string];
     description: string;
-    input: S;
+    /** A function, so that only the tools a request uses build theirs. */
+    input: () => S;
     effect?: Tool['effect'];
     /** The answer holds text that people typed. */
     untrusted?: true;
@@ -85,13 +88,16 @@ export function defineTool<S extends z.ZodObject>(
   },
 ): Tool {
   const { confirm } = tool;
+  let input: z.ZodObject | undefined;
   const title = { 'zh-TW': tool.title[0], en: tool.title[1] };
   return {
     name,
     scopes: typeof scopes === 'string' ? [scopes] : scopes,
     title,
     description: tool.description + (tool.untrusted ? UNTRUSTED : ''),
-    input: confirm === undefined ? tool.input : tool.input.extend({ confirm: CONFIRM }),
+    get input() {
+      return (input ??= confirm === undefined ? tool.input() : tool.input().extend({ confirm: CONFIRM }));
+    },
     effect: tool.effect ?? 'read',
     // The SDK has parsed the arguments with this very schema.
     run: (args, api) =>

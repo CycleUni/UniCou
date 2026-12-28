@@ -1178,13 +1178,17 @@ const folderCols = {
   created_at: folders.createdAt,
 };
 
-export async function listFolders(env: Env, cid: string) {
-  const results = await createDb(env.UNICOU_DB)
-    .select(folderCols)
-    .from(folders)
-    .where(and(eq(folders.courseId, cid), isNull(folders.deletedAt)))
-    .orderBy(asc(folders.sort), asc(folders.createdAt), asc(folders.id));
-  return results.map(toFolderJson);
+export function foldersRead(db: Database, cid: string) {
+  return read(
+    [
+      db
+        .select(folderCols)
+        .from(folders)
+        .where(and(eq(folders.courseId, cid), isNull(folders.deletedAt)))
+        .orderBy(asc(folders.sort), asc(folders.createdAt), asc(folders.id)),
+    ],
+    ([results]) => results.map(toFolderJson),
+  );
 }
 
 export async function createFolder(env: Env, cid: string, input: { name: string; sort?: number | undefined }) {

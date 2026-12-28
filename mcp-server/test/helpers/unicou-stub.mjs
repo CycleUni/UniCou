@@ -2,6 +2,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 
 const users = new Map();
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const settings = { enabled: true, adminPasskeyRequired: true };
 const of = (id) => {
   if (!users.has(id)) users.set(id, { kinds: ['student'], answers: {}, routes: {}, log: [] });
@@ -42,9 +43,18 @@ export class McpGateway extends WorkerEntrypoint {
       expiresAt: Math.floor(Date.now() / 1000) + ttl,
     });
   }
-  check(ticket) {
+  // `checkAfter: 'call'`: answers only once a call has come in as well (unavailable after 2 s without one); a number: after so many ms.
+  async check(ticket) {
     const id = ticket.split(':')[1];
-    return result(of(id), 'check', { userId: id });
+    const user = of(id);
+    const after = user.answers.checkAfter;
+    if (typeof after === 'number') await wait(after);
+    if (after === 'call') {
+      const called = () => user.log.some((e) => e.rpc === 'call');
+      for (let i = 0; i < 100 && !called(); i++) await wait(20);
+      if (!called()) return { ok: false, code: 'unavailable' };
+    }
+    return result(user, 'check', { userId: id });
   }
   renew(ticket) {
     const [name, id] = ticket.split(':');
