@@ -15,9 +15,16 @@ import 'demo_world.dart';
 /// people, demo_fixtures.dart; in English through demo_english.dart), fills in the rest of the App (demo_world.dart)
 /// and delegates live class state to [DemoWorld.liveDesk]. Nothing leaves the page; a reload starts over.
 class DemoBackend {
-  DemoBackend({Random? random, DateTime Function()? clock, this.english = false, this.student = false})
-    : _random = random ?? Random(),
-      _clock = clock ?? DateTime.now {
+  DemoBackend({
+    Random? random,
+    DateTime Function()? clock,
+    this.english = false,
+    this.student = false,
+    Uri? page,
+    bool inSeb = false,
+    bool inTakeATest = false,
+  }) : _random = random ?? Random(),
+       _clock = clock ?? DateTime.now {
     final data = jsonDecode(demoFixturesJson) as Map<String, dynamic>;
     _shift = _now() - (data['recorded_at'] as num).toInt();
     _routes = (data['routes'] as Map<String, dynamic>).map((k, v) => MapEntry(k, _shifted(v)));
@@ -25,7 +32,17 @@ class DemoBackend {
       for (final r in _list(_route('GET /attendance/$recordedSheetId/records?limit=100')?['results']))
         {'user_id': r['user_id'], 'display_name': r['display_name'], 'student_no': r['student_no'], 'seat_no': r['seat_no']},
     ];
-    world = DemoWorld(en: english, student: student, now: _now, recorded: _recorded, roster: _roster, random: _random)..push = _pushTo;
+    world = DemoWorld(
+      en: english,
+      student: student,
+      page: page ?? Uri.parse('https://demo.invalid/demo/'),
+      inSeb: inSeb,
+      inTakeATest: inTakeATest,
+      now: _now,
+      recorded: _recorded,
+      roster: _roster,
+      random: _random,
+    )..push = _pushTo;
     world.liveDesk.projectorScreens = _projectorScreens;
   }
 

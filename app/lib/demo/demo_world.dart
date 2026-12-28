@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'demo_backend.dart';
+import 'demo_exams.dart';
 
 part 'world/courses.dart';
+part 'world/exams.dart';
 part 'world/live.dart';
 part 'world/work.dart';
 
@@ -23,8 +25,17 @@ class DemoRequest {
 /// Everything the recording (demo_fixtures.dart) does not hold: the rest of the App's reads, and the changes the demo
 /// keeps in memory. All of it is made up; times are relative to now, terms follow the calendar.
 class DemoWorld {
-  DemoWorld({required this.en, required this.student, required this.now, required this.recorded, required this.roster, Random? random})
-    : random = random ?? Random() {
+  DemoWorld({
+    required this.en,
+    required this.student,
+    required this.page,
+    required this.inSeb,
+    required this.inTakeATest,
+    required this.now,
+    required this.recorded,
+    required this.roster,
+    Random? random,
+  }) : random = random ?? Random() {
     _build();
   }
 
@@ -32,6 +43,11 @@ class DemoWorld {
 
   /// `?as=student`: the same course from a student's side.
   final bool student;
+
+  /// The demo's own address, and whether it is open in Safe Exam Browser or Take a Test.
+  final Uri page;
+  final bool inSeb;
+  final bool inTakeATest;
   final int Function() now;
 
   /// The recorded answer of `GET <path>` ([DemoBackend]), a fresh copy; null when there is none.
@@ -46,6 +62,7 @@ class DemoWorld {
   late final _courseDesk = _CourseDesk(this);
   late final liveDesk = LiveDesk._(this);
   late final _workDesk = _WorkDesk(this);
+  late final _examDesk = _ExamDesk(this);
 
   /// The students of each course, as `GET /courses/:cid/members` lists them: the one place that says who is in a course.
   final members = <String, List<DemoJson>>{};
@@ -528,6 +545,7 @@ class DemoWorld {
       },
     ];
     _buildActivities();
+    _examDesk.seed();
     _buildSets();
     _buildAiChanges();
   }
@@ -1193,7 +1211,7 @@ class DemoWorld {
 
   /// `METHOD /path/:id` → its answer. First match wins.
   late final Map<String, DemoHandler> routes = () {
-    final desks = {..._courseDesk.routes, ...liveDesk.routes, ..._workDesk.routes};
+    final desks = {..._courseDesk.routes, ...liveDesk.routes, ..._workDesk.routes, ..._examDesk.routes};
     return {
       ...desks,
       for (final e in _base.entries)
@@ -2054,9 +2072,7 @@ class DemoWorld {
     'PUT /activities/:id/seb/template',
     'DELETE /activities/:id/seb/template',
     'PUT /activities/:id/seb/exempt/:uid',
-    'POST /activities/:id/seb/launch',
     'POST /activities/:id/seb/short-code',
-    'POST /activities/:id/take-a-test/launch',
     'PUT /activities/:id/live-activity/:token',
     'DELETE /activities/:id/live-activity/:token',
     'POST /courses/:cid/gradebook/inspect',
