@@ -18,6 +18,10 @@
   "groupExam": "考試",
   "groupFile": "檔案",
   "exportMenu": "匯出",
+  "mediaReload": "重新載入圖片",
+  "@mediaReload": {
+    "description": "Button in place of a picture that did not load"
+  },
   "retry": "重試",
   "loading": "載入中…",
   "empty": "目前沒有資料",

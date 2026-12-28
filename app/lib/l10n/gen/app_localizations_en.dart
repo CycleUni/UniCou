@@ -46,6 +46,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportMenu => 'Export';
 
   @override
+  String get mediaReload => 'Reload picture';
+
+  @override
   String get retry => 'Retry';
 
   @override

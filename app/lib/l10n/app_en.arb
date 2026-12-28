@@ -12,6 +12,7 @@
   "groupExam": "Exam",
   "groupFile": "Files",
   "exportMenu": "Export",
+  "mediaReload": "Reload picture",
   "retry": "Retry",
   "loading": "Loading…",
   "empty": "No data",

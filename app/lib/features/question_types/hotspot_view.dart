@@ -44,6 +44,11 @@ class HotspotImage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final bytes = ref.watch(mediaBytesProvider(fileId));
+    if (MediaReload.offeredFor(bytes)) {
+      return Center(
+        child: MediaReload(fileId: fileId, label: l10n.hotspotImageLabel, onTap: () => ref.invalidate(mediaBytesProvider(fileId))),
+      );
+    }
     final data = bytes.value;
     final c = context.appColors;
     if (data == null || data.isEmpty) {

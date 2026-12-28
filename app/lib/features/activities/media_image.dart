@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
+import '../../core/network/retry_policy.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -102,8 +103,20 @@ void forgetMedia(WidgetRef ref, Iterable<String> fileIds) {
   PaintingBinding.instance.imageCache.clear();
 }
 
+/// Whether a tap may bring a picture that failed with [error]. Not one that is not there or not this person's.
+bool _mayLoadLater(Object? error) => error is AppError && (isTransient(error) || (error.status ?? 0) >= 500);
+
+/// The app's own policy ([appRetry]), but "too many requests" is waited out for up to a minute, which is the limit's window: the
+/// pages of an exam load all their pictures at once, and nothing else would ask for the ones refused.
+Duration? _retryPicture(int count, Object error) {
+  final asked = error is AppError && error.isThrottled ? error.retryAfter : null;
+  if (asked == null || asked <= autoRetryMaxWait) return appRetry(count, error);
+  final again = count < autoRetryDelays.length && asked <= const Duration(minutes: 1) && autoRetryAllowed();
+  return again ? withJitter(asked) : null;
+}
+
 /// Bytes of an uploaded image keyed by [fileId] so different widgets for the same file share one request.
-/// No automatic retry: a missing / expired file stays a placeholder instead of hammering the server.
+/// Tried again by itself ([_retryPicture]), then on a tap ([MediaReload]).
 final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>((ref, fileId) async {
   final cache = ref.watch(_mediaMemoryCacheProvider);
   final cached = cache.getBytes(fileId);
@@ -113,7 +126,7 @@ final mediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>(
   final data = await _fromHint(ref, cache, repo, fileId) ?? await repo.download(fileId);
   cache.putBytes(fileId, data);
   return data;
-}, retry: (_, _) => null);
+}, retry: _retryPicture);
 
 /// A picture of a shared question set, which only its link opens. Kept like the others: the server limits how often a
 /// picture is asked for, and a long list builds its rows again while scrolling.
@@ -132,7 +145,61 @@ final sharedMediaBytesProvider = FutureProvider.autoDispose.family<Uint8List, ({
   }
   cache.putBytes(at.fileId, data);
   return data;
-}, retry: (_, _) => null);
+}, retry: _retryPicture);
+
+/// In place of a picture that did not load, once it is not tried by itself any more: a tap loads it.
+class MediaReload extends StatelessWidget {
+  const MediaReload({super.key, required this.fileId, required this.onTap, this.height = 160, this.label});
+
+  final String fileId;
+  final double height;
+  final VoidCallback onTap;
+
+  /// What the picture shows, for a screen reader.
+  final String? label;
+
+  /// Whether the picture of [bytes] failed for good, in a way that a tap may mend.
+  static bool offeredFor(AsyncValue<Uint8List> bytes) => !bytes.isLoading && _mayLoadLater(bytes.error);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final large = height >= 96;
+    return UTappable(
+      key: ValueKey('media-reload-$fileId'),
+      onTap: onTap,
+      tooltip: large ? null : l10n.mediaReload,
+      semanticLabel: '${label ?? l10n.mediaImageLabel}: ${l10n.mediaReload}',
+      excludeChildSemantics: true,
+      builder: (_, _) => Container(
+        height: height,
+        width: height,
+        padding: large ? const EdgeInsets.all(8) : null,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(AppRadius.card)),
+        child: large
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(AppIcons.refreshCw, color: scheme.onSurfaceVariant),
+                  const SizedBox(height: 4),
+                  Flexible(
+                    child: Text(
+                      l10n.mediaReload,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 3,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              )
+            : Icon(AppIcons.refreshCw, size: 20, color: scheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
 
 /// An uploaded image (question / option media, image answers), loaded through the authorised download path.
 class MediaImage extends ConsumerWidget {
@@ -181,7 +248,11 @@ class MediaImage extends ConsumerWidget {
     }
     ref.read(_mediaMemoryCacheProvider).registerUrlHint(fileId, url);
     final token = shareToken;
-    final bytes = ref.watch(token == null ? mediaBytesProvider(fileId) : sharedMediaBytesProvider((token: token, fileId: fileId)));
+    final provider = token == null ? mediaBytesProvider(fileId) : sharedMediaBytesProvider((token: token, fileId: fileId));
+    final bytes = ref.watch(provider);
+    if (MediaReload.offeredFor(bytes)) {
+      return MediaReload(fileId: fileId, height: height, label: label, onTap: () => ref.invalidate(provider));
+    }
     final scheme = Theme.of(context).colorScheme;
     final placeholder = Container(
       height: height,
