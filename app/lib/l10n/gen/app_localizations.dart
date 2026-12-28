@@ -1463,6 +1463,12 @@ abstract class AppLocalizations {
   /// **'清除示範資料並重新開始'**
   String get demoStartOver;
 
+  /// No description provided for @examTryAsStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'以學生身分試考'**
+  String get examTryAsStudent;
+
   /// No description provided for @logoutAll.
   ///
   /// In zh, this message translates to:

@@ -8,12 +8,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/theme/web_fonts.dart';
 import 'demo/demo_app.dart';
+import 'demo/demo_exams.dart';
+import 'demo/demo_page_native.dart' if (dart.library.js_interop) 'demo/demo_page_web.dart';
+import 'features/seb/seb_env_stub.dart' if (dart.library.js_interop) 'features/seb/seb_env_web.dart' as env;
 
 /// The help centre's "立刻體驗" build (`flutter build web -t lib/main_demo.dart`): the real App against
 /// an in-memory course with made-up people (lib/demo/). It never calls unicou.app's API, CycleUni's sign-in or any
 /// database, sends no analytics, and forgets everything on reload. `?lang=en` picks English; the hash picks the
 /// page, e.g. `#/courses/<id>/attendance`; `?banner=0` hides the 示範模式 strip (screenshots, embeds that say so);
-/// `?as=student` shows the student's side.
+/// `?as=student` shows the student's side; `?exam=fullscreen|tat|seb` (`-en` for English) starts a student on that exam;
+/// `?quit=seb` (`-en`) is where Safe Exam Browser's settings file ends.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Saved settings live in memory too: the demo shares unicou.app's origin, so the real App's localStorage
@@ -23,8 +27,17 @@ Future<void> main() async {
   LucideIcons.forceCompileTimeTreeShaking();
   final cjkFont = kIsWeb ? loadWebCjkFont() : null;
   final query = Uri.base.queryParameters;
-  final app = await demoApp(demoBackendFor(query), query: query, staticFile: _staticFile);
+  final start = demoStartPath(Uri.base);
+  final backend = demoBackendFor(
+    query,
+    // Without the query and fragment.
+    page: Uri.base.resolve(Uri.base.path),
+    inSeb: env.inSafeExamBrowser(),
+    inTakeATest: env.inTakeATest(),
+  );
+  final app = await demoApp(backend, query: query, opened: start ?? Uri.base.fragment, staticFile: _staticFile);
   await cjkFont;
+  if (start != null) startAt(start);
   runApp(app);
   if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(loadDeferredWebFonts()));
 }

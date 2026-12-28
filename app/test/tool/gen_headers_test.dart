@@ -111,6 +111,7 @@ void main() {
     }
     expect(h, contains('X-Robots-Tag: noindex'));
     expect(h, contains('/demo/main.dart.wasm\n  Cache-Control: no-cache'));
+    expect(h, contains('/demo/seb/*\n  Content-Type: application/seb\n  Cache-Control: no-cache'));
     expect(h, isNot(contains('immutable')));
   });
 }

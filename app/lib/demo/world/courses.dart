@@ -560,7 +560,7 @@ class _CourseDesk {
         'status': 'done',
         'course': w._detail(course),
         'copied': {'folders': copiedFolders, 'activities': copiedActivities, 'assignments': 0, 'files': 0, 'files_missing': 0},
-        'seb_not_copied': 0,
+        'seb_not_copied': srcActivities.where((a) => DemoExam.byId(a['id'] as String)?.locked ?? false).length,
       },
     );
   }

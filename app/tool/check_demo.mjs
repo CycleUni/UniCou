@@ -123,6 +123,10 @@ for (const [name, query, to] of [
   ['enrolment', '', `${course}/roster/enrolment`],
   ['nobanner', '&banner=0', `${course}/live`],
   ['exam', '&as=student', `${course}/exam/${exam}`],
+  // The three exams with their own security, by the address alone (the demo goes to the page itself).
+  ['try-fullscreen', '&exam=fullscreen', ''],
+  ['try-tat', '&exam=tat', ''],
+  ['try-seb', '&exam=seb', ''],
 ]) {
   for (const lang of ['zh', 'en']) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -130,9 +134,11 @@ for (const [name, query, to] of [
     page.on('request', (q) => !/^(blob|data):/.test(q.url()) && !q.url().startsWith(`${origin}/demo/`) && bad(`request ${q.url()}`));
     page.on('pageerror', (e) => bad(`uncaught ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && bad(`console ${m.text().slice(0, 300)}`));
-    await page.goto(`${origin}/demo/?lang=${lang}${query}#${to}`);
+    await page.goto(`${origin}/demo/?lang=${lang}${query}${to && `#${to}`}`);
     await page.waitForSelector('#splash', { state: 'detached', timeout: 60000 });
     await page.waitForTimeout(3000);
+    const landed = await page.evaluate(() => location.hash);
+    if (name.startsWith('try-') && !landed.endsWith(`/exam/demo-exam-${name.slice(4)}`)) bad(`landed on ${landed}`);
     const first = await page.screenshot();
     await page.waitForTimeout(250);
     if (!first.equals(await page.screenshot())) bad('still moving after three seconds');

@@ -3223,7 +3223,11 @@ class LiveDesk {
         'devices': state == 'not_entered'
             ? <Object>[]
             : [
-                {'client': 'web', 'os': 'macOS', 'browser': 'Chrome'},
+                // Take a Test is a Windows program, built on Edge.
+                if (id == DemoExam.tat.id)
+                  {'client': 'web', 'os': 'windows', 'browser': 'edge'}
+                else
+                  {'client': 'web', 'os': 'macOS', 'browser': 'Chrome'},
               ],
         'leave_count': leaves.length,
         'suspicious_count': susp,

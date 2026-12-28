@@ -712,6 +712,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get demoStartOver => 'Clear demo data and start over';
 
   @override
+  String get examTryAsStudent => 'Try as a student';
+
+  @override
   String get logoutAll => 'Sign out of all devices';
 
   @override
