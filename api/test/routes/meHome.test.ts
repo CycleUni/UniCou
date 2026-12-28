@@ -248,6 +248,8 @@ describe('GET /me/home', () => {
     const lc = await liveCourse(1);
     const s = lc.students[0];
     if (!s) throw new Error('fixture');
+    const second = await createCourse(lc.teacher);
+    await addMember(second, s, 'student', 1);
     const ids: string[] = [];
     for (const title of ['first', 'second', 'third']) {
       const r = await call('POST', `/courses/${lc.cid}/announcements`, { body: { title, body: '' }, headers: lc.staffHeaders });
@@ -269,6 +271,18 @@ describe('GET /me/home', () => {
     expect(h.unread_count).toBe(2);
     expect(h.course_unread).toEqual({ [lc.cid]: 2 }); // per course: where the course list's badges start
     expect(h.has_unread).toBe(true); // the announcements also landed in the notification inbox
+
+    await call('POST', `/courses/${second}/announcements`, { body: { title: 'other', body: '' }, headers: lc.staffHeaders });
+    const batches: string[] = [];
+    setQueryProbe({ query: () => undefined, batch: (_, sql) => batches.push(sql) });
+    try {
+      expect(await home(s)).toMatchObject({ unread_count: 3, course_unread: { [lc.cid]: 2, [second]: 1 } });
+    } finally {
+      setQueryProbe(undefined);
+    }
+    // Counted once: the total is the sum of the courses.
+    const unread = batches.join(';\n').match(/count\(\*\)[^;]*? from "announcements"/gi);
+    expect(unread).toHaveLength(1);
   });
 
   it('todo (student): published, still open, not yet submitted; soonest first, no due date last', async () => {
