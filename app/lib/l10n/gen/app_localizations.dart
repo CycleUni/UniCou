@@ -89,12 +89,6 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('zh'), Locale('zh', 'TW')];
 
-  /// Application name
-  ///
-  /// In zh, this message translates to:
-  /// **'UniCou'**
-  String get appTitle;
-
   /// Alternative text for an uploaded image without a more specific label
   ///
   /// In zh, this message translates to:
@@ -1319,12 +1313,6 @@ abstract class AppLocalizations {
   /// **'帳號至少需要保留一種登入方式'**
   String get err_auth_errLastSignInMethod;
 
-  /// No description provided for @err_auth_errMergeSharedCourse.
-  ///
-  /// In zh, this message translates to:
-  /// **'兩個帳號在同一門課程中，請重新合併一次'**
-  String get err_auth_errMergeSharedCourse;
-
   /// No description provided for @err_auth_errMergeRoleConflict.
   ///
   /// In zh, this message translates to:
@@ -1342,12 +1330,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'另一個帳號已被停權或停用，不能合併；請先由管理員處理'**
   String get err_auth_errMergeSuspended;
-
-  /// No description provided for @err_auth_errMergeProviderConflict.
-  ///
-  /// In zh, this message translates to:
-  /// **'兩個帳號各自連結了不同的同類登入方式，請先解除其中一個'**
-  String get err_auth_errMergeProviderConflict;
 
   /// No description provided for @err_auth_errMergeTokenInvalid.
   ///
@@ -1745,12 +1727,6 @@ abstract class AppLocalizations {
   /// **'課程說明'**
   String get courseFieldDescription;
 
-  /// No description provided for @courseFieldRole.
-  ///
-  /// In zh, this message translates to:
-  /// **'身分'**
-  String get courseFieldRole;
-
   /// No description provided for @courseRoleOwner.
   ///
   /// In zh, this message translates to:
@@ -2050,12 +2026,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'作答結果'**
   String get hubActivityResults;
-
-  /// No description provided for @hubMyStats.
-  ///
-  /// In zh, this message translates to:
-  /// **'我的統計'**
-  String get hubMyStats;
 
   /// No description provided for @hubMyAttendance.
   ///
@@ -4199,18 +4169,6 @@ abstract class AppLocalizations {
   /// **'我的繳交'**
   String get hwMySubmission;
 
-  /// No description provided for @hwUpload.
-  ///
-  /// In zh, this message translates to:
-  /// **'上傳作業'**
-  String get hwUpload;
-
-  /// No description provided for @hwReupload.
-  ///
-  /// In zh, this message translates to:
-  /// **'重新上傳'**
-  String get hwReupload;
-
   /// No description provided for @hwReuploadHint.
   ///
   /// In zh, this message translates to:
@@ -4426,12 +4384,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{count} 個檔案'**
   String hwFileCount(int count);
-
-  /// No description provided for @hwSubmitRetry.
-  ///
-  /// In zh, this message translates to:
-  /// **'重新繳交'**
-  String get hwSubmitRetry;
 
   /// No description provided for @hwScored.
   ///
@@ -5009,18 +4961,6 @@ abstract class AppLocalizations {
   /// **'人數超過上限'**
   String get v_group_validation_tooManyMembers;
 
-  /// No description provided for @v_roster_validation_emailDomainInvalid.
-  ///
-  /// In zh, this message translates to:
-  /// **'Email 網域格式不正確'**
-  String get v_roster_validation_emailDomainInvalid;
-
-  /// No description provided for @v_roster_validation_emailDomainRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'只有學號時請填寫 Email 網域'**
-  String get v_roster_validation_emailDomainRequired;
-
   /// No description provided for @v_roster_validation_groupNameTooLong.
   ///
   /// In zh, this message translates to:
@@ -5398,30 +5338,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'僅主授教師可執行此操作。'**
   String get err_courses_errPrimaryOnly;
-
-  /// No description provided for @tasTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'助教'**
-  String get tasTitle;
-
-  /// No description provided for @tasIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。'**
-  String get tasIntro;
-
-  /// No description provided for @tasEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'尚無助教'**
-  String get tasEmpty;
-
-  /// No description provided for @taInvite.
-  ///
-  /// In zh, this message translates to:
-  /// **'邀請助教'**
-  String get taInvite;
 
   /// No description provided for @taInvited.
   ///
@@ -6262,12 +6178,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{count, plural, other{{count} 位成員已離開}}'**
   String rosterLiveRemoved(int count);
-
-  /// No description provided for @rosterLiveChanged.
-  ///
-  /// In zh, this message translates to:
-  /// **'名單已更新'**
-  String get rosterLiveChanged;
 
   /// No description provided for @hwFilesStale.
   ///
@@ -8765,12 +8675,6 @@ abstract class AppLocalizations {
   /// **'你已有一筆審核中的教師申請，請等候結果或先撤回'**
   String get err_users_errTeacherApplicationPending;
 
-  /// No description provided for @err_users_errTeacherApplicationRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'轉為教師帳號需要申請並經審核，請填寫教師申請'**
-  String get err_users_errTeacherApplicationRequired;
-
   /// No description provided for @v_users_validation_usernameFormat.
   ///
   /// In zh, this message translates to:
@@ -8963,12 +8867,6 @@ abstract class AppLocalizations {
   /// **'當天沒有課程'**
   String get timetableDayEmpty;
 
-  /// No description provided for @timetableNow.
-  ///
-  /// In zh, this message translates to:
-  /// **'現在'**
-  String get timetableNow;
-
   /// No description provided for @meetingsTitle.
   ///
   /// In zh, this message translates to:
@@ -9022,12 +8920,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'清單已更新'**
   String get liveListUpdated;
-
-  /// No description provided for @meetingWeekday.
-  ///
-  /// In zh, this message translates to:
-  /// **'星期'**
-  String get meetingWeekday;
 
   /// No description provided for @meetingLocation.
   ///
@@ -9214,12 +9106,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'從學校預設帶入'**
   String get periodsFromSchool;
-
-  /// No description provided for @periodsFromBuiltin.
-  ///
-  /// In zh, this message translates to:
-  /// **'從內建表帶入'**
-  String get periodsFromBuiltin;
 
   /// No description provided for @periodsSaved.
   ///
@@ -9509,12 +9395,6 @@ abstract class AppLocalizations {
   /// **'開放中'**
   String get homeOpenNoTimer;
 
-  /// No description provided for @homeClassStartsIn.
-  ///
-  /// In zh, this message translates to:
-  /// **'{n} 分鐘後開始'**
-  String homeClassStartsIn(int n);
-
   /// No description provided for @homeClassStartsInBig.
   ///
   /// In zh, this message translates to:
@@ -9707,12 +9587,6 @@ abstract class AppLocalizations {
   /// **'已退出課程'**
   String get courseLeft;
 
-  /// No description provided for @courseMenu.
-  ///
-  /// In zh, this message translates to:
-  /// **'課程選單'**
-  String get courseMenu;
-
   /// No description provided for @courseArchived.
   ///
   /// In zh, this message translates to:
@@ -9821,12 +9695,6 @@ abstract class AppLocalizations {
   /// **'使用{school}帳號登入'**
   String schoolAccountSignIn(String school);
 
-  /// No description provided for @appleContinue.
-  ///
-  /// In zh, this message translates to:
-  /// **'透過 Apple 繼續'**
-  String get appleContinue;
-
   /// No description provided for @googleSignIn.
   ///
   /// In zh, this message translates to:
@@ -9898,12 +9766,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。'**
   String get reauthIntro;
-
-  /// No description provided for @reauthWithGoogle.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用 Google 驗證'**
-  String get reauthWithGoogle;
 
   /// No description provided for @accountWindowBlocked.
   ///
@@ -12119,18 +11981,6 @@ abstract class AppLocalizations {
   /// **'本題 {n} 份作答'**
   String liveItemAnswered(int n);
 
-  /// No description provided for @liveItemKeysHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'← → 切換題目'**
-  String get liveItemKeysHint;
-
-  /// No description provided for @examMonitorNotice.
-  ///
-  /// In zh, this message translates to:
-  /// **'本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間、是否在多台裝置開啟，以及裝置類型（只記平台與瀏覽器種類），供教師參考；不會因此自動交卷或扣分。'**
-  String get examMonitorNotice;
-
   /// No description provided for @examMonitorTitle.
   ///
   /// In zh, this message translates to:
@@ -12155,18 +12005,6 @@ abstract class AppLocalizations {
   /// **'可疑 {n} 次'**
   String examMonitorSuspiciousTotal(int n);
 
-  /// No description provided for @examMonitorStudentsRecorded.
-  ///
-  /// In zh, this message translates to:
-  /// **'{n} 人有紀錄'**
-  String examMonitorStudentsRecorded(int n);
-
-  /// No description provided for @examMonitorMultiDeviceStudents.
-  ///
-  /// In zh, this message translates to:
-  /// **'多裝置 {n} 人'**
-  String examMonitorMultiDeviceStudents(int n);
-
   /// No description provided for @examMonitorLeft.
   ///
   /// In zh, this message translates to:
@@ -12184,24 +12022,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'可疑'**
   String get examMonitorSuspicious;
-
-  /// No description provided for @examMonitorAwayLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開中'**
-  String get examMonitorAwayLabel;
-
-  /// No description provided for @examMonitorFeed.
-  ///
-  /// In zh, this message translates to:
-  /// **'即時動態'**
-  String get examMonitorFeed;
-
-  /// No description provided for @examMonitorByStudent.
-  ///
-  /// In zh, this message translates to:
-  /// **'依學生'**
-  String get examMonitorByStudent;
 
   /// No description provided for @examMonitorEmpty.
   ///
@@ -12629,12 +12449,6 @@ abstract class AppLocalizations {
   /// **'累計離開'**
   String get examMonitorColAway;
 
-  /// No description provided for @examMonitorColDevices.
-  ///
-  /// In zh, this message translates to:
-  /// **'裝置數'**
-  String get examMonitorColDevices;
-
   /// No description provided for @examMonitorDeviceTime.
   ///
   /// In zh, this message translates to:
@@ -12682,12 +12496,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此學生已交卷，且本考試不允許修改答案，無法再延長作答時間。'**
   String get err_exam_errAlreadySubmitted;
-
-  /// No description provided for @err_exam_errAppUpdateRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'這份考卷需要較新版本的 App，請更新後再開啟'**
-  String get err_exam_errAppUpdateRequired;
 
   /// No description provided for @err_exam_errEverRevealed.
   ///
@@ -13205,24 +13013,6 @@ abstract class AppLocalizations {
   /// **'我的考卷補考開始'**
   String get notifyExamMakeup;
 
-  /// No description provided for @appUpdateTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'需要更新 App'**
-  String get appUpdateTitle;
-
-  /// No description provided for @appUpdateMessage.
-  ///
-  /// In zh, this message translates to:
-  /// **'這份考卷需要較新版本的 App。請到商店更新後再開啟。'**
-  String get appUpdateMessage;
-
-  /// No description provided for @appUpdateWebMessage.
-  ///
-  /// In zh, this message translates to:
-  /// **'這份考卷需要較新版本的網頁。請重新整理後再開啟。'**
-  String get appUpdateWebMessage;
-
   /// No description provided for @appUpdateMinVersion.
   ///
   /// In zh, this message translates to:
@@ -13240,24 +13030,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重新整理'**
   String get appUpdateReload;
-
-  /// No description provided for @appUpdateStore.
-  ///
-  /// In zh, this message translates to:
-  /// **'前往更新'**
-  String get appUpdateStore;
-
-  /// No description provided for @appUpdateCard.
-  ///
-  /// In zh, this message translates to:
-  /// **'需要更新 App 才能開啟這份考卷'**
-  String get appUpdateCard;
-
-  /// No description provided for @appUpdateShow.
-  ///
-  /// In zh, this message translates to:
-  /// **'如何更新'**
-  String get appUpdateShow;
 
   /// No description provided for @updateNow.
   ///
@@ -14015,12 +13787,6 @@ abstract class AppLocalizations {
   /// **'我是教師'**
   String get welcomeIAmTeacher;
 
-  /// No description provided for @welcomeSkip.
-  ///
-  /// In zh, this message translates to:
-  /// **'略過'**
-  String get welcomeSkip;
-
   /// No description provided for @welcomeContinue.
   ///
   /// In zh, this message translates to:
@@ -14158,24 +13924,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。'**
   String get secTatHelp;
-
-  /// No description provided for @sebModeOff.
-  ///
-  /// In zh, this message translates to:
-  /// **'不使用'**
-  String get sebModeOff;
-
-  /// No description provided for @sebModeRecord.
-  ///
-  /// In zh, this message translates to:
-  /// **'只記錄'**
-  String get sebModeRecord;
-
-  /// No description provided for @sebModeRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'必須使用'**
-  String get sebModeRequired;
 
   /// No description provided for @sebVerifyLabel.
   ///
@@ -14644,12 +14392,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'請先安裝 SEB，再用下方按鈕開啟考試。'**
   String get sebGateBody;
-
-  /// No description provided for @sebGateWrongSettings.
-  ///
-  /// In zh, this message translates to:
-  /// **'你已在 SEB 內，但設定與這份考試不符。請用下方按鈕重新開啟。'**
-  String get sebGateWrongSettings;
 
   /// No description provided for @sebOpenInSeb.
   ///
@@ -15959,12 +15701,6 @@ abstract class AppLocalizations {
   /// **'帳號合併未成功（{date}）：{reason}'**
   String mergeRefused(String date, String reason);
 
-  /// No description provided for @mergeRefusedSharedCourse.
-  ///
-  /// In zh, this message translates to:
-  /// **'當時還不能合併同一門課裡的兩個帳號，現在可以了。請學生再試一次。'**
-  String get mergeRefusedSharedCourse;
-
   /// No description provided for @mergeRefusedRole.
   ///
   /// In zh, this message translates to:
@@ -15982,12 +15718,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。'**
   String get mergeRefusedSuspended;
-
-  /// No description provided for @mergeRefusedProvider.
-  ///
-  /// In zh, this message translates to:
-  /// **'兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。'**
-  String get mergeRefusedProvider;
 
   /// No description provided for @mergeRefusedOther.
   ///
@@ -20093,12 +19823,6 @@ abstract class AppLocalizations {
   /// **'排序題只供課堂診斷、不計分，不能放進考卷'**
   String get v_exam_validation_orderingNotInExam;
 
-  /// No description provided for @safetyReport.
-  ///
-  /// In zh, this message translates to:
-  /// **'檢舉'**
-  String get safetyReport;
-
   /// No description provided for @safetyReportReply.
   ///
   /// In zh, this message translates to:
@@ -21131,12 +20855,6 @@ abstract class AppLocalizations {
   /// **'此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。'**
   String get qsetConflict;
 
-  /// No description provided for @qsetReload.
-  ///
-  /// In zh, this message translates to:
-  /// **'重新載入'**
-  String get qsetReload;
-
   /// No description provided for @qsetPractice.
   ///
   /// In zh, this message translates to:
@@ -21160,12 +20878,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'隨機順序'**
   String get qsetShuffle;
-
-  /// No description provided for @qsetStart.
-  ///
-  /// In zh, this message translates to:
-  /// **'開始練習'**
-  String get qsetStart;
 
   /// No description provided for @qsetLastRight.
   ///

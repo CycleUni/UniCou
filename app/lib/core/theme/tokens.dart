@@ -20,9 +20,6 @@ class AppRadius {
   static const chip = 6.0;
   static const tag = 2.0; // square little labels
   static const cover = 6.0; // course cover (4-8)
-
-  /// Compat alias of the previous batch's "color block" radius; now the same as [dialog].
-  static const block = dialog;
 }
 
 /// Spacing scale (D38). Every padding and gap uses a step on this scale. Values that are not a multiple
@@ -36,7 +33,6 @@ class AppSpacing {
   static const md = 12.0;
   static const lg = 16.0;
   static const xl = 24.0;
-  static const xxl = 32.0;
 }
 
 /// Motion tokens (D39). Interface animation uses one of these durations and [curve]. Functional timing
@@ -257,12 +253,6 @@ class CourseHue {
   }
 
   Color tintOf(Brightness b) => b == Brightness.dark ? tintDark : tint;
-
-  /// Compat alias of the previous batch's `solid` (now [spine]); next batch migrates call sites.
-  Color get solid => spine;
-
-  /// Compat alias of the previous batch's `solidDark` (now [spineDark]).
-  Color get solidDark => spineDark;
 }
 
 /// Ten pigments: ink green, crimson, indigo, ocher, tea brown, slate teal, lotus purple, olive, brick orange,

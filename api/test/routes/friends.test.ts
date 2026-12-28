@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { issueFriendPass } from '../../src/lib/friendPass';
 import { uuidv7 } from '../../src/lib/ids';
-import { call, errCode } from '../helpers/app';
+import { addPersonalEntries, call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser, type TestUser } from '../helpers/fixtures';
 
 type Person = { user_id: string; username: string | null; display_name: string };
@@ -230,7 +230,7 @@ describe('timetables and privacy', () => {
       body: { meetings: [{ weekday: 2, period_from: 1, period_to: 2 }] },
     });
     await addMember(cid, b.u, 'student');
-    await call('PUT', '/me/timetable', { headers: b.h, body: { entries: [{ title: '社團', weekday: 4, period_from: 8, period_to: 9 }] } });
+    await addPersonalEntries(b.h, [{ title: '社團', weekday: 4, period_from: 8, period_to: 9 }]);
     await befriend(a, b);
 
     const res = await call('GET', `/me/friends/${b.u.id}/timetable`, { headers: a.h });
@@ -257,10 +257,7 @@ describe('timetables and privacy', () => {
 
     it.each(['private', 'friends', 'public'] as const)('%s timetable × every viewer', async (visibility) => {
       const owner = await person({ timetable_visibility: visibility });
-      await call('PUT', '/me/timetable', {
-        headers: owner.h,
-        body: { entries: [{ title: '自習', weekday: 1, period_from: 1, period_to: 1 }] },
-      });
+      await addPersonalEntries(owner.h, [{ title: '自習', weekday: 1, period_from: 1, period_to: 1 }]);
       const friend = await person();
       await befriend(friend, owner);
       const stranger = await person();

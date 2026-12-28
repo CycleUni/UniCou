@@ -103,7 +103,7 @@ function matchRow(p: RawRow, holders: ReadonlyMap<string, Student[]>, unnumbered
   const hasName = nameKey(p.name) !== '';
   const rival = unnumbered.some((s) => numberKey(s.typed_no ?? '') === key || (hasName && nameKey(s.display_name) === nameKey(p.name)));
   if (others.length > 0 || rival || member.state !== 'claimed') return { ...row, status: 'conflict' };
-  // Not `confirm`: Apps that do not know `no_name` select those rows by themselves.
+  // Not `confirm`: without a name there is nothing to check the number against, so staff pick these rows themselves.
   if (!hasName) return { ...row, ...who, status: 'name_differs', no_name: true };
   const same = nameKey(p.name) === nameKey(member.display_name);
   return { ...row, ...who, status: same ? 'confirm' : 'name_differs' };

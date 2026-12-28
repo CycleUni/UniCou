@@ -1,6 +1,7 @@
 /** Personal timetable entries (SDD §22.10, migration 0001). */
 import { describe, expect, it } from 'vitest';
-import { call, errCode } from '../helpers/app';
+import { addPersonalEntries, call } from '../helpers/app';
+import { POLICY } from '../../src/lib/policy';
 import { bearer, createUser } from '../helpers/fixtures';
 import { d1 } from '../pg';
 
@@ -15,24 +16,18 @@ type Entry = {
 };
 
 describe('/me/timetable', () => {
-  it('starts empty, replaces the list, derives times from the user table, and stays private', async () => {
+  it('starts empty, derives times from the user table, and stays private', async () => {
     const u = await createUser();
     const h = await bearer(u);
     const empty = await (await call('GET', '/me/timetable', { headers: h })).json<{ entries: Entry[]; periods: { periods: unknown[] } }>();
     expect(empty.entries).toEqual([]);
     expect(empty.periods.periods.length).toBeGreaterThan(0);
 
-    const put = await call('PUT', '/me/timetable', {
-      headers: h,
-      body: {
-        entries: [
-          { title: '通識：音樂欣賞', weekday: 3, period_from: 4, period_to: 5, location: 'A101', teacher: '林老師' },
-          { title: '  社團  ', weekday: 1, period_from: 0, period_to: 0 },
-        ],
-      },
-    });
-    expect(put.status).toBe(200);
-    const { entries } = await put.json<{ entries: Entry[] }>();
+    await addPersonalEntries(h, [
+      { title: '通識：音樂欣賞', weekday: 3, period_from: 4, period_to: 5, location: 'A101', teacher: '林老師' },
+      { title: '  社團  ', weekday: 1, period_from: 0, period_to: 0 },
+    ]);
+    const { entries } = await (await call('GET', '/me/timetable', { headers: h })).json<{ entries: Entry[] }>();
     expect(entries.map((e) => e.title)).toEqual(['社團', '通識：音樂欣賞']);
     expect(entries[1]).toMatchObject({ weekday: 3, period_from: 4, teacher: '林老師' });
     expect(entries[1]?.start_time).toMatch(/^\d{2}:\d{2}$/);
@@ -40,23 +35,13 @@ describe('/me/timetable', () => {
     // Someone else sees only their own (empty) list.
     const other = await bearer(await createUser());
     expect((await (await call('GET', '/me/timetable', { headers: other })).json<{ entries: Entry[] }>()).entries).toEqual([]);
-
-    // Clearing.
-    expect(
-      (await (await call('PUT', '/me/timetable', { headers: h, body: { entries: [] } })).json<{ entries: Entry[] }>()).entries,
-    ).toEqual([]);
   });
 
-  it('rejects overlaps, ranges past the table and missing titles', async () => {
+  it('rejects missing titles and periods past the limit, and needs a sign-in', async () => {
     const h = await bearer(await createUser());
-    const bad = async (entries: unknown[]) => call('PUT', '/me/timetable', { headers: h, body: { entries } });
-    const overlap = await bad([
-      { title: 'a', weekday: 2, period_from: 1, period_to: 3 },
-      { title: 'b', weekday: 2, period_from: 3, period_to: 4 },
-    ]);
-    expect(await errCode(overlap)).toBe('common.errValidation');
-    expect((await bad([{ title: 'a', weekday: 2, period_from: 0, period_to: 30 }])).status).toBe(400);
-    expect((await bad([{ title: ' ', weekday: 2, period_from: 0, period_to: 0 }])).status).toBe(400);
+    const bad = (body: unknown) => call('POST', '/me/timetable/entries', { headers: h, body });
+    expect((await bad({ title: 'a', weekday: 2, period_from: 0, period_to: 30 })).status).toBe(400);
+    expect((await bad({ title: ' ', weekday: 2, period_from: 0, period_to: 0 })).status).toBe(400);
     expect((await call('GET', '/me/timetable')).status).toBe(401);
   });
 
@@ -86,13 +71,12 @@ describe('/me/timetable', () => {
     const same = { title: 'Same', weekday: 4, period_from: 0, period_to: 1 };
     expect((await Promise.all([add(same), add(same)])).map((r) => r.status).sort()).toEqual([201, 400]);
 
-    const full = Array.from({ length: 40 }, (_, i) => ({
-      title: `c${i}`,
-      weekday: i % 7,
-      period_from: Math.floor(i / 7),
-      period_to: Math.floor(i / 7),
-    }));
-    expect((await call('PUT', '/me/timetable', { headers: h, body: { entries: full } })).status).toBe(200);
+    const left = POLICY.PERSONAL_ENTRIES_MAX - (await list()).length;
+    const day = (i: number) => [0, 2, 3, 5, 6][i % 5];
+    for (let i = 0; i < left; i++) {
+      const period = Math.floor(i / 5);
+      expect((await add({ title: `c${i}`, weekday: day(i), period_from: period, period_to: period })).status).toBe(201);
+    }
     expect(await fields(await add({ title: 'x', weekday: 6, period_from: 9, period_to: 9 }))).toEqual({
       entries: 'timetable.validation.tooMany',
     });
@@ -149,9 +133,7 @@ describe('/me/timetable', () => {
       [choir, 'Piano'],
     ]);
 
-    // The whole list from an older app: what comes back unchanged keeps its id, what is missing can be put back.
-    expect((await at('PUT', '', { entries: [piano] })).status).toBe(200);
-    expect((await list()).map((e) => e.id)).toEqual([id]);
+    expect((await at('DELETE', `/entries/${choir}`)).status).toBe(204);
     expect((await history())[0]).toMatchObject({ entry_id: choir, action: 'delete', weekday: 2 });
 
     // Too old: gone, whether or not the clean-up has been by.

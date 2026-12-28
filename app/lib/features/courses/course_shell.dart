@@ -147,15 +147,6 @@ class CourseShell extends ConsumerWidget {
       if (e?.courseId == courseId) invalidateCourseArchive(ref.invalidate, courseId);
     });
     final archived = course.value?.isArchived ?? false;
-    // Empty course: the first student joining (roster.changed) takes the "invite students" banner away. The hint above comes with it:
-    // the two share one read.
-    if (course.value?.studentCount == 0) {
-      ref.listen(liveProvider(courseId).select((s) => s.rosterRevision), (_, _) {
-        spreadChanged(courseReadKey(courseId, 'roster', ref), () {
-          if (ref.context.mounted) ref.invalidate(courseProvider(courseId));
-        });
-      });
-    }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
     // Counts on Assignments (to hand in), Exams (running now) and Discussions (new posts by others).

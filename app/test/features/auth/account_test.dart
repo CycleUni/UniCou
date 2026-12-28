@@ -191,11 +191,7 @@ void main() {
 
     testWidgets('shared accounts: the password asked for is the CycleUni one', (tester) async {
       final api = await staleApi(google: false, sso: true);
-      await tapLogoutAll(
-        tester,
-        api,
-        config: const AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/'),
-      );
+      await tapLogoutAll(tester, api, config: const AppConfig(accountCenterUrl: 'https://cycleuni.com/account/'));
       expect(find.descendant(of: find.byKey(const ValueKey('reauth-dialog')), matching: find.text('使用 CycleUni 帳號登入')), findsOneWidget);
       expect(find.byKey(const ValueKey('reauth-password')), findsOneWidget);
     });
@@ -210,7 +206,7 @@ void main() {
           return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
         },
       );
-      final c = await tapLogoutAll(tester, api, config: const AppConfig(webAuthMode: 'cookie', appleEnabled: true));
+      final c = await tapLogoutAll(tester, api, config: const AppConfig(appleEnabled: true));
       expect(find.byKey(const ValueKey('reauth-none')), findsNothing);
       expect(find.text('使用 Apple 登入'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('apple-button')));
@@ -220,7 +216,7 @@ void main() {
 
     testWidgets('Apple linked but not offered on this device (Android): no Apple button', (tester) async {
       final api = await staleApi(google: false, sso: false, apple: true);
-      await tapLogoutAll(tester, api, config: const AppConfig(webAuthMode: 'cookie', appleEnabled: true));
+      await tapLogoutAll(tester, api, config: const AppConfig(appleEnabled: true));
       expect(find.byKey(const ValueKey('apple-button')), findsNothing);
       expect(find.byKey(const ValueKey('reauth-none')), findsOneWidget);
     });
@@ -234,11 +230,7 @@ void main() {
           return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
         },
       );
-      final c = await tapLogoutAll(
-        tester,
-        api,
-        config: const AppConfig(webAuthMode: 'cookie', googleClientId: 'gid'),
-      );
+      final c = await tapLogoutAll(tester, api, config: const AppConfig(googleClientId: 'gid'));
       expect(find.byKey(const ValueKey('reauth-password')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('google-button')));
       await tester.pumpAndSettle();

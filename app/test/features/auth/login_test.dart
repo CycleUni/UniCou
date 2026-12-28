@@ -54,14 +54,9 @@ void main() {
   });
 
   group('opened while the settings are still on their way', () {
-    const shared = AppConfig(passwordSignIn: true, webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
+    const shared = AppConfig(passwordSignIn: true, accountCenterUrl: 'https://cycleuni.com/account/');
     // The second answer: not the same object, or setting it again would go unnoticed.
-    const again = AppConfig(
-      passwordSignIn: true,
-      webAuthMode: 'cookie',
-      accountCenterUrl: 'https://cycleuni.com/account/',
-      supportEmail: 'help@example.edu',
-    );
+    const again = AppConfig(passwordSignIn: true, accountCenterUrl: 'https://cycleuni.com/account/', supportEmail: 'help@example.edu');
     late Completer<AppConfig> late, retry;
     late List<String> prompted;
 
@@ -246,18 +241,13 @@ void main() {
   });
 
   testWidgets('without the server offering it there is no password form', (tester) async {
-    await bootApp(
-      tester,
-      FakeApi({}),
-      location: '/login',
-      config: const AppConfig(webAuthMode: 'cookie'),
-    );
+    await bootApp(tester, FakeApi({}), location: '/login', config: const AppConfig());
     expect(find.byKey(const ValueKey('login-email')), findsNothing);
     expect(find.byKey(const ValueKey('login-password')), findsNothing);
   });
 
   group('Google sign-in', () {
-    const withGoogle = AppConfig(webAuthMode: 'cookie', googleClientId: 'web.apps.googleusercontent.com');
+    const withGoogle = AppConfig(googleClientId: 'web.apps.googleusercontent.com');
 
     testWidgets('no client id: no Google button', (tester) async {
       await bootApp(tester, FakeApi({}), location: '/login');
@@ -352,7 +342,7 @@ void main() {
   });
 
   group('Sign in with Apple', () {
-    const withApple = AppConfig(webAuthMode: 'cookie', appleEnabled: true);
+    const withApple = AppConfig(appleEnabled: true);
 
     testWidgets('iOS: the Apple button (Google\'s width) signs in through POST /auth/apple with nonce and name', (tester) async {
       final api = FakeApi({

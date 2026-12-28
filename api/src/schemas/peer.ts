@@ -33,8 +33,6 @@ export const criterionInput = z
     if (c.descriptions && c.descriptions.length > c.max_score)
       ctx.addIssue({ code: 'custom', path: ['descriptions'], message: 'peer.validation.descriptionsTooMany' });
   });
-export type CriterionInput = z.output<typeof criterionInput>;
-
 /** T-PEER-01/02: `inter` = groups rate the presenting group(s); `intra` = members rate their teammates. */
 export const peerSettingsInput = z.object({
   mode: z.enum(['inter', 'intra'], 'peer.validation.mode').default('inter'),
@@ -51,8 +49,6 @@ export const peerTargetsBody = z
     if (new Set(b.group_ids).size !== b.group_ids.length)
       ctx.addIssue({ code: 'custom', path: ['group_ids'], message: 'peer.validation.duplicateGroup' });
   });
-export type PeerTargetsBody = z.output<typeof peerTargetsBody>;
-
 const scoreValue = 'peer.validation.scoreRange';
 
 /** POST /activities/{aid}/peer-reviews — one target, one entry per criterion (S-PEER-01/02). */

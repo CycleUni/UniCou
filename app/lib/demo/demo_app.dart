@@ -12,6 +12,7 @@ import '../core/network/api_client.dart';
 import '../core/network/providers.dart';
 import '../core/network/token_store.dart';
 import '../core/network/token_stores.dart';
+import '../core/platform/projector_window.dart';
 import '../core/realtime/live_controller.dart';
 import '../features/attendance/scan_camera.dart';
 import '../features/timetable/calendar_feed.dart';
@@ -37,8 +38,9 @@ Future<Widget> demoApp(
   return ProviderScope(
     retry: appRetry,
     overrides: [
-      appConfigProvider.overrideWithValue(AppConfig.fromJson({...config! as Map<String, dynamic>, 'web_auth_mode': 'bearer'})),
-      webAuthModeProvider.overrideWithValue('bearer'),
+      appConfigProvider.overrideWithValue(AppConfig.fromJson(config! as Map<String, dynamic>)),
+      // The session is in this page's memory only: a new window would open on the sign-in page.
+      projectorWindowAvailableProvider.overrideWithValue(false),
       // There is no code to scan here, so no visitor is asked for their camera.
       attendanceCameraProvider.overrideWithValue(AttendanceCamera.none),
       tokenStoreProvider.overrideWithValue(store),

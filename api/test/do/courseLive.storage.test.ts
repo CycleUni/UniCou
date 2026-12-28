@@ -54,10 +54,10 @@ describe('CourseLive storage', () => {
 
   it('a DO refuses to serve two different courses', async () => {
     const lc = await liveCourse(0);
-    await lc.stub.rosterChanged({ courseId: lc.cid }); // binds the DO to its course
+    await lc.stub.rosterChanged({ courseId: lc.cid, batches: [] }); // binds the DO to its course
     let err: unknown = null;
     try {
-      await lc.stub.rosterChanged({ courseId: crypto.randomUUID() });
+      await lc.stub.rosterChanged({ courseId: crypto.randomUUID(), batches: [] });
     } catch (e) {
       err = e;
     }

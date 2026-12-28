@@ -13,11 +13,7 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import '../../helpers/fake_api.dart';
 
 /// What `GET /config` serves with AUTH_BACKEND=uniauth and an account center.
-const uniauth = AppConfig(
-  webAuthMode: 'cookie',
-  accountCenterUrl: 'https://cycleuni.com/account/',
-  registerUrl: 'https://cycleuni.com/account/register',
-);
+const uniauth = AppConfig(accountCenterUrl: 'https://cycleuni.com/account/', registerUrl: 'https://cycleuni.com/account/register');
 
 Override recordInto(List<String> opened) => openAccountPageProvider.overrideWithValue((url) async {
   opened.add(url);
@@ -53,12 +49,7 @@ void main() {
       tester,
       api,
       location: '/login',
-      config: const AppConfig(
-        webAuthMode: 'cookie',
-        accountCenterUrl: 'https://cycleuni.com/account/',
-        googleEnabled: true,
-        appleEnabled: true,
-      ),
+      config: const AppConfig(accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true, appleEnabled: true),
       extra: [
         browserSignInProvider.overrideWithValue((session, {method}) async {
           methods.add(method);
@@ -107,7 +98,7 @@ void main() {
       tester,
       FakeApi({}),
       location: '/login',
-      config: const AppConfig(webAuthMode: 'cookie', registerUrl: 'javascript:alert(1)'),
+      config: const AppConfig(registerUrl: 'javascript:alert(1)'),
     );
     await tester.ensureVisible(find.byKey(const ValueKey('go-register')));
     await tester.tap(find.byKey(const ValueKey('go-register')));

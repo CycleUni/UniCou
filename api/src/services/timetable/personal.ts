@@ -258,38 +258,3 @@ export async function restoreTimetableVersion(env: Env, userId: string, versionI
   }
   return entryJson(entryId, e, periods);
 }
-
-/**
- * PUT /me/timetable: replaces every entry; ranges must lie inside the user's table. Only what an app from before the calls above
- * still sends. A class that is sent back as it was stays the same row; the others go to the history.
- */
-export async function putPersonalEntries(env: Env, userId: string, entries: readonly PersonalEntryInput[]) {
-  const db = createDb(env.UNICOU_DB);
-  const table = await runRead(db, userPeriodsRead(db, userId));
-  if (table === null) throw new AppError('common.errNotFound');
-  const { periods } = table;
-  const fields: Record<string, string> = {};
-  entries.forEach((e, i) => {
-    if (e.period_to >= periods.length) fields[`entries.${i}.period_to`] = 'timetable.validation.periodRange';
-  });
-  if (Object.keys(fields).length > 0) throw refused(fields);
-  const t = now();
-  const list = entries.map((e, i) => ({ id: uuidv7(), sort: i, ...e }));
-  const sent = sql`jsonb_to_recordset(${JSON.stringify(list)}::jsonb)
-    AS n(id text, sort int, title text, weekday int, period_from int, period_to int, location text, teacher text)`;
-  const same = sql`(n.title, n.weekday, n.period_from, n.period_to, n.location, n.teacher)
-    IS NOT DISTINCT FROM (p.title, p.weekday, p.period_from, p.period_to, p.location, p.teacher)`;
-  await runBatch(db, [
-    lockEntries(userId),
-    raw(sql`WITH v AS (
-        DELETE FROM personal_timetable_entries p
-         WHERE p.user_id = ${userId} AND NOT EXISTS (SELECT 1 FROM ${sent} WHERE ${same}) RETURNING *
-      ) ${remember('delete', t, sql`v`)}`),
-    raw(sql`INSERT INTO personal_timetable_entries (id, user_id, ${COLS})
-      SELECT n.id, ${userId}, n.title, n.weekday, n.period_from, n.period_to, n.location, n.teacher, n.sort, ${t}::bigint
-        FROM ${sent}
-       WHERE NOT EXISTS (SELECT 1 FROM personal_timetable_entries p WHERE p.user_id = ${userId} AND ${same})`),
-    trimHistory(userId),
-  ]);
-  return listPersonalEntries(env, userId);
-}

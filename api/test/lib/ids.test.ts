@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUuid, uuidv7, uuidv7Time } from '../../src/lib/ids';
+import { isUuid, uuidv7 } from '../../src/lib/ids';
 
 describe('uuidv7', () => {
   it('is a well-formed RFC 9562 v7 UUID', () => {
@@ -10,7 +10,7 @@ describe('uuidv7', () => {
 
   it('embeds the timestamp', () => {
     const ms = Date.UTC(2026, 10, 20, 8, 30, 0, 123);
-    expect(uuidv7Time(uuidv7(ms))).toBe(ms);
+    expect(parseInt(uuidv7(ms).replaceAll('-', '').slice(0, 12), 16)).toBe(ms);
   });
 
   it('is strictly increasing within the same millisecond', () => {

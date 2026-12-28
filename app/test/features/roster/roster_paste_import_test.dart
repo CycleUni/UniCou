@@ -44,7 +44,7 @@ void main() {
     await tester.pump();
     await tester.tap(preview);
     await tester.pumpAndSettle();
-    expect(sent, {'paste': pasted, 'match': true});
+    expect(sent, {'paste': pasted});
 
     expect(find.text('第 01 組（2 人） · 新組別'), findsOneWidget);
     expect(find.text('報告組（1 人）'), findsOneWidget);

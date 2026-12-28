@@ -62,17 +62,11 @@ class PlatformCapabilities {
   /// A camera to scan a QR code or take a photo with (not on the web or on desktop).
   bool get cameraScan => isMobileApp;
 
-  /// Files are written by the browser's download, rather than saved by the app into a folder or shared.
-  bool get fileSaveViaBrowser => isWeb;
-
   /// The page can read SEB's request headers / exam browser state from the browser (`seb_headers_web`).
   bool get sebHeaders => isWeb;
 
   /// A background tab or desktop window keeps its socket (a hidden window is still in class); phones drop it after [liveBackgroundGrace] in the background.
   bool get keepsSocketInBackground => isWeb || isDesktop;
-
-  /// Tokens live in secure storage (native) rather than cookies the browser manages.
-  bool get nativeTokenStorage => !isWeb;
 
   /// Sign in with Apple / Google run inline from our own button instead of the provider's web button.
   bool get inlineIdProviderButtons => !isWeb;

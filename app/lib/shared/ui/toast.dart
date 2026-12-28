@@ -51,32 +51,6 @@ void showToast(
   key: key,
 );
 
-/// A success toast: check icon and success ground. Queued behind a showing error toast.
-void showSuccessToast(BuildContext context, String message, {String? actionLabel, VoidCallback? onAction, Duration? duration, Key? key}) =>
-    showToast(context, message, kind: UToastKind.success, actionLabel: actionLabel, onAction: onAction, duration: duration, key: key);
-
-/// An error toast for [error]: the mapped message from [ErrorCodeMapper], or, when the error code is
-/// unknown to this build, the generic message plus the raw error code with a copy button for support.
-/// [message] overrides the headline (for example, naming the export that failed) while an unknown code
-/// still shows below it.
-void showErrorToast(
-  BuildContext context,
-  Object error, {
-  String? message,
-  String? actionLabel,
-  VoidCallback? onAction,
-  Duration? duration,
-  Key? key,
-}) => UToaster.of(context).showError(
-  AppLocalizations.of(context),
-  error,
-  message: message,
-  actionLabel: actionLabel,
-  onAction: onAction,
-  duration: duration,
-  key: key,
-);
-
 /// Shows toasts on one overlay. Take it before an `await` (like a messenger) and show after, without needing
 /// the widget's context to still be mounted: `final toast = UToaster.of(context); await …; toast.show('…');`
 class UToaster {
@@ -121,7 +95,10 @@ class UToaster {
   void showSuccess(String message, {String? actionLabel, VoidCallback? onAction, Duration? duration, Key? key}) =>
       show(message, kind: UToastKind.success, actionLabel: actionLabel, onAction: onAction, duration: duration, key: key);
 
-  /// The [showErrorToast] form for a toaster taken before an `await`; [l10n] is captured by the caller.
+  /// An error toast for [error]: the mapped message from [ErrorCodeMapper], or, when the error code is
+  /// unknown to this build, the generic message plus the raw error code with a copy button for support.
+  /// [message] overrides the headline (for example, naming the export that failed) while an unknown code
+  /// still shows below it. [l10n] is captured by the caller, before an `await`.
   void showError(
     AppLocalizations l10n,
     Object error, {

@@ -522,13 +522,13 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
 export function attendanceListRead(
   db: Database,
   courseId: string,
-  q: { cursor?: Cursor | undefined; limit: number; view?: 'recent' | 'upcoming' | undefined },
+  q: { cursor?: Cursor | undefined; limit: number; view: 'recent' | 'upcoming' },
 ): Read<Page<ReturnType<typeof toAttendanceJson>>> {
   const s = attendanceSessions;
   const c = q.cursor;
   const upcoming = q.view === 'upcoming';
-  const at = (r: AttendanceRow) => (q.view === undefined ? r.created_at : (r.opened_at ?? r.scheduled_open_at ?? r.created_at));
-  const key = q.view === undefined ? sql`${s.createdAt}` : sql`coalesce(${s.openedAt}, ${s.scheduledOpenAt}, ${s.createdAt})`;
+  const at = (r: AttendanceRow) => r.opened_at ?? r.scheduled_open_at ?? r.created_at;
+  const key = sql`coalesce(${s.openedAt}, ${s.scheduledOpenAt}, ${s.createdAt})`;
   const after = upcoming ? sql`>` : sql`<`;
   const rows = db
     .select()
@@ -537,8 +537,7 @@ export function attendanceListRead(
       and(
         eq(s.courseId, courseId),
         isNull(s.deletedAt),
-        upcoming ? eq(s.status, 'scheduled') : undefined,
-        q.view === 'recent' ? or(ne(s.status, 'scheduled'), lt(s.scheduledOpenAt, now() + POLICY.ATT_UPCOMING_WINDOW)) : undefined,
+        upcoming ? eq(s.status, 'scheduled') : or(ne(s.status, 'scheduled'), lt(s.scheduledOpenAt, now() + POLICY.ATT_UPCOMING_WINDOW)),
         c ? sql`(${key} ${after} ${c.k} OR (${key} = ${c.k} AND ${s.id} ${after} ${c.id}))` : undefined,
       ),
     )

@@ -2,7 +2,7 @@ import { d1 } from '../pg';
 /** SDD §22.73: at most COURSE_STAFF_MAX teachers and TAs in a course, on every path that adds one. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { POLICY, PUBLIC_POLICY } from '../../src/lib/policy';
+import { POLICY } from '../../src/lib/policy';
 import { mergeData } from '../../src/services/accounts/linking';
 import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
@@ -56,7 +56,6 @@ async function courseWith(staff: number, activated = true) {
 describe('course staff limit', () => {
   it('is 20 and public', () => {
     expect(MAX).toBe(20);
-    expect(PUBLIC_POLICY.COURSE_STAFF_MAX).toBe(20);
   });
 
   it('refuses one more TA or teacher, creates no account for them, and takes one again after a removal', async () => {

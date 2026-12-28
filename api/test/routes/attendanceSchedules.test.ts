@@ -74,7 +74,7 @@ describe('attendance schedules (T-ATT-09)', () => {
     expect(list.results[0]).toMatchObject({ id: s.id, sessions: { scheduled: s.created_sessions.length, started: 0, cancelled: 0 } });
 
     const att = await (
-      await call('GET', `/courses/${lc.cid}/attendance?limit=100`, { headers: lc.staffHeaders })
+      await call('GET', `/courses/${lc.cid}/attendance?view=upcoming&limit=100`, { headers: lc.staffHeaders })
     ).json<{
       results: { schedule_id: string | null; scheduled_open_at: number | null }[];
     }>();
@@ -113,8 +113,8 @@ describe('attendance schedules (T-ATT-09)', () => {
     } while (cursor !== null);
     expect(seen).toHaveLength(10);
     expect(seen).toEqual([...new Set(seen)].sort((a, b) => a - b));
-    // Installed App versions send no view and still get everything.
-    expect((await read('limit=100')).results).toHaveLength(11);
+    // Without a view: recent.
+    expect((await read('limit=100')).results).toHaveLength(1);
   });
 
   it('show_on_home=false is stored on the schedule and inherited by every expanded sheet', async () => {

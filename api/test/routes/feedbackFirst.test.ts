@@ -31,7 +31,7 @@ const as = async (lc: LiveCourse, i: number) => bearer(student(lc, i));
 
 async function submit(lc: LiveCourse, hid: string, i: number) {
   const f = await uploadFile(lc, student(lc, i), 'assignment_submission');
-  const res = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_id: f }, headers: await as(lc, i) });
+  const res = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_ids: [f] }, headers: await as(lc, i) });
   return { res, file: f };
 }
 
@@ -231,7 +231,7 @@ describe('feedback-first', () => {
     expect((await submit(lc, hid, 1)).res.status).toBe(200);
     expect(await errCode((await submit(lc, hid, 0)).res)).toBe('hw.errRevealLocked');
     // The same file again (a retry) changes nothing, so it is not refused.
-    const again = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_id: originals[0] }, headers: await as(lc, 0) });
+    const again = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_ids: [originals[0]] }, headers: await as(lc, 0) });
     expect(again.status).toBe(200);
     expect(await again.json()).toMatchObject({ file_id: originals[0], version: 1, replaced: false });
   });
@@ -362,7 +362,7 @@ describe('feedback-first', () => {
       await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'Next', status: 'published' }, headers: await staff() })
     ).json<{ id: string }>();
     for (const file_id of originals) {
-      const res = await call('PUT', `/assignments/${other.id}/my-submission`, { body: { file_id }, headers: await as(lc, 0) });
+      const res = await call('PUT', `/assignments/${other.id}/my-submission`, { body: { file_ids: [file_id] }, headers: await as(lc, 0) });
       expect(await errCode(res)).toBe('hw.errFileInvalid');
     }
   });
@@ -388,7 +388,10 @@ describe('feedback-first', () => {
     expect(await errCode(await respond(lc, hid, 0, { point, file_id: elsewhere.file }))).toBe('hw.errFileInvalid');
     const revision = await uploadFile(lc, student(lc, 0), 'assignment_submission');
     expect((await respond(lc, hid, 0, { point, file_id: revision })).status).toBe(200);
-    const handIn = await call('PUT', `/assignments/${other.id}/my-submission`, { body: { file_id: revision }, headers: await as(lc, 0) });
+    const handIn = await call('PUT', `/assignments/${other.id}/my-submission`, {
+      body: { file_ids: [revision] },
+      headers: await as(lc, 0),
+    });
     expect(await errCode(handIn)).toBe('hw.errFileInvalid');
   });
 

@@ -134,7 +134,7 @@ describe('generated settings', () => {
   const base = { templateXml: null, quitHash: null, origin: 'https://x.edu', courseId: 'c1', activityId: 'a1' } as const;
 
   it('points SEB at the exam, sends the exam key and filters to the site', () => {
-    const c = buildConfig({ ...base, options: { allowed_hosts: ['accounts.google.com'], view_mode: 'fullscreen', allow_quit: false } });
+    const c = buildConfig({ ...base, options: { allowed_hosts: ['accounts.google.com'], allow_quit: false } });
     expect(c).toMatchObject({
       startURL: 'https://x.edu/courses/c1/exam/a1',
       quitURL: 'https://x.edu/seb/quit',
@@ -147,10 +147,9 @@ describe('generated settings', () => {
     expect((c.urlFilterRules as PDict[]).map((r) => r.expression)).toEqual(['https://x.edu/*', 'accounts.google.com']);
   });
 
-  it('is always in full screen, whatever an older App or the template says', () => {
+  it('is always in full screen, whatever the template says', () => {
     const windowed = `<plist version="1.0"><dict><key>browserViewMode</key><integer>0</integer></dict></plist>`;
     expect(buildConfig({ ...base, options: {} }).browserViewMode).toBe(1);
-    expect(buildConfig({ ...base, options: { view_mode: 'window' } }).browserViewMode).toBe(1);
     expect(buildConfig({ ...base, templateXml: windowed, options: {} }).browserViewMode).toBe(1);
     // The teacher's own file, unchanged on request.
     expect(buildConfig({ ...base, templateXml: windowed, options: { use_template_as_is: true } }).browserViewMode).toBe(0);

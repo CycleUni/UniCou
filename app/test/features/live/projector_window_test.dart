@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
-import 'package:unicou_app/core/network/providers.dart';
 import 'package:unicou_app/core/platform/capabilities.dart';
 import 'package:unicou_app/core/platform/projector_window.dart';
 
@@ -138,18 +137,14 @@ void main() {
   });
 
   group('offered only where a second window exists and keeps the session', () {
-    Future<Finder> consoleOf(WidgetTester tester, PlatformCapabilities caps, {String mode = 'cookie'}) async {
+    Future<Finder> consoleOf(WidgetTester tester, PlatformCapabilities caps) async {
       final api = await _setApi();
       await bootApp(
         tester,
         api,
         location: '/courses/c1/live',
         size: _wide,
-        extra: [
-          platformCapabilitiesProvider.overrideWithValue(caps),
-          projectorWindowProvider.overrideWithValue(FakeProjectorWindow()),
-          webAuthModeProvider.overrideWithValue(mode),
-        ],
+        extra: [platformCapabilitiesProvider.overrideWithValue(caps), projectorWindowProvider.overrideWithValue(FakeProjectorWindow())],
         settle: false,
       );
       await connectLive(
@@ -177,11 +172,6 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       });
     }
-    testWidgets('tokens in memory only (bearer, the demo): a new window would ask to sign in, so not offered', (tester) async {
-      const caps = PlatformCapabilities(isWeb: true, platform: TargetPlatform.windows);
-      expect(await consoleOf(tester, caps, mode: 'bearer'), findsNothing);
-      await tester.pumpWidget(const SizedBox());
-    });
   });
 
   group('the other projectors with an address', () {
@@ -254,7 +244,7 @@ void main() {
           api,
           location: '/courses/c1/live/slides',
           size: size,
-          config: const AppConfig(webAuthMode: 'cookie', slidesEnabled: true),
+          config: const AppConfig(slidesEnabled: true),
           extra: browserWith(window),
         );
         await opens(tester, const ValueKey('slides-present-window-d1'), window, '/courses/c1/live/slides/d1');

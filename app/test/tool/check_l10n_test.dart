@@ -19,7 +19,7 @@ void main() {
 
   test('a copy of the Chinese text fails unless the key is allowed to be the same', () {
     expect(run({'a': '你好'}, {'a': '你好'}).any((p) => p.contains('identical')), isTrue);
-    expect(run({'appTitle': 'UniCou'}, {'appTitle': 'UniCou'}), isEmpty);
+    expect(run({'exportFormatCsv': 'CSV'}, {'exportFormatCsv': 'CSV'}), isEmpty);
   });
 
   test('Chinese left inside an English message fails unless the key quotes it on purpose', () {

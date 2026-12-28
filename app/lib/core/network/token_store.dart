@@ -5,7 +5,6 @@ import 'retry_policy.dart';
 /// How a client authenticates (SDD §6.2, §16.6). Sent as `client` on sign-in.
 enum ClientKind {
   web('web'),
-  webBearer('web_bearer'),
   native('native');
 
   const ClientKind(this.wire);
@@ -33,7 +32,7 @@ class SessionTokens {
 
 /// Where credentials live. Three implementations (SDD §16.6):
 ///  - cookie web: nothing in Dart — HttpOnly cookies on the API host;
-///  - bearer web fallback: access + refresh in memory only (reload = sign in again);
+///  - the demo and tests: access + refresh in memory only;
 ///  - native: access and refresh in the platform keystore (a cold start within the access token's hour needs no refresh).
 abstract class TokenStore {
   ClientKind get clientKind;

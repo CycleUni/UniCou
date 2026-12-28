@@ -95,8 +95,8 @@ describe('school sign-in', () => {
 
   it('lists enabled schools, and start redirects to the provider with state, nonce and PKCE', async () => {
     const schoolId = await schoolWithSso();
-    const list = await (await call('GET', '/auth/sso/schools')).json<{ results: { id: string; button_label: string }[] }>();
-    expect(list.results).toContainEqual(expect.objectContaining({ id: schoolId, button_label: '校務系統' }));
+    const list = await (await call('GET', '/status')).json<{ sso_schools: { id: string; button_label: string }[] }>();
+    expect(list.sso_schools).toContainEqual(expect.objectContaining({ id: schoolId, button_label: '校務系統' }));
 
     const { url, binding } = await start(schoolId, '?return_to=/courses');
     expect(url.origin + url.pathname).toBe(`${IDP}/authorize`);

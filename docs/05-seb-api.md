@@ -178,7 +178,7 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `GET /activities/{aid}/seb/config` | 教師、助教 | 下載全班共用的 `.seb`（`application/seb`），供預覽、試考；學生用自己的啟動連結（§2.5） |
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
-| `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同格式的回應（web 設 Cookie，native／web_bearer 回權杖），但換到的是**考試專用 session**（§4.2）；見 §4.1 |
+| `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同格式的回應（web 設 Cookie，native 回權杖），但換到的是**考試專用 session**（§4.2）；見 §4.1 |
 | `POST /activities/{aid}/seb/short-code` | 學生（一般 session） | `{ code: "ABCD-EFGH", expires_in }`：在考試瀏覽器裡輸入的短碼（§4.3） |
 | `POST /seb/short-login` | 公開（短碼） | `{ activity_id, code, client }` → 同 `/seb/login`，換到考試專用 session |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
@@ -226,7 +226,7 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 
 `quit_password`（只寫入、以 SHA256 存成 `hashedQuitPassword`）、`allow_quit`、`allowed_hosts[]`（例如單一登入的 `accounts.google.com`）、`allow_spellcheck`、`allow_back_forward`、`allow_reload`、`show_taskbar`、`audio_control`、`clear_cookies`、`use_template_as_is`、`open_book`（§7.1）、`narrow_url_filter`（§5.3）。後兩項不是 SEB 的設定鍵，預設關閉；`open_book` 不改變設定檔內容（只在開了 `narrow_url_filter` 時多放行課程公告）。
 
-**固定全螢幕**：SEB 自己的預設是可以縮小、改變大小的視窗，所以設定檔一律寫入全螢幕，範本設成視窗也會被蓋過；只有 `use_template_as_is` 照用老師的檔案。舊版 App 送來的 `view_mode` 仍接受，但沒有作用。
+**固定全螢幕**：SEB 自己的預設是可以縮小、改變大小的視窗，所以設定檔一律寫入全螢幕，範本設成視窗也會被蓋過；只有 `use_template_as_is` 照用老師的檔案。
 
 **結束密碼不是秘密**：`hashedQuitPassword`（以及老師範本裡的 `hashedAdminPassword`）是 SEB 規定的未加鹽 SHA-256，拿到設定檔的人可以離線猜。設定頁提醒老師不要用真正在用的密碼。
 
@@ -301,7 +301,7 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 - 網頁版在偵測到全域 `SecureBrowser` 物件時，對 `/activities/*` 與圖片下載網址的每個請求先呼叫 `isEnvironmentSecure`，把結果放進標頭 `X-UniCou-Tat: secure`（鎖定）或 `insecure`（未鎖定）。
 - 伺服器把它當作**用戶端自行回報**：`required` 模式會擋下沒有回報 `secure` 的學生，`record` 模式只記錄。知道這個標頭的學生可以在一般瀏覽器自己送出，所以它是嚇阻與紀錄，**不是鎖**。要真正的伺服器端驗證請用 SEB。
 - 同一份考試可同時開 SEB 與 Take a Test：任何一種通過就放行；嚴格度取兩者中較嚴的。其中一種只記錄、另一種必須時，只記錄的那種**不能**讓學生通過（§2.6）。豁免名單兩者通用。
-- 設定（`take_a_test`）：`mode`（`off`｜`record`｜`required`）、`enforce_lockdown`（一律為 true：不鎖定時只是一般視窗，學生可以縮小或切換；舊版 App 或已存的 false 都當成 true）、`text_suggestions`、`printing`、`screen_capture`（對應連結的 `&enableTextSuggestions`、`&requirePrinting`、`&enableScreenCapture`）。
+- 設定（`take_a_test`）：`mode`（`off`｜`record`｜`required`）、`text_suggestions`、`printing`、`screen_capture`（對應連結的 `&enableTextSuggestions`、`&requirePrinting`、`&enableScreenCapture`）。
 - 連結：`ms-edu-secureassessment:` + 考試頁網址（含一次性登入代碼，見 §4.1）+ `#enforceLockdown` 與所選選項（以 `&` 相接）。學生在 Take a Test 內不必再登入。
 - 記錄的原因：`tat.required`（沒有回報）、`tat.insecure`（回報未鎖定）。
 

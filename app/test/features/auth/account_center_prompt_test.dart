@@ -9,8 +9,8 @@ import 'package:unicou_app/shared/school_sso/school_sso.dart';
 
 import '../../helpers/fake_api.dart';
 
-const _config = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/');
-const _withGoogle = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true);
+const _config = AppConfig(accountCenterUrl: 'https://cycleuni.com/account/');
+const _withGoogle = AppConfig(accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true);
 const _chosen = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/auth/callback');
 
 void main() {

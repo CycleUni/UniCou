@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
-import '../../features/question_types/item_types.dart';
 import '../config/app_version.dart';
 import '../errors/app_error.dart';
 import 'interceptors/auth.dart';
@@ -28,7 +27,6 @@ class ApiClient {
     Future<bool> Function()? onReauthRequired,
     void Function()? onTermsRequired,
     String? appHeader,
-    void Function(String? minVersion)? onAppUpdateRequired,
     DateTime Function()? clock,
   }) : dio = Dio(_options(baseUrl)),
        _raw = Dio(_options(baseUrl)) {
@@ -43,7 +41,6 @@ class ApiClient {
         : InterceptorsWrapper(
             onRequest: (o, handler) {
               o.headers[appHeaderName] = appHeader;
-              o.headers[itemTypesHeaderName] = newItemTypes;
               handler.next(o);
             },
           );
@@ -62,8 +59,6 @@ class ApiClient {
         onError: (e, handler) {
           final err = errorOf(e);
           if (err.code == 'auth.errTermsRequired') onTermsRequired?.call();
-          // An exam needs a newer App (426): the app-wide notice; the exam page shows it in place of its error.
-          if (err.code == appUpdateRequiredCode) onAppUpdateRequired?.call(err.extra['min_version'] as String?);
           handler.next(e);
         },
       ),
@@ -106,9 +101,6 @@ class ApiClient {
   static AppError errorOf(Object e) =>
       e is DioException && e.error is AppError ? e.error! as AppError : (e is AppError ? e : const AppError(code: 'client.errUnknown'));
 }
-
-/// 426: the exam needs a newer App (`min_version`, SDD §22.32.5).
-const appUpdateRequiredCode = 'exam.errAppUpdateRequired';
 
 /// Runs a request and rethrows its failure as the AppError the ErrorInterceptor attached, so feature
 /// code only ever sees AppError.

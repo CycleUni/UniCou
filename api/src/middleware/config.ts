@@ -1,5 +1,5 @@
 /**
- * Fail-closed startup checks (SDD §4.3): an invalid APP_ORIGINS / WEB_AUTH_MODE,
+ * Fail-closed startup checks (SDD §4.3): an invalid APP_ORIGINS,
  * or SMOKE_ENABLED=1 in production, makes every request 503 instead of serving with a weakened policy.
  * Softer problems in production (SECRET_KEY, AUTH_BACKEND) are only logged once (lib/envCheck.ts), never refused.
  */

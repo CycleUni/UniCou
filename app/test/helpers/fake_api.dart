@@ -57,7 +57,7 @@ Map<String, dynamic> meJson({String id = 'u1', String role = 'teacher', String n
 };
 
 /// A local development server: UniCou's own accounts, with the password form.
-const testConfig = AppConfig(passwordSignIn: true, webAuthMode: 'cookie');
+const testConfig = AppConfig(passwordSignIn: true);
 
 /// A fake backend wired into the providers the app reads.
 class FakeApi {
@@ -76,7 +76,6 @@ class FakeApi {
       onReauthRequired: () => onReauthRequired?.call() ?? Future.value(false),
       onTermsRequired: () => onTermsRequired?.call(),
       appHeader: 'ios/0.1.0+1',
-      onAppUpdateRequired: (v) => onAppUpdateRequired?.call(v),
     );
   }
 
@@ -87,7 +86,6 @@ class FakeApi {
   void Function()? onSessionEnded;
   Future<bool> Function()? onReauthRequired;
   void Function()? onTermsRequired;
-  void Function(String? minVersion)? onAppUpdateRequired;
 
   /// Documents opened through the legal links (url, title).
   final opened = <(String, String)>[];
@@ -104,7 +102,6 @@ class FakeApi {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
       onReauthRequired = () => ref.read(reauthPromptProvider)();
       onTermsRequired = () => ref.read(termsRequiredProvider.notifier).signal();
-      onAppUpdateRequired = (v) => ref.read(appUpdateRequiredProvider.notifier).signal(v);
       return client;
     }),
     appConfigSourceProvider.overrideWith(() => AppConfigSource(config, lateConfig)),

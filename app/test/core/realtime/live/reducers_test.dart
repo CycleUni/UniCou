@@ -115,14 +115,12 @@ void main() {
       expect(identical(reduceActivities(settled, ev('attendance.settled', {'attendance_id': 'a1'})), settled), isTrue);
     });
 
-    test('roster.changed and a second snapshot bump their revisions', () {
+    test('a second snapshot bumps the resync revision', () {
       var s = reduceLive(const LiveState(), ev('snapshot'));
       expect(s.synced, isTrue);
       expect(s.resyncRevision, 0);
       s = reduceLive(s, ev('snapshot'));
       expect(s.resyncRevision, 1);
-      s = reduceLive(s, ev('roster.changed'));
-      expect(s.rosterRevision, 1);
     });
   });
 }

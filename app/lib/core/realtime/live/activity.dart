@@ -70,9 +70,6 @@ class EntitySettlement {
   );
 }
 
-/// The pre-generalization name; settlements are no longer activity-only.
-typedef ActivitySettlement = EntitySettlement;
-
 /// Settlement did not finish within the frontend timeout; the row shows a settlement failure with
 /// a retry.
 class SettlementTimeout implements Exception {

@@ -10,7 +10,7 @@ import 'package:unicou_app/shared/school_sso/school_sso.dart';
 
 import '../../helpers/fake_api.dart';
 
-const shared = AppConfig(webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true);
+const shared = AppConfig(accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true);
 
 /// The system's side: remembers what it was asked and answers when the test says so.
 class FakeSystem implements PasskeySystem {

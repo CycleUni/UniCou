@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { setQueryProbe } from '../../src/db';
 import { taipeiWeekday } from '../../src/services/courses/meetings';
 import { notify } from '../../src/services/notify/inbox';
-import { call, testEnv } from '../helpers/app';
+import { addPersonalEntries, call, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser, type TestUser } from '../helpers/fixtures';
 import { answer, checkIn, clock, createQuestion, liveCourse, openSheet, openSocket, opt, playQuestion, uploadFile } from '../helpers/live';
 
@@ -99,7 +99,7 @@ describe('GET /me/home', () => {
   });
 
   it('has_unread: the notification dot rides along, apart from the announcement unread_count', async () => {
-    // No courses: the early path still answers the dot, so Home needs no unread-count request.
+    // No courses: the early path still answers the dot.
     const u = await createUser();
     expect((await home(u)).has_unread).toBe(false);
     await notify(testEnv(), u.id, { kind: 'site_notice', text: { template: 'site_notice', zh: 'Hi', en: 'Hi' }, push: false });
@@ -108,9 +108,8 @@ describe('GET /me/home', () => {
     expect(h.unread_count).toBe(0); // announcements, not notifications
     // Another user's dot is not mine.
     expect((await home(await createUser())).has_unread).toBe(false);
-    // The standalone endpoint agrees, and marking all read clears the dot on Home too.
+    // Marking all read clears the dot.
     const uh = await bearer(u);
-    expect(await (await call('GET', '/notifications/unread-count', { headers: uh })).json()).toEqual({ has_unread: true });
     expect((await call('POST', '/notifications/read-all', { headers: uh })).status).toBe(200);
     expect((await home(u)).has_unread).toBe(false);
   });
@@ -304,7 +303,9 @@ describe('GET /me/home', () => {
     await mk('draft', { status: 'draft', due_at: clock() + DAY });
     const done = await mk('done', { due_at: clock() + 2 * DAY });
     const f = await uploadFile(lc, s, 'assignment_submission');
-    expect((await call('PUT', `/assignments/${done}/my-submission`, { body: { file_id: f }, headers: await bearer(s) })).status).toBe(200);
+    expect((await call('PUT', `/assignments/${done}/my-submission`, { body: { file_ids: [f] }, headers: await bearer(s) })).status).toBe(
+      200,
+    );
 
     const h = await home(s);
     expect(h.todo.map((t) => t.title)).toEqual(['sooner', 'later', 'no due']);
@@ -339,15 +340,10 @@ describe('GET /me/home today: hand-added classes', () => {
     const u = await createUser();
     const h = await bearer(u);
     const wd = taipeiWeekday(clock());
-    await call('PUT', '/me/timetable', {
-      headers: h,
-      body: {
-        entries: [
-          { title: '社團', weekday: wd, period_from: 7, period_to: 8 },
-          { title: '別天的課', weekday: (wd + 1) % 7, period_from: 0, period_to: 0 },
-        ],
-      },
-    });
+    await addPersonalEntries(h, [
+      { title: '社團', weekday: wd, period_from: 7, period_to: 8 },
+      { title: '別天的課', weekday: (wd + 1) % 7, period_from: 0, period_to: 0 },
+    ]);
     const home = await (
       await call('GET', '/me/home', { headers: h })
     ).json<{ today: { course_title: string; kind: string; course_id: string }[] }>();

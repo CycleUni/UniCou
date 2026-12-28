@@ -481,7 +481,7 @@ function parseChecked(src: ImportSource): ParsedImport {
 
 /** What the App uploads: a comparison by student number when no row has an e-mail (SDD §22.88), else the accounts to add. */
 export async function previewRoster(env: Env, cid: string, actorId: string, input: ImportSource & { saved?: true | undefined }) {
-  const src: ImportSource = input.saved ? { rows: await savedRows(env, cid), match: true } : input;
+  const src: ImportSource = input.saved ? { rows: await savedRows(env, cid) } : input;
   const parsed = parseChecked(src);
   return parsed.numbersOnly
     ? previewMatch(env, cid, actorId, parsed, fieldOf(src))

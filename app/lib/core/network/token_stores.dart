@@ -41,14 +41,14 @@ class WebTokenStore implements TokenStore {
   Future<void> clear() async => _expires = null;
 }
 
-/// Bearer fallback for cross-site W phase (SDD §6.8.4): memory only, by design.
+/// Tokens in memory only: the demo, whose backend lives in the page, and tests.
 class MemoryTokenStore implements TokenStore {
   String? _access;
   String? _refresh;
   DateTime? _expires;
 
   @override
-  ClientKind get clientKind => ClientKind.webBearer;
+  ClientKind get clientKind => ClientKind.native;
 
   @override
   String? get accessToken => _access;

@@ -125,8 +125,8 @@ class SessionService {
   }
 
   /// App start. Throws (network / 5xx) so the splash can offer a retry — an outage is not a logout.
-  ///  - nothing stored (native without refresh, same-origin web without `uc_session`, bearer reload) → login;
-  ///  - native / bearer without a usable access token → refresh, whose answer carries the account: no `/me`;
+  ///  - nothing stored (native without refresh, same-origin web without `uc_session`) → login;
+  ///  - native without a usable access token → refresh, whose answer carries the account: no `/me`;
   ///  - otherwise `GET /me`, with one refresh when the access token has already expired or been revoked.
   Future<void> bootstrap() async {
     try {
@@ -521,7 +521,7 @@ class SessionService {
           };
       final outbox = _ref.read(outboxStoreProvider);
       if (keepPendingOutbox && uid != null && uid.isNotEmpty) {
-        // Migrate any legacy session entries owned by [uid] to user scope before clearSession(), and prune settled ones.
+        // Pending entries stay in the user's own scope; settled ones are pruned.
         final entries = await outbox.all(userId: uid);
         for (final e in entries) {
           if (!e.pending) await outbox.remove(e.send.targetId, userId: uid);

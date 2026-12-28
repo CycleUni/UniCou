@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { POLICY, PUBLIC_POLICY } from '../../src/lib/policy';
 import { DAY, HOUR, MINUTE, SECOND } from '../../src/lib/time';
-import { clampPageLimit } from '../../src/lib/limits';
 
 describe('POLICY (SDD §12.5)', () => {
   it('auth values match the SDD table', () => {
@@ -9,7 +8,6 @@ describe('POLICY (SDD §12.5)', () => {
     expect(POLICY.ACCESS_TTL_NATIVE).toBe(60 * MINUTE);
     expect(POLICY.REFRESH_TTL).toBe(14 * DAY);
     expect(POLICY.REFRESH_REPLAY_GRACE).toBe(60 * SECOND);
-    expect(POLICY.REFRESH_TTL_WEB_BEARER).toBe(12 * HOUR);
     expect(POLICY.WS_TICKET_TTL).toBe(20 * SECOND);
     expect(POLICY.PBKDF2_ITERATIONS).toBe(100_000);
     expect(POLICY.SECRET_KEY_MIN_LEN).toBe(32);
@@ -62,13 +60,5 @@ describe('POLICY (SDD §12.5)', () => {
     for (const [key, value] of Object.entries(PUBLIC_POLICY)) {
       expect((POLICY as Record<string, unknown>)[key], key).toEqual(value);
     }
-  });
-
-  it('clampPageLimit applies default and bounds', () => {
-    expect(clampPageLimit(undefined)).toBe(20);
-    expect(clampPageLimit(Number.NaN)).toBe(20);
-    expect(clampPageLimit(0)).toBe(1);
-    expect(clampPageLimit(500)).toBe(100);
-    expect(clampPageLimit(7.9)).toBe(7);
   });
 });

@@ -122,9 +122,6 @@ export function ownTimeOf(
   return { started_at: startedAt, duration_ms: length };
 }
 
-/** The draw-group key format (`exam.validation.drawGroups` otherwise). */
-export const isDrawKey = (k: string) => DRAW_KEY.test(k);
-
 /**
  * Per-student shape of an exam (SDD §22.32.2): item count and full marks every student gets — fixed items plus
  * `pick` items of each group (a group's items share one point value). Without draw groups: every item.

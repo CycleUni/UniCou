@@ -15,12 +15,7 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import '../../helpers/fake_api.dart';
 import 'account_test.dart' show scrollTo;
 
-const _config = AppConfig(
-  webAuthMode: 'cookie',
-  accountCenterUrl: 'https://cycleuni.com/account/',
-  googleEnabled: true,
-  appleEnabled: true,
-);
+const _config = AppConfig(accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true, appleEnabled: true);
 const _back = AccountCenterReturn(code: 'the-code', verifier: 'the-verifier', redirectUri: 'https://unicou.app/login');
 
 void main() {

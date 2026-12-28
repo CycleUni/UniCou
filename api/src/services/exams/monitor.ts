@@ -33,7 +33,7 @@
  *   screen and time in UniCou's own picker are recorded only. None is pushed: a push is a Durable
  *   Object write, and staff re-read the whole log on the next push of any student (or their refresh), which shows them.
  */
-import { and, desc, eq, getTableColumns, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, isNull, ne, or, sql } from 'drizzle-orm';
 import {
   courseMembers,
   createDb,
@@ -61,7 +61,6 @@ import { now } from '../../lib/time';
 import type { MonitorEventsBody, MonitorSignalInput } from '../../schemas/monitor';
 import { getActivityRow, isLive, makeupUsers, type ActivityRow } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
-import { assertExamApp } from './appVersion';
 import {
   beatRows,
   dataState,
@@ -183,9 +182,6 @@ export const signalSuspicious = (e: Pick<MonitorSignalInput, 'kind' | 'action' |
   e.kind === 'clipboard' ? e.action === 'paste' && e.internal !== true : !NEUTRAL_KINDS.includes(e.kind);
 
 const MAX_LEAVE_MS = 24 * 3_600_000;
-
-/** Kinds of signal that a staff App from before `details=1` shows as "Screen recording or mirroring". */
-const NEW_KINDS: SignalKind[] = ['no_fullscreen', 'picker'];
 
 /** Whether an exam takes proctoring events now; 409s otherwise. */
 export function assertMonitorable(r: ActivityRow): void {
@@ -387,20 +383,12 @@ async function recordBeat(env: Env, r: ActivityRow, userId: string, deviceId: st
  * The beat that came with a draft (services/exams/draft.ts), under the same rules as one of its own. False: it was not taken, for
  * whatever reason; the App then reports it by itself and hears why.
  */
-export async function beatWithDraft(
-  env: Env,
-  activityId: string,
-  userId: string,
-  deviceId: string,
-  st: ExamWindowFor,
-  app: string | null,
-): Promise<boolean> {
+export async function beatWithDraft(env: Env, activityId: string, userId: string, deviceId: string, st: ExamWindowFor): Promise<boolean> {
   if (st.gone || !st.open || st.status !== 'in_progress') return false;
   try {
     const r = await getActivityRow(env, activityId);
     if (r?.run_no !== st.run_no) return false;
     assertMonitorable(r);
-    assertExamApp(env, app, true);
     await recordBeat(env, r, userId, deviceId, st, now());
     return true;
   } catch (e) {
@@ -419,12 +407,10 @@ export async function recordMonitorEvents(
   r: ActivityRow,
   userId: string,
   body: MonitorEventsBody,
-  app: string | null = null,
 ): Promise<{ stored: number; suspicious_after_ms: number }> {
   const nothing = { stored: 0, suspicious_after_ms: POLICY.EXAM_MONITOR_SUSPICIOUS_MS };
   if (r.kind === 'exam' && body.run_no !== undefined && body.run_no !== r.run_no) throw new AppError('exam.errStaleRun');
   assertMonitorable(r);
-  assertExamApp(env, app, true);
   const st = await assertMonitorWindow(env, r, userId);
   if (st === null) return nothing;
   const db = createDb(env.UNICOU_DB);
@@ -1109,10 +1095,9 @@ const paperRows = (db: Database, r: Pick<ActivityRow, 'id' | 'run_no'>) =>
  * GET /activities/{aid}/monitor (staff; any status, so the log stays readable after the exam closes):
  * `enabled` (T-EXAM-11), dashboard counts, the current run's feed (newest first, server receive time) and
  * one row per student — every active student of the course plus anyone else with a paper or an event in
- * this run (SDD §22.30). Without `details` the feed leaves out what a staff App from before them would name wrongly: the kinds
- * {@link NEW_KINDS} and leaves without a length.
+ * this run (SDD §22.30).
  */
-export async function monitorView(env: Env, r: ActivityRow, details = false) {
+export async function monitorView(env: Env, r: ActivityRow) {
   if (r.kind !== 'exam') throw new AppError('exam.errNotExam');
   const db = createDb(env.UNICOU_DB);
   const run = and(eq(examMonitorEvents.activityId, r.id), eq(examMonitorEvents.runNo, r.run_no));
@@ -1136,13 +1121,7 @@ export async function monitorView(env: Env, r: ActivityRow, details = false) {
         .from(examMonitorSignals)
         .innerJoin(users, eq(users.id, examMonitorSignals.userId))
         .leftJoin(courseMembers, and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.userId, examMonitorSignals.userId)))
-        .where(
-          and(
-            eq(examMonitorSignals.activityId, r.id),
-            eq(examMonitorSignals.runNo, r.run_no),
-            details ? undefined : notInArray(examMonitorSignals.kind, NEW_KINDS),
-          ),
-        )
+        .where(and(eq(examMonitorSignals.activityId, r.id), eq(examMonitorSignals.runNo, r.run_no)))
         .orderBy(desc(examMonitorSignals.receivedAt), desc(examMonitorSignals.id))
         .limit(POLICY.EXAM_MONITOR_FEED_LIMIT + 1),
       db.select(totalsCols).from(examMonitorEvents).where(run).groupBy(examMonitorEvents.userId),
@@ -1258,11 +1237,7 @@ export async function monitorView(env: Env, r: ActivityRow, details = false) {
   });
   const unreturned = [...records].flatMap(([u, rec]) => {
     const who = refs.get(u);
-    return who === undefined
-      ? []
-      : rec.leaves.flatMap((l) =>
-          l.row.durationMs === null && !details ? [] : [{ ...toJson(l.row, ref(who, u)), no_return: l.no_return }],
-        );
+    return who === undefined ? [] : rec.leaves.map((l) => ({ ...toJson(l.row, ref(who, u)), no_return: l.no_return }));
   });
   const feed = [
     ...events.map((x) => toJson(x.e, ref(x, x.e.userId))),

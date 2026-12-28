@@ -88,8 +88,7 @@ const courseCopyKeyLife = Duration(hours: 24);
 class CourseCopyStore {
   const CourseCopyStore();
 
-  static StoreKey keyOf(String userId, String courseId) =>
-      StoreKey.user(userId, 'course_copy.$courseId', legacy: ['course_copy:$userId:$courseId']);
+  static StoreKey keyOf(String userId, String courseId) => StoreKey.user(userId, 'course_copy.$courseId');
 
   Future<CourseCopyJob?> load(String userId, String courseId) async {
     try {

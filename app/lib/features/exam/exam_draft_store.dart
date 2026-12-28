@@ -175,31 +175,11 @@ class ExamDraftStore {
   /// The key of [userId]'s draft of [activityId].
   static String keyOf(String userId, String activityId) => '$_prefix${userId}_$activityId';
 
-  /// Before drafts were keyed by user: the draft itself carries its owner.
-  static String _legacyKeyOf(String activityId) => '$_prefix$activityId';
-
-  /// The old single-user key goes once the user's own key holds the draft (never another user's draft).
-  static Future<void> _dropLegacy(SharedPreferences prefs, String userId, String activityId) async {
-    final old = prefs.getString(_legacyKeyOf(activityId));
-    if (old == null) return;
-    try {
-      if (ExamDraft.fromJson(jsonDecode(old) as Map<String, dynamic>).userId != userId) return;
-    } on Object {
-      // Unreadable: nobody can use it.
-    }
-    await prefs.remove(_legacyKeyOf(activityId));
-  }
-
   Future<ExamDraft?> load(String userId, String activityId) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(keyOf(userId, activityId));
-      if (raw != null) return ExamDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-      // A draft written by an earlier version still counts when it is this user's.
-      final old = prefs.getString(_legacyKeyOf(activityId));
-      if (old == null) return null;
-      final draft = ExamDraft.fromJson(jsonDecode(old) as Map<String, dynamic>);
-      return draft.userId == userId ? draft : null;
+      return raw == null ? null : ExamDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } on Object {
       return null;
     }
@@ -209,9 +189,7 @@ class ExamDraftStore {
   Future<bool> save(String userId, String activityId, ExamDraft draft) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final ok = await prefs.setString(keyOf(userId, activityId), jsonEncode(draft.toJson()));
-      if (ok) await _dropLegacy(prefs, userId, activityId);
-      return ok;
+      return await prefs.setString(keyOf(userId, activityId), jsonEncode(draft.toJson()));
     } on Object {
       return false;
     }
@@ -221,31 +199,18 @@ class ExamDraftStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(keyOf(userId, activityId));
-      await _dropLegacy(prefs, userId, activityId);
     } on Object {
       // Nothing to clear.
     }
   }
 
-  /// Removes only [userId]'s drafts on this device (including legacy single-user keys owned by [userId]).
+  /// Removes only [userId]'s drafts on this device.
   Future<void> clearForUser(String userId) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final userPrefix = '$_prefix${userId}_';
-      for (final k in prefs.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
-        if (k.startsWith(userPrefix)) {
-          await prefs.remove(k);
-          continue;
-        }
-        final raw = prefs.getString(k);
-        if (raw == null) continue;
-        try {
-          final owner = ExamDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>).userId;
-          if (owner == userId || owner.isEmpty) await prefs.remove(k);
-        } on Object {
-          // Corrupt/legacy unowned entry cannot be read by another user; remove it.
-          await prefs.remove(k);
-        }
+      for (final k in prefs.getKeys().where((k) => k.startsWith(userPrefix)).toList()) {
+        await prefs.remove(k);
       }
     } on Object {
       // Nothing to clear.

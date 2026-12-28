@@ -32,8 +32,6 @@ import { examSessionScope } from './examSession';
 
 const INFO = 'seb-login-v1';
 const SHORT_INFO = 'seb-short-login-v1';
-/** The query parameter the code travels in. */
-export const LOGIN_PARAM = 'exam_login';
 /** How long an isolate trusts its copy of a student's latest key before reading it again. */
 const KEY_CACHE_MS = 30_000;
 

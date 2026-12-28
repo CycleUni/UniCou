@@ -6,9 +6,6 @@
 
 /** UniCou serves Taiwanese schools; every "day" in the statistics is a day in Taipei. */
 export const STATS_TZ = 'Asia/Taipei';
-/** 1 is "today" (from local midnight); 0 is all time (charts then show the last year). */
-export const ALLOWED_DAYS = [1, 7, 30, 90, 365, 0] as const;
-export const DEFAULT_DAYS = 30;
 export const MAX_SERIES_DAYS = 365;
 const DAY_MS = 86_400_000;
 

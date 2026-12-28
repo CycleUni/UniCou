@@ -55,7 +55,7 @@ void main() {
 
   const newer = PlayUpdateInfo(available: true, flexible: true, immediate: true, versionCode: 7);
   // Above any version we ship: these tests run as the app's own version.
-  const old = AppConfig(webAuthMode: 'cookie', minAppVersion: '99.0.0');
+  const old = AppConfig(minAppVersion: '99.0.0');
 
   test('isBelowMinVersion', () {
     expect(isBelowMinVersion('ios/0.1.0+1', '0.2.0'), isTrue);

@@ -88,14 +88,6 @@ export const isStaffRole = (r: CourseRole) => r === 'owner' || r === 'ta';
 
 export type Audience = 'all' | 'staff' | 'students' | 'projector' | `user:${string}`;
 
-export interface Envelope {
-  v: 1;
-  type: string;
-  seq: number;
-  ts: number;
-  data: unknown;
-}
-
 export type CloseReason = 'manual' | 'timer' | 'hard_cap' | 'course_deleted';
 
 /** RPC results never throw domain errors across the RPC boundary; the Worker maps `code` to AppError. */

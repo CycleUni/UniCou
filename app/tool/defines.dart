@@ -83,7 +83,7 @@ List<String> minimumsAbove(String version, Map<String, String> vars) {
   }
 
   return [
-    for (final k in const ['MIN_APP_VERSION', 'EXAM_MIN_APP_VERSION', 'JOIN_STUDENT_NO_MIN_APP_VERSION'])
+    for (final k in const ['MIN_APP_VERSION', 'JOIN_STUDENT_NO_MIN_APP_VERSION'])
       if (parse(vars[k] ?? '') case final min? when isAbove(min)) '$k ${vars[k]}',
   ];
 }

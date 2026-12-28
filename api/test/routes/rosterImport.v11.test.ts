@@ -1,8 +1,7 @@
 import { d1 } from '../pg';
-/** v1.1 roster: paste import (T-ROS-05), email domain (T-ROS-06), seat order (T-ROS-07), default groups (T-ROS-10). */
+/** v1.1 roster: paste import (T-ROS-05), seat order (T-ROS-07), default groups (T-ROS-10). */
 import { describe, expect, it } from 'vitest';
-import { app } from '../../src/app';
-import { API, APP_ORIGIN, call, testEnv } from '../helpers/app';
+import { call } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 interface Preview {
@@ -43,65 +42,32 @@ async function groupsOf(cid: string) {
   ).results;
 }
 
-describe('paste import (T-ROS-05) with email domain (T-ROS-06)', () => {
-  it('turns pasted "student number<TAB>name" lines into accounts at the school domain', async () => {
+describe('paste import (T-ROS-05)', () => {
+  it('turns pasted "e-mail<TAB>name" lines into accounts', async () => {
     const { cid, h } = await setup();
     const x = tag();
-    const paste = `學號\t姓名\nA${x}1\t王小明\n\nA${x}2\t李小華\nb${x}3@other.edu\t陳同學\n`;
-    const res = await call('POST', `/courses/${cid}/roster-imports`, { body: { paste, email_domain: '@School.EDU.tw' }, headers: h });
+    const paste = `Email\t姓名\nA${x}1@School.edu.tw\t王小明\n\na${x}2@school.edu.tw 李小華\nb${x}3@other.edu\t陳同學\n`;
+    const res = await call('POST', `/courses/${cid}/roster-imports`, { body: { paste }, headers: h });
     expect(res.status).toBe(201);
     const p = await res.json<Preview>();
     expect(p.rows.map((r) => [r.line, r.email, r.name, r.student_no, r.status])).toEqual([
-      [2, `a${x}1@school.edu.tw`, '王小明', `A${x}1`, 'new_account'],
-      [4, `a${x}2@school.edu.tw`, '李小華', `A${x}2`, 'new_account'],
+      [2, `a${x}1@school.edu.tw`, '王小明', null, 'new_account'],
+      [4, `a${x}2@school.edu.tw`, '李小華', null, 'new_account'],
       [5, `b${x}3@other.edu`, '陳同學', null, 'new_account'],
     ]);
     const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
     expect(await commit.json()).toMatchObject({ created_accounts: 3, added: 3 });
     expect((await seats(cid)).map((s) => [s.email, s.seat_no, s.student_no])).toEqual([
-      [`a${x}1@school.edu.tw`, 1, `A${x}1`],
-      [`a${x}2@school.edu.tw`, 2, `A${x}2`],
+      [`a${x}1@school.edu.tw`, 1, null],
+      [`a${x}2@school.edu.tw`, 2, null],
       [`b${x}3@other.edu`, 3, null],
     ]);
   });
 
-  it('accepts space-separated lines and asks for a domain when a line has only a student number', async () => {
+  it('refuses more than one source', async () => {
     const { cid, h } = await setup();
-    const x = tag();
-    const ok = await call('POST', `/courses/${cid}/roster-imports`, {
-      body: { paste: `S${x} Mary Lee`, email_domain: 'school.edu' },
-      headers: h,
-    });
-    expect((await ok.json<Preview>()).rows[0]).toMatchObject({ email: `s${x}@school.edu`, name: 'Mary Lee', student_no: `S${x}` });
-    const missing = await call('POST', `/courses/${cid}/roster-imports`, { body: { paste: `S${x}\tMary` }, headers: h });
-    expect(await missing.json()).toMatchObject({
-      error: { code: 'common.errValidation', fields: { email_domain: 'roster.validation.emailDomainRequired' } },
-    });
-    const badDomain = await call('POST', `/courses/${cid}/roster-imports`, {
-      body: { paste: 'x\ty', email_domain: 'not a domain' },
-      headers: h,
-    });
-    expect(await badDomain.json()).toMatchObject({ error: { fields: { email_domain: 'roster.validation.emailDomainInvalid' } } });
     const both = await call('POST', `/courses/${cid}/roster-imports`, { body: { paste: 'a@b.edu\tA', csv: 'email\na@b.edu' }, headers: h });
     expect(both.status).toBe(400);
-  });
-
-  it('CSV with only a student-number column uses the domain; raw text/csv takes ?email_domain=', async () => {
-    const { cid, h } = await setup();
-    const x = tag();
-    const json = await call('POST', `/courses/${cid}/roster-imports`, {
-      body: { csv: `姓名,學號\n甲,N${x}1`, email_domain: 'school.edu' },
-      headers: h,
-    });
-    expect((await json.json<Preview>()).rows[0]).toMatchObject({ email: `n${x}1@school.edu`, student_no: `N${x}1`, status: 'new_account' });
-
-    const raw = await app.request(
-      `${API}/api/v1/courses/${cid}/roster-imports?email_domain=school.edu`,
-      { method: 'POST', body: `name,email\n乙,N${x}2`, headers: { ...h, 'Content-Type': 'text/csv', Origin: APP_ORIGIN } },
-      testEnv(),
-    );
-    expect(raw.status).toBe(201);
-    expect((await raw.json<Preview>()).rows[0]).toMatchObject({ email: `n${x}2@school.edu`, student_no: `N${x}2` });
   });
 });
 
@@ -148,10 +114,8 @@ describe('default groups from the import file (T-ROS-10)', () => {
   it('paste lines may carry a third column with the group; overlong names are row errors', async () => {
     const { cid, h } = await setup();
     const x = tag();
-    const paste = `P${x}1\t甲\tA 組\nP${x}2\t乙\t${'組'.repeat(31)}`;
-    const p = await (
-      await call('POST', `/courses/${cid}/roster-imports`, { body: { paste, email_domain: 'school.edu' }, headers: h })
-    ).json<Preview>();
+    const paste = `P${x}1@school.edu\t甲\tA 組\nP${x}2@school.edu\t乙\t${'組'.repeat(31)}`;
+    const p = await (await call('POST', `/courses/${cid}/roster-imports`, { body: { paste }, headers: h })).json<Preview>();
     expect(p.rows.map((r) => [r.group, r.status, r.error])).toEqual([
       ['A 組', 'new_account', undefined],
       ['組'.repeat(31), 'error', 'roster.validation.groupNameTooLong'],

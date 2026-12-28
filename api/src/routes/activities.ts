@@ -80,9 +80,7 @@ import { readQuestionFile, sendTemplate } from './questionFile';
 import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
 import { keepImages } from '../services/activities/imageRetention';
 import { exportQti } from '../services/activities/qti/export';
-import { APP_HEADER } from '../services/exams/appVersion';
 import { examEntry } from '../services/exams/entry';
-import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const signedInHandIn = signedInWith((db, _userId, c) => handInRead(db, c.req.param('aid') ?? ''));
 const signedInViewed = signedInWith((db, userId, c) => viewedRead(db, c.req.param('aid') ?? '', userId));
@@ -116,8 +114,6 @@ const viewOf = (c: Context<AppEnv>) => {
     staff: isStaff(course.role),
     studentHistory: course.studentHistory,
     userId: getAuth(c).userId,
-    app: c.req.header(APP_HEADER) ?? null,
-    itemTypes: c.req.header(ITEM_TYPES_HEADER) ?? null,
   };
 };
 /** A student's AI tool reads only what has been released (docs/11-mcp-server.md §4.2); anything else is not there for it. */

@@ -11,8 +11,8 @@ import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb } from '../../src/db';
 import { paperShape } from '../../src/durable-objects/live/policies/exam';
-import { applicableItems, pointsPerStudent } from '../../src/services/stats/applicable';
-import { call, errCode, testEnv } from '../helpers/app';
+import { applicableItems } from '../../src/services/stats/applicable';
+import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import { advance, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
@@ -99,13 +99,13 @@ describe('draw groups: editing (T-EXAM-13)', () => {
     });
   });
 
-  it('the SQL items / points per student equal paperShape()', async () => {
+  it('the SQL items per student equal paperShape()', async () => {
     const lc = await liveCourse(0);
     const q = await (await createExam(lc)).json<Exam>();
     const db = createDb(env.UNICOU_DB);
-    const [row] = await db.execute<{ n: number; p: number }>(sql`SELECT ${applicableItems(q.id)} AS n, ${pointsPerStudent(q.id)} AS p`);
+    const [row] = await db.execute<{ n: number }>(sql`SELECT ${applicableItems(q.id)} AS n`);
     const shape = paperShape(q.items, DRAW.draw_groups);
-    expect(row).toEqual({ n: shape.items_per_student, p: shape.total_points });
+    expect(row).toEqual({ n: shape.items_per_student });
   });
 });
 
@@ -218,37 +218,6 @@ describe('copying a drawing exam (SDD §22.32.8)', () => {
       .bind(copy?.id ?? '')
       .first<{ n: number }>();
     expect(w?.n).toBe(0);
-  });
-});
-
-describe('minimum App version (SDD §22.32.5 #4)', () => {
-  it('a drawing exam asks for the App version on opening; the hand-in is never checked', async () => {
-    const lc = await liveCourse(1);
-    const [s = lc.teacher] = lc.students;
-    const q = await (await createExam(lc)).json<Exam>();
-    await playQuestion(lc, q as unknown as Question);
-    const e = testEnv({ EXAM_MIN_APP_VERSION: '2.0.0' });
-    const get = async (h: Record<string, string>) =>
-      call('GET', `/activities/${q.id}`, { headers: { ...(await bearer(s)), ...h }, env: e });
-    const old = await get({});
-    expect(old.status).toBe(426);
-    expect(await old.json()).toMatchObject({ error: { code: 'exam.errAppUpdateRequired', min_version: '2.0.0' } });
-    expect((await get({ 'X-UniCou-App': 'ios/1.9.9+3' })).status).toBe(426);
-    const ok = await get({ 'X-UniCou-App': 'web/2.0.0+12' });
-    expect(ok.status).toBe(200);
-    const paper = await ok.json<Exam>();
-    const hand = await call('POST', `/activities/${q.id}/submission`, {
-      body: { answers: paper.items.map((it) => ({ item_id: it.id, answer: { options: [yes(it)] } })) },
-      headers: { ...(await bearer(s)), 'Idempotency-Key': crypto.randomUUID() },
-      env: e,
-    });
-    expect(hand.status).toBe(200);
-    // An exam without proctoring, draws or windows never asks.
-    const plain = await (await createExam(lc, { exam: {} }, [choice('fixed', null)])).json<Exam>();
-    await playQuestion(lc, plain as unknown as Question);
-    expect((await call('GET', `/activities/${plain.id}`, { headers: await bearer(s), env: e })).status).toBe(200);
-    // /config tells the App.
-    expect(await (await call('GET', '/config', { env: e })).json()).toMatchObject({ exam_min_app_version: '2.0.0' });
   });
 });
 

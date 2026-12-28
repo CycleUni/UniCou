@@ -38,7 +38,6 @@ void main() {
         '/activities/a1/draft',
       ]);
       expect(a.requests.map((r) => r.queryParameters['seb_nonce']), [null, 'n1.1', 'n1.2', 'n1.3', 'n1.4']);
-      expect(SebNonces.isStrict('a1'), isTrue);
     });
 
     test('a 403 seb.nonce carrying a fresh token is replayed once with it', () async {

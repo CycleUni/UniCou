@@ -10,9 +10,6 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'UniCou';
-
-  @override
   String get mediaImageLabel => '圖片';
 
   @override
@@ -629,9 +626,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errLastSignInMethod => '帳號至少需要保留一種登入方式';
 
   @override
-  String get err_auth_errMergeSharedCourse => '兩個帳號在同一門課程中，請重新合併一次';
-
-  @override
   String get err_auth_errMergeRoleConflict => '兩個帳號在同一門課程中，一個是教師或助教、另一個是學生，不能合併';
 
   @override
@@ -639,9 +633,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errMergeSuspended => '另一個帳號已被停權或停用，不能合併；請先由管理員處理';
-
-  @override
-  String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
 
   @override
   String get err_auth_errMergeTokenInvalid => '合併確認已過期，請重新連結一次';
@@ -854,9 +845,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseFieldDescription => '課程說明';
 
   @override
-  String get courseFieldRole => '身分';
-
-  @override
   String get courseRoleOwner => '教師';
 
   @override
@@ -1009,9 +997,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hubActivityResults => '作答結果';
-
-  @override
-  String get hubMyStats => '我的統計';
 
   @override
   String get hubMyAttendance => '我的出席紀錄';
@@ -2179,12 +2164,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwMySubmission => '我的繳交';
 
   @override
-  String get hwUpload => '上傳作業';
-
-  @override
-  String get hwReupload => '重新上傳';
-
-  @override
   String get hwReuploadHint => '重新繳交後，將以本次的全部檔案與連結取代前一次繳交的內容。';
 
   @override
@@ -2307,9 +2286,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String hwFileCount(int count) {
     return '$count 個檔案';
   }
-
-  @override
-  String get hwSubmitRetry => '重新繳交';
 
   @override
   String get hwScored => '批改';
@@ -2632,12 +2608,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_group_validation_tooManyMembers => '人數超過上限';
 
   @override
-  String get v_roster_validation_emailDomainInvalid => 'Email 網域格式不正確';
-
-  @override
-  String get v_roster_validation_emailDomainRequired => '只有學號時請填寫 Email 網域';
-
-  @override
   String get v_roster_validation_groupNameTooLong => '組名最多 30 個字';
 
   @override
@@ -2827,18 +2797,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_courses_errPrimaryOnly => '僅主授教師可執行此操作。';
-
-  @override
-  String get tasTitle => '助教';
-
-  @override
-  String get tasIntro => '助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。';
-
-  @override
-  String get tasEmpty => '尚無助教';
-
-  @override
-  String get taInvite => '邀請助教';
 
   @override
   String get taInvited => '已加入助教';
@@ -3338,9 +3296,6 @@ class AppLocalizationsZh extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count 位成員已離開');
     return '$_temp0';
   }
-
-  @override
-  String get rosterLiveChanged => '名單已更新';
 
   @override
   String get hwFilesStale => '已重新繳交，重新載入以取得檔案';
@@ -4735,9 +4690,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_users_errTeacherApplicationPending => '你已有一筆審核中的教師申請，請等候結果或先撤回';
 
   @override
-  String get err_users_errTeacherApplicationRequired => '轉為教師帳號需要申請並經審核，請填寫教師申請';
-
-  @override
   String get v_users_validation_usernameFormat => '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字與底線';
 
   @override
@@ -4838,9 +4790,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get timetableDayEmpty => '當天沒有課程';
 
   @override
-  String get timetableNow => '現在';
-
-  @override
   String get meetingsTitle => '上課時間';
 
   @override
@@ -4866,9 +4815,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveListUpdated => '清單已更新';
-
-  @override
-  String get meetingWeekday => '星期';
 
   @override
   String get meetingLocation => '地點（選填）';
@@ -4976,9 +4922,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get periodsFromSchool => '從學校預設帶入';
-
-  @override
-  String get periodsFromBuiltin => '從內建表帶入';
 
   @override
   String get periodsSaved => '已儲存節次表';
@@ -5147,11 +5090,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeOpenNoTimer => '開放中';
 
   @override
-  String homeClassStartsIn(int n) {
-    return '$n 分鐘後開始';
-  }
-
-  @override
   String homeClassStartsInBig(int n) {
     return '$n 分鐘後';
   }
@@ -5266,9 +5204,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseLeft => '已退出課程';
 
   @override
-  String get courseMenu => '課程選單';
-
-  @override
   String get courseArchived => '已封存課程';
 
   @override
@@ -5327,9 +5262,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get appleContinue => '透過 Apple 繼續';
-
-  @override
   String get googleSignIn => '使用 Google 登入';
 
   @override
@@ -5364,9 +5296,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reauthIntro => '此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。';
-
-  @override
-  String get reauthWithGoogle => '使用 Google 驗證';
 
   @override
   String get accountWindowBlocked => '瀏覽器擋住了登入視窗。請允許本站開啟彈出式視窗，再試一次。';
@@ -6589,12 +6518,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get liveItemKeysHint => '← → 切換題目';
-
-  @override
-  String get examMonitorNotice => '本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間、是否在多台裝置開啟，以及裝置類型（只記平台與瀏覽器種類），供教師參考；不會因此自動交卷或扣分。';
-
-  @override
   String get examMonitorTitle => '作答監控';
 
   @override
@@ -6613,16 +6536,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String examMonitorStudentsRecorded(int n) {
-    return '$n 人有紀錄';
-  }
-
-  @override
-  String examMonitorMultiDeviceStudents(int n) {
-    return '多裝置 $n 人';
-  }
-
-  @override
   String examMonitorLeft(String duration) {
     return '離開作答畫面 $duration';
   }
@@ -6634,15 +6547,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMonitorSuspicious => '可疑';
-
-  @override
-  String get examMonitorAwayLabel => '離開中';
-
-  @override
-  String get examMonitorFeed => '即時動態';
-
-  @override
-  String get examMonitorByStudent => '依學生';
 
   @override
   String get examMonitorEmpty => '目前尚無離開作答畫面或多裝置開啟的紀錄';
@@ -6863,9 +6767,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorColAway => '累計離開';
 
   @override
-  String get examMonitorColDevices => '裝置數';
-
-  @override
   String examMonitorDeviceTime(String time) {
     return '裝置時間 $time';
   }
@@ -6898,9 +6799,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_exam_errAlreadySubmitted => '此學生已交卷，且本考試不允許修改答案，無法再延長作答時間。';
-
-  @override
-  String get err_exam_errAppUpdateRequired => '這份考卷需要較新版本的 App，請更新後再開啟';
 
   @override
   String get err_exam_errEverRevealed => '這一輪曾經公布過，只能縮短或刪除個別時段';
@@ -7177,15 +7075,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notifyExamMakeup => '我的考卷補考開始';
 
   @override
-  String get appUpdateTitle => '需要更新 App';
-
-  @override
-  String get appUpdateMessage => '這份考卷需要較新版本的 App。請到商店更新後再開啟。';
-
-  @override
-  String get appUpdateWebMessage => '這份考卷需要較新版本的網頁。請重新整理後再開啟。';
-
-  @override
   String appUpdateMinVersion(String version) {
     return '最低版本：$version';
   }
@@ -7195,15 +7084,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appUpdateReload => '重新整理';
-
-  @override
-  String get appUpdateStore => '前往更新';
-
-  @override
-  String get appUpdateCard => '需要更新 App 才能開啟這份考卷';
-
-  @override
-  String get appUpdateShow => '如何更新';
 
   @override
   String get updateNow => '更新';
@@ -7622,9 +7502,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get welcomeIAmTeacher => '我是教師';
 
   @override
-  String get welcomeSkip => '略過';
-
-  @override
   String get welcomeContinue => '開始使用';
 
   @override
@@ -7702,15 +7579,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get secTatHelp =>
       '考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。';
-
-  @override
-  String get sebModeOff => '不使用';
-
-  @override
-  String get sebModeRecord => '只記錄';
-
-  @override
-  String get sebModeRequired => '必須使用';
 
   @override
   String get sebVerifyLabel => '驗證方式';
@@ -7947,9 +7815,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sebGateBody => '請先安裝 SEB，再用下方按鈕開啟考試。';
-
-  @override
-  String get sebGateWrongSettings => '你已在 SEB 內，但設定與這份考試不符。請用下方按鈕重新開啟。';
 
   @override
   String get sebOpenInSeb => '用 SEB 開啟';
@@ -8697,9 +8562,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get mergeRefusedSharedCourse => '當時還不能合併同一門課裡的兩個帳號，現在可以了。請學生再試一次。';
-
-  @override
   String get mergeRefusedRole => '在某一門課裡，一個帳號是教師或助教，另一個是學生，所以不能合併。';
 
   @override
@@ -8707,9 +8569,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mergeRefusedSuspended => '這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。';
-
-  @override
-  String get mergeRefusedProvider => '兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。';
 
   @override
   String get mergeRefusedOther => '系統沒有接受這次合併。請學生重新操作一次。';
@@ -11049,9 +10908,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_exam_validation_orderingNotInExam => '排序題只供課堂診斷、不計分，不能放進考卷';
 
   @override
-  String get safetyReport => '檢舉';
-
-  @override
   String get safetyReportReply => '檢舉這則留言';
 
   @override
@@ -11624,9 +11480,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetConflict => '此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。';
 
   @override
-  String get qsetReload => '重新載入';
-
-  @override
   String get qsetPractice => '練習';
 
   @override
@@ -11641,9 +11494,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetShuffle => '隨機順序';
-
-  @override
-  String get qsetStart => '開始練習';
 
   @override
   String get qsetLastRight => '上次答對';

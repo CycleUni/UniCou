@@ -367,11 +367,6 @@ export function isDataError(e: unknown): boolean {
   return typeof code === 'string' && code.startsWith('22');
 }
 
-/** A unique index refused the write (Postgres error 23505). */
-export function isUnique(e: unknown): boolean {
-  return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === '23505';
-}
-
 /**
  * A raw sql`…` statement for `runBatch` (no builder behind it): its text and parameters, run as written, the result a postgres.js
  * result list (`writtenRows` reads its count). It cannot be awaited on its own: use `db.execute`.

@@ -20,7 +20,6 @@ export async function saveExamDraft(
   activityId: string,
   userId: string,
   input: ExamDraftInput,
-  app: string | null = null,
 ): Promise<Omit<ExamDraftResult, 'window'> & { beat?: true }> {
   const answers = input.answers.map((a) => ({ itemId: a.item_id, answer: a.answer }));
   const { window, ...saved } = unwrap(
@@ -43,7 +42,7 @@ export async function saveExamDraft(
   );
   // The draft is saved whatever becomes of the beat: without `beat` in the answer the App sends it by itself.
   const taken =
-    input.beat !== undefined && window !== undefined && (await beatWithDraft(env, activityId, userId, input.beat.device_id, window, app));
+    input.beat !== undefined && window !== undefined && (await beatWithDraft(env, activityId, userId, input.beat.device_id, window));
   return taken ? { ...saved, beat: true } : saved;
 }
 

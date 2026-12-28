@@ -90,8 +90,6 @@ export class HomeHintQueue {
   }
 }
 
-export type { Pending as PendingHint };
-
 const broad = (a: HomeAudience) => a === 'members' || a === 'staff' || a === 'students';
 
 /**

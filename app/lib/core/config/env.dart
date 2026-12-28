@@ -65,7 +65,4 @@ class Env {
     'PLAY_STORE_URL',
     defaultValue: 'https://play.google.com/store/apps/details?id=com.cycleuni.unicou',
   );
-
-  /// Path prefix every API call lives under, in every phase.
-  static const String apiPrefix = '/api/v1';
 }

@@ -10,9 +10,6 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'UniCou';
-
-  @override
   String get mediaImageLabel => 'Image';
 
   @override
@@ -636,9 +633,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errLastSignInMethod => 'An account keeps at least one sign-in method';
 
   @override
-  String get err_auth_errMergeSharedCourse => 'Both accounts are in the same course; please start the merge again';
-
-  @override
   String get err_auth_errMergeRoleConflict =>
       'In one course, one account is a teacher or TA and the other a student, so they cannot be merged';
 
@@ -649,9 +643,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get err_auth_errMergeSuspended =>
       'The other account is banned or deactivated, so it cannot be merged. An administrator has to look at it first';
-
-  @override
-  String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
 
   @override
   String get err_auth_errMergeTokenInvalid => 'The merge confirmation expired; link again';
@@ -865,9 +856,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseFieldDescription => 'Description';
 
   @override
-  String get courseFieldRole => 'Role';
-
-  @override
   String get courseRoleOwner => 'Teacher';
 
   @override
@@ -1024,9 +1012,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hubActivityResults => 'Answer results';
-
-  @override
-  String get hubMyStats => 'My stats';
 
   @override
   String get hubMyAttendance => 'My attendance';
@@ -2223,12 +2208,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwMySubmission => 'My submission';
 
   @override
-  String get hwUpload => 'Upload';
-
-  @override
-  String get hwReupload => 'Upload again';
-
-  @override
   String get hwReuploadHint => 'Submitting again replaces the previous submission with these files and links';
 
   @override
@@ -2354,9 +2333,6 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count files', one: '1 file');
     return '$_temp0';
   }
-
-  @override
-  String get hwSubmitRetry => 'Resubmit';
 
   @override
   String get hwScored => 'Grading';
@@ -2699,12 +2675,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_group_validation_tooManyMembers => 'Too many members';
 
   @override
-  String get v_roster_validation_emailDomainInvalid => 'Invalid email domain';
-
-  @override
-  String get v_roster_validation_emailDomainRequired => 'Enter an email domain for rows with only a student ID';
-
-  @override
   String get v_roster_validation_groupNameTooLong => 'Group names can be at most 30 characters';
 
   @override
@@ -2896,18 +2866,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_courses_errPrimaryOnly => 'Only the primary teacher can perform this action.';
-
-  @override
-  String get tasTitle => 'Teaching assistants';
-
-  @override
-  String get tasIntro => 'TAs can help with attendance, questions and the roster. An email without an account gets a TA invitation.';
-
-  @override
-  String get tasEmpty => 'No TAs yet';
-
-  @override
-  String get taInvite => 'Invite a TA';
 
   @override
   String get taInvited => 'TA added';
@@ -3434,9 +3392,6 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count members left', one: '1 member left');
     return '$_temp0';
   }
-
-  @override
-  String get rosterLiveChanged => 'The roster was updated';
 
   @override
   String get hwFilesStale => 'Submitted again. Reload to get the files';
@@ -4870,10 +4825,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'You already have a teacher request under review. Wait for the result or withdraw it first.';
 
   @override
-  String get err_users_errTeacherApplicationRequired =>
-      'Becoming a teacher needs a request that is reviewed. Please submit a teacher request.';
-
-  @override
   String get v_users_validation_usernameFormat => 'Usernames are 3–20 lowercase letters, digits or underscores';
 
   @override
@@ -4974,9 +4925,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timetableDayEmpty => 'No classes on this day';
 
   @override
-  String get timetableNow => 'Now';
-
-  @override
   String get meetingsTitle => 'Meeting times';
 
   @override
@@ -5003,9 +4951,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveListUpdated => 'The list was updated';
-
-  @override
-  String get meetingWeekday => 'Day';
 
   @override
   String get meetingLocation => 'Location (optional)';
@@ -5116,9 +5061,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get periodsFromSchool => 'Copy the school default';
-
-  @override
-  String get periodsFromBuiltin => 'Copy the built-in table';
 
   @override
   String get periodsSaved => 'Period table saved';
@@ -5292,11 +5234,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeOpenNoTimer => 'Open';
 
   @override
-  String homeClassStartsIn(int n) {
-    return 'Starts in $n min';
-  }
-
-  @override
   String homeClassStartsInBig(int n) {
     return 'in $n min';
   }
@@ -5416,9 +5353,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseLeft => 'You left the course';
 
   @override
-  String get courseMenu => 'Course menu';
-
-  @override
   String get courseArchived => 'Course archived';
 
   @override
@@ -5478,9 +5412,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get appleContinue => 'Continue with Apple';
-
-  @override
   String get googleSignIn => 'Sign in with Google';
 
   @override
@@ -5518,9 +5449,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reauthIntro => 'This action needs you to confirm your identity again. Once verified, it will continue.';
-
-  @override
-  String get reauthWithGoogle => 'Verify with Google';
 
   @override
   String get accountWindowBlocked => 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.';
@@ -6765,13 +6693,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get liveItemKeysHint => '← → to switch items';
-
-  @override
-  String get examMonitorNotice =>
-      'This exam records when you leave the paper (switching apps, tabs or windows), whether it is opened on more than one device and your device type (platform and browser family only), for your teacher\'s reference. Nothing is submitted or deducted automatically.';
-
-  @override
   String get examMonitorTitle => 'Exam monitoring';
 
   @override
@@ -6790,17 +6711,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String examMonitorStudentsRecorded(int n) {
-    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
-    return '$_temp0 recorded';
-  }
-
-  @override
-  String examMonitorMultiDeviceStudents(int n) {
-    return '$n on several devices';
-  }
-
-  @override
   String examMonitorLeft(String duration) {
     return 'Left the paper for $duration';
   }
@@ -6812,15 +6722,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSuspicious => 'Suspicious';
-
-  @override
-  String get examMonitorAwayLabel => 'Away';
-
-  @override
-  String get examMonitorFeed => 'Live updates';
-
-  @override
-  String get examMonitorByStudent => 'By student';
 
   @override
   String get examMonitorEmpty => 'No records of leaving the exam screen or opening it on another device';
@@ -7047,9 +6948,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMonitorColAway => 'Time away';
 
   @override
-  String get examMonitorColDevices => 'Devices';
-
-  @override
   String examMonitorDeviceTime(String time) {
     return 'device time $time';
   }
@@ -7084,9 +6982,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get err_exam_errAlreadySubmitted =>
       'This student has submitted, and answers cannot be revised for this exam. Extra time cannot be granted.';
-
-  @override
-  String get err_exam_errAppUpdateRequired => 'This exam needs a newer version of the app; update it and open the exam again';
 
   @override
   String get err_exam_errEverRevealed => 'This run has been revealed; individual windows can only be shortened or removed';
@@ -7375,15 +7270,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifyExamMakeup => 'My exam make-up begins';
 
   @override
-  String get appUpdateTitle => 'Update required';
-
-  @override
-  String get appUpdateMessage => 'This exam needs a newer version of the app. Update it from the store, then open the exam again.';
-
-  @override
-  String get appUpdateWebMessage => 'This exam needs the newest version of the web app. Reload the page, then open the exam again.';
-
-  @override
   String appUpdateMinVersion(String version) {
     return 'Minimum version: $version';
   }
@@ -7393,15 +7279,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateReload => 'Reload';
-
-  @override
-  String get appUpdateStore => 'Update';
-
-  @override
-  String get appUpdateCard => 'Update the app to open this exam';
-
-  @override
-  String get appUpdateShow => 'How to update';
 
   @override
   String get updateNow => 'Update';
@@ -7838,9 +7715,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeIAmTeacher => 'I\'m a teacher';
 
   @override
-  String get welcomeSkip => 'Skip';
-
-  @override
   String get welcomeContinue => 'Get started';
 
   @override
@@ -7920,15 +7794,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get secTatHelp =>
       'Students must open the exam in Take a Test, the lockdown app built into Windows; it is available on Windows only. The server cannot verify the lockdown state and relies on what the page reports, so this setting serves as a reminder and a record and is not enforced. Select Safe Exam Browser when server-side verification is required.';
-
-  @override
-  String get sebModeOff => 'Off';
-
-  @override
-  String get sebModeRecord => 'Record only';
-
-  @override
-  String get sebModeRequired => 'Required';
 
   @override
   String get sebVerifyLabel => 'Verification';
@@ -8177,9 +8042,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebGateBody => 'Install SEB first, then open the exam with the button below.';
-
-  @override
-  String get sebGateWrongSettings => 'You are in SEB, but its settings do not match this exam. Open it again with the button below.';
 
   @override
   String get sebOpenInSeb => 'Open in SEB';
@@ -8970,10 +8832,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get mergeRefusedSharedCourse =>
-      'Two accounts in the same course could not be merged at the time; they can now. The student can try again.';
-
-  @override
   String get mergeRefusedRole => 'In one course, one account is a teacher or TA and the other a student, so they cannot be merged.';
 
   @override
@@ -8983,9 +8841,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mergeRefusedSuspended =>
       'These two accounts cannot be merged at the moment. The student should contact a UniCou administrator.';
-
-  @override
-  String get mergeRefusedProvider => 'Each account links its own sign-in of the same kind. The student needs to unlink one and try again.';
 
   @override
   String get mergeRefusedOther => 'The merge was not accepted. The student can start it again.';
@@ -11431,9 +11286,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_exam_validation_orderingNotInExam => 'Ordering questions are never scored, so an exam cannot include one';
 
   @override
-  String get safetyReport => 'Report';
-
-  @override
   String get safetyReportReply => 'Report this reply';
 
   @override
@@ -12025,9 +11877,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetConflict => 'This set was changed somewhere else. The latest version is now loaded; check your change and save again.';
 
   @override
-  String get qsetReload => 'Reload';
-
-  @override
   String get qsetPractice => 'Practice';
 
   @override
@@ -12042,9 +11891,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetShuffle => 'Shuffle the order';
-
-  @override
-  String get qsetStart => 'Start practicing';
 
   @override
   String get qsetLastRight => 'Right last time';

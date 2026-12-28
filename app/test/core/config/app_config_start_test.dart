@@ -6,8 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 
-const answer = AppConfig(webAuthMode: 'cookie', supportEmail: 'first@example.edu');
-const other = AppConfig(webAuthMode: 'cookie', supportEmail: 'second@example.edu');
+const answer = AppConfig(supportEmail: 'first@example.edu');
+const other = AppConfig(supportEmail: 'second@example.edu');
 
 void main() {
   group('configForStart', () {
@@ -76,7 +76,7 @@ void main() {
       var changes = 0;
       c.listen(appConfigProvider, (_, _) => changes++);
       // Not the same object as the one in use, so that taking it over would show.
-      late.complete(const AppConfig(reached: false, webAuthMode: 'bearer'));
+      late.complete(const AppConfig(reached: false, supportEmail: 'late@example.edu'));
       await pumpEventQueue();
       expect(c.read(appConfigProvider), same(AppConfig.unreached));
       expect(changes, 0);

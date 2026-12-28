@@ -6,8 +6,6 @@ export const LAYOUT_KINDS = ['weighted_grades', 'grade_summary'] as const;
 export type LayoutKind = (typeof LAYOUT_KINDS)[number];
 
 export const EXPORT_ENCODINGS = ['utf-8-bom', 'utf-8', 'big5'] as const;
-export type ExportEncoding = (typeof EXPORT_ENCODINGS)[number];
-
 export const LAYOUT_COLUMNS_MAX = 60;
 
 const column = z.strictObject({

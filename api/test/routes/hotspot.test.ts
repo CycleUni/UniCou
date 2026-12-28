@@ -21,7 +21,6 @@ const image = (lc: LiveCourse) => uploadFile(lc, lc.teacher, 'item_media', PNG, 
 const send = (s: TestUser, q: Question, a: unknown) => answer(s, q, a as { text: string });
 const get = async (aid: string, u: TestUser, headers: Record<string, string> = {}) =>
   call('GET', `/activities/${aid}`, { headers: { ...(await bearer(u)), ...headers } });
-const knows = { 'X-UniCou-Item-Types': 'hotspot,numeric' };
 
 async function hotspotQuestion(lc: LiveCourse, over: Record<string, unknown> = {}, item: Record<string, unknown> = {}) {
   return (await createQuestion(lc, over, {
@@ -127,14 +126,13 @@ describe('live', () => {
     const q = await hotspotQuestion(lc);
     await playQuestion(lc, q);
 
-    const before = await (await get(q.id, s1, knows)).text();
+    const before = await (await get(q.id, s1)).text();
     expect(before).not.toContain('regions');
     const snapshot = await (await call('GET', `/courses/${lc.cid}/live`, { headers: await bearer(s1) })).text();
     expect(snapshot).toContain('"hotspot"'); // the type
     expect(snapshot).not.toContain('regions');
 
-    // An App without the type sends what its text box holds.
-    expect(await errCode(await send(s1, q, { text: 'left' }))).toBe('exam.errAppUpdateRequired');
+    expect(await errCode(await send(s1, q, { text: 'left' }))).toBe('live.errInvalidAnswer');
     expect(await errCode(await send(s1, q, { options: [crypto.randomUUID()] }))).toBe('live.errInvalidAnswer');
     expect((await send(s1, q, { point: { x: 1.2, y: 0 } })).status).toBe(400);
     expect((await send(s1, q, HIT)).status).toBe(200);
@@ -143,7 +141,7 @@ describe('live', () => {
     const reveal = await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
     expect(reveal.status).toBe(200);
     await settle(lc, q);
-    const after = await (await get(q.id, s1, knows)).json<Activity>();
+    const after = await (await get(q.id, s1)).json<Activity>();
     expect(after.items[0]?.hotspot).toEqual(SPEC);
 
     const { results } = await d1
@@ -168,7 +166,7 @@ describe('live', () => {
 });
 
 describe('exam', () => {
-  it('needs an App that knows the type, is scored by the server, and exports readably', async () => {
+  it('is scored by the server, and exports readably', async () => {
     const lc = await liveCourse(2);
     const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
     const media = await image(lc);
@@ -184,10 +182,7 @@ describe('exam', () => {
     const q = await res.json<Activity>();
     await playQuestion(lc, q);
 
-    const old = await get(q.id, s1);
-    expect(old.status).toBe(426);
-    expect(await errCode(old)).toBe('exam.errAppUpdateRequired');
-    const paper = await (await get(q.id, s1, knows)).text();
+    const paper = await (await get(q.id, s1)).text();
     expect(paper).not.toContain('regions');
 
     const handIn = async (s: TestUser, a: unknown) =>

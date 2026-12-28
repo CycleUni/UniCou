@@ -186,15 +186,7 @@
       "status": 409
     },
     {
-      "code": "auth.errMergeProviderConflict",
-      "status": 409
-    },
-    {
       "code": "auth.errMergeRoleConflict",
-      "status": 409
-    },
-    {
-      "code": "auth.errMergeSharedCourse",
       "status": 409
     },
     {
@@ -436,10 +428,6 @@
     {
       "code": "exam.errAlreadySubmitted",
       "status": 409
-    },
-    {
-      "code": "exam.errAppUpdateRequired",
-      "status": 426
     },
     {
       "code": "exam.errAutoScored",
@@ -943,10 +931,6 @@
     },
     {
       "code": "users.errTeacherApplicationPending",
-      "status": 409
-    },
-    {
-      "code": "users.errTeacherApplicationRequired",
       "status": 409
     },
     {

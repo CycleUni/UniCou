@@ -6,7 +6,7 @@
  * batch, so Home is two statements, three when the course list is not cached (SDD §22.77). `done` asks the CourseLive DO
  * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not
  * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
- * The account-level badges (`has_unread`, `friend_requests`) come with it, so Home never needs the separate unread-count or friends requests.
+ * The account-level badges (`has_unread`, `friend_requests`) come with it.
  */
 import { createDb, runBatch, type Database } from '../../db';
 import { read, readTogether } from '../../db/read';
@@ -97,8 +97,7 @@ export interface Home {
   /** Unread announcements per course (only courses that have some): what the course list's badges start from. */
   course_unread: Record<string, number>;
   /**
-   * The notification center's unread dot: what GET /notifications/unread-count answers, carried here
-   * so opening Home is not a second request for it. Not `unread_count` above (announcements).
+   * The notification center's unread dot. Not `unread_count` above (announcements).
    */
   has_unread: boolean;
   /** Friend requests waiting for this user's answer (the App's badge, SDD §22.13). */

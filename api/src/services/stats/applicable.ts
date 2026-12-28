@@ -36,8 +36,3 @@ export const shareCount = (shares: SQL): SQL<number> => sql<number>`CAST(ROUND(C
 export function applicableItems(activityId: SQL | string): SQL<number> {
   return sql<number>`(SELECT ${shareCount(sql`SUM(${itemShare('ai')})`)} FROM ${activityItems} ai WHERE ai.activity_id = ${activityId})`;
 }
-
-/** Full marks per student of an exam: Σ fixed points + Σ pick × group points (2 decimals). */
-export function pointsPerStudent(activityId: SQL | string): SQL<number> {
-  return sql<number>`(SELECT ROUND(COALESCE(SUM(COALESCE(ai.points, 0) * ${itemShare('ai')}), 0)::numeric, 2) FROM ${activityItems} ai WHERE ai.activity_id = ${activityId})`;
-}

@@ -12,13 +12,11 @@ class AppConfig {
   const AppConfig({
     this.reached = true,
     this.passwordSignIn = false,
-    required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
     this.googleEnabled = false,
     this.appleEnabled = false,
     this.appleServicesId = Env.appleServicesId,
     this.minAppVersion,
-    this.examMinAppVersion,
     this.joinCodeLength = 6,
     this.rosterMax = 1000,
     this.assignmentAttachMax = 20,
@@ -55,15 +53,11 @@ class AppConfig {
     int policyInt(String k, int fallback) => policy[k] is int ? policy[k] as int : fallback;
     return AppConfig(
       passwordSignIn: j['password_sign_in'] == true,
-      webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
       googleEnabled: j['google_enabled'] == true,
       appleEnabled: j['apple_enabled'] == true,
       appleServicesId: j['apple_services_id'] is String ? j['apple_services_id'] as String : Env.appleServicesId,
       minAppVersion: j['min_app_version'] as String?,
-      examMinAppVersion: j['exam_min_app_version'] is String && (j['exam_min_app_version'] as String).isNotEmpty
-          ? j['exam_min_app_version'] as String
-          : null,
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
       rosterMax: policyInt('ROSTER_MAX', 1000),
       assignmentAttachMax: policyInt('ASSIGNMENT_ATTACH_MAX', 20),
@@ -99,11 +93,11 @@ class AppConfig {
     );
   }
 
-  /// Used when /config cannot be reached: cookie mode (the backend default).
-  static const fallback = AppConfig(webAuthMode: 'cookie');
+  /// Used when /config cannot be reached.
+  static const fallback = AppConfig();
 
   /// [fallback], because the server did not answer when the App started: nothing is known about how to sign in.
-  static const unreached = AppConfig(reached: false, webAuthMode: 'cookie');
+  static const unreached = AppConfig(reached: false);
 
   /// False: the server did not answer (see [unreached]).
   final bool reached;
@@ -123,12 +117,8 @@ class AppConfig {
   /// Sign in with Apple on the web: the Services ID (`apple_services_id` of /config); empty = no Apple button there.
   final String appleServicesId;
 
-  /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
-  final String webAuthMode;
   final String? minAppVersion;
 
-  /// SDD §22.32.5: proctored / drawing / windowed exams need at least this App (null = no check).
-  final String? examMinAppVersion;
   final int joinCodeLength;
   final int rosterMax;
 

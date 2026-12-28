@@ -64,14 +64,11 @@ export const ERROR_CODES = {
   'auth.errPasskeyLimit': 409,
   'auth.errIdentityTaken': 409,
   'auth.errLastSignInMethod': 409,
-  /** No longer thrown (SDD §22.40); refusals recorded before still show it for MERGE_REFUSAL_RETENTION. */
-  'auth.errMergeSharedCourse': 409,
   /** One account is staff and the other a student of the same course. */
   'auth.errMergeRoleConflict': 409,
   'auth.errMergeBusy': 409,
   /** The account to be absorbed is banned or not active. */
   'auth.errMergeSuspended': 409,
-  'auth.errMergeProviderConflict': 409,
   'auth.errMergeTokenInvalid': 400,
   /** create_account: false (admin console) and no account has this address. */
   'auth.errGoogleNoAccount': 404,
@@ -119,8 +116,6 @@ export const ERROR_CODES = {
   'users.errAlreadyTeacher': 409,
   /** SDD §22.33: the user already has a pending teacher application (withdraw it to submit another). */
   'users.errTeacherApplicationPending': 409,
-  /** SDD §22.33: POST /me/become-teacher no longer switches a student: submit POST /me/teacher-application instead. */
-  'users.errTeacherApplicationRequired': 409,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
   'public.errCodeInvalid': 404,
   'public.errNotAllowed': 409,
@@ -379,8 +374,6 @@ export const ERROR_CODES = {
   'exam.errWindowsPending': 409,
   /** A proctoring event after the paper was handed in (beyond the post-submit grace) and not being revised. */
   'exam.errMonitorSubmitted': 409,
-  /** The App is older than EXAM_MIN_APP_VERSION for an exam that needs it (details.min_version). */
-  'exam.errAppUpdateRequired': 426,
   // SDD §22.58: retroactive corrections of a closed exam
   /** This correction cannot be made on this kind of question (e.g. "also accept" on a multiple-choice item). */
   'exam.errCorrectionUnsupported': 409,

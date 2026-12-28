@@ -8,7 +8,6 @@ import { DAY, HOUR, MINUTE, SECOND } from './time';
 
 const KB = 1024;
 const MB = 1024 * KB;
-const GB = 1024 * MB;
 
 export interface WindowLimit {
   /** Maximum events per window. */
@@ -33,7 +32,6 @@ export const POLICY = {
   ACCESS_TTL_NATIVE: 60 * MINUTE,
   REFRESH_TTL: 14 * DAY,
   REFRESH_REPLAY_GRACE: 60 * SECOND,
-  REFRESH_TTL_WEB_BEARER: 12 * HOUR,
   RECENT_SIGNIN_WINDOW: 15 * MINUTE,
   /** /auth/reauth with a sign-in on CycleUni's page: how old that sign-in may be when its code arrives. */
   REAUTH_CODE_MAX_AGE: 5 * MINUTE,
@@ -94,8 +92,7 @@ export const POLICY = {
    */
   TERMS_VERSION: '2026-12-03',
 
-  // ── Deployment and cross-origin (APP_ORIGINS / WEB_AUTH_MODE are environment variables, see env.ts) ──
-  APP_BASE_PATH: '/',
+  // ── Deployment and cross-origin (APP_ORIGINS is an environment variable, see env.ts) ──
   CORS_MAX_AGE_SECONDS: 7200,
 
   // ── Rate limiting ───────────────────────────────────────────────
@@ -104,8 +101,8 @@ export const POLICY = {
    * online at the 08:10 roll call, behind ~4 campus egress IPs → ~3,250 per IP, ×1.5 for uneven NAT spread ≈ 5,000
    * people on one IP. Re-check against the real head count (SDD §12.5, runbook §3).
    *  - API_USER_*: requests with a genuine access token, per user. One client's worst minute: home fan-out
-   *    (~20 GETs) + live polling (LIVE_POLL_FALLBACK, 12/min) + staff dashboards; writes are bounded again by the
-   *    per-route layers 2/3 (ANSWER_SUBMIT_LIMIT 30/min, CHECKIN_LIMIT 10/min …).
+   *    (~20 GETs) + live polling (every 5 s, 12/min) + staff dashboards; writes are bounded again by the
+   *    per-route layers 2/3 (answers 30/min, check-ins 10/min …).
    *  - API_*: everything else, per IP — /config, /health, login, refresh, public play, and stray tokens. About
    *    2 reads + 2 writes per person in the peak minute (config, refresh, sign-in, one retry) × 5,000 = 10,000,
    *    +50% headroom. Still an abuse ceiling: one IP at 250 rps.
@@ -165,9 +162,6 @@ export const POLICY = {
    * inside it, a guesser does not. Only failures are written; a right code costs a read of the counter.
    */
   SEB_SHORT_LOGIN_FAIL_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
-  ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
-  EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
-  CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },
   ATTEND_CODE_FAIL_LIMIT: { limit: 10, windowMs: 10 * MINUTE },
   /**
    * /calendar/{token}.ics: 120/min per IP on a binding (UNICOU_LIMIT_120_PER_MIN), counting only links that are not found (404); once spent, only
@@ -293,7 +287,6 @@ export const POLICY = {
   NUMERIC_VARIABLES_MAX: 8,
   NUMERIC_CHOICES_MAX: 100_000,
   NUMERIC_FORMULA_MAX_CHARS: 200,
-  QUICK_OPTIONS: ['A', 'B', 'C', 'D'],
   ITEMS_PER_ACTIVITY_MAX: 100,
   /** T-QST-13 (SDD §22.27): the free answer of a single-choice "Other", in characters. */
   OTHER_TEXT_MAX_CHARS: 200,
@@ -584,13 +577,6 @@ export const POLICY = {
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
   /**
-   * Redial delay after the n-th failure: a random point in [0, min(maxMs, initialMs * 2^(n-1))] (full jitter; `jitter: 1`).
-   * The first redial after an open socket dropped waits a random 0..firstDelayMaxMs, so a deploy that drops a whole class
-   * does not bring it back in one burst.
-   */
-  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 1, firstDelayMaxMs: 5 * SECOND },
-  LIVE_POLL_FALLBACK: 5 * SECOND,
-  /**
    * A content event (announcement / discussion / message) carries the item itself so connected clients read nothing; over this
    * many serialized bytes it goes out as a hint only (ids, title) and the client reads the item when it is on screen.
    */
@@ -611,8 +597,6 @@ export const POLICY = {
    * is never held back. 1,000 hand-ins in a minute cost the staff sockets ~2 frames per window, not 1,000.
    */
   LIVE_CHANGED_COALESCE_MS: 1500,
-  /** A screen that hears a `course.changed` hint reads once, after a random wait of 0..this (the App's copy: liveChangedSpread). */
-  LIVE_CHANGED_SPREAD_MS: 2000,
   /**
    * Roster writes (SDD 9.4.4): a removal gives the removed members' own sockets a `course.changed roster` hint (so their course
    * screen notices at once) before closing them. A bulk removal (school sync) over this many members only closes the sockets.
@@ -629,7 +613,7 @@ export const POLICY = {
   /**
    * The App's copy (changedReadGap, app/lib/core/realtime/changed_reader.dart): a screen that is kept current by hints (the staff
    * grades table, exam statistics, the grading list) reads at most once per this gap however many hints arrive; a hint inside the
-   * gap becomes one trailing read. On top of the 0..LIVE_CHANGED_SPREAD_MS wait. Documented here so the cost estimate is in one place.
+   * gap becomes one trailing read. On top of the 0..2 s random wait (the App's liveChangedSpread). Documented here so the cost estimate is in one place.
    */
   LIVE_CHANGED_READ_GAP_MS: 10_000,
   /**
@@ -655,9 +639,6 @@ export const POLICY = {
   EXAM_POINTS_MAX: 1000,
   /** M5-B06: grades per POST /activities/{aid}/grades:bulk (one item, whole class ≤ ROSTER_MAX). */
   GRADES_BULK_MAX: 1000,
-  PEER_MAX_SCORE_MIN: 1,
-  PEER_MAX_SCORE_MAX: 30,
-  PEER_MAX_SCORE_DEFAULT: 10,
   DRAW_COUNT_MAX: 10,
   STATS_SYNC_MAX_ROWS: 50_000,
   STATS_CACHE_TTL_SECONDS: 600,
@@ -665,8 +646,6 @@ export const POLICY = {
   // ── Files ───────────────────────────────────────────────
   IMAGE_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
   IMAGE_MAX_BYTES: 10 * MB,
-  AUDIO_TYPES: ['audio/mpeg', 'audio/wav'],
-  AUDIO_MAX_BYTES: 20 * MB,
   DOC_TYPES: ['application/pdf'],
   DOC_MAX_BYTES: 20 * MB,
   /**
@@ -676,7 +655,6 @@ export const POLICY = {
    * docs mean 10^8 or 2^20 × 100 bytes. On a Business zone (200 MB) this can be raised.
    */
   HOMEWORK_MAX_BYTES: 95 * MB,
-  HOMEWORK_LATE: 'reject',
   ANNOUNCEMENT_ATTACH_MAX: 5,
   /** Brief attachments of one assignment (SDD §22.62). */
   ASSIGNMENT_ATTACH_MAX: 20,
@@ -691,10 +669,7 @@ export const POLICY = {
 
   // ── Export, notifications, retention ───────────────────────────────────
   EXPORT_RETENTION_DAYS: 7,
-  HOMEWORK_ZIP_MAX: 2 * GB,
   CSV_ENCODING: 'utf-8-bom',
-  /** D-18: attendance never pushes. */
-  PUSH_TRIGGERS: ['announcement.created', 'activity.opened'],
   /** FCM OAuth access token cache in KV `fcm-token` (SDD §12.1, §14.2: 50 minutes). */
   FCM_TOKEN_CACHE_TTL: 50 * MINUTE,
   PUSH_SEND_TIMEOUT: 10 * SECOND,
@@ -783,30 +758,15 @@ export type PolicyKey = keyof typeof POLICY;
 
 /** Policy values the client needs for display/validation; served by GET /api/v1/config. */
 export const PUBLIC_POLICY = {
-  TEXT_ANSWER_MAX_CHARS: POLICY.TEXT_ANSWER_MAX_CHARS,
-  PROMPT_MAX_CHARS: POLICY.PROMPT_MAX_CHARS,
-  OPTIONS_MAX: POLICY.OPTIONS_MAX,
   OTHER_TEXT_MAX_CHARS: POLICY.OTHER_TEXT_MAX_CHARS,
-  TEXT_KEY_ANSWERS_MAX: POLICY.TEXT_KEY_ANSWERS_MAX,
-  TEXT_KEY_MAX_CHARS: POLICY.TEXT_KEY_MAX_CHARS,
   QUESTION_IMPORT_MAX_ROWS: POLICY.QUESTION_IMPORT_MAX_ROWS,
-  QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
-  QUESTION_SETS_MAX: POLICY.QUESTION_SETS_MAX,
   QUESTION_SET_ITEMS_MAX: POLICY.QUESTION_SET_ITEMS_MAX,
-  QUESTION_SET_MAX_BYTES: POLICY.QUESTION_SET_MAX_BYTES,
-  QUESTION_SETS_TOTAL_MAX_BYTES: POLICY.QUESTION_SETS_TOTAL_MAX_BYTES,
-  QUESTION_SET_TITLE_MAX_CHARS: POLICY.QUESTION_SET_TITLE_MAX_CHARS,
-  QUESTION_SET_MEDIA_TOTAL_MAX_BYTES: POLICY.QUESTION_SET_MEDIA_TOTAL_MAX_BYTES,
-  QUESTION_SET_MEDIA_FILES_MAX: POLICY.QUESTION_SET_MEDIA_FILES_MAX,
   QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
-  COURSE_STAFF_MAX: POLICY.COURSE_STAFF_MAX,
-  COURSES_PER_TERM_MAX: POLICY.COURSES_PER_TERM_MAX,
   COURSE_RANGE_MAX_DAYS: POLICY.COURSE_RANGE_MAX_DAYS,
   COURSE_IDLE_DAYS: POLICY.COURSE_IDLE_DAYS,
   ASSIGNMENT_ATTACH_MAX: POLICY.ASSIGNMENT_ATTACH_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
-  PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,
   PERIODS_MAX: POLICY.PERIODS_MAX,
   PERIOD_LABEL_MAX: POLICY.PERIOD_LABEL_MAX,
   JOIN_CODE_LENGTH: POLICY.JOIN_CODE_LENGTH,
@@ -820,12 +780,8 @@ export const PUBLIC_POLICY = {
   ATT_CODE_STEP: POLICY.ATT_CODE_STEP,
   ATT_CODE_GRACE_MS: POLICY.ATT_CODE_GRACE_MS,
   LIVE_DURATION_MAX: POLICY.LIVE_DURATION_MAX,
-  WS_RECONNECT_BACKOFF: POLICY.WS_RECONNECT_BACKOFF,
-  LIVE_POLL_FALLBACK: POLICY.LIVE_POLL_FALLBACK,
   IMAGE_TYPES: POLICY.IMAGE_TYPES,
   IMAGE_MAX_BYTES: POLICY.IMAGE_MAX_BYTES,
   HOMEWORK_MAX_BYTES: POLICY.HOMEWORK_MAX_BYTES,
-  DOC_MAX_BYTES: POLICY.DOC_MAX_BYTES,
-  PAGE_LIMIT_DEFAULT: POLICY.PAGE_LIMIT_DEFAULT,
   PAGE_LIMIT_MAX: POLICY.PAGE_LIMIT_MAX,
 } as const;

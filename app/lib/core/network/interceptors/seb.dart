@@ -22,8 +22,6 @@ abstract final class SebNonces {
   static final _latest = <String, String>{};
   static String? _current;
 
-  static bool isStrict(String activityId) => _latest.containsKey(activityId);
-
   /// Tests.
   static void reset() {
     _latest.clear();

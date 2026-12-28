@@ -33,5 +33,3 @@ class PeriodsRepository {
 }
 
 final periodsRepositoryProvider = Provider<PeriodsRepository>((ref) => PeriodsRepository(ref.watch(apiClientProvider)));
-
-final schoolPeriodsProvider = FutureProvider<PeriodTable>((ref) => ref.watch(periodsRepositoryProvider).school(), retry: noRetry);

@@ -59,13 +59,9 @@ describe('POST /auth/login (C-AUTH-01)', () => {
     expect(await errCode(await login(u.email, 'web', {}, { browser: false }))).toBe('auth.errClientMismatch');
   });
 
-  it('client=web_bearer only in WEB_AUTH_MODE=bearer', async () => {
+  it('an unknown client kind is refused', async () => {
     const u = await userWithPassword();
-    expect(await errCode(await login(u.email, 'web_bearer'))).toBe('auth.errClientMismatch');
-    const res = await login(u.email, 'web_bearer', {}, { env: testEnv({ WEB_AUTH_MODE: 'bearer' }) });
-    expect(res.status).toBe(200);
-    expect(res.headers.getSetCookie()).toEqual([]);
-    expect(await res.json()).toHaveProperty('refresh_token');
+    expect((await login(u.email, 'web_bearer')).status).toBe(400);
   });
 
   it('unknown e-mail, wrong password and unactivated account (pending invitation) are indistinguishable', async () => {
@@ -200,29 +196,6 @@ describe('GET /me', () => {
     const res = await call('GET', '/me', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
     expect(await res.json()).toMatchObject({ id: u.id, role: 'teacher' });
-  });
-});
-
-describe('POST /me/become-teacher', () => {
-  it('no longer switches a student (SDD §22.33: apply instead); a teacher gets its account back unchanged', async () => {
-    const u = await createUser({ role: 'student' });
-    const res = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
-    expect(res.status).toBe(409);
-    expect(await errCode(res)).toBe('users.errTeacherApplicationRequired');
-    const row = await d1.prepare(`SELECT role FROM users WHERE id = ?`).bind(u.id).first<{ role: string }>();
-    expect(row?.role).toBe('student');
-    const t = await createUser({ role: 'teacher' });
-    const ok = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(t)}` } });
-    expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ id: t.id, role: 'teacher' });
-  });
-
-  it('refuses global ta / admin accounts', async () => {
-    for (const role of ['ta', 'admin'] as const) {
-      const u = await createUser({ role });
-      const res = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
-      expect(res.status).toBe(403);
-    }
   });
 });
 

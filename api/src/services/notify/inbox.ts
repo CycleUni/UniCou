@@ -573,8 +573,7 @@ export function notificationsRead(
 }
 
 /**
- * The unread dot as one statement for a caller's batch (GET /me/home carries it, so Home needs no
- * separate unread-count request): EXISTS, never a count. Selecting from `users` keeps exactly one
+ * The unread dot as one statement for a caller's batch (GET /me/home carries it): EXISTS, never a count. Selecting from `users` keeps exactly one
  * row for an existing user, notifications or none.
  */
 export function hasUnreadQuery(db: Database, userId: string) {
@@ -586,10 +585,6 @@ export function hasUnreadQuery(db: Database, userId: string) {
     .where(eq(users.id, userId))
     .limit(1);
 }
-
-/** The unread dot on its own (GET /notifications/unread-count and /has-unread); rides the sign-in check. */
-export const hasUnreadRead = (db: Database, userId: string) =>
-  read([hasUnreadQuery(db, userId)], ([[row]]) => ({ has_unread: (row?.has_unread ?? 0) !== 0 }));
 
 /** Mark one of the caller's own notifications read; someone else's (or a missing one) is a 404. One read already is not written again. */
 export async function markNotificationRead(env: Env, userId: string, id: string): Promise<{ ok: true }> {

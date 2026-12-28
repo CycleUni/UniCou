@@ -8,7 +8,6 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
-import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
 import '../../core/storage/local_store.dart';
@@ -341,7 +340,7 @@ class MonitorBacklog {
 class ExamMonitorStore {
   const ExamMonitorStore();
 
-  static StoreKey keyOf(String activityId) => StoreKey.global('exam_monitor.$activityId', legacy: ['uc_exam_monitor_$activityId']);
+  static StoreKey keyOf(String activityId) => StoreKey.global('exam_monitor.$activityId');
 
   Future<MonitorBacklog?> load(String activityId) async {
     try {
@@ -365,8 +364,7 @@ class ExamMonitorStore {
     }
   }
 
-  static StoreKey ackKeyOf(String activityId) =>
-      StoreKey.global('exam_monitor_ack.$activityId', legacy: ['uc_exam_monitor_ack_$activityId']);
+  static StoreKey ackKeyOf(String activityId) => StoreKey.global('exam_monitor_ack.$activityId');
 
   /// T-EXAM-11: the student accepted the proctoring notice for this paper (`<user id>:<run>`), kept over a reload.
   Future<bool> acknowledged(String activityId, String userId, int runNo) async {
@@ -387,9 +385,6 @@ class ExamMonitorStore {
 }
 
 final examMonitorStoreProvider = Provider<ExamMonitorStore>((ref) => const ExamMonitorStore());
-
-/// Client name sent with the events (`web` / `ios` / `android`).
-String monitorClientName() => monitorDeviceType().client;
 
 /// Retry delays while the server cannot be reached (weak network); the backlog is kept meanwhile.
 const examMonitorRetryDelays = [
@@ -423,14 +418,7 @@ const _focusLag = Duration(seconds: 1);
 typedef _Moment = ({int at, int mono});
 
 /// The refusals after which this paper takes no more reports. Anything else is tried again.
-const _finalRefusals = {
-  'exam.errMonitorOff',
-  'exam.errMonitorClosed',
-  'exam.errMonitorSubmitted',
-  'exam.errStaleRun',
-  'exam.errNotExam',
-  appUpdateRequiredCode,
-};
+const _finalRefusals = {'exam.errMonitorOff', 'exam.errMonitorClosed', 'exam.errMonitorSubmitted', 'exam.errStaleRun', 'exam.errNotExam'};
 
 /// The API's largest batch.
 const _batch = 50;
