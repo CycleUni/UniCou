@@ -138,6 +138,7 @@ export const syncRow = z.object({
 export const rosterSyncBody = z.object({
   term,
   rows: z.array(syncRow).min(1, 'schools.validation.rosterEmpty').max(2000),
+  dry_run: z.boolean().default(false),
 });
 
 /** PUT /admin/schools/{id}/roster-source: the school's enrollment API. */

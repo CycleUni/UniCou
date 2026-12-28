@@ -345,6 +345,16 @@ void main() {
       expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('hw-scored')));
       await tester.pumpAndSettle();
+      // Entered with a tap, the 100 is selected: typing replaces it. A second tap places the cursor.
+      final score = find.descendant(of: find.byKey(const ValueKey('hw-max-score')), matching: find.byType(EditableText));
+      TextSelection selection() => tester.widget<EditableText>(score).controller.selection;
+      await tester.tap(find.byKey(const ValueKey('hw-max-score')));
+      await tester.pumpAndSettle();
+      expect(selection(), const TextSelection(baseOffset: 0, extentOffset: 3));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('hw-max-score')));
+      await tester.pumpAndSettle();
+      expect(selection().isCollapsed, isTrue);
       await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '0');
       await tester.pumpAndSettle();
       // D51: the error shows on the submit attempt, and nothing is sent.
@@ -442,7 +452,26 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hw-release')));
       await tester.pumpAndSettle();
       expect(find.textContaining('還有 1 份已繳交但未批改'), findsOneWidget);
+      // How the course grade is shown could not be read: nothing is said about it.
+      expect(find.textContaining('學生看不到平時成績'), findsNothing);
     });
+
+    for (final visible in [false, true]) {
+      testWidgets('releasing says that the course grade is hidden: ${!visible}', (tester) async {
+        final api = await staffApi(
+          {
+            'GET /assignments/h1/submissions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+            'GET /courses/c1/grade-scheme': (o) async => json({'visible_to_students': visible, 'rev': 1}),
+          },
+          list: [hwJson('h1', maxScore: 10)],
+        );
+        await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+        await tester.tap(find.byKey(const ValueKey('hw-release')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('confirm-ok')), findsOneWidget);
+        expect(find.textContaining('學生看不到平時成績'), visible ? findsNothing : findsOneWidget);
+      });
+    }
 
     testWidgets('a server-side rejection shows on the score field', (tester) async {
       final api = await staffApi(
@@ -644,7 +673,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('繳交作業'), findsOneWidget);
       expect(find.textContaining('單檔上限 95 MB'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.tap(find.byKey(const ValueKey('hw-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('檔案'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('hw-staged-f1')), findsOneWidget);
       expect(submits, isEmpty); // nothing is handed in until submit
@@ -665,7 +696,9 @@ void main() {
       expect(find.text('重新繳交'), findsOneWidget);
       expect(find.textContaining('取代前一次繳交的內容'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.tap(find.byKey(const ValueKey('hw-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('檔案'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-submit')));
       await tester.pumpAndSettle();
@@ -688,7 +721,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('hw-past-due')), findsOneWidget);
       expect(find.text('已超過繳交期限，無法再上傳'), findsOneWidget);
-      expect(find.byKey(const ValueKey('hw-upload')), findsNothing);
+      expect(find.byKey(const ValueKey('hw-add')), findsNothing);
     });
 
     testWidgets('a submission kept from before stays downloadable after the deadline', (tester) async {
@@ -703,7 +736,7 @@ void main() {
       );
       await bootApp(tester, api, location: '/courses/c1/assignments/h1');
       expect(find.byKey(const ValueKey('hw-my-submission')), findsOneWidget);
-      expect(find.byKey(const ValueKey('hw-upload')), findsNothing);
+      expect(find.byKey(const ValueKey('hw-add')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('hw-my-download')));
       await tester.pumpAndSettle();
       expect(api.saved.single.bytes, [9]);
@@ -715,14 +748,16 @@ void main() {
         list: [hwJson('h1', staff: false)],
       );
       await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, filesOverride]);
-      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.tap(find.byKey(const ValueKey('hw-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('檔案'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-submit')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
       expect(find.text('已超過繳交期限'), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-past-due')), findsOneWidget);
-      expect(find.byKey(const ValueKey('hw-upload')), findsNothing);
+      expect(find.byKey(const ValueKey('hw-add')), findsNothing);
     });
 
     testWidgets('several files are staged, one can be removed, and one submit hands in the rest', (tester) async {
@@ -744,9 +779,13 @@ void main() {
         list: [hwJson('h1', staff: false)],
       );
       await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, filesOverride]);
-      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.tap(find.byKey(const ValueKey('hw-add')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.tap(find.text('檔案'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('檔案'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('hw-staged-f1')), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-staged-f2')), findsOneWidget);
@@ -785,7 +824,9 @@ void main() {
         ],
       );
       await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, two]);
-      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.tap(find.byKey(const ValueKey('hw-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('檔案'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('hw-staged-f1')), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-staged-f2')), findsOneWidget);
@@ -802,7 +843,9 @@ void main() {
         list: [hwJson('h1', staff: false)],
       );
       await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride, filesOverride]);
-      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.tap(find.byKey(const ValueKey('hw-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('檔案'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-submit')));
       await tester.pumpAndSettle();

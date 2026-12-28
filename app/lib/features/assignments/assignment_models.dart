@@ -47,31 +47,47 @@ List<HwFile> _filesOf(Object? v) => v is List
       ]
     : const [];
 
-/// The most files one submission may hold (the server's limit).
+/// The links of a submission; none from an older server.
+List<String> _linksOf(Object? v) => v is List ? [...v.whereType<String>()] : const [];
+
+/// The most files and links together one submission may hold (the server's limit).
 const maxSubmissionFiles = 10;
 
 /// The student's own (last) submission (S-HW-01: only the latest is kept, as a set of up to [maxSubmissionFiles] files).
 class MySubmission {
-  const MySubmission({required this.fileId, this.files = const [], this.submittedAt, this.version = 1, this.grade, this.feedbackFirst});
+  const MySubmission({
+    required this.fileId,
+    this.files = const [],
+    this.links = const [],
+    this.submittedAt,
+    this.version = 1,
+    this.grade,
+    this.feedbackFirst,
+  });
 
   factory MySubmission.fromJson(Map<String, dynamic> j) => MySubmission(
     fileId: j['file_id'] as String,
     files: _filesOf(j['files']),
+    links: _linksOf(j['links']),
     submittedAt: _intOrNull(j['submitted_at']),
     version: _intOrNull(j['version']) ?? 1,
     grade: j['grade'] is Map ? HwGrade.fromJson(Map<String, dynamic>.from(j['grade'] as Map)) : null,
     feedbackFirst: j['feedback_first'] is Map ? MyReveal.fromJson(Map<String, dynamic>.from(j['feedback_first'] as Map)) : null,
   );
 
+  /// The first file; empty when only links were handed in.
   final String fileId;
 
   /// Every file, in order; empty from an older server, where [fileId] is the only one.
   final List<HwFile> files;
+
+  /// The links handed in, in order (SDD §22.101).
+  final List<String> links;
   final int? submittedAt;
   final int version;
 
   /// [files], or just the first file for an older server.
-  List<HwFile> get allFiles => files.isEmpty ? [HwFile(fileId: fileId)] : files;
+  List<HwFile> get allFiles => files.isEmpty ? [if (fileId.isNotEmpty) HwFile(fileId: fileId)] : files;
 
   /// Only once staff release the scores and graded this submission (T-HW-03, S-HW-02), or once Feedback first reveals it.
   final HwGrade? grade;
@@ -404,6 +420,7 @@ class SubmissionRow {
     this.fileName,
     this.sizeBytes,
     this.files = const [],
+    this.links = const [],
     this.submittedAt,
     this.version,
     this.score,
@@ -418,10 +435,12 @@ class SubmissionRow {
     studentNo: j['student_no'] as String?,
     seatNo: _intOrNull(j['seat_no']),
     submitted: j['submitted'] == true,
-    fileId: j['file_id'] as String?,
+    // An empty text: links only.
+    fileId: j['file_id'] == '' ? null : j['file_id'] as String?,
     fileName: j['file_name'] as String?,
     sizeBytes: _intOrNull(j['size_bytes']),
     files: _filesOf(j['files']),
+    links: _linksOf(j['links']),
     submittedAt: _intOrNull(j['submitted_at']),
     version: _intOrNull(j['version']),
     score: _numOrNull(j['score']),
@@ -438,6 +457,7 @@ class SubmissionRow {
   final String? fileName;
   final int? sizeBytes;
   final List<HwFile> files;
+  final List<String> links;
 
   /// [files], or just the first file for an older server.
   List<HwFile> get allFiles =>
@@ -482,6 +502,7 @@ class SubmissionRow {
     fileName: fileName,
     sizeBytes: sizeBytes,
     files: files,
+    links: links,
     submittedAt: submittedAt ?? this.submittedAt,
     version: version ?? this.version,
     score: clearGrade ? score : (score ?? this.score),

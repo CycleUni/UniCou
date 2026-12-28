@@ -126,17 +126,15 @@ class _Body extends StatelessWidget {
           Text(l10n.myStatsByFolder, style: theme.textTheme.titleMedium),
           const SizedBox(height: 12),
           for (final f in s.folders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: UObjectRow(
-                key: ValueKey('my-folder-${f.folderId ?? 'none'}'),
-                title: Text(f.folderName ?? l10n.statsUnfiled),
-                subtitle: Text(l10n.myStatsAnsweredOf(f.answered, f.totalItems)),
-                trailing: Text(
-                  '${l10n.statsAnswerRate} ${formatRate(f.answerRate)}\n${l10n.statsCorrectRate} ${formatRate(f.correctRate)}',
-                  textAlign: TextAlign.end,
-                  style: theme.textTheme.bodySmall,
-                ),
+            UListRow(
+              first: f == s.folders.first,
+              key: ValueKey('my-folder-${f.folderId ?? 'none'}'),
+              title: Text(f.folderName ?? l10n.statsUnfiled),
+              subtitle: Text(l10n.myStatsAnsweredOf(f.answered, f.totalItems)),
+              trailing: Text(
+                '${l10n.statsAnswerRate} ${formatRate(f.answerRate)}\n${l10n.statsCorrectRate} ${formatRate(f.correctRate)}',
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall,
               ),
             ),
         ],
@@ -160,13 +158,12 @@ class _RateCard extends StatelessWidget {
     final theme = Theme.of(context);
     return SizedBox(
       width: width,
-      child: UObjectCard(
-        padding: const EdgeInsets.all(16),
+      child: UFigureBlock(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label, style: theme.textTheme.labelLarge),
-            Text(formatRate(rate), style: theme.textTheme.headlineMedium),
+            Text(formatRate(rate), style: theme.textTheme.headlineMedium?.numerals),
             const SizedBox(height: 6),
             UProgressBar(value: rate ?? 0, color: color, height: 6),
             const SizedBox(height: 6),
@@ -190,9 +187,8 @@ class MyGradeSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    Widget placeholder(String key, String message, {bool retry = false}) => UObjectCard(
+    Widget placeholder(String key, String message, {bool retry = false}) => UFigureBlock(
       key: ValueKey(key),
-      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -215,9 +211,8 @@ class MyGradeSection extends ConsumerWidget {
     return ref
         .watch(myGradeProvider(courseId))
         .when(
-          loading: () => UObjectCard(
+          loading: () => UFigureBlock(
             key: const ValueKey('my-grade-loading'),
-            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -248,14 +243,13 @@ class MyGradeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return UObjectCard(
+    return UFigureBlock(
       key: const ValueKey('my-grade'),
-      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.gradeTab, style: theme.textTheme.labelLarge),
-          Text(formatScore(grade.total), key: const ValueKey('my-grade-total'), style: theme.textTheme.headlineMedium),
+          Text(formatScore(grade.total), key: const ValueKey('my-grade-total'), style: theme.textTheme.headlineMedium?.numerals),
           if (grade.auditing) Text(l10n.gradeAuditing, key: const ValueKey('my-grade-auditing'), style: theme.textTheme.bodyMedium),
           const SizedBox(height: 8),
           Wrap(

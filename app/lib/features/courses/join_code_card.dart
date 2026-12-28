@@ -69,10 +69,10 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
             Row(
               children: [
                 Flexible(
-                  child: SelectableText(
+                  child: USelectableText(
                     code,
                     key: const ValueKey('join-code-value'),
-                    style: theme.textTheme.displaySmall?.copyWith(letterSpacing: 8, color: theme.colorScheme.primary),
+                    style: theme.textTheme.displaySmall?.numerals.copyWith(letterSpacing: 8, color: theme.colorScheme.primary),
                   ),
                 ),
                 UIconButton(

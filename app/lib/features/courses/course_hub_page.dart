@@ -33,7 +33,7 @@ final studentHubEntries = [
   // teacher has released it yet (D28), so the entry is always here.
   HubEntry('grades', 'hub/grades', (l) => l.gradeTab, standalone: true),
   HubEntry('activities', 'hub/activities', (l) => l.hubActivityResults, standalone: true),
-  HubEntry('stats', 'hub/stats', (l) => l.hubMyStats, standalone: true),
+  HubEntry('stats', 'hub/stats', (l) => l.tabStats, standalone: true),
   HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance, standalone: true),
   HubEntry('settings', 'settings', (l) => l.hubSettings),
 ];
@@ -113,8 +113,11 @@ class CourseHubPage extends ConsumerWidget {
   }
 }
 
-Widget _label(BuildContext context, String text) =>
-    Text(text, style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: context.appColors.ink));
+/// Large text on a narrow phone: a long name wraps and leaves room for the leader and the arrow.
+Widget _label(BuildContext context, String text) => ConstrainedBox(
+  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
+  child: Text(text, style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: context.appColors.ink)),
+);
 
 /// The Roster entry with the number of invitations about to expire (staff; nothing on an archived course, where none can be renewed).
 class _InviteReminder extends ConsumerWidget {

@@ -5,6 +5,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -12,6 +13,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../../shared/widgets/page_column.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../stats/stats_models.dart' show formatRate;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -67,7 +69,8 @@ class MyAttendancePage extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     children: [
                       _Totals(data: d),
-                      for (var i = 0; i < d.rows.length; i++) ...[if (i > 0) const SizedBox(height: 12), _Row(row: d.rows[i])],
+                      for (var i = 0; i < d.rows.length; i++)
+                        _Row(row: d.rows[i], zone: ref.watch(courseZoneProvider(courseId)), first: i == 0),
                     ],
                   ),
                 ),
@@ -94,7 +97,7 @@ class _Totals extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.myAttendanceRate(formatRate(d.attendanceRate)), style: theme.textTheme.headlineSmall),
+          Text(l10n.myAttendanceRate(formatRate(d.attendanceRate)), style: theme.textTheme.headlineSmall?.numerals),
           Text(l10n.attClosedSessions(d.closedSessions), style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           Wrap(
@@ -114,8 +117,10 @@ class _Totals extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.row});
+  const _Row({required this.row, required this.zone, this.first = false});
+  final CourseZone zone;
   final MyAttendanceRow row;
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
@@ -124,12 +129,17 @@ class _Row extends StatelessWidget {
     final r = row;
     final at = r.openedAt ?? r.closedAt;
     final status = r.status;
-    return UObjectRow(
+    return UListRow(
       key: ValueKey('my-att-${r.attendanceId}'),
+      first: first,
       leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(
-        [if (at != null) dateTime(at), if (r.checkedInAt != null) l10n.attCheckedInAt(clockTime(r.checkedInAt!)), ?r.leaveType].join(' · '),
+        [
+          if (at != null) zone.text(l10n, at),
+          if (r.checkedInAt != null) l10n.attCheckedInAt(clockTime(r.checkedInAt!)),
+          ?r.leaveType,
+        ].join(' · '),
       ),
       trailing: status == null
           ? Text(l10n.myNotOnRoster, style: TextStyle(color: scheme.outline))

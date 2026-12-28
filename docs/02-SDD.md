@@ -578,7 +578,7 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval
 ### 8.1 通則
 
 - D1（SQLite）。主鍵 `id TEXT` 為 **UUIDv7**（時間可排序，cursor 分頁直接用 `id`）。
-- 時間一律 `INTEGER`，UTC epoch 毫秒（欄位名 `*_at`）；顯示時區由前端以 `Asia/Taipei` 預設轉換。
+- 時間一律 `INTEGER`，UTC epoch 毫秒（欄位名 `*_at`）；App 以裝置的時區顯示與選取，課程時區不同時在旁邊加註（§22.103）。
 - 布林為 `INTEGER` 0/1 並加 `CHECK (x IN (0,1))`；列舉以 `TEXT` + `CHECK (x IN (...))`。
 - JSON 欄位（`*_json`）存結構化設定，寫入前一律經 zod 驗證；不在 JSON 內放需要索引的欄位。
 - 軟刪除欄位 `deleted_at`；唯一性用 **partial unique index**（`WHERE deleted_at IS NULL`）。
@@ -936,7 +936,7 @@ erDiagram
 
 **question_import_keys**（migration 0001_init.sql，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每日清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
 
-**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。migration 0024 加 `last_viewed_at NOT NULL DEFAULT now()`（最後使用時間）與 `clear_notified_at NULL`（已通知即將清除的時間），用途見 22.97。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
+**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。migration 0024 加 `last_viewed_at NOT NULL DEFAULT now()`（最後使用時間）與 `clear_notified_at NULL`（已通知即將清除的時間），用途見 22.97。migration 0033 加 `history_json JSONB NULL`（練習歷史，見 22.99）。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
 
 **course_copies**（migration 0001_init.sql，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每日清理刪除。沒有外鍵。
 
@@ -1232,7 +1232,7 @@ erDiagram
 | PATCH / DELETE | `/assignments/{hid}` | S | 30/min | — | T-HW-01 |
 | POST | `/assignments/{hid}/restore` | S（刪除後 30 天內（`DELETED_RESTORE_WINDOW`）可還原，逾期或沒被刪除為 404；不重發通知） | 30/min | — | T-HW-01 |
 | GET | `/assignments/{hid}/deleted` | S（同還原） | 30/min | — | 已刪除、還能還原的作業標題 `{title}`；沒被刪除或逾期為 404；docs/11 §4.3.1 |
-| PUT | `/assignments/{hid}/my-submission` | M（body: file_id；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
+| PUT | `/assignments/{hid}/my-submission` | M（body: file_ids、links，舊版 file_id，見 §22.101；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
 | GET | `/assignments/{hid}/submissions?cursor=` | S | R | — | T-HW-01 |
 | GET | `/assignments/{hid}/submissions/{uid}/grade` | S（一位學生的分數與評語，不含檔案） | R | — | docs/11 §8 |
 | PUT | `/assignments/{hid}/submissions/{uid}/grade` | S（body: score、feedback、version（選填）；22.26） | 120/min | 天然冪等（PUT 覆蓋） | T-HW-03 |
@@ -2572,6 +2572,7 @@ app：    flutter pub get && build_runner && dart format --set-exit-if-changed &
          flutter test --exclude-tags golden；dart run tool/check_error_codes.dart --codes ../api/error-codes.json
 goldens：macOS，flutter test --tags golden
 admin：  npm ci && npm run check（astro check + build）
+site：   npm ci && npm run check（astro check + build + 測試）
 bundle： npm run build:site（Flutter Web + Astro）→ wrangler deploy --dry-run（整站可部署）
 ```
 
@@ -2844,7 +2845,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與讀穿快取（12.1）；各清單的查詢放在各自的 service（`openSheets`、`openActivities`、`studentTodo`、`staffTodo`、`latestAcross`、`unreadAcross`，皆為 drizzle 查詢），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
 - `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0001：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
-- `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
+- `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。裝置或課程不在台灣時間時，App 改用課程清單自己算（§22.103）。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
 
 ### 22.11 課程封存（v0.3 之後新增）
@@ -3016,7 +3017,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **資料列**：`{course_code, course_title, role: teacher|ta|student, email, name?, student_no?}`，一列一人一門課。課程以 `external_key = "<學期>|<課號>"` 對應：第一次出現時建立（第一位教師為主授教師，其餘教師為共同教師，助教加入為助教），之後沿用。沒有教師的課程不建立（`schools.validation.rosterNoTeacher`）。名單中尚無帳號的人建立待啟用帳號，之後以學校帳號、Google 或 Apple 登入時認領。
 - **退選**：同步只移出 `joined_via = 'import'` 且不在這次名單上的學生；以加課碼或由老師手動加入的學生、教師與助教不會被移除。
-- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows}`（學校管理員限自己的學校；近期登入）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。管理後台在送出前列出學校、學期、課程數與列數請使用者確認；按下上傳時的學校用於每一批，上傳中不能切換學校、學期與檔案，切換學校會清掉已選的檔案。分批送出途中若超過近期登入的時限，管理後台會導向重新登入：已送出的批次各自完整，其餘的課程不受影響；重新登入後再上傳同一個檔案即可完成，重複送出不會重複加入。
+- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows, dry_run?}`（學校管理員限自己的學校；近期登入）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。帶 `dry_run: true`（預設 `false`）時為唯讀預覽，回傳與實際同步相同的摘要數字但不寫入任何資料（不建帳號、課程、名單預覽、差異報告、同步紀錄或快取失效）。管理後台在確認前先以 `dry_run: true` 檢查全部批次，將學校、學期、課程數（含新建）、加入與移出人數（有移出時說明學生失去課程存取權但保留紀錄並列出受影響課程）請使用者確認，確認後才送出實際批次；按下上傳時的學校用於每一批，上傳中不能切換學校、學期與檔案，切換學校會清掉已選的檔案。分批送出途中若超過近期登入的時限，管理後台會導向重新登入：已送出的批次各自完整，其餘的課程不受影響；重新登入後再上傳同一個檔案即可完成，重複送出不會重複加入。
 - **學校 API**：`PUT /admin/schools/{id}/roster-source {enabled, url, token?, term}`（權杖密封存放；學期或網址變更時重新開始），`POST …/roster-source/run` 立即執行（近期登入）。每小時的排程對每校每天同步一次，每次最多 20 秒，未完成時記下游標，下一個整點續跑。學校需提供的介面：
 
   ```
@@ -3214,7 +3215,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **設定**：帳號 › 通知（`/me/notifications`）的「上課前提醒」：開關與提前 5／10／15／30 分鐘。**預設關閉；開啟時預設 10 分鐘。** 設定存在裝置上、**依帳號分開**（`shared_preferences` `uc_class_reminders:<user_id>`，`{enabled, lead}`），不寫入伺服器，換裝置要重新開；共用裝置上 B 登入不會沿用 A 的設定，登出也不清除任何帳號的設定（只取消裝置上的排程）。舊版的裝置層級設定（`uc_class_reminders`）在升級後由升級時登入的帳號接手，之後刪除；升級時若沒有人登入（App 啟動確認為未登入），直接刪除，不交給下一個登入的人（2026-12-09 使用者決定）。學生與教師都可用。開啟時先向系統要通知權限，被拒絕則維持關閉並提示到系統設定允許。
 - **系統設定關閉通知**：使用者在系統設定撤銷 UniCou 的通知權限後，若上課提醒仍開著（或推播可用且帳號仍開著任一推播偏好），通知設定頁顯示「通知已在系統設定關閉：開關雖然開著，但收不到通知」與「前往系統設定」按鈕（`openAppNotificationSettings`，iOS／Android）。進入頁面時與 App 回到前景時重新檢查（iOS `checkPermissions().isEnabled`、Android `areNotificationsEnabled`）；開關本身不自動改變。Web 不適用。
-- **排程**（`app/lib/features/timetable/class_reminders.dart`）：來源與週課表相同——`GET /courses` 的 meetings（各課程自己的節次表推算的時間）與 `GET /me/timetable` 自行新增的課（讀取失敗不影響課程的提醒）。每堂課一則**每週重複**的本地通知（`flutter_local_notifications` 的 `zonedSchedule` + `DateTimeComponents.dayOfWeekAndTime`，時區固定 Asia/Taipei，與課表時間相同，不受手機時區影響），App 不開也會每週響；提前時間跨過午夜時移到前一天。沒有開始時間的課略過；同一門課同一天同一時間只排一則。iOS 每個 App 最多 64 則待送本地通知，因此最多 60 則（`reminderMax`），id 固定在 7100～7159，重排時只取消這個範圍，不動推播或其他通知。
+- **排程**（`app/lib/features/timetable/class_reminders.dart`）：來源與週課表相同——`GET /courses` 的 meetings（各課程自己的節次表推算的時間）與 `GET /me/timetable` 自行新增的課（讀取失敗不影響課程的提醒）。每堂課一則**每週重複**的本地通知（`flutter_local_notifications` 的 `zonedSchedule` + `DateTimeComponents.dayOfWeekAndTime`，時區是課程地區的時區，自行新增的課用裝置的時間，見 §22.103），App 不開也會每週響；提前時間跨過午夜時移到前一天。沒有開始時間的課略過；同一門課同一天同一時間只排一則。iOS 每個 App 最多 64 則待送本地通知，因此最多 60 則（`reminderMax`），id 固定在 7100～7159，重排時只取消這個範圍，不動推播或其他通知。
 - **Android 通知類別**：App 啟動時（與切換語言時）建立兩個通知類別，名稱依 App 語言：`course_updates`「課程通知」（伺服器推播；`AndroidManifest.xml` 的 `com.google.firebase.messaging.default_notification_channel_id`，後端每則推播也帶 `android.notification.channel_id: course_updates`）與 `class_reminders`「上課提醒」（本地排程）。使用者可在系統設定分別關閉或調整。id 定義於 `app/lib/core/notifications/android_channels.dart` 與 `api/src/services/notify/fcm.ts` 的 `ANDROID_CHANNEL_ID`，兩邊須一致。
 - **Android 通知小圖示**：Android 只取小圖示的透明度畫成白色剪影，所以不能用 App 圖示（不透明方塊會變成白色方塊）。改用 `res/drawable/ic_stat_notification.xml`：UniCouMark 的 U 字形，白色、透明底的向量圖；`AndroidManifest.xml` 以 `com.google.firebase.messaging.default_notification_icon` 指定給背景推播，`default_notification_color` 用品牌藍 `#264A7A`；上課提醒（`plugin_local_notifier.dart`）用同一個圖示與顏色。名稱定義於 `android_channels.dart` 的 `androidNotificationIcon`，`test/core/notifications/android_notification_icon_test.dart` 檢查三處一致。後端推播不另帶 `icon`，舊版 App 照舊顯示 App 圖示。
 - **重排時機**：`classReminderPlanProvider` 依「登入的使用者、該使用者的提醒設定、語言、課程列表、自行新增的課」重算；結果不同才先取消舊的再全部重排。登出時清空（計畫為空）；換帳號時依新帳號的課表重排（`coursesProvider` 依登入的使用者重新讀取，不沿用前一個帳號的課程列表）。課表讀取失敗或載入中保留上一次的排程；**冷啟動時 session 尚在還原、或裝置設定尚未讀入前，計畫維持載入中，不會先清空再重排**（否則離線冷啟動會把提醒全部取消且無法補回）。點通知開啟該課程（`/courses/{cid}`），自行新增的課開啟 `/timetable`；只接受這兩種路由。由通知冷啟動 App 時，先記下路由，等 session 還原為已登入後再開啟（與推播相同）；未登入則忽略。每則是每週重複的觸發，不會被「用掉」，因此 60 則上限限制的是一週內不同的上課時段數，不是涵蓋週數，不需要定期補排；超過 60 個時段時依星期與時間排序，週末最後的時段會被略過。
@@ -4265,9 +4266,9 @@ App：
 
 **公開介紹頁**
 
-- `site/welcome/`（中、英），由 `scripts/build-site.sh` 經 `scripts/build-welcome.mjs` 放到 `/welcome/`。純靜態、無 script、無外部資源。不用 `/about/`，那個路徑屬於說明中心。
-- 與狀態頁（`site/status/`）共用的色票、基本樣式與 logo 在 `site/shared/`，建置時複製到兩頁各自的資料夾。MCP 登入與同意頁因 CSP 不載入外部檔案，自帶一份，由 `mcp-server/test/pages.test.ts` 比對。
-- `SUPPORT_EMAIL`、`PRICING_NOTE`（`api/wrangler.jsonc` vars）填入聯絡信箱與價格說明；空值時頁面顯示「待填」。上線前必須填。
+- 在說明中心（UniCou-About 的 `docs/welcome.md`、`docs/en/welcome.md`）：`/about/welcome` 與 `/about/en/welcome`。
+- 狀態頁（`site/src/`）的色票、基本樣式與 logo 在 `site/shared/`。MCP 登入與同意頁因 CSP 不載入外部檔案，自帶一份，由 `mcp-server/test/pages.test.ts` 比對。
+- 聯絡信箱與價格說明直接寫在該頁；`SUPPORT_EMAIL`（`api/wrangler.jsonc` vars）只用於 App 與審查包。
 - 頁面的「從 Zuvio 搬過來」說明題目可多檔匯入（22.27），名單與過去紀錄的處理方式。
 
 **測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。
@@ -4556,7 +4557,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **資料**：同一時間最多一則，存 `platform_settings` 鍵 `site.notice`：`{id, level: "info"|"warning", message_zh, message_en, published_at, ends_at}`。中文必填、英文選填（空白時顯示中文），各 300 字以內，純文字。每次發布換新 `id`。歷史只留在稽核（`site_notice.publish`、`site_notice.withdraw`）。
 - **管理**（僅平台管理員；寫入需近期登入）：`GET /admin/site-notice` → `{notice}`（含已到期的）；`PUT /admin/site-notice`（`ends_at` 選填，須是未來時間）→ `{notice}`；`DELETE /admin/site-notice` → 204。後台頁 `/admin/site-notice/`。
 - **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。每次開 App 都會問，所以公告走讀穿快取（12.1，命名空間 `site-notice`，30 秒，發布／撤下時 bump）：每個 isolate 每 30 秒一次版本讀取，讀得到就是 `ok`；結束時間在每次讀取時判斷。KV 等其他依賴的檢查仍看`/health`。
-- **狀態頁**：`site/status/` 靜態頁，`scripts/build-site.sh` 放到 `/status/`。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
+- **狀態頁**：Astro 靜態頁（`site/src/`），`scripts/build-site.sh` 建置後放到 `/status/`；它套用 App 的 CSP，所以 script 一律是檔案、不內嵌。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
 - **App**：`features/notice/site_notice.dart`，掛在 `MaterialApp.builder`，所有頁面（含登入前）上方顯示橫幅。啟動與回到前景時讀取；關閉後記住該 `id`（`uc_notice_dismissed`）。讀不到就不顯示。
 - 不發推播。
 
@@ -5489,12 +5490,12 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
 | `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫；超過 512 KB 在預覽就回 413 |
 | `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
-| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`share`（22.82）。AI 工具的請求 `share` 一律是 `null`，另附 `shared`（docs/11 §3） |
+| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress`、`history`（22.99）、`share`（22.82）。AI 工具的請求 `share` 一律是 `null`，另附 `shared`（docs/11 §3） |
 | `GET /me/question-sets/{id}/share` | `{title, shared}`，不含連結；關閉分享的修改紀錄讀這個（docs/11 §8） |
 | `PUT /me/question-sets/{id}` `{title, items}` | 用同一個 id 整份放回，還原 AI 工具的修改或刪除用（docs/11 §8）。已刪除的只有 30 天內、由 AI 工具刪除的才能放回；別人的 id 與其他情況是 404；練習結果與分享連結不會回來 |
 | `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
 | `DELETE /me/question-sets/{id}` | 204 |
-| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 500 筆；已不在題目集裡的題目讀取時略過 |
+| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}, sessions?, forget_sessions?}` | 204，`items` 整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 500 筆；已不在題目集裡的題目讀取時略過 |
 | `POST /me/question-sets/{id}/add-to-course` `{course_id, item_ids, folder_id?, status?}` | 該課程的教師或助教，課程未封存。201 `{created, activity_ids, status, text_keys_dropped}`。可帶 `Idempotency-Key` |
 | `POST`、`DELETE /me/question-sets/{id}/items` | 加上幾題、移除幾題，不必送整份（22.95） |
 | `POST`、`DELETE /me/question-sets/{id}/share` | 開啟、關閉分享連結（22.82） |
@@ -6244,7 +6245,71 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：App `test/core/routing/app_links_test.dart`、`guards_test.dart`、`test/core/config/app_config_start_test.dart`、`test/features/auth/login_test.dart`、`test/features/attendance/check_in_test.dart`、`test/features/courses/join_course_test.dart`、`test/features/friends/friends_social_test.dart`、`test/tool/gen_headers_test.dart`；`admin/test/appBanner.test.ts`。系統開啟連結與 Safari 橫幅只能用實機確認（`docs/runbook-launch.md` §14）。
 
-### 22.99 按鈕依功能分組、題目圖片全螢幕放大（2026-12-27；不需 migration）
+### 22.99 個人題目集的練習歷史（2026-12-27；migration 0033）
+
+每練完一輪記一筆：日期、有對錯結果的題數、答對題數。App 與 AI 工具（MCP）的練習都記。
+
+- **存放**：`question_sets.history_json`，新到舊，最多 `QUESTION_SET_HISTORY_MAX`（100）筆，每筆 `{id, at, scored, right, only_wrong, via}`。不另開資料表：刪除、一年沒用的清除、合併帳號都跟著題目集走，存一次練習仍是一句 `UPDATE`。
+- **寫入**：`PUT /me/question-sets/{id}/progress` 的 `sessions`（一次最多 20 筆，可省略；舊版 App 不送）。`id` 由用戶端產生，重送不會重複計；清單在 `UPDATE` 裡從該列算出，兩台裝置同時送都會留下。`via`（`app`／`mcp`）由伺服器依登入方式決定。
+- **`only_wrong`**：只練之前答錯的題目（含練完後「再練答錯的」）。正確率不能與整份練習相比，所以要標示。
+- **中途離開**：已有對錯結果的題目照樣記一筆。沒有結果的題目不計入 `scored`。
+- **復原**：還原 AI 工具記錄的練習時，用 `forget_sessions` 一併移除那幾筆歷史；AI 工具自己不能送這個欄位。
+- **誰看得到**：只有本人。分享連結與別人存的副本都不含；列入下載我的資料（`practice_history`）。
+- **MCP**：`save_question_set_progress` 每次呼叫記一輪，說明要求整場問完再呼叫一次；`get_question_set` 附最近 20 筆 `practice_history`。
+
+**測試**：`api/test/routes/questionSets.test.ts`、`api/test/mcp/me.test.ts`、`mcp-server/test/me.test.ts`、`app/test/features/questions/practice_history_test.dart`。
+
+### 22.100 實測後的小修（2026-12-27；不需 migration）
+
+- **名單匯入**：沒有姓名的新學生在預覽標示，並說明會先以 Email 開頭的文字顯示。同一個學號重複時一律說「學號重複」，不說 Email 重複。邀請相關文案寫明系統不會寄信。
+- **公布作業成績**：平時成績沒有開放給學生時，確認視窗說明要到哪裡開放。讀不到設定時不提，不擋公布。
+- **開關**：關閉是灰色凹槽加紙色滑塊，開啟是墨藍底加同樣的滑塊；只有停用且關閉時是空心框。
+- **點名時間**：見 §22.103。點名單的預設標題由伺服器以課程地區的時間寫入。
+- **作業滿分**：進入欄位時全選，直接輸入就會取代預設的 100。
+
+### 22.101 作業可交連結（2026-12-27；migration 0034）
+
+- 學生可只交連結，或連結與檔案一起交，合計 1 到 10 個。`PUT my-submission` 收 `{file_ids?, links?}`，每次都是完整內容；舊 App 只送 `file_id`／`file_ids`，等於沒有連結。
+- 只收 `https`，不收網址內含帳號密碼的（`https://bank.example@evil.example`），長度上限 2000。存成瀏覽器的標準寫法。伺服器不讀取連結內容，也不查標題；App 一律顯示完整網址，用系統瀏覽器開啟。
+- `assignment_submissions.links_json` 依序存放；只有連結時 `file_id` 是 NULL（它有外鍵，不能存空字串）。API 對外回 `file_id: ''`，因為已安裝的 App 要求它是文字。是否已繳看 `version`，不看 `file_id`。
+- 連結與檔案同屬課程紀錄：刪除帳號後保留，個人資料匯出包含連結。檔案到期清除時，連結不受影響；只有連結的作業不會被標成檔案已到期。
+- App 只有一個「新增」按鈕，按下後選「檔案」或「連結」。
+- MCP：`list_submissions` 與學生的 `list_assignments` 會列出連結，並註明 UniCou 沒有檢查過。
+
+### 22.102 可關閉的提示在底部（2026-12-27；不需 migration）
+
+- 「透過 AI 工具（MCP）修改」、網站公告、「有新版本」改由 `UNoticeDock` 放在頁面底部：手機占滿寬度、在導覽列上方，600 dp 以上在右下角。依視窗寬度判斷，不分網頁或 App。短暫提示（toast）同樣改到右下角，並自動浮在它上面。
+- 這些提示會停留到有人關閉，所以自己占位置，不蓋住頁面最後一列或按鈕。鍵盤開啟時先收起。
+- 不能關閉、由頁面狀態決定的提示（課堂進行中、已封存、學號衝突、空課程、範例課程）留在頁首。
+
+### 22.103 時間以使用者的時區顯示（2026-12-27；不需 migration）
+
+- **儲存**：伺服器一律存 UTC epoch 毫秒，不變。
+- **顯示**：作業、考試、點名與首頁待辦都以裝置的時區顯示。課程地區（`term_region`，沒有就是台灣）的時間不同時，在後面加註，例如「11:00 · 課程時間 10:00（台北）」；日期不同才加日期。兩邊時間相同就不加註。
+- **選取**：老師選截止日、開放時間、補考時間時，用的是自己裝置的時間；不同時在旁邊顯示對應的課程時間。預設的作業截止是裝置時間一週後的 23:59。
+- **大量時間的畫面**（監考、延長名單）只在上方寫一次「以你的時間顯示，課程時間以台北為準」。
+- **例外：點名排程**。每週固定的星期與時間跟著上課走，所以用課程地區的時間（送出 `timezone`），對話框會寫明；下次開放時間仍以裝置時間顯示。以前建立的排程保留原本的時區。
+- **點名單的預設標題**是存下來的文字，不會隨看的人改變，所以用課程地區的時間。
+- 夏令時間：課程地區用 `package:timezone` 的資料，裝置用系統的時差，都以該時刻的時差計算。
+- **課表、今日課程、好友與個人頁的週課表**：課程的每週時段先換算成裝置的時間與星期，以「這一週」的那一天計算（夏令時間會讓某些週差一小時）。跨過午夜的課拆成兩段。詳細資料會寫課程當地的節次與時間。自行新增的課是使用者自己的時間，不換算；好友自行新增的課照對方寫的時間顯示。
+- **今日課程**：伺服器仍以台灣時間列出；裝置與所有課程都在台灣時間時直接採用，否則由 App 計算；每次讀取首頁時請伺服器一併附上課程清單（`?courses=1`），所以不會用到舊課表，也不多發請求（`knownCoursesProvider`）。換算過的課不顯示節次，因為那是課程當地的節次。
+- **上課提醒**：課程的提醒以課程地區的時區每週重複。自行新增的課，裝置不在台灣時間時以 UTC 重複，每次開 App，或回到 App 時發現裝置的時差變了，就重新排定。
+- **行事曆訂閱**：課程以課程地區的時區輸出（`VTIMEZONE`）；自行新增的課仍是台灣時間，因為伺服器不知道裝置的時區。
+
+App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`courseZoneProvider`），每週時段在 `app/lib/features/timetable/own_week.dart`。
+
+**測試**：`app/test/core/time/course_zone_test.dart`、`app/test/features/assignments/assignment_zone_test.dart`、`app/test/features/attendance/attendance_zone_test.dart`、`app/test/features/timetable/own_week_test.dart`、`api/test/routes/attendance.test.ts`、`api/test/services/calendarIcs.test.ts`。
+
+### 22.104 手機選字與編輯視窗（2026-12-27；不需 migration）
+
+- **選字**：用滑鼠可以選取頁面上任何文字；手機與平板（含瀏覽器）不行，因為手指停一下再捲動就會變成選字。要複製的內容（公告、討論、訊息、作業說明、評語、連結、錯誤細節）用 `USelectableText`，手機長按仍可選取。
+- **選取選單**：瀏覽器裡的剪下／複製／貼上按鈕改用 App 自己的字型（`uSelectionMenu`）。工具包的按鈕沒有指定字型，中文會變成方框。
+- **編輯視窗的刪除**：放在標題列右側（`UDialog.titleAction`），不排在「取消」旁邊，按下後先確認。分享題組的「停止分享」也與「複製連結」分開。
+- **鍵盤打開時**：高度不足 560 且只有兩個按鈕時改為並排，讓表單多一點空間；放大字體時維持直排。內容捲到標題下方時，標題下出現一條線。
+
+**測試**：`app/test/shared/ui/selection_test.dart`、`dialog_test.dart`。
+
+### 22.105 按鈕依功能分組、題目圖片全螢幕放大（2026-12-27；不需 migration）
 
 設計見 `docs/superpowers/specs/2026-12-27-grouped-actions-design.md`。只改 App 的排列，沒有移除功能，API 不變。與前面各節描述的按鈕位置不同時，以本節為準。
 

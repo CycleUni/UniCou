@@ -66,10 +66,13 @@ class AssignmentsRepository {
 
   Future<void> delete(String hid) => apiCall(() => _api.dio.delete<void>('/assignments/$hid'));
 
-  /// S-HW-01: PUT hands in these files as the whole submission (it replaces the previous set); past the deadline
+  /// S-HW-01: PUT hands in these files and links as the whole submission (it replaces the previous set); past the deadline
   /// 403 `hw.errPastDue`.
-  Future<MySubmission> submit(String hid, List<String> fileIds) => apiCall(() async {
-    final res = await _api.dio.put<Map<String, dynamic>>('/assignments/$hid/my-submission', data: {'file_ids': fileIds});
+  Future<MySubmission> submit(String hid, List<String> fileIds, {List<String> links = const []}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/assignments/$hid/my-submission',
+      data: {'file_ids': fileIds, if (links.isNotEmpty) 'links': links},
+    );
     final d = res.data!;
     return MySubmission(
       fileId: d['file_id'] as String,

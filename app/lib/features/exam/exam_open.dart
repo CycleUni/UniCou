@@ -6,6 +6,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import 'exam_editor_fields.dart';
 
 /// Whether [a] is an exam whose time counts from the start and whose class end is over at [nowMs]: to open it, the
@@ -28,7 +29,7 @@ Future<Map<String, dynamic>?> openActivityAsking(BuildContext context, WidgetRef
     if (ask) {
       final given = await showUDialog<({int? end})>(
         context: context,
-        builder: (context) => _ClassEndDialog(reopen: reopen),
+        builder: (context) => _ClassEndDialog(courseId: activity.courseId, reopen: reopen),
       );
       if (given == null) return null;
       latestEndAt = () => given.end;
@@ -42,15 +43,16 @@ Future<Map<String, dynamic>?> openActivityAsking(BuildContext context, WidgetRef
   }
 }
 
-class _ClassEndDialog extends StatefulWidget {
-  const _ClassEndDialog({required this.reopen});
+class _ClassEndDialog extends ConsumerStatefulWidget {
+  const _ClassEndDialog({required this.courseId, required this.reopen});
+  final String courseId;
   final bool reopen;
 
   @override
-  State<_ClassEndDialog> createState() => _ClassEndDialogState();
+  ConsumerState<_ClassEndDialog> createState() => _ClassEndDialogState();
 }
 
-class _ClassEndDialogState extends State<_ClassEndDialog> {
+class _ClassEndDialogState extends ConsumerState<_ClassEndDialog> {
   int? _end;
   bool _past = false;
 
@@ -63,6 +65,7 @@ class _ClassEndDialogState extends State<_ClassEndDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     return UDialog(
       key: const ValueKey('exam-class-end-dialog'),
       title: Text(l10n.examTeachClassEndTitle),
@@ -76,6 +79,7 @@ class _ClassEndDialogState extends State<_ClassEndDialog> {
             const SizedBox(height: 16),
             ExamLatestEndField(
               value: _end,
+              zone: zone,
               error: _past ? l10n.examSetLatestEndPast : null,
               onChanged: (v) => setState(() {
                 _end = v;

@@ -82,12 +82,14 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
                     _Step(number: 2, title: l10n.courseSetupStepJoin, hint: l10n.courseSetupStepJoinHint),
                     JoinCodeCard(course: c),
                     const SizedBox(height: 28),
-                    UButton(
-                      key: const ValueKey('setup-done'),
-                      onPressed: finish,
-                      icon: AppIcons.check,
-                      label: Text(l10n.courseSetupDone),
-                      expand: true,
+                    UWidePrimary(
+                      child: UButton(
+                        key: const ValueKey('setup-done'),
+                        onPressed: finish,
+                        icon: AppIcons.check,
+                        label: Text(l10n.courseSetupDone),
+                        expand: true,
+                      ),
                     ),
                   ],
                 ),

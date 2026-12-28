@@ -94,6 +94,14 @@ void main() {
     expect(y('u2'), lessThan(y('u1')));
   });
 
+  testWidgets('on a wide window the export button is as wide as its text and sits beside the other pages', (tester) async {
+    final api = await signedInApi(statsRoutes());
+    await bootApp(tester, api, location: '/courses/c1/stats', size: _large);
+    final export = tester.getRect(find.byKey(const ValueKey('stats-exports')));
+    expect(export.width, lessThan(240));
+    expect(tester.getRect(find.byKey(const ValueKey('stats-attendance'))).top, export.top);
+  });
+
   testWidgets('loading skeleton, then data', (tester) async {
     final gate = Completer<void>();
     final routes = statsRoutes();

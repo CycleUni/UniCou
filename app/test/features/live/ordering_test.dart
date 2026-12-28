@@ -214,6 +214,7 @@ void main() {
     expect(find.text('「3. 加鹽」應排在「4. 起鍋」之前'), findsOneWidget);
     expect(find.textContaining('部分給分預覽：全班平均 90%'), findsOneWidget);
 
+    await _tap(tester, 'live-more');
     await _tap(tester, 'live-rerun-order');
     expect(calls, ['reset', 'open']);
     expect(find.byKey(const ValueKey('order-chart-reversed')), findsNothing);
@@ -258,6 +259,7 @@ void main() {
     );
     await connectLive(tester, api);
     final before = api.calls('GET', '/activities/q1').length;
+    await _tap(tester, 'live-more');
     await _tap(tester, 'live-rerun-order');
     await pumpFrames(tester);
     expect(run, 2);

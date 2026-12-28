@@ -1,8 +1,14 @@
+import 'dart:async';
+
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/changed_reader.dart';
+import '../../core/realtime/course_changed.dart' show leastBetweenReads;
+import '../../core/realtime/live_controller.dart' show liveProvider;
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -44,6 +50,42 @@ class _StatsTabState extends ConsumerState<StatsTab> {
   /// Views opened so far: each one loads on first open and keeps its state after.
   final Set<int> _opened = {0};
 
+  GoRouterDelegate? _router;
+  bool _onTop = true;
+
+  bool _computeOnTop() {
+    final config = _router?.currentConfiguration;
+    if (config == null || config.isEmpty || config.isError) return true;
+    final loc = config.last.matchedLocation;
+    return loc == Routes.courseTab(widget.courseId, 'stats') || loc == '/courses/${widget.courseId}/hub/stats';
+  }
+
+  void _onRoute() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onRoute());
+      return;
+    }
+    final next = _computeOnTop();
+    if (next != _onTop) setState(() => _onTop = next);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_router == null) {
+      _router = GoRouter.maybeOf(context)?.routerDelegate;
+      _router?.addListener(_onRoute);
+      _onTop = _computeOnTop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _router?.removeListener(_onRoute);
+    super.dispose();
+  }
+
   void _select(int i) => setState(() {
     _tab = i;
     _opened.add(i);
@@ -53,6 +95,7 @@ class _StatsTabState extends ConsumerState<StatsTab> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final courseId = widget.courseId;
+    final visible = TickerMode.valuesOf(context).enabled && _onTop;
     final role = ref.watch(courseProvider(courseId)).value?.role;
     final views = <Widget Function()>[
       () => _SummaryView(courseId: courseId),
@@ -129,7 +172,10 @@ class _StatsTabState extends ConsumerState<StatsTab> {
               child: IndexedStack(
                 index: _tab,
                 sizing: StackFit.expand,
-                children: [for (var i = 0; i < views.length; i++) _opened.contains(i) ? views[i]() : const SizedBox.shrink()],
+                children: [
+                  for (var i = 0; i < views.length; i++)
+                    _opened.contains(i) ? TickerMode(enabled: visible && i == _tab, child: views[i]()) : const SizedBox.shrink(),
+                ],
               ),
             ),
           ],
@@ -184,6 +230,62 @@ List<StatsColumn<S>> _answerColumns<S extends StudentStat>(AppLocalizations l10n
   StatsColumn<S>(l10n.statsCorrectRate, (r) => rateKey(r.correctRate), (r) => formatRate(r.correctRate)),
 ];
 
+/// Follows stats-affecting signals (settled sheets / activities, `course.changed stats`, reconnect, AI undo):
+/// while this tab or sub-tab is covered, it only marks the controller stale and waits to be seen; when visible,
+/// it reads quietly at most once per [statsMinInterval].
+mixin _StatsViewRefresh<T, W extends ConsumerStatefulWidget> on ConsumerState<W> {
+  String get courseId;
+  StatsController<T> get controller;
+
+  bool _visible = false;
+  ChangedReader? _liveReader;
+  ChangedReader get _reader => _liveReader ??= ChangedReader(
+    () {
+      if (mounted && _visible) unawaited(controller.refreshIfStale());
+    },
+    gap: leastBetweenReads(statsMinInterval),
+    active: () => mounted && _visible,
+  );
+
+  void _onSignal() {
+    controller.markStale();
+    if (_visible) _reader.hint();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final now = TickerMode.valuesOf(context).enabled;
+    final becameVisible = now && !_visible;
+    _visible = now;
+    if (becameVisible && controller.isStale) {
+      scheduleMicrotask(() {
+        if (mounted && _visible) unawaited(controller.refreshIfStale());
+      });
+    }
+  }
+
+  void listenStatsRefresh() {
+    ref.listen<int?>(liveProvider(courseId).select((s) => s.changedRevision['stats']), (prev, next) {
+      if (next != null && next != prev) _onSignal();
+    });
+    // Live attendance sheets and activities / exams settle through the course DO (not `course.changed stats`).
+    ref.listen<int>(liveProvider(courseId).select((s) => s.closedRevision), (prev, next) {
+      if (prev != null && next != prev) _onSignal();
+    });
+    ref.listen<int>(liveProvider(courseId).select((s) => s.reconnectRevision), (prev, next) {
+      if (prev != null && next != prev) _onSignal();
+    });
+    listenAiUndone(ref, courseId, const {'grade', 'grade_scheme'}, _onSignal);
+  }
+
+  @override
+  void dispose() {
+    _liveReader?.dispose();
+    super.dispose();
+  }
+}
+
 /// T-GRD-04: one row per student — attendance and answering.
 class _SummaryView extends ConsumerStatefulWidget {
   const _SummaryView({required this.courseId});
@@ -193,11 +295,18 @@ class _SummaryView extends ConsumerStatefulWidget {
   ConsumerState<_SummaryView> createState() => _SummaryViewState();
 }
 
-class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAliveClientMixin {
+class _SummaryViewState extends ConsumerState<_SummaryView>
+    with AutomaticKeepAliveClientMixin, _StatsViewRefresh<SummaryStat, _SummaryView> {
   late final _c = StatsController<SummaryStat>(
     (cursor) => ref.read(statsRepositoryProvider).summary(widget.courseId, cursor: cursor),
     idOf: (r) => r.userId,
   );
+
+  @override
+  String get courseId => widget.courseId;
+
+  @override
+  StatsController<SummaryStat> get controller => _c;
 
   @override
   void initState() {
@@ -217,8 +326,7 @@ class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAl
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
-    listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _c.reload);
+    listenStatsRefresh();
     final l10n = AppLocalizations.of(context);
     return StatsStateView<SummaryStat>(
       controller: _c,
@@ -269,9 +377,16 @@ class _StudentsView extends ConsumerStatefulWidget {
   ConsumerState<_StudentsView> createState() => _StudentsViewState();
 }
 
-class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeepAliveClientMixin {
+class _StudentsViewState extends ConsumerState<_StudentsView>
+    with AutomaticKeepAliveClientMixin, _StatsViewRefresh<StudentStat, _StudentsView> {
   String? _folder;
   late final _c = StatsController<StudentStat>(_fetcher(null), idOf: (r) => r.userId);
+
+  @override
+  String get courseId => widget.courseId;
+
+  @override
+  StatsController<StudentStat> get controller => _c;
 
   @override
   void initState() {
@@ -300,8 +415,7 @@ class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeep
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
-    listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _c.reload);
+    listenStatsRefresh();
     final l10n = AppLocalizations.of(context);
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const <Folder>[];
     return Column(
@@ -367,11 +481,18 @@ class _FoldersView extends ConsumerStatefulWidget {
   ConsumerState<_FoldersView> createState() => _FoldersViewState();
 }
 
-class _FoldersViewState extends ConsumerState<_FoldersView> with AutomaticKeepAliveClientMixin {
+class _FoldersViewState extends ConsumerState<_FoldersView>
+    with AutomaticKeepAliveClientMixin, _StatsViewRefresh<FolderStat, _FoldersView> {
   late final _c = StatsController<FolderStat>(
     (_) => ref.read(statsRepositoryProvider).folders(widget.courseId),
     idOf: (r) => r.folderId ?? '',
   );
+
+  @override
+  String get courseId => widget.courseId;
+
+  @override
+  StatsController<FolderStat> get controller => _c;
 
   @override
   void initState() {
@@ -391,8 +512,7 @@ class _FoldersViewState extends ConsumerState<_FoldersView> with AutomaticKeepAl
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
-    listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _c.reload);
+    listenStatsRefresh();
     final l10n = AppLocalizations.of(context);
     String name(FolderStat r) => r.folderName ?? l10n.statsUnfiled;
     return StatsStateView<FolderStat>(

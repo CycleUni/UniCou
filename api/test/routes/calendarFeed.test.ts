@@ -142,6 +142,30 @@ describe('/me/calendar-feed', () => {
     expect(fetched.last_fetched_at).toBe(AT + 2 * 3_600_000); // the later read (marked at most every 10 minutes)
   });
 
+  it('writes a jp course in Asia/Tokyo with its own HH:MM and term bounds', async () => {
+    const { student, oh, sh } = await setup();
+    const res = await call('POST', '/courses', { headers: oh, body: { title: '日本語', region: 'jp' } });
+    expect(res.status).toBe(201);
+    const { id: jpCid } = await res.json<{ id: string }>();
+    await addMember(jpCid, student, 'student', 2);
+    expect(
+      (
+        await call('PUT', `/courses/${jpCid}/meetings`, {
+          headers: oh,
+          body: { meetings: [{ weekday: 2, period_from: 0, period_to: 1, location: 'T101' }] },
+        })
+      ).status,
+    ).toBe(200);
+
+    const { url } = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
+    const body = await (await call('GET', pathOf(url ?? ''), { browser: false })).text();
+    expect(body).toContain('TZID:Asia/Tokyo');
+    expect(body).toContain('DTSTART;TZID=Asia/Tokyo:20260901T081000');
+    expect(body).toContain('DTEND;TZID=Asia/Tokyo:20260901T100000');
+    expect(body).toContain('RRULE:FREQ=WEEKLY;UNTIL=20270331T145959Z');
+    expect(body).toContain('DTSTART;TZID=Asia/Taipei:20260803T081000');
+  });
+
   it('includes published due dates when chosen, never drafts', async () => {
     const { sh, cid, owner } = await setup();
     await assignment(cid, owner.id, 'HW1', 'published', Date.UTC(2026, 8, 10, 15, 59));

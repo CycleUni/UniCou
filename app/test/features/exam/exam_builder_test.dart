@@ -25,6 +25,8 @@ Future<FakeApi> staffApi(Routes extra) => signedInApi({...activityRoutes(), ...e
 
 Future<void> tapKey(WidgetTester tester, String key) async {
   await tester.ensureVisible(find.byKey(ValueKey(key)));
+  // A toast gets out of the button's way once the page stands still.
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(ValueKey(key)));
   await tester.pumpAndSettle();
 }
@@ -95,7 +97,7 @@ void main() {
     await tester.pumpAndSettle();
     await typeIn(tester, 'item1-act-prompt', '說明理由');
     await typeIn(tester, 'item1-exam-points', '7.5');
-    expect(find.text('總分 10'), findsOneWidget);
+    expect(find.text('滿分 10'), findsOneWidget);
 
     await tapKey(tester, 'exam-shuffle-items');
     // T-EXAM-11: proctoring is off until turned on.
@@ -217,7 +219,7 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 1800));
-    expect(find.text('總分 9.25'), findsOneWidget);
+    expect(find.text('滿分 9.25'), findsOneWidget);
     expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-shuffle-items'))).value, isTrue);
     expect(find.byKey(const ValueKey('explanation-remove')), findsOneWidget);
     await tapKey(tester, 'act-save');
@@ -423,7 +425,7 @@ void main() {
       expect(find.text('基礎題'), findsWidgets);
       await tapKey(tester, 'draw-group-0-remove');
       expect(find.byKey(const ValueKey('draw-group-0')), findsNothing);
-      expect(find.text('總分 10'), findsOneWidget);
+      expect(find.text('滿分 10'), findsOneWidget);
     });
 
     testWidgets('locked once the exam was played', (tester) async {

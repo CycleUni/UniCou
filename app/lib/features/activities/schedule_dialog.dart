@@ -8,10 +8,10 @@ import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show examLengthText;
 import 'activities_repository.dart';
-import 'activity_labels.dart';
 import 'activity_models.dart';
 
 /// T-LIVE-14: pick when a `ready` activity plays itself (and, optionally, for how long). True once anything was saved.
@@ -38,10 +38,14 @@ class ScheduleDialog extends ConsumerStatefulWidget {
 }
 
 class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
-  /// Taipei wall-clock time (components only); converted with [taipeiEpoch] on save.
-  late DateTime _openAt = taipeiWall(
-    widget.activity.scheduledOpenAt ?? DateTime.now().add(const Duration(minutes: 30)).millisecondsSinceEpoch,
-  );
+  /// Half an hour from now, whole minute.
+  static int _defaultOpenMs() {
+    final ms = DateTime.now().add(const Duration(minutes: 30)).millisecondsSinceEpoch;
+    return (ms ~/ 60000) * 60000;
+  }
+
+  /// Scheduled opening instant (epoch ms); shown and picked on the device's clock.
+  late int _openMs = widget.activity.scheduledOpenAt ?? _defaultOpenMs();
   int? _durationSec;
   bool _busy = false;
   Object? _error;
@@ -54,29 +58,29 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   late bool _scheduled = widget.activity.isScheduled;
 
   /// The exam would be over when it opens.
-  bool get _endPast => _latestEnd != null && _latestEnd! <= taipeiEpoch(_openAt);
-
-  String _two(int n) => n.toString().padLeft(2, '0');
-  String get _dateText => '${_openAt.year}-${_two(_openAt.month)}-${_two(_openAt.day)}';
-  String get _timeText => '${_two(_openAt.hour)}:${_two(_openAt.minute)}';
+  bool get _endPast => _latestEnd != null && _latestEnd! <= _openMs;
 
   Future<void> _pickDate() async {
-    final today = taipeiWall(DateTime.now().millisecondsSinceEpoch);
+    final zone = ref.read(courseZoneProvider(widget.activity.courseId));
+    final open = zone.wall(_openMs);
+    final today = zone.wall(DateTime.now().millisecondsSinceEpoch);
     final first = DateTime(today.year, today.month, today.day);
     final picked = await showUDatePicker(
       context: context,
-      initialDate: _openAt.isBefore(first) ? first : _openAt,
+      initialDate: open.isBefore(first) ? first : open,
       firstDate: first,
       lastDate: DateTime(first.year + 1, first.month, first.day),
     );
     if (picked == null || !mounted) return;
-    setState(() => _openAt = DateTime(picked.year, picked.month, picked.day, _openAt.hour, _openAt.minute));
+    setState(() => _openMs = zone.epoch(DateTime(picked.year, picked.month, picked.day, open.hour, open.minute)));
   }
 
   Future<void> _pickTime() async {
-    final picked = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_openAt));
+    final zone = ref.read(courseZoneProvider(widget.activity.courseId));
+    final open = zone.wall(_openMs);
+    final picked = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(open));
     if (picked == null || !mounted) return;
-    setState(() => _openAt = DateTime(_openAt.year, _openAt.month, _openAt.day, picked.hour, picked.minute));
+    setState(() => _openMs = zone.epoch(DateTime(open.year, open.month, open.day, picked.hour, picked.minute)));
   }
 
   /// The latest end is a setting of the exam, which can only change while nothing is scheduled.
@@ -106,13 +110,12 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
       _error = null;
     });
     try {
-      final openMs = taipeiEpoch(_openAt);
       final repo = ref.read(activitiesRepositoryProvider);
       if (_latestEnd != _storedEnd) await _storeLatestEnd(repo);
       await repo.schedule(
         widget.activity.id,
-        openAt: DateTime.fromMillisecondsSinceEpoch(openMs),
-        closeAt: _durationSec == null ? null : DateTime.fromMillisecondsSinceEpoch(openMs + _durationSec! * 1000),
+        openAt: DateTime.fromMillisecondsSinceEpoch(_openMs),
+        closeAt: _durationSec == null ? null : DateTime.fromMillisecondsSinceEpoch(_openMs + _durationSec! * 1000),
       );
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
@@ -125,6 +128,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.activity.courseId));
     final exam = _exam;
     final length = widget.activity.durationSec;
     final error = _error;
@@ -136,7 +140,12 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.actScheduleZone, style: Theme.of(context).textTheme.bodyMedium),
+            if (zone.differs(_openMs))
+              Text(
+                l10n.zoneCourseTime(zone.courseTime(l10n, _openMs)),
+                key: const ValueKey('course-zone-note'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             const SizedBox(height: 8),
             UFitRow(
               children: [
@@ -145,14 +154,14 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
                   expand: true,
                   onPressed: _busy ? null : _pickDate,
                   icon: AppIcons.calendar,
-                  label: Text(_dateText),
+                  label: Text(zone.date(_openMs)),
                 ),
                 UButton.secondary(
                   key: const ValueKey('schedule-time'),
                   expand: true,
                   onPressed: _busy ? null : _pickTime,
                   icon: AppIcons.clock,
-                  label: Text(_timeText),
+                  label: Text(zone.clock(_openMs)),
                 ),
               ],
             ),
@@ -180,6 +189,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
                 const SizedBox(height: 16),
                 ExamLatestEndField(
                   value: _latestEnd,
+                  zone: zone,
                   error: _endPast || endRefused ? l10n.examTeachScheduleEndPast : null,
                   onChanged: _busy
                       ? null

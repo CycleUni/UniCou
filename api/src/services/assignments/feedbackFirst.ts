@@ -361,6 +361,7 @@ export function myFeedbackRead(db: Database, id: string, userId: string) {
       ...headCols,
       file_id: s.fileId,
       file_ids_json: s.fileIdsJson,
+      version: s.version,
       score: s.score,
       feedback: s.feedback,
       graded_at: s.gradedAt,
@@ -387,7 +388,7 @@ type MyFeedback = ReturnType<ReturnType<typeof myFeedbackRead>['of']>;
 function mine(own: MyFeedback) {
   const a = found(own);
   if (a.until === null || a.status === 'draft') throw new AppError('hw.errRevealOff');
-  if (a.file_id === null || a.feedback === null) throw new AppError('hw.errNotSubmitted');
+  if (a.version === null || a.feedback === null) throw new AppError('hw.errNotSubmitted');
   if (a.graded_at === null) throw new AppError('hw.errRevealNotGraded');
   const reply: Reply | undefined =
     a.opened_at === null

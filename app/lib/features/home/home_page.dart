@@ -20,6 +20,7 @@ import 'home_live.dart';
 import 'home_models.dart';
 import 'home_repository.dart';
 import 'home_sections.dart';
+import 'home_today.dart';
 import 'home_widgets.dart';
 
 export 'home_sections.dart' show homeLiveRoute;
@@ -69,7 +70,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final home = ref.watch(homeProvider);
     final Widget body;
     if (home.hasValue) {
-      body = _HomeContent(summary: home.requireValue, refreshFailed: home.hasError, onExpired: _onExpired);
+      body = _HomeContent(summary: homeOnOwnClock(ref, home.requireValue), refreshFailed: home.hasError, onExpired: _onExpired);
     } else {
       // Without the header there is still a way to the account page (and to signing out).
       final gutter = WindowSize.of(context).isCompact ? 16.0 : 24.0;

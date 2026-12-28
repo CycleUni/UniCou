@@ -70,11 +70,14 @@ class QuestionSetsRepository {
   Future<void> delete(String id) => apiCall(() => _api.dio.delete<void>('$_base/$id'));
 
   /// The results of every question at once, after a practice session.
-  Future<void> saveProgress(String id, SetProgress progress) => apiCall(
+  /// [rounds] go into the history, each once however often it is sent.
+  Future<void> saveProgress(String id, SetProgress progress, List<PracticeRound> rounds) => apiCall(
     () => _api.dio.put<void>(
       '$_base/$id/progress',
       data: {
         'items': {for (final e in progress.entries) e.key: e.value.toJson()},
+        // As many as the server takes: the newest.
+        'sessions': [for (final r in rounds.skip(rounds.length > 20 ? rounds.length - 20 : 0)) r.toJson()],
       },
     ),
   );
@@ -226,10 +229,10 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
   SetProgress? get progress => ref.mounted ? state.value?.progress : null;
 
   /// Results of a session, before they are sent: a session started meanwhile builds on them.
-  void showProgress(SetProgress progress) {
+  void showProgress(SetProgress progress, List<PracticeRound> rounds) {
     if (!ref.mounted) return;
     final s = state.value;
-    if (s != null) state = AsyncData(s.copyWith(progress: progress));
+    if (s != null) state = AsyncData(s.copyWith(progress: progress, history: mergeHistory(s.history, rounds)));
   }
 
   /// The list under this page, only if it is loaded (never loaded for this).

@@ -4,7 +4,7 @@
 
 ## 準備（一次）
 
-需要：Google Chrome、本機 Postgres（`dev:dev@127.0.0.1:5432`）、`api/` 已 `npm ci`、Flutter SDK。
+需要：Google Chrome、本機 Postgres（`dev:dev@127.0.0.1:5432`）、`api/`、`admin/`、`site/` 已 `npm ci`、Flutter SDK。
 
 ```bash
 npm i --prefix ~/unicou-e2e playwright          # 不是 App 的相依套件，不會下載瀏覽器

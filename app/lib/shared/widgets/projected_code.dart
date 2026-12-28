@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/ui.dart';
 
-/// A code for the classroom projector: serif characters on 4 px underlines, as large as the width allows
+/// A code for the classroom projector: bold sans characters on 4 px underlines, as large as the width allows
 /// (it scales down to fit, never wraps). Read aloud character by character. Must sit inside [ProjectorMode]
 /// so the colours are the projector's. Keeps the `projected-code` key on its semantics node.
 class ProjectedCode extends StatelessWidget {
@@ -16,7 +16,7 @@ class ProjectedCode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    final style = AppTypography.serifStyle(fontSize, c.ink, height: 1.1);
+    final style = AppTypography.numeralStyle(fontSize, c.ink, height: 1.1);
     return FittedBox(
       child: Semantics(
         key: const ValueKey('projected-code'),

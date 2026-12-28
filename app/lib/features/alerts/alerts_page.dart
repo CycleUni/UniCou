@@ -160,7 +160,7 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
         body: PageColumn(
           child: AsyncView(
             value: list,
-            loading: const SkeletonList(count: 4, itemHeight: 80),
+            loading: const SkeletonList(count: 4, itemHeight: 80, ruled: true),
             onRetry: () => ref.invalidate(alertListProvider(widget.courseId)),
             describeError: ErrorCodeMapper.describe,
             isEmpty: (d) => d.results.isEmpty,
@@ -175,10 +175,10 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
               key: const ValueKey('alerts-list'),
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
-                for (var i = 0; i < d.results.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 12),
-                  UObjectRow(
+                for (var i = 0; i < d.results.length; i++)
+                  UListRow(
                     key: ValueKey('alert-${d.results[i].id}'),
+                    first: i == 0,
                     onTap: () => _open(d.results[i]),
                     threeLine: true,
                     title: Text('${d.results[i].studentLabel} · ${alertRuleLabel(l10n, d.results[i].rule)}'),
@@ -196,7 +196,6 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
                       style: TextStyle(color: d.results[i].status == 'open' && d.results[i].clearedAt == null ? c.danger : c.inkSoft),
                     ),
                   ),
-                ],
               ],
             ),
           ),

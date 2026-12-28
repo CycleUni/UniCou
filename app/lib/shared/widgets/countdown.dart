@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/typography.dart';
 
 /// A one-time spoken notice when the time left first drops to [at] (a screen reader says [message]).
 class CountdownAnnouncement {
@@ -108,7 +109,7 @@ class _CountdownState extends State<Countdown> {
     final left = _left;
     final within = widget.urgentWithin;
     final urgent = within != null && widget.urgentColor != null && left > 0 && left <= within.inMilliseconds;
-    final base = widget.style ?? const TextStyle();
+    final base = (widget.style ?? const TextStyle()).numerals;
     final style = base.copyWith(
       fontFeatures: [...?base.fontFeatures, const FontFeature.tabularFigures()],
       color: urgent || (within != null && widget.urgentColor != null && left <= 0) ? widget.urgentColor : base.color,

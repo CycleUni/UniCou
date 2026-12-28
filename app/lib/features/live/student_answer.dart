@@ -1219,23 +1219,26 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                     child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
                   ),
                 const SizedBox(height: 8),
-                SubmitButton(
-                  key: const ValueKey('submit-answer'),
-                  // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
-                  label: pending
-                      ? l10n.outboxRetryNow
-                      : revote
-                      ? l10n.learnSubmitSecond
-                      : _editing
-                      ? l10n.liveSubmitRevision
-                      : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
-                  busy: _busy,
-                  // Offline still presses (D1): the answer goes into the outbox and out when the connection returns.
-                  onPressed: pending
-                      ? () => unawaited(_outbox.flush())
-                      : ready
-                      ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence, askReason: askReason)
-                      : null,
+                UWidePrimary(
+                  alignment: Alignment.center,
+                  child: SubmitButton(
+                    key: const ValueKey('submit-answer'),
+                    // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                    label: pending
+                        ? l10n.outboxRetryNow
+                        : revote
+                        ? l10n.learnSubmitSecond
+                        : _editing
+                        ? l10n.liveSubmitRevision
+                        : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
+                    busy: _busy,
+                    // Offline still presses (D1): the answer goes into the outbox and out when the connection returns.
+                    onPressed: pending
+                        ? () => unawaited(_outbox.flush())
+                        : ready
+                        ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence, askReason: askReason)
+                        : null,
+                  ),
                 ),
                 if (_editing)
                   UButton.quiet(

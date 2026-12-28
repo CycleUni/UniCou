@@ -8,6 +8,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/realtime/course_changed.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -16,6 +17,7 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_windows.dart';
 import '../exports/export_models.dart';
 import '../exports/exports_page.dart' show exportMaxPolls, exportPollDelays, exportStatusLabel;
@@ -23,8 +25,9 @@ import '../exports/exports_repository.dart';
 
 /// T-LIVE-13 reset: asks, then `closed` → `ready` with a new run (earlier runs stay in the review).
 /// Returns the reset activity, or null when canceled / failed (the error is shown in a snackbar).
-Future<Activity?> confirmResetActivity(BuildContext context, WidgetRef ref, String activityId) async {
+Future<Activity?> confirmResetActivity(BuildContext context, WidgetRef ref, String activityId, {String? courseId}) async {
   final l10n = AppLocalizations.of(context);
+  final zone = courseId == null ? CourseZone.of(null) : ref.read(courseZoneProvider(courseId));
   final ok = await confirm(context, title: l10n.liveReset, message: l10n.liveResetConfirm, confirmLabel: l10n.liveReset, destructive: true);
   if (!ok || !context.mounted) return null;
   final toast = UToaster.of(context);
@@ -36,7 +39,7 @@ Future<Activity?> confirmResetActivity(BuildContext context, WidgetRef ref, Stri
     } on Object catch (e) {
       // T-EXAM-14: an exam with extensions or make-ups still to come asks again, naming them.
       if (!isWindowsPending(e) || !context.mounted) rethrow;
-      if (!await _confirmResetWindows(context, ref, activityId, e)) return null;
+      if (!await _confirmResetWindows(context, ref, activityId, e, zone: zone, courseId: courseId)) return null;
       a = await repo.reset(activityId, confirmWindows: true);
     }
     if (context.mounted) toast.showSuccess(l10n.liveResetDone);
@@ -47,18 +50,30 @@ Future<Activity?> confirmResetActivity(BuildContext context, WidgetRef ref, Stri
   }
 }
 
-Future<bool> _confirmResetWindows(BuildContext context, WidgetRef ref, String activityId, Object error) async {
+Future<bool> _confirmResetWindows(
+  BuildContext context,
+  WidgetRef ref,
+  String activityId,
+  Object error, {
+  required CourseZone zone,
+  String? courseId,
+}) async {
   final l10n = AppLocalizations.of(context);
   final e = ApiClient.errorOf(error);
   final ids = [for (final u in (e.extra['user_ids'] is List ? e.extra['user_ids'] as List<dynamic> : const <Object>[])) '$u'];
-  final names = await examWindowNamesOf(ref, activityId, ids);
+  final names = await examWindowNamesOf(ref, activityId, ids, courseId: courseId);
   if (!context.mounted) return false;
   return await showUDialog<bool>(
         context: context,
         builder: (context) => UDialog(
           key: const ValueKey('reset-windows-dialog'),
           title: Text(l10n.examResetWindowsTitle),
-          content: ExamWindowNames(message: l10n.examResetWindows, names: names, latestEndAt: (e.extra['latest_end_at'] as num?)?.toInt()),
+          content: ExamWindowNames(
+            message: l10n.examResetWindows,
+            names: names,
+            latestEndAt: (e.extra['latest_end_at'] as num?)?.toInt(),
+            zone: zone,
+          ),
           actions: [
             UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
             UButton.danger(

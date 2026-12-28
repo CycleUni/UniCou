@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +37,9 @@ class ExamConsoleBar extends ConsumerWidget {
     required this.phase,
     this.submittedCount,
     this.rosterCount,
+    this.showGrading = true,
+    this.showSubmittedCount = true,
+    this.onBeforeNavigate,
   });
 
   final String courseId;
@@ -42,6 +47,15 @@ class ExamConsoleBar extends ConsumerWidget {
   final String phase;
   final int? submittedCount;
   final int? rosterCount;
+
+  /// False on compact phones where the grading button sits in the bottom bar.
+  final bool showGrading;
+
+  /// False when the compact status row already displays the submitted count.
+  final bool showSubmittedCount;
+
+  /// Called before navigating or opening a dialog from inside a modal sheet.
+  final VoidCallback? onBeforeNavigate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,6 +65,11 @@ class ExamConsoleBar extends ConsumerWidget {
     final monitor = ref.watch(examMonitorProvider((courseId: courseId, activityId: activityId))).value?.enabled ?? false;
     final page = '/courses/$courseId/activities/$activityId';
     final closed = phase == 'closed';
+    void go(String location) {
+      onBeforeNavigate?.call();
+      unawaited(context.push(location));
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -59,7 +78,7 @@ class ExamConsoleBar extends ConsumerWidget {
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (n != null)
+            if (showSubmittedCount && n != null)
               Text(
                 rosterCount == null ? l10n.examSubmittedCount(n) : l10n.examSubmittedOf(n, rosterCount!),
                 key: const ValueKey('exam-submitted-count'),
@@ -75,15 +94,16 @@ class ExamConsoleBar extends ConsumerWidget {
           children: [
             if (closed) ...[
               // T-EXAM-05, T-EXAM-06.
-              UButton(
-                key: const ValueKey('exam-grading'),
-                onPressed: () => context.push('$page/grading'),
-                icon: AppIcons.messageSquareQuote,
-                label: Text(l10n.gradingTitle),
-              ),
+              if (showGrading)
+                UButton(
+                  key: const ValueKey('exam-grading'),
+                  onPressed: () => go('$page/grading'),
+                  icon: AppIcons.messageSquareQuote,
+                  label: Text(l10n.gradingTitle),
+                ),
               UButton.secondary(
                 key: const ValueKey('exam-stats'),
-                onPressed: () => context.push('$page/exam-stats'),
+                onPressed: () => go('$page/exam-stats'),
                 icon: AppIcons.trophy,
                 label: Text(l10n.examStatsTitle),
               ),
@@ -91,7 +111,7 @@ class ExamConsoleBar extends ConsumerWidget {
               if (monitor)
                 UButton.secondary(
                   key: const ValueKey('exam-monitor'),
-                  onPressed: () => context.push('$page/monitor'),
+                  onPressed: () => go('$page/monitor'),
                   icon: AppIcons.eye,
                   label: Text(l10n.examMonitorTitle),
                 ),
@@ -99,7 +119,7 @@ class ExamConsoleBar extends ConsumerWidget {
             // T-EXAM-14: individual time in any phase (set before, extend during, make-ups after).
             UButton.secondary(
               key: const ValueKey('exam-windows'),
-              onPressed: () => context.push('$page/windows'),
+              onPressed: () => go('$page/windows'),
               icon: AppIcons.timer,
               label: Text(l10n.examWindowsTitle),
             ),

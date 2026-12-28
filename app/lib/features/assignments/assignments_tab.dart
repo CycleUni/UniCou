@@ -64,6 +64,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     final list = ref.watch(assignmentsProvider(_cid));
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(_cid));
+    final zone = ref.watch(courseZoneProvider(_cid));
     final twoPanes = ListDetail.isSideBySide(context);
     final now = DateTime.now();
     final news = ref.watch(assignmentsIncomingProvider(_cid).select((i) => i.count));
@@ -87,7 +88,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
             onRefresh: () => ref.refresh(assignmentsProvider(_cid).future),
             child: AsyncView<List<Assignment>>(
               value: list,
-              loading: const SkeletonList(count: 4, itemHeight: 80),
+              loading: const SkeletonList(count: 4, itemHeight: 80, ruled: true),
               onRetry: () => ref.invalidate(assignmentsProvider(_cid)),
               describeError: ErrorCodeMapper.describe,
               isEmpty: (v) => v.isEmpty,
@@ -112,30 +113,28 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
                     ? all
                     : [...all.where((a) => a.acceptsSubmissions(now)), ...all.where((a) => !a.acceptsSubmissions(now))];
                 return ListView.builder(
-                  // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+                  // Ruled rows inside the 16 px page margin.
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
                   itemCount: items.length,
                   itemBuilder: (context, i) {
                     final a = items[i];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: UObjectRow(
-                        key: ValueKey('hw-${a.id}'),
-                        selected: twoPanes && a.id == _selectedId,
-                        leading: Icon(
-                          a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
-                          color: a.mySubmission != null ? context.appColors.accent : null,
-                        ),
-                        title: AiMarked(
-                          courseId: _cid,
-                          target: 'assignment',
-                          id: a.id,
-                          child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        ),
-                        subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
-                        trailing: HwStatusChip(status: a.status),
-                        onTap: () => _open(a),
+                    return UListRow(
+                      key: ValueKey('hw-${a.id}'),
+                      first: i == 0,
+                      selected: twoPanes && a.id == _selectedId,
+                      leading: Icon(
+                        a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
+                        color: a.mySubmission != null ? context.appColors.accent : null,
                       ),
+                      title: AiMarked(
+                        courseId: _cid,
+                        target: 'assignment',
+                        id: a.id,
+                        child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ),
+                      subtitle: Text([hwDueLabel(l10n, a.dueAt, zone), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
+                      trailing: HwStatusChip(status: a.status),
+                      onTap: () => _open(a),
                     );
                   },
                 );

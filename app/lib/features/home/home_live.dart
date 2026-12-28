@@ -15,6 +15,7 @@ import '../../core/realtime/course_changed.dart' show spreadChanged;
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider, liveLinger;
 import '../../core/realtime/live_socket.dart';
 import '../../core/time/clock.dart';
+import '../courses/courses_repository.dart' show coursesFreshnessProvider;
 import '../friends/friends_repository.dart' show friendsProvider;
 import '../notifications/notification_models.dart';
 import '../notifications/notifications_repository.dart';
@@ -124,6 +125,8 @@ class HomeLive {
         if (_connectedOnce) {
           _refresh(spread: true);
           unawaited(_ref.read(notificationsCacheProvider(_userId).notifier).refreshAfterReconnect());
+          // ignore: deprecated_member_use
+          if (_ref.exists(coursesFreshnessProvider)) _ref.read(coursesFreshnessProvider).markSignal();
         }
         _connectedOnce = true;
       case 'home.changed':

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/features/roster/convert/roster_converter.dart';
 import 'package:unicou_app/features/roster/roster_file_picker.dart';
 import 'package:unicou_app/features/roster/roster_page.dart';
@@ -66,7 +67,7 @@ void main() {
     await tester.tap(find.text('確認匯入 2 位'));
     await tester.pumpAndSettle();
     expect(find.text('已加入 2 位學生，其中新建 1 個帳號'), findsOneWidget);
-    expect(find.text('其中 1 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'), findsOneWidget);
+    expect(find.text('其中 1 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'), findsOneWidget);
     await tester.tap(find.text('回到名單'));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses/c1/roster');
@@ -80,7 +81,7 @@ void main() {
       'POST /courses/c1/roster-imports': (o) async => json({
         'import_id': 'imp1',
         'expires_at': 1,
-        'summary': {'total': 1, 'new_accounts': 1, 'existing_accounts': 0, 'already_members': 0, 'errors': 0, 'claim_conflicts': 1},
+        'summary': {'total': 2, 'new_accounts': 2, 'existing_accounts': 0, 'already_members': 0, 'errors': 0, 'claim_conflicts': 1},
         'rows': [
           {
             'line': 2,
@@ -90,6 +91,7 @@ void main() {
             'status': 'new_account',
             'claim_conflict': {'user_id': 'u9', 'display_name': '陳同學'},
           },
+          {'line': 3, 'email': 'b2@example.edu', 'name': '', 'student_no': 'B2', 'status': 'new_account'},
         ],
       }, 201),
       'POST /roster-imports/imp1/commit': (o) async => json({'created_accounts': 1, 'added': 1, 'pending_invitations': 0}),
@@ -110,7 +112,10 @@ void main() {
     expect(find.text('學號衝突 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('import-conflicts-note')), findsOneWidget);
     expect(find.textContaining('與「陳同學」自填的學號相同'), findsOneWidget);
-    await tester.tap(find.text('確認匯入 1 位'));
+    // A name that is missing is said, on top and in its row.
+    expect(find.textContaining('有 1 位沒有姓名'), findsOneWidget);
+    expect(find.textContaining('先顯示為「b2」'), findsOneWidget);
+    await tester.tap(find.text('確認匯入 2 位'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('import-conflicts-done')), findsOneWidget);
   });
@@ -576,5 +581,29 @@ void main() {
       'user_ids': ['u1'],
     });
     expect(find.text('已確認 1 位學生的學號'), findsOneWidget);
+  });
+
+  testWidgets('new group tag in roster import preview uses plus icon instead of sparkles', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/roster-imports': (o) async => json({
+        ...preview(),
+        'groups': [
+          {'name': 'A組', 'rows': 2, 'exists': false},
+        ],
+      }, 201),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster/import',
+      size: const Size(1280, 900),
+      extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('roster.csv', utf8.encode(csv)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('pick-roster')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('A組'), findsOneWidget);
+    expect(find.byIcon(AppIcons.plus), findsOneWidget);
+    expect(find.byIcon(AppIcons.sparkles), findsNothing);
   });
 }

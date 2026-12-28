@@ -4,13 +4,14 @@ import 'android_channels.dart';
 
 export 'android_channels.dart';
 
-/// One weekly local notification: every [weekday] (backend numbering, 0 = Sunday) at [minuteOfDay] Asia/Taipei
-/// time (the zone of course meeting times, SDD §22.10). [route] is opened when it is tapped.
+/// One weekly local notification: every [weekday] (backend numbering, 0 = Sunday) at [minuteOfDay] on the clock of [timeZone]
+/// (that of the class, SDD §22.103). [route] is opened when it is tapped.
 class WeeklyNotification {
   const WeeklyNotification({
     required this.id,
     required this.weekday,
     required this.minuteOfDay,
+    this.timeZone = 'Asia/Taipei',
     required this.title,
     required this.body,
     required this.route,
@@ -19,6 +20,9 @@ class WeeklyNotification {
   final int id;
   final int weekday;
   final int minuteOfDay;
+
+  /// IANA name, or `UTC`.
+  final String timeZone;
   final String title;
   final String body;
   final String route;
@@ -29,15 +33,16 @@ class WeeklyNotification {
       other.id == id &&
       other.weekday == weekday &&
       other.minuteOfDay == minuteOfDay &&
+      other.timeZone == timeZone &&
       other.title == title &&
       other.body == body &&
       other.route == route;
 
   @override
-  int get hashCode => Object.hash(id, weekday, minuteOfDay, title, body, route);
+  int get hashCode => Object.hash(id, weekday, minuteOfDay, timeZone, title, body, route);
 
   @override
-  String toString() => 'WeeklyNotification($id, $weekday, $minuteOfDay, $title, $body, $route)';
+  String toString() => 'WeeklyNotification($id, $weekday, $minuteOfDay, $timeZone, $title, $body, $route)';
 }
 
 /// Notifications scheduled on the device itself (C-FBK-02, class reminders): no server, no push. iOS / Android only;

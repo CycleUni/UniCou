@@ -319,11 +319,11 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           children: [
             Text(l10n.importTemplateFullTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
-            SelectableText('student_no,name,email,group\n${l10n.rosterSampleRow}', style: mono),
+            USelectableText('student_no,name,email,group\n${l10n.rosterSampleRow}', style: mono),
             const SizedBox(height: 12),
             Text(l10n.importTemplateNumbersTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
-            SelectableText('student_no\nB11200001\n011200002', style: mono),
+            USelectableText('student_no\nB11200001\n011200002', style: mono),
           ],
         ),
       ),
@@ -464,6 +464,10 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
               if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
               if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
               if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
+              if (p.rows.where(_nameless).length case final n when n > 0) ...[
+                const SizedBox(height: 8),
+                Text(l10n.importNoNames(n), key: const ValueKey('import-no-names')),
+              ],
               if (p.rows.any((r) => r.nameUnclear)) ...[
                 const SizedBox(height: 8),
                 Text(l10n.importUnclearNames(p.rows.where((r) => r.nameUnclear).length), key: const ValueKey('import-unclear-names')),
@@ -497,7 +501,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                     for (final g in p.groups)
                       PaperTag(
                         [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
-                        icon: g.exists ? null : AppIcons.sparkles,
+                        icon: g.exists ? null : AppIcons.plus,
                       ),
                   ],
                 ),
@@ -523,6 +527,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                             _statusLabel(l10n, r.status),
                             if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!),
                             if (r.nameUnclear) l10n.importNameUnclear,
+                            if (_nameless(r)) l10n.importNoName(r.email.split('@').first),
                           ].join('\n'),
                     style: r.isError ? TextStyle(color: scheme.error) : null,
                   ),
@@ -561,6 +566,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       ],
     );
   }
+
+  /// Gets an account named after its address: a name is missing, and nobody has one for it yet.
+  static bool _nameless(ImportRow r) => r.status == 'new_account' && (r.name ?? '').isEmpty;
 
   String _statusLabel(AppLocalizations l10n, String status) => switch (status) {
     'new_account' => l10n.importStatusNew,

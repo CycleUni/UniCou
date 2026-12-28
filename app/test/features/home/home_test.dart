@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/attendance/check_in_page.dart';
 import 'package:unicou_app/features/attendance/scan_camera.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
@@ -429,7 +430,7 @@ void main() {
     });
 
     testWidgets('due chips coloured by urgency, relative text; staff see a submitted/roster bar', (tester) async {
-      final now = DateTime(2026, 11, 23, 9);
+      final now = taipeiAt(9, 0);
       int inHours(int h) => now.add(Duration(hours: h)).millisecondsSinceEpoch;
       final c = await bootAt(
         tester,
@@ -473,13 +474,26 @@ void main() {
 
     test('relative due times', () {
       final l = AppLocalizationsZh();
-      final now = DateTime(2026, 11, 23, 9); // Monday
-      int at(int day, int h, int m) => DateTime(2026, 11, day, h, m).millisecondsSinceEpoch;
-      expect(relativeDue(l, at(23, 23, 59), now), '今天 23:59');
-      expect(relativeDue(l, at(24, 8, 0), now), '明天 08:00');
-      expect(relativeDue(l, at(27, 17, 30), now), '週五 17:30');
-      expect(relativeDue(l, at(30, 12, 0), now), '11/30 12:00');
-      expect(relativeDue(l, at(23, 8, 0), now), '已截止');
+      final tw = CourseZone.of('tw');
+      final now = taipeiAt(9, 0); // Monday 09:00 Taipei
+      int at(int day, int h, int m) => tw.epoch(DateTime(2026, 11, day, h, m));
+      expect(relativeDue(l, at(23, 23, 59), now, tw), '今天 23:59');
+      expect(relativeDue(l, at(24, 8, 0), now, tw), '明天 08:00');
+      expect(relativeDue(l, at(27, 17, 30), now, tw), '週五 17:30');
+      expect(relativeDue(l, at(30, 12, 0), now, tw), '11/30 12:00');
+      expect(relativeDue(l, at(23, 8, 0), now, tw), '已截止');
+    });
+
+    test('relative due times in another zone where the day differs from the device', () {
+      final l = AppLocalizationsZh();
+      final before = deviceUtcOffset;
+      deviceUtcOffset = (_) => const Duration(hours: 8);
+      addTearDown(() => deviceUtcOffset = before);
+      final jp = CourseZone.of('jp');
+      // 2026-11-23 22:30 Taipei (23:30 Tokyo); due 2026-11-23 23:30 Taipei (2026-11-24 00:30 Tokyo).
+      final now = DateTime.utc(2026, 11, 23, 14, 30);
+      final due = DateTime.utc(2026, 11, 23, 15, 30).millisecondsSinceEpoch;
+      expect(relativeDue(l, due, now, jp), '今天 23:30 · 課程時間 11-24 00:30（東京）');
     });
   });
 
@@ -619,5 +633,76 @@ void main() {
     // The resume above started the activity monitor's idle ticker; dispose the tree so it stops.
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
+  });
+
+  group('empty courses create action', () {
+    testWidgets('teacher with no course sees create course beside join course and can create one', (tester) async {
+      final api = await homeApi(
+        homeJson,
+        extra: {'POST /courses': (o) async => json(courseDetail(id: 'c-new', title: bodyOf(o)['title'] as String? ?? '資料結構'), 201)},
+      );
+      final c = await bootApp(tester, api);
+      expect(find.byKey(const ValueKey('home-create-course')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-join-course')), findsOneWidget);
+      expect(find.text('建立課程'), findsOneWidget);
+      expect(find.text('加入課程'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('home-create-course')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('course-title')), '資料結構');
+      await tester.tap(find.text('儲存'));
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/courses'), hasLength(1));
+      expect(currentPath(c), '/courses/c-new/setup');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a deadline of a course in another zone has the course time beside it, with no request of its own', (tester) async {
+      final now = DateTime.utc(2026, 11, 23, 2, 30);
+      final api = await homeApi(
+        () => {
+          ...homeJson(
+            serverNow: now.millisecondsSinceEpoch,
+            todo: [todo('h1', dueAt: DateTime.utc(2026, 11, 23, 10).millisecondsSinceEpoch)],
+          ),
+          'courses': {
+            'results': [
+              {...courseSummary('c1', '微積分'), 'region': 'jp'},
+            ],
+          },
+        },
+      );
+      await bootApp(tester, api, extra: [clockProvider.overrideWithValue(() => now)]);
+      expect(find.textContaining('今天 18:00 · 課程時間 19:00（東京）'), findsOneWidget);
+      expect(api.calls('GET', '/courses'), isEmpty);
+    });
+
+    testWidgets('a teacher with courses sees it too, and Home does not ask for the course list', (tester) async {
+      final api = await homeApi(
+        homeJson,
+        extra: {
+          'GET /courses': (o) async => json({
+            'results': [courseSummary('c1', '微積分')],
+          }),
+        },
+      );
+      await bootApp(tester, api);
+      expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-create-course')), findsOneWidget);
+      expect(api.calls('GET', '/courses'), isEmpty);
+      expect(find.byKey(const ValueKey('home-join-course')), findsOneWidget);
+    });
+
+    testWidgets('student with no course never sees create course on home', (tester) async {
+      final api = await homeApi(
+        homeJson,
+        me: meJson(id: 's1', role: 'student'),
+      );
+      await bootApp(tester, api);
+      expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-create-course')), findsNothing);
+      expect(find.byKey(const ValueKey('home-join-course')), findsOneWidget);
+    });
   });
 }

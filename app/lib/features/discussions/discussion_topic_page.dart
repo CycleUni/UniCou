@@ -239,7 +239,7 @@ class _TopicHead extends StatelessWidget {
           const SizedBox(height: 4),
           Text(meta, style: theme.textTheme.bodySmall),
           if (!t.repliesOpen) ...[const SizedBox(height: 8), PaperTag(l10n.discClosed, icon: AppIcons.lock)],
-          if (t.body.isNotEmpty) ...[const SizedBox(height: 12), SelectableText(t.body, key: const ValueKey('disc-topic-body'))],
+          if (t.body.isNotEmpty) ...[const SizedBox(height: 12), USelectableText(t.body, key: const ValueKey('disc-topic-body'))],
         ],
       ),
     );
@@ -291,7 +291,7 @@ class _ReplyRow extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  SelectableText(r.body),
+                  USelectableText(r.body),
                 ],
               ),
             ),

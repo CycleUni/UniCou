@@ -218,6 +218,54 @@ SetProgress mergeProgress(SetProgress loaded, Map<String, bool> outcomes, {requi
   return out;
 }
 
+/// One finished round of practice (SDD §22.99). The [id] is made here, so that sending it again does not count it twice.
+class PracticeRound {
+  const PracticeRound({
+    required this.id,
+    required this.at,
+    required this.scored,
+    required this.right,
+    this.onlyWrong = false,
+    this.viaAi = false,
+  });
+
+  factory PracticeRound.fromJson(Map<String, dynamic> j) => PracticeRound(
+    id: j['id'] as String,
+    at: _int(j['at']),
+    scored: _int(j['scored']),
+    right: _int(j['right']),
+    onlyWrong: j['only_wrong'] == true,
+    viaAi: j['via'] == 'mcp',
+  );
+
+  final String id;
+  final int at;
+
+  /// Questions with a result, and how many of them were right.
+  final int scored;
+  final int right;
+
+  /// Only questions answered wrong before were asked.
+  final bool onlyWrong;
+
+  /// Recorded by an AI tool, which only the server says.
+  final bool viaAi;
+
+  int get percent => scored == 0 ? 0 : (right * 100 / scored).round();
+
+  Map<String, Object?> toJson() => {'id': id, 'at': at, 'scored': scored, 'right': right, 'only_wrong': onlyWrong};
+}
+
+/// [history] with [rounds] in it, newest first; one that is there already stays.
+List<PracticeRound> mergeHistory(List<PracticeRound> history, List<PracticeRound> rounds) {
+  final known = {for (final r in history) r.id};
+  return [
+    ...history,
+    for (final r in rounds)
+      if (!known.contains(r.id)) r,
+  ]..sort((a, b) => b.at.compareTo(a.at));
+}
+
 /// A row of `GET /me/question-sets`.
 class QuestionSetSummary {
   const QuestionSetSummary({required this.id, required this.title, this.itemCount = 0, this.rev = 0, this.updatedAt = 0, this.clearAt});
@@ -247,6 +295,7 @@ class QuestionSet {
     required this.meta,
     this.items = const [],
     this.progress = const {},
+    this.history = const [],
     this.shareToken,
     this.pictures = const SignedUrls(),
   });
@@ -258,6 +307,7 @@ class QuestionSet {
       for (final e in ((j['progress'] as Map?) ?? const {}).entries)
         if (e.value is Map) '${e.key}': ItemProgress.fromJson((e.value as Map).cast<String, dynamic>()),
     },
+    history: [for (final r in _list(j['history'])) PracticeRound.fromJson(r)],
     shareToken: (j['share'] as Map?)?['token'] as String?,
     pictures: SignedUrls.fromJson(j['pictures']),
   );
@@ -268,16 +318,25 @@ class QuestionSet {
   final List<SetItem> items;
   final SetProgress progress;
 
+  /// The latest rounds of practice, newest first.
+  final List<PracticeRound> history;
+
   /// The secret of the share link (SDD §22.82); null while the set is not shared.
   final String? shareToken;
 
   /// Where its first pictures are, only as it was read: they end after minutes.
   final SignedUrls pictures;
 
-  QuestionSet copyWith({QuestionSetSummary? meta, List<SetItem>? items, SetProgress? progress}) =>
-      QuestionSet(meta: meta ?? this.meta, items: items ?? this.items, progress: progress ?? this.progress, shareToken: shareToken);
+  QuestionSet copyWith({QuestionSetSummary? meta, List<SetItem>? items, SetProgress? progress, List<PracticeRound>? history}) =>
+      QuestionSet(
+        meta: meta ?? this.meta,
+        items: items ?? this.items,
+        progress: progress ?? this.progress,
+        history: history ?? this.history,
+        shareToken: shareToken,
+      );
 
-  QuestionSet withShare(String? token) => QuestionSet(meta: meta, items: items, progress: progress, shareToken: token);
+  QuestionSet withShare(String? token) => QuestionSet(meta: meta, items: items, progress: progress, history: history, shareToken: token);
 }
 
 /// `POST /shared-question-sets/open`: a set behind its share link, without the answers.

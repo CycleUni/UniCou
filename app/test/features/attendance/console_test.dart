@@ -18,7 +18,7 @@ Future<FakeApi> staffApi([Routes extra = const {}, List<Map<String, dynamic>> re
   ...extra,
 });
 
-/// The projected code is one serif digit per underlined cell: read them back in order.
+/// The projected code is one digit per underlined cell: read them back in order.
 String shownCode(WidgetTester tester) => tester
     .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('projected-code')), matching: find.byType(Text)))
     .map((t) => t.data)

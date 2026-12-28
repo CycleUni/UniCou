@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/attendance/attendance_labels.dart';
 import 'package:unicou_app/features/attendance/create_schedule_dialog.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -17,7 +18,7 @@ Future<FakeApi> staffApi(List<Map<String, dynamic>> schedules, [Routes extra = c
 
 /// Leaves exactly [day] (0 = Sunday) selected, whatever weekday the dialog started with.
 Future<void> onlyWeekday(WidgetTester tester, int day) async {
-  final today = DateTime.now().weekday % 7;
+  final today = taipeiTime(DateTime.now().millisecondsSinceEpoch).weekday % 7;
   if (today != day) {
     await tester.tap(find.byKey(ValueKey('weekday-$today')));
     await tester.pump();
@@ -39,7 +40,7 @@ void main() {
   });
 
   testWidgets('console → schedules: list shows the pattern, window and counts', (tester) async {
-    final next = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final next = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     final api = await staffApi([
       scheduleJson(weekdays: [2, 4], nextOpenAt: next),
     ]);
@@ -84,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // No day picked: the preview explains and the button is disabled.
-    final today = DateTime.now().weekday % 7;
+    final today = taipeiTime(DateTime.now().millisecondsSinceEpoch).weekday % 7;
     await tester.tap(find.byKey(ValueKey('weekday-$today')));
     await tester.pumpAndSettle();
     expect(find.text('日期範圍內無符合所選星期的日期。請調整日期範圍或星期。'), findsOneWidget);
@@ -99,7 +100,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-schedule')));
     await tester.pumpAndSettle();
 
-    final now = DateTime.now();
+    final now = taipeiTime(DateTime.now().millisecondsSinceEpoch);
     final start = DateTime(now.year, now.month, now.day);
     expect(body, {
       'mode': 'quick',
@@ -107,6 +108,7 @@ void main() {
       'end_date': isoDate(DateTime(start.year, start.month, start.day + 7 * 18 - 1)),
       'weekdays': [2],
       'time_of_day': '08:10',
+      'timezone': 'Asia/Taipei',
       'on_time_min': 3,
       'late_min': 10,
       'record_late': true,
@@ -141,7 +143,7 @@ void main() {
   });
 
   testWidgets('the card switch turns auto-open on; an off schedule shows no next open time', (tester) async {
-    final next = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final next = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     var list = [scheduleJson(nextOpenAt: next, autoOpen: false)];
     Map<String, dynamic>? body;
     final api = await staffApi([], {
@@ -168,7 +170,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
     await tester.tap(find.byKey(const ValueKey('new-schedule')));
     await tester.pumpAndSettle();
-    final today = DateTime.now().weekday % 7;
+    final today = taipeiTime(DateTime.now().millisecondsSinceEpoch).weekday % 7;
     for (final d in weekdayOrder) {
       if (d != today) {
         await tester.tap(find.byKey(ValueKey('weekday-$d')));
@@ -254,7 +256,7 @@ void main() {
   });
 
   testWidgets('history: a scheduled sheet shows when it will open', (tester) async {
-    final at = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final at = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     final api = await signedInApi(
       attendanceRoutes(
         history: [
@@ -268,7 +270,7 @@ void main() {
   });
 
   testWidgets('the sheets still to open are listed under the schedules, not in the history', (tester) async {
-    final at = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    final at = DateTime.utc(2026, 12, 1, 0, 10).millisecondsSinceEpoch;
     final api = await staffApi(
       [scheduleJson()],
       {

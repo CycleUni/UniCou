@@ -10,6 +10,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -19,9 +20,9 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
-import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/activity_page_nav.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../roster/roster_repository.dart';
 import 'exam_models.dart';
 import 'exam_repository.dart';
@@ -106,13 +107,16 @@ Future<List<Member>> _allStudents(RosterRepository repo, String cid) async {
 /// Most students one bulk request takes (`EXAM_WINDOWS_BULK_MAX`).
 const examWindowsBulkMax = 200;
 
-/// `MM-dd HH:mm` in Taipei time.
-String examWindowTime(int epochMs) => taipeiText(epochMs).substring(5);
-
 /// How long each student has and when the exam ends at the latest, of an exam whose time counts from the start.
-String examOwnTimeText(AppLocalizations l10n, {required int? durationSec, required int? latestEndAt}) => [
+String examOwnTimeText(
+  AppLocalizations l10n,
+  CourseZone zone, {
+  required int? durationSec,
+  required int? latestEndAt,
+  bool withCourse = true,
+}) => [
   durationSec == null ? l10n.actNoLimit : l10n.examTeachEach(examLengthText(l10n, durationSec)),
-  if (latestEndAt != null) l10n.examTeachLatestEnd(examWindowTime(latestEndAt)),
+  if (latestEndAt != null) l10n.examTeachLatestEnd(withCourse ? zone.shortText(l10n, latestEndAt) : zone.shortDateTime(latestEndAt)),
 ].join(' · ');
 
 /// When a scheduled exam whose time counts from the start ends for everyone: its latest end or the scheduled close,
@@ -123,11 +127,11 @@ int? examClassEndOf(Activity a) {
   return ends.isEmpty ? null : ends.reduce(math.min);
 }
 
-/// Localized extension / make-up summary line.
-String examWindowSummary(AppLocalizations l10n, ExamWindow w) => [
+/// Localized extension / make-up summary line (shown in [ExamWindowsPanel] under its zone note, so without the course's time).
+String examWindowSummary(AppLocalizations l10n, ExamWindow w, CourseZone zone) => [
   if (w.extraSec != null) l10n.examWindowExtraText((w.extraSec! / 60).ceil()),
   if (w.multiplierPct != null) l10n.examWindowMultiplierText(w.multiplierPct!),
-  if (w.hasMakeup) l10n.examWindowMakeupText('${examWindowTime(w.makeupStartsAt!)}–${taipeiText(w.makeupEndsAt!).substring(11)}'),
+  if (w.hasMakeup) l10n.examWindowMakeupText('${zone.shortDateTime(w.makeupStartsAt!)}–${zone.clock(w.makeupEndsAt!)}'),
 ].join(' · ');
 
 String examWindowReasonLabel(AppLocalizations l10n, String reason) => switch (reason) {
@@ -138,12 +142,12 @@ String examWindowReasonLabel(AppLocalizations l10n, String reason) => switch (re
 
 /// Where the student stands now (`class` / `extended` / `makeup` / `pending` / `ended`). [personal]: the time counts from
 /// each student's own start, so there is no class period to be in.
-String examWindowNowLabel(AppLocalizations l10n, ExamWindow w, {bool personal = false}) {
+String examWindowNowLabel(AppLocalizations l10n, ExamWindow w, CourseZone zone, {bool personal = false}) {
   if (!w.active) return l10n.examWindowInactive;
   if (personal && w.state == 'class') {
     final status = examSubmissionStatusLabel(l10n, w.submissionStatus);
     return w.submissionStatus == 'in_progress' && w.myEndsAt != null
-        ? '$status ${l10n.examWindowEndsAt(examWindowTime(w.myEndsAt!))}'
+        ? '$status ${l10n.examWindowEndsAt(zone.shortDateTime(w.myEndsAt!))}'
         : status;
   }
   final label = switch (w.state) {
@@ -154,15 +158,17 @@ String examWindowNowLabel(AppLocalizations l10n, ExamWindow w, {bool personal = 
     _ => l10n.examWindowStateClass,
   };
   final end = w.myEndsAt;
-  return end != null && (w.state == 'extended' || w.state == 'makeup') ? '$label ${l10n.examWindowEndsAt(examWindowTime(end))}' : label;
+  return end != null && (w.state == 'extended' || w.state == 'makeup') ? '$label ${l10n.examWindowEndsAt(zone.shortDateTime(end))}' : label;
 }
 
 /// A short list of who and why (errors that name students, stopping with extra time, reset with windows to come).
 class ExamWindowNames extends StatelessWidget {
-  const ExamWindowNames({super.key, required this.message, required this.names, this.latestEndAt});
+  const ExamWindowNames({super.key, required this.message, required this.names, this.latestEndAt, this.zone})
+    : assert(latestEndAt == null || zone != null);
   final String message;
   final List<String> names;
   final int? latestEndAt;
+  final CourseZone? zone;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +195,7 @@ class ExamWindowNames extends StatelessWidget {
         if (latestEndAt != null) ...[
           const SizedBox(height: 8),
           Text(
-            l10n.examWindowsLatestEnd(taipeiText(latestEndAt!)),
+            l10n.examWindowsLatestEnd(zone!.text(l10n, latestEndAt!)),
             key: const ValueKey('exam-window-latest'),
             style: Theme.of(context).textTheme.bodyMedium,
           ),
@@ -255,6 +261,7 @@ Future<bool> explainExamWindowError(
   final e = ApiClient.errorOf(error);
   if (!examWindowNameCodes.contains(e.code)) return false;
   final l10n = AppLocalizations.of(context);
+  final zone = courseId == null ? CourseZone.of(null) : ref.read(courseZoneProvider(courseId));
   final ids = [
     for (final u in (e.extra['user_ids'] is List ? e.extra['user_ids'] as List<dynamic> : const <Object>[])) '$u',
     if (e.extra['user_id'] is String) e.extra['user_id'] as String,
@@ -270,6 +277,7 @@ Future<bool> explainExamWindowError(
         message: message ?? ErrorCodeMapper.message(l10n, e.code),
         names: names,
         latestEndAt: (e.extra['latest_end_at'] as num?)?.toInt(),
+        zone: zone,
       ),
       actions: [UButton(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.close))],
     ),
@@ -289,11 +297,13 @@ Future<bool?> decideExamStop(
   BuildContext context,
   WidgetRef ref,
   String activityId, {
+  required String courseId,
   bool personal = false,
   int? durationSec,
   int? nowMs,
 }) async {
   final l10n = AppLocalizations.of(context);
+  final zone = ref.read(courseZoneProvider(courseId));
   ExamWindowsView? view;
   try {
     view = await ref.read(examRepositoryProvider).windows(activityId);
@@ -338,7 +348,7 @@ Future<bool?> decideExamStop(
         message: personal ? l10n.examTeachStopExtended : l10n.examStopExtended,
         names: [
           for (final w in holders)
-            if (endOf(w) case final end?) '${w.name} ${l10n.examWindowEndsAt(examWindowTime(end))}' else w.name,
+            if (endOf(w) case final end?) '${w.name} ${l10n.examWindowEndsAt(zone.shortText(l10n, end))}' else w.name,
         ],
       ),
       actions: [
@@ -430,7 +440,7 @@ class ExamWindowsPanel extends ConsumerWidget {
       toast.show(l10n.examWindowDeleted);
     } on Object catch (e) {
       notifier.restoreWindow(w);
-      if (context.mounted && !await explainExamWindowError(context, ref, activityId, e)) {
+      if (context.mounted && !await explainExamWindowError(context, ref, activityId, e, courseId: courseId)) {
         if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
       }
     }
@@ -440,6 +450,7 @@ class ExamWindowsPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(courseId));
     final async = ref.watch(examWindowsProvider(_key));
     final examAsync = ref.watch(_examActivityProvider(activityId));
     final view = async.value;
@@ -470,6 +481,10 @@ class ExamWindowsPanel extends ConsumerWidget {
             Text(exam.title, style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(l10n.examWindowsHint, style: theme.textTheme.bodyMedium),
+            if (zone.differs(DateTime.now().millisecondsSinceEpoch)) ...[
+              const SizedBox(height: 4),
+              Text(l10n.zoneNote(zone.city(l10n)), key: const ValueKey('course-zone-note'), style: theme.textTheme.bodyMedium),
+            ],
             if (view.makeupOpen) ...[
               const SizedBox(height: 8),
               PaperTag(
@@ -519,9 +534,9 @@ class ExamWindowsPanel extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(w.name, style: theme.textTheme.titleSmall),
-                              Text(examWindowSummary(l10n, w)),
+                              Text(examWindowSummary(l10n, w, zone)),
                               Text(
-                                '${examWindowReasonLabel(l10n, w.reason)} · ${examWindowNowLabel(l10n, w, personal: personal)}',
+                                '${examWindowReasonLabel(l10n, w.reason)} · ${examWindowNowLabel(l10n, w, zone, personal: personal)}',
                                 key: ValueKey('exam-window-${w.userId}-state'),
                                 style: theme.textTheme.bodyMedium,
                               ),
@@ -553,9 +568,9 @@ class ExamWindowsPanel extends ConsumerWidget {
                       cells: [
                         Text(w.seatNo?.toString() ?? '–'),
                         Text([w.displayName, ?w.studentNo].join(' ')),
-                        Text(examWindowSummary(l10n, w)),
+                        Text(examWindowSummary(l10n, w, zone)),
                         Text(examWindowReasonLabel(l10n, w.reason)),
-                        Text(examWindowNowLabel(l10n, w, personal: personal), key: ValueKey('exam-window-${w.userId}-state')),
+                        Text(examWindowNowLabel(l10n, w, zone, personal: personal), key: ValueKey('exam-window-${w.userId}-state')),
                         _deleteButton(context, ref, w),
                       ],
                     ),
@@ -614,7 +629,10 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
   late final _note = TextEditingController(text: widget.window?.note ?? '');
   _Extra _extra = _Extra.minutes;
   bool _makeup = false;
-  late DateTime _start;
+
+  /// Epoch ms when this dialog opened, so the default make-up start stays the same while it is open.
+  final int _openedAt = DateTime.now().millisecondsSinceEpoch;
+  int? _startMs;
   String _reason = 'accommodation';
   bool _busy = false;
   bool _tried = false;
@@ -623,12 +641,17 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
   bool get _personal => widget.exam.exam?.isPersonal ?? false;
   bool get _timed => widget.exam.durationSec != null;
 
+  /// Chosen make-up start, else tomorrow 10:00.
+  int _start(CourseZone zone) {
+    if (_startMs case final ms?) return ms;
+    final d = zone.wall(_openedAt);
+    return zone.epoch(DateTime(d.year, d.month, d.day + 1, 10));
+  }
+
   @override
   void initState() {
     super.initState();
     final w = widget.window;
-    final soon = DateTime.now().add(const Duration(days: 1));
-    _start = taipeiWall(DateTime(soon.year, soon.month, soon.day, 10).millisecondsSinceEpoch);
     if (w == null) {
       _length.text = '${_defaultLength()}';
       return;
@@ -646,7 +669,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
     }
     if (w.hasMakeup) {
       _makeup = true;
-      _start = taipeiWall(w.makeupStartsAt!);
+      _startMs = w.makeupStartsAt!;
       _length.text = '${((w.makeupEndsAt! - w.makeupStartsAt!) / 60000).round()}';
     } else {
       _length.text = '${_defaultLength()}';
@@ -698,8 +721,8 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
     return null;
   }
 
-  ExamWindowInput _input() {
-    final startMs = taipeiEpoch(_start);
+  ExamWindowInput _input(CourseZone zone) {
+    final startMs = _start(zone);
     return ExamWindowInput(
       extraSec: _extra == _Extra.minutes ? int.parse(_minutes.text.trim()) * 60 : null,
       multiplierPct: _extra == _Extra.multiplier ? int.parse(_pct.text.trim()) : null,
@@ -713,6 +736,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
   Future<void> _save() async {
     setState(() => _tried = true);
     if (_formError != null || _minutesError != null || _pctError != null || _lengthError != null) return;
+    final zone = ref.read(courseZoneProvider(widget.courseId));
     setState(() {
       _busy = true;
       _error = null;
@@ -720,7 +744,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
     final repo = ref.read(examRepositoryProvider);
     final aid = widget.exam.id;
     try {
-      final input = _input();
+      final input = _input(zone);
       if (_picked.length == 1) {
         final uid = _picked.single;
         await repo.putWindow(aid, uid, input, rev: widget.window?.rev ?? widget.view.of(uid)?.rev);
@@ -731,29 +755,33 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      if (!await explainExamWindowError(context, ref, aid, e, known: _names)) {
+      if (!await explainExamWindowError(context, ref, aid, e, known: _names, courseId: widget.courseId)) {
         if (mounted) setState(() => _error = e);
       }
     }
   }
 
   Future<void> _pickDate() async {
-    final today = taipeiWall(DateTime.now().millisecondsSinceEpoch);
+    final zone = ref.read(courseZoneProvider(widget.courseId));
+    final start = zone.wall(_start(zone));
+    final today = zone.wall(DateTime.now().millisecondsSinceEpoch);
     final first = DateTime(today.year, today.month, today.day);
     final picked = await showUDatePicker(
       context: context,
-      initialDate: _start.isBefore(first) ? first : _start,
+      initialDate: start.isBefore(first) ? first : start,
       firstDate: first,
-      lastDate: first.add(const Duration(days: 59)),
+      lastDate: DateTime(first.year, first.month, first.day + 59),
     );
     if (picked == null || !mounted) return;
-    setState(() => _start = DateTime(picked.year, picked.month, picked.day, _start.hour, _start.minute));
+    setState(() => _startMs = zone.epoch(DateTime(picked.year, picked.month, picked.day, start.hour, start.minute)));
   }
 
   Future<void> _pickTime() async {
-    final picked = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_start), minuteStep: 5);
+    final zone = ref.read(courseZoneProvider(widget.courseId));
+    final start = zone.wall(_start(zone));
+    final picked = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(start), minuteStep: 5);
     if (picked == null || !mounted) return;
-    setState(() => _start = DateTime(_start.year, _start.month, _start.day, picked.hour, picked.minute));
+    setState(() => _startMs = zone.epoch(DateTime(start.year, start.month, start.day, picked.hour, picked.minute)));
   }
 
   Widget _students(BuildContext context) {
@@ -822,10 +850,11 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
+    final startMs = _start(zone);
     final w = widget.window;
     final digits = [FilteringTextInputFormatter.digitsOnly];
     final formError = _tried ? _formError : null;
-    String two(int n) => n.toString().padLeft(2, '0');
     return UDialog(
       key: const ValueKey('exam-window-dialog'),
       title: Text(w == null ? l10n.examWindowsAdd : l10n.examWindowEdit),
@@ -905,7 +934,12 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
                     }),
             ),
             if (_makeup) ...[
-              Text(l10n.examWindowZone, style: theme.textTheme.bodyMedium),
+              if (zone.differs(startMs))
+                Text(
+                  l10n.zoneCourseTime(zone.courseTime(l10n, startMs)),
+                  key: const ValueKey('course-zone-note'),
+                  style: theme.textTheme.bodyMedium,
+                ),
               const SizedBox(height: 8),
               UFitRow(
                 children: [
@@ -914,14 +948,14 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
                     expand: true,
                     onPressed: _busy ? null : _pickDate,
                     icon: AppIcons.calendar,
-                    label: Text('${_start.year}-${two(_start.month)}-${two(_start.day)}'),
+                    label: Text(zone.date(startMs)),
                   ),
                   UButton.secondary(
                     key: const ValueKey('window-makeup-time'),
                     expand: true,
                     onPressed: _busy ? null : _pickTime,
                     icon: AppIcons.clock,
-                    label: Text('${two(_start.hour)}:${two(_start.minute)}'),
+                    label: Text(zone.clock(startMs)),
                   ),
                 ],
               ),

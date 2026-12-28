@@ -14,7 +14,7 @@ Future<FakeApi> studentApi([Routes extra = const {}]) =>
 
 Map<String, Object?> result(String status, [String gps = 'none']) => {
   'status': status,
-  'checked_in_at': DateTime(2026, 11, 21, 9, 3, 12).millisecondsSinceEpoch,
+  'checked_in_at': DateTime.utc(2026, 11, 21, 1, 3, 12).millisecondsSinceEpoch,
   'gps_flag': gps,
 };
 

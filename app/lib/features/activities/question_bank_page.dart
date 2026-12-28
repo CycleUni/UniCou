@@ -27,12 +27,11 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/page_column.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
-import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
 import '../exam/exam_actions.dart';
 import '../exam/exam_open.dart';
-import '../exam/exam_windows.dart' show examClassEndOf, examWindowTime;
+import '../exam/exam_windows.dart' show examClassEndOf;
 import '../live/activity_actions.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
@@ -43,6 +42,7 @@ import 'schedule_dialog.dart';
 
 /// Marker for "new question" in the selection.
 const _newId = 'new';
+const _newExamId = 'new-exam';
 
 /// T-QST-01–06 staff question bank: folder filter, list, and the editor beside it from `expanded` up
 /// (SDD §16.5); on smaller windows a row opens its own page.
@@ -193,7 +193,10 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       return;
     }
     final away = _leaving();
-    await context.push('/courses/${widget.courseId}/activities/$id');
+    final location = id == _newExamId
+        ? '/courses/${widget.courseId}/activities/$_newId?kind=exam'
+        : '/courses/${widget.courseId}/activities/$id';
+    await context.push(location);
     if (mounted && (_anyLive || _ranSince || away.mayHaveChanged)) await _list.reload();
   }
 
@@ -269,6 +272,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     );
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.
     final filtering = _search.text.trim().isNotEmpty || _kind != null || _folder != null;
     // Toolbar controls, built once and arranged by the available width below (the master column is at most 360 wide).
@@ -321,6 +325,12 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
           onPressed: _exporting ? null : _exportQti,
         ),
       ],
+    );
+    final newExamButton = UButton.secondary(
+      key: const ValueKey('new-exam'),
+      onPressed: () => _open(_newExamId),
+      icon: AppIcons.fileCheck,
+      label: Text(l10n.actNewExam),
     );
     final newButton = UButton(
       key: const ValueKey('new-activity'),
@@ -380,28 +390,20 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (wide)
-                Row(
-                  children: [
-                    Expanded(child: searchField),
-                    const SizedBox(width: 12),
-                    if (!archived) ...[newButton, const SizedBox(width: 4)],
-                    more,
-                  ],
-                )
-              else
-                searchField,
+              // The menu ends the first row, so that the buttons have the whole width below.
+              Row(
+                children: [
+                  Expanded(child: searchField),
+                  const SizedBox(width: 12),
+                  if (wide && !archived) ...[newExamButton, const SizedBox(width: 8), newButton, const SizedBox(width: 4)],
+                  more,
+                ],
+              ),
               const SizedBox(height: 8),
               filters,
-              if (!wide) ...[
+              if (!wide && !archived) ...[
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (!archived) ...[Expanded(child: newButton), const SizedBox(width: 8)],
-                    more,
-                  ],
-                ),
+                UFitRow(children: [newExamButton, newButton]),
               ],
             ],
           ),
@@ -413,7 +415,8 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       head: toolbar,
       body: PagedListView<Activity>(
         controller: _list,
-        // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+        ruled: true,
+        // Ruled rows inside the 16 px page margin.
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
         filter: _search.text.trim().isEmpty ? null : _matches,
         empty: EmptyView(
@@ -450,6 +453,12 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                       label: Text(l10n.actNew),
                     ),
                     UButton.secondary(
+                      key: const ValueKey('activities-empty-new-exam'),
+                      onPressed: () => _open(_newExamId),
+                      icon: AppIcons.fileCheck,
+                      label: Text(l10n.actNewExam),
+                    ),
+                    UButton.secondary(
                       key: const ValueKey('activities-empty-folder'),
                       onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
                       icon: AppIcons.folderPlus,
@@ -473,42 +482,39 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               ? l10n.actStatusClosed
               : actStatusLabel(l10n, a.status);
           final error = settlement?.error;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: UObjectRow(
-              key: ValueKey('activity-${a.id}'),
-              selected: a.id == _selected,
-              leading: Icon(actIcon(a)),
-              title: AiMarked(
-                courseId: widget.courseId,
-                target: 'activity',
-                id: a.id,
-                child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-              subtitle: Text(
-                [
-                  actKindLabel(l10n, a),
-                  status,
-                  if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
-                  if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
-                  if (a.anonymous) l10n.actAnonymousShort,
-                ].join(' · '),
-              ),
-              // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
-              // the row's one action. Other rows are unaffected either way.
-              pendingLabel: pending ? l10n.actStatusSettling : null,
-              trailing: failed
-                  ? UButton.secondary(
-                      key: ValueKey('retry-settle-${a.id}'),
-                      onPressed: () => _retrySettlement(a.id),
-                      icon: AppIcons.refreshCw,
-                      label: Text(l10n.retry),
-                    )
-                  : count == null
-                  ? null
-                  : Text(l10n.actResponseCount(count)),
-              onTap: pending || failed ? null : () => _open(a.id),
+          return UListRow(
+            key: ValueKey('activity-${a.id}'),
+            selected: a.id == _selected,
+            leading: Icon(actIcon(a)),
+            title: AiMarked(
+              courseId: widget.courseId,
+              target: 'activity',
+              id: a.id,
+              child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
+            subtitle: Text(
+              [
+                actKindLabel(l10n, a),
+                status,
+                if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
+                if (a.isScheduled && a.scheduledOpenAt != null) zone.text(l10n, a.scheduledOpenAt!),
+                if (a.anonymous) l10n.actAnonymousShort,
+              ].join(' · '),
+            ),
+            // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
+            // the row's one action. Other rows are unaffected either way.
+            pendingLabel: pending ? l10n.actStatusSettling : null,
+            trailing: failed
+                ? UButton.secondary(
+                    key: ValueKey('retry-settle-${a.id}'),
+                    onPressed: () => _retrySettlement(a.id),
+                    icon: AppIcons.refreshCw,
+                    label: Text(l10n.retry),
+                  )
+                : count == null
+                ? null
+                : Text(l10n.actResponseCount(count)),
+            onTap: pending || failed ? null : () => _open(a.id),
           );
         },
       ),
@@ -526,7 +532,8 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
           : ActivityDetailPanel(
               key: ValueKey('detail-$sel'),
               courseId: widget.courseId,
-              activityId: sel == _newId ? null : sel,
+              activityId: sel == _newId || sel == _newExamId ? null : sel,
+              initialKind: sel == _newExamId ? 'exam' : 'question',
               onSaved: _onSaved,
               // The editor goes on to the next new question; the list shows the one just made.
               onSavedNext: (_) => _list.reload(),
@@ -551,6 +558,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
     super.key,
     required this.courseId,
     required this.activityId,
+    this.initialKind = 'question',
     required this.onSaved,
     this.onSavedNext,
     required this.onDeleted,
@@ -564,6 +572,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
 
   /// null = new question.
   final String? activityId;
+  final String initialKind;
   final ValueChanged<Activity> onSaved;
 
   /// A new question was saved and the editor stayed for another one ([ActivityEditor.onSavedNext]).
@@ -683,7 +692,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   });
 
   Future<void> _reset(Activity a) async {
-    final reset = await confirmResetActivity(context, ref, a.id);
+    final reset = await confirmResetActivity(context, ref, a.id, courseId: widget.courseId);
     if (reset == null || !mounted) return;
     setState(() {
       _activity = reset;
@@ -870,6 +879,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     ref.listen(liveProvider(widget.courseId).select((s) => s.lastActivityChange), (_, c) => _onLiveChange(c));
     if (widget.activityId != null && _activity == null) {
       return _loadError == null ? const ULoading() : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _fetch);
@@ -897,9 +907,10 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
               // disabled play button. A scheduled one says when it opens.
               for (final (key, text) in [
                 if (a.status == 'draft') ('act-draft-play-hint', l10n.actDraftPlayHint),
-                if (a.isScheduled && a.scheduledOpenAt != null) ('act-scheduled-at', l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!))),
+                if (a.isScheduled && a.scheduledOpenAt != null)
+                  ('act-scheduled-at', l10n.actScheduledAt(zone.text(l10n, a.scheduledOpenAt!))),
                 if (a.isScheduled)
-                  if (examClassEndOf(a) case final end?) ('act-scheduled-end', l10n.examTeachLatestEnd(examWindowTime(end))),
+                  if (examClassEndOf(a) case final end?) ('act-scheduled-end', l10n.examTeachLatestEnd(zone.shortText(l10n, end))),
               ])
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -910,7 +921,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
-                  a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(dateTime(at).split(' ').first),
+                  a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(zone.date(at)),
                   key: const ValueKey('act-images-expiry'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
@@ -934,8 +945,9 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
         ),
       ),
       body: ActivityEditor(
-        key: ValueKey('editor-${a?.id ?? 'new'}-$_form'),
+        key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-$_form'),
         courseId: widget.courseId,
+        initialKind: widget.initialKind,
         activity: a,
         onCancel: widget.onCancel,
         onDirtyChanged: (dirty) {
@@ -954,9 +966,10 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
 
 /// Compact-window page for one question (`/courses/{cid}/activities/{aid|new}`).
 class ActivityEditorPage extends StatefulWidget {
-  const ActivityEditorPage({super.key, required this.courseId, this.activityId});
+  const ActivityEditorPage({super.key, required this.courseId, this.activityId, this.initialKind = 'question'});
   final String courseId;
   final String? activityId;
+  final String initialKind;
 
   @override
   State<ActivityEditorPage> createState() => _ActivityEditorPageState();
@@ -969,16 +982,22 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final a = _activity;
+    final newTitle = widget.initialKind == 'exam' ? l10n.actNewExam : l10n.actNew;
     return UPage(
       title: a == null
-          ? Text(widget.activityId == null ? l10n.actNew : l10n.actEdit)
+          ? Text(widget.activityId == null ? newTitle : l10n.actEdit)
           : AiMarked(
               courseId: widget.courseId,
               target: 'activity',
               id: a.id,
               child: ActivityTitle(activity: a),
             ),
-      body: _EditorPageBody(courseId: widget.courseId, activityId: widget.activityId, onActivity: (a) => setState(() => _activity = a)),
+      body: _EditorPageBody(
+        courseId: widget.courseId,
+        activityId: widget.activityId,
+        initialKind: widget.initialKind,
+        onActivity: (a) => setState(() => _activity = a),
+      ),
     );
   }
 }
@@ -1010,9 +1029,10 @@ class ActivityTitle extends StatelessWidget {
 }
 
 class _EditorPageBody extends StatefulWidget {
-  const _EditorPageBody({required this.courseId, this.activityId, required this.onActivity});
+  const _EditorPageBody({required this.courseId, this.activityId, this.initialKind = 'question', required this.onActivity});
   final String courseId;
   final String? activityId;
+  final String initialKind;
   final ValueChanged<Activity> onActivity;
 
   @override
@@ -1027,6 +1047,7 @@ class _EditorPageBodyState extends State<_EditorPageBody> {
     key: ValueKey('page-detail-$_id'),
     courseId: widget.courseId,
     activityId: _id,
+    initialKind: widget.initialKind,
     onActivity: widget.onActivity,
     onCancel: () => Navigator.of(context).maybePop(),
     onSaved: (a) {

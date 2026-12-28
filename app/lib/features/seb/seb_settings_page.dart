@@ -814,7 +814,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         const SizedBox(height: 12),
         Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
         const SizedBox(height: 4),
-        SelectableText(s.configKey, key: const ValueKey('seb-config-key'), style: theme.textTheme.bodySmall),
+        USelectableText(s.configKey, key: const ValueKey('seb-config-key'), style: theme.textTheme.bodySmall),
         if (_verify.needsBek) ...[
           const SizedBox(height: 12),
           UTextField(
@@ -967,7 +967,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       const SizedBox(height: 8),
       Text(l10n.tatLink, style: theme.textTheme.labelMedium),
       const SizedBox(height: 4),
-      SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
+      USelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
     ]);
   }
 

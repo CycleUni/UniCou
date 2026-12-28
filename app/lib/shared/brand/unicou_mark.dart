@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/typography.dart';
 
 /// Brand-only colors that have no UI token (the UI brick #A34A2A is reserved for "now" states; the logo
 /// spine uses the lighter brand brick). Everything else comes from the theme.
@@ -97,8 +96,68 @@ class UniCouMarkPainter extends CustomPainter {
   bool shouldRepaint(UniCouMarkPainter old) => old.bodyColor != bodyColor || old.spineColor != spineColor;
 }
 
-/// Mark plus the serif "UniCou" word, spaced like assets/brand/lockup_horizontal.svg (gap 0.2 and type
-/// 0.533 of the mark size). No tile behind the mark: it sits on the page. Announced as "UniCou".
+/// The word "UniCou" drawn for the brand (no font): 12-unit round strokes whose "n" and "u" are the arch of the mark.
+/// Paints in a 272 x 71 design box. tool/generate_brand_svgs.py repeats the same numbers.
+class UniCouWordPainter extends CustomPainter {
+  const UniCouWordPainter({required this.color});
+
+  final Color color;
+
+  static const designSize = Size(272, 71);
+  static const stroke = 12.0;
+
+  static Path letters() {
+    const small = Radius.circular(13);
+    return Path()
+      // U
+      ..moveTo(6, 6)
+      ..lineTo(6, 47)
+      ..arcToPoint(const Offset(42, 47), radius: const Radius.circular(18), clockwise: false)
+      ..lineTo(42, 6)
+      // n
+      ..moveTo(62, 65)
+      ..lineTo(62, 42)
+      ..arcToPoint(const Offset(88, 42), radius: small)
+      ..lineTo(88, 65)
+      // i
+      ..moveTo(108, 29)
+      ..lineTo(108, 65)
+      // C
+      ..moveTo(170, 13.6)
+      ..arcToPoint(const Offset(170, 57.4), radius: const Radius.elliptical(25, 29.5), largeArc: true, clockwise: false)
+      // o
+      ..addOval(const Rect.fromLTRB(188, 29, 220, 65))
+      // u
+      ..moveTo(240, 29)
+      ..lineTo(240, 52)
+      ..arcToPoint(const Offset(266, 52), radius: small, clockwise: false)
+      ..lineTo(266, 29);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / designSize.width, size.height / designSize.height);
+    canvas.drawPath(
+      letters(),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(const Offset(108, 8), 7.2, Paint()..color = color);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(UniCouWordPainter old) => old.color != color;
+}
+
+/// Mark plus the drawn "UniCou" word, spaced like assets/brand/lockup_horizontal.svg: the word is 0.51 of the mark size high
+/// and starts at the edge of the mark's box, whose own margin is the gap. No tile behind the mark: it sits on the page.
+/// Announced as "UniCou".
 class UniCouLogo extends StatelessWidget {
   const UniCouLogo({super.key, this.markSize = 44, this.textColor});
 
@@ -107,8 +166,13 @@ class UniCouLogo extends StatelessWidget {
   /// Defaults to the theme ink.
   final Color? textColor;
 
+  /// Height of the word against the mark size.
+  static const wordRatio = 0.51;
+
   @override
   Widget build(BuildContext context) {
+    final height = markSize * wordRatio;
+    const box = UniCouWordPainter.designSize;
     return Semantics(
       label: 'UniCou',
       child: ExcludeSemantics(
@@ -116,10 +180,10 @@ class UniCouLogo extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             UniCouMark(size: markSize),
-            SizedBox(width: markSize * 0.2),
-            // Wordmark is chrome, not content: never selectable, never I-beam.
-            SelectionContainer.disabled(
-              child: Text('UniCou', style: AppTypography.serifStyle(markSize * 0.5333, textColor ?? context.appColors.ink, height: 1.0)),
+            CustomPaint(
+              key: const ValueKey('unicou-word'),
+              size: Size(height * box.width / box.height, height),
+              painter: UniCouWordPainter(color: textColor ?? context.appColors.ink),
             ),
           ],
         ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 
@@ -48,14 +49,15 @@ Color statusColor(BuildContext context, String s) {
 
 Color suspiciousColor(BuildContext context) => context.appColors.caution;
 
-String clockTime(int ms) {
-  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+String clockTime(int ms) => _clock(deviceTime(ms));
+String dateTime(int ms) => _dateTime(deviceTime(ms));
+
+String _clock(DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
 }
 
-String dateTime(int ms) {
-  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+String _dateTime(DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }

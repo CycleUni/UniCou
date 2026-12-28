@@ -38,10 +38,21 @@ import 'meetings_editor.dart';
 
 /// A course tab: one StatefulShellRoute branch each (SDD §16.4).
 class CourseTab {
-  const CourseTab(this.path, this.icon, this.label, {this.staffOnly = false, this.studentOnly = false, this.hubOnly = false});
+  const CourseTab(
+    this.path,
+    this.icon,
+    this.label, {
+    this.staffLabel,
+    this.staffOnly = false,
+    this.studentOnly = false,
+    this.hubOnly = false,
+  });
   final String path;
   final IconData icon;
   final String Function(AppLocalizations) label;
+
+  /// The teaching staff's name for the tab where it holds more for them; null = [label].
+  final String Function(AppLocalizations)? staffLabel;
 
   /// Hidden from students; the backend refuses the data anyway (this is only navigation).
   final bool staffOnly;
@@ -55,7 +66,7 @@ class CourseTab {
 
 final courseTabs = [
   CourseTab('live', AppIcons.zap, (l) => l.tabLive),
-  CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities),
+  CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities, staffLabel: (l) => l.tabActivitiesStaff),
   CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
   CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
   CourseTab('exams', AppIcons.fileCheck, (l) => l.examsTitle, studentOnly: true),
@@ -241,7 +252,9 @@ class CourseShell extends ConsumerWidget {
           AdaptiveDestination(
             // The hub holds a student's own record but the staff's tools: different icons for different pages.
             icon: courseTabs[i].hubOnly && isStudent ? AppIcons.trendingUp : courseTabs[i].icon,
-            label: courseTabs[i].hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : courseTabs[i].label(l10n),
+            label: courseTabs[i].hubOnly
+                ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff)
+                : (isStudent ? courseTabs[i].label : courseTabs[i].staffLabel ?? courseTabs[i].label)(l10n),
             badge: countOf(courseTabs[i].path),
             dot: courseTabs[i].path == 'attendance' && checkInDue,
           ),
@@ -272,17 +285,16 @@ class CourseShell extends ConsumerWidget {
           if (!archived && course.value?.studentCount == 0 && !course.value!.isSample) EmptyCourseBanner(course: course.value!),
           // D8: a student whose number is claimed/conflicting sees it on every tab, not only staff on Roster.
           if (isStudent) MyStudentNoBanner(studentNo: course.value?.myStudentNo, state: course.value?.myStudentNoState),
-          // What an AI tool changed on this tab. One request for the whole course, made here once the role is known.
-          if (role != null)
-            AiChangesNotice(
-              courseId: courseId,
-              pages: aiPagesOfCourseTab(courseTabs[current].path, staff: role.isStaff),
-            ),
           Expanded(
-            // D22: a staff-only page for a student is no-permission, never a create empty state.
-            child: blocked
-                ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)
-                : URefreshAlso(onRefresh: () => unawaited(ref.read(aiChangesProvider(courseId).notifier).refresh()), child: shell),
+            // What an AI tool changed on this tab. One request for the whole course, made here once the role is known.
+            child: AiChangesNotice(
+              courseId: courseId,
+              pages: role == null ? const {} : aiPagesOfCourseTab(courseTabs[current].path, staff: role.isStaff),
+              // D22: a staff-only page for a student is no-permission, never a create empty state.
+              child: blocked
+                  ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)
+                  : URefreshAlso(onRefresh: () => unawaited(ref.read(aiChangesProvider(courseId).notifier).refresh()), child: shell),
+            ),
           ),
         ],
       ),

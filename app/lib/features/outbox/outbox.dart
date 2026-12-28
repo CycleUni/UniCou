@@ -17,6 +17,7 @@ import '../attendance/attendance_models.dart';
 import '../attendance/attendance_repository.dart';
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../exam/exam_draft_store.dart';
+import '../home/home_repository.dart' show homeProvider;
 import '../peer/peer_repository.dart';
 import 'pending_send.dart';
 
@@ -453,6 +454,16 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       ref
           .read(liveProvider(s.courseId).notifier)
           .recordMyCheckIn(s.targetId, MyCheckIn(status: receipt.status, checkedInAt: receipt.checkedInAt, gpsFlag: receipt.gpsFlag));
+    }
+    // Home shows this row as done at once (no request), without starting a Home read if none exists.
+    final homeKind = switch (s.kind) {
+      SendKind.checkIn => 'attendance',
+      SendKind.answer || SendKind.set || SendKind.exam => 'activity',
+      SendKind.peer => null,
+    };
+    // ignore: deprecated_member_use
+    if (homeKind != null && ref.mounted && s.userId == _userId && ref.exists(homeProvider)) {
+      ref.read(homeProvider.notifier).markLiveDone(kind: homeKind, id: s.targetId);
     }
   }
 

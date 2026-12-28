@@ -10,6 +10,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/realtime/reload_gate.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -18,10 +19,10 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/stat_tiles.dart';
 import '../activities/activity_page_nav.dart';
-import '../attendance/attendance_labels.dart' show clockTime;
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import 'exam_monitor.dart';
 import 'exam_repository.dart';
-import 'exam_windows.dart' show examOwnTimeText, examWindowTime;
+import 'exam_windows.dart' show examOwnTimeText;
 
 /// The proctoring log of one exam (T-EXAM-09 / T-EXAM-12): re-read when the live channel pushes a stored event or a
 /// student leaves or comes back, or a window changes (SDD §22.32.5 #5: 1 s trailing debounce, at most 3 s, then at least 10 s between reads and
@@ -355,6 +356,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final async = ref.watch(examMonitorProvider(_key));
     final live = ref.watch(liveProvider(widget.courseId).select((s) => s.monitor[widget.activityId])) ?? const LiveMonitor();
     final v = async.value;
@@ -407,11 +409,15 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
               key: const ValueKey('exam-monitor-rule'),
               style: theme.textTheme.bodyMedium,
             ),
+            if (zone.differs(DateTime.now().millisecondsSinceEpoch)) ...[
+              const SizedBox(height: 4),
+              Text(l10n.zoneNote(zone.city(l10n)), key: const ValueKey('course-zone-note'), style: theme.textTheme.bodyMedium),
+            ],
             if (v.personal) ...[
               const SizedBox(height: 8),
               Text(
                 [
-                  examOwnTimeText(l10n, durationSec: v.durationSec, latestEndAt: v.latestEndAt),
+                  examOwnTimeText(l10n, zone, durationSec: v.durationSec, latestEndAt: v.latestEndAt, withCourse: false),
                   if (v.durationSec != null) l10n.examTeachOwnTimeNote,
                 ].join('\n'),
                 key: const ValueKey('exam-monitor-own-time'),
@@ -449,7 +455,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
             ),
             const SizedBox(height: 12),
             if (_tab == _Tab.alerts)
-              ..._feed(context, v)
+              ..._feed(context, v, zone)
             else ...[
               Wrap(
                 spacing: 8,
@@ -500,9 +506,9 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                   child: Text(l10n.examMonitorNoStudents, key: const ValueKey('exam-monitor-no-students'), textAlign: TextAlign.center),
                 )
               else if (compact)
-                for (final s in shown) _StudentCard(student: s, away: away(s), time: timeOf(s))
+                for (final s in shown) _StudentCard(student: s, away: away(s), time: timeOf(s), zone: zone)
               else
-                _table(context, shown, away, timeOf, sorts),
+                _table(context, shown, away, timeOf, sorts, zone),
             ],
           ],
         ),
@@ -532,6 +538,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     bool Function(MonitorStudent) away,
     _Time? Function(MonitorStudent) timeOf,
     List<_Sort> sorts,
+    CourseZone zone,
   ) {
     final l10n = AppLocalizations.of(context);
     void sort(int column, bool ascending) => _sortBy(_Sort.values[column], ascending);
@@ -551,19 +558,19 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
             cells: [
               Text(s.seatNo?.toString() ?? '–'),
               Text([s.displayName, if (s.studentNo != null) s.studentNo!].join(' ')),
-              _StateCell(student: s, away: away(s), time: timeOf(s)),
+              _StateCell(student: s, away: away(s), time: timeOf(s), zone: zone),
               Text(s.devices.isEmpty ? '–' : s.deviceLabel(l10n), key: ValueKey('exam-monitor-student-${s.userId}-device')),
               Text('${s.leaveCount}', key: ValueKey('exam-monitor-student-${s.userId}-leaves')),
               Text('${s.suspiciousCount}', key: ValueKey('exam-monitor-student-${s.userId}-suspicious')),
               Text(monitorDuration(l10n, s.awayMs), key: ValueKey('exam-monitor-student-${s.userId}-away')),
-              if (sorts.contains(_Sort.data)) _DataLines(student: s),
+              if (sorts.contains(_Sort.data)) _DataLines(student: s, zone: zone),
             ],
           ),
       ],
     );
   }
 
-  List<Widget> _feed(BuildContext context, MonitorView v) {
+  List<Widget> _feed(BuildContext context, MonitorView v, CourseZone zone) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = context.appColors;
@@ -576,42 +583,42 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
       ];
     }
     return [
-      for (final e in v.events)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: UObjectRow(
-            key: ValueKey('exam-monitor-event-${e.id}'),
-            dense: true,
-            leading: Icon(
-              e.isMultiDevice || e.isSignal ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
-              color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
-            ),
-            title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  [
-                    monitorEventText(l10n, e),
-                    if (e.leftAt case final left?)
-                      l10n.examMonitorDeviceTime([clockTime(left), if (e.returnedAt case final back?) clockTime(back)].join('–')),
-                  ].join(' · '),
-                  key: ValueKey('exam-monitor-event-${e.id}-text'),
-                ),
-                if (monitorEventWhy(l10n, e) case final why?)
-                  Text(why, key: ValueKey('exam-monitor-why-${e.id}'), style: theme.textTheme.bodySmall),
+      for (final (i, e) in v.events.indexed)
+        UListRow(
+          key: ValueKey('exam-monitor-event-${e.id}'),
+          first: i == 0,
+          dense: true,
+          leading: Icon(
+            e.isMultiDevice || e.isSignal ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
+            color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
+          ),
+          title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [
+                  monitorEventText(l10n, e),
+                  if (e.leftAt case final left?)
+                    l10n.examMonitorDeviceTime(
+                      [zone.clockSeconds(left), if (e.returnedAt case final back?) zone.clockSeconds(back)].join('–'),
+                    ),
+                ].join(' · '),
+                key: ValueKey('exam-monitor-event-${e.id}-text'),
+              ),
+              if (monitorEventWhy(l10n, e) case final why?)
+                Text(why, key: ValueKey('exam-monitor-why-${e.id}'), style: theme.textTheme.bodySmall),
+            ],
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (e.suspicious || e.isMultiDevice) ...[
+                PaperTag(l10n.examMonitorSuspicious, variant: PaperTagVariant.brick, key: ValueKey('exam-monitor-flag-${e.id}')),
+                const SizedBox(width: 8),
               ],
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (e.suspicious || e.isMultiDevice) ...[
-                  PaperTag(l10n.examMonitorSuspicious, variant: PaperTagVariant.brick, key: ValueKey('exam-monitor-flag-${e.id}')),
-                  const SizedBox(width: 8),
-                ],
-                Text(clockTime(e.receivedAt), style: theme.textTheme.bodySmall),
-              ],
-            ),
+              Text(zone.clockSeconds(e.receivedAt), style: theme.textTheme.bodySmall),
+            ],
           ),
         ),
       if (v.truncated)
@@ -645,7 +652,7 @@ class _Stats extends StatelessWidget {
           Text(
             '$n',
             key: ValueKey('exam-monitor-stat-$key-n'),
-            style: theme.textTheme.headlineSmall?.copyWith(color: danger && n > 0 ? c.danger : null),
+            style: theme.textTheme.headlineSmall?.numerals.copyWith(color: danger && n > 0 ? c.danger : null),
           ),
         ],
       ),
@@ -679,9 +686,10 @@ class _Time {
 
 /// Not entered / in progress / submitted, and the red away marker while off the paper right now.
 class _StateCell extends StatelessWidget {
-  const _StateCell({required this.student, required this.away, this.time, this.inCard = false});
+  const _StateCell({required this.student, required this.away, required this.zone, this.time, this.inCard = false});
   final MonitorStudent student;
   final bool away;
+  final CourseZone zone;
   final _Time? time;
 
   /// The card has a line of its own for the time left.
@@ -700,7 +708,7 @@ class _StateCell extends StatelessWidget {
           time?.up ?? false ? l10n.examTeachTimeUp : paperStateLabel(l10n, student.state),
           key: ValueKey('exam-monitor-student-${student.userId}-state'),
         ),
-        if (time != null && !inCard) _TimeLine(userId: student.userId, time: time!),
+        if (time != null && !inCard) _TimeLine(userId: student.userId, time: time!, zone: zone),
         if (away)
           Text(
             l10n.examMonitorAwayMarker,
@@ -723,9 +731,10 @@ class _StateCell extends StatelessWidget {
 
 /// The time a student has left, and the clock time it ends; nothing once it is over.
 class _TimeLine extends StatelessWidget {
-  const _TimeLine({required this.userId, required this.time});
+  const _TimeLine({required this.userId, required this.time, required this.zone});
   final String userId;
   final _Time time;
+  final CourseZone zone;
 
   @override
   Widget build(BuildContext context) {
@@ -739,7 +748,7 @@ class _TimeLine extends StatelessWidget {
       children: [
         Text(l10n.examTimeLeft, style: small),
         Countdown(key: ValueKey('cd-$end'), endsAt: end, offsetMs: time.offsetMs, style: small),
-        Text(l10n.examWindowEndsAt(examWindowTime(end)), style: small),
+        Text(l10n.examWindowEndsAt(zone.shortDateTime(end)), style: small),
       ],
     );
   }
@@ -747,8 +756,9 @@ class _TimeLine extends StatelessWidget {
 
 /// Whether the student's data is complete, and the times that go with it: facts, never coloured as suspicious.
 class _DataLines extends StatelessWidget {
-  const _DataLines({required this.student});
+  const _DataLines({required this.student, required this.zone});
   final MonitorStudent student;
+  final CourseZone zone;
 
   @override
   Widget build(BuildContext context) {
@@ -773,7 +783,7 @@ class _DataLines extends StatelessWidget {
           MonitorData.ok => l10n.examMonitorDataOk,
           MonitorData.unknown => l10n.examMonitorDataUnknown,
         }, key: ValueKey('exam-monitor-student-${s.userId}-data')),
-        if (s.lastSeenAt case final at?) line('last-seen', l10n.examMonitorLastSeen(clockTime(at))),
+        if (s.lastSeenAt case final at?) line('last-seen', l10n.examMonitorLastSeen(zone.clockSeconds(at))),
         if (s.blurMs > 0) line('blur', l10n.examMonitorBlurTotal(monitorDuration(l10n, s.blurMs))),
         if (s.noFullscreenMs > 0) line('no-fullscreen', l10n.examMonitorNoFullscreenTotal(monitorDuration(l10n, s.noFullscreenMs))),
         if (s.pickerMs > 0) line('picker', l10n.examMonitorPickerTotal(monitorDuration(l10n, s.pickerMs))),
@@ -786,9 +796,10 @@ class _DataLines extends StatelessWidget {
 
 /// A student on a phone: name and state, device type, then the totals.
 class _StudentCard extends StatelessWidget {
-  const _StudentCard({required this.student, required this.away, this.time});
+  const _StudentCard({required this.student, required this.away, required this.zone, this.time});
   final MonitorStudent student;
   final bool away;
+  final CourseZone zone;
   final _Time? time;
 
   @override
@@ -812,10 +823,10 @@ class _StudentCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: Text([_name(s), if (s.studentNo != null) s.studentNo!].join(' · '), style: theme.textTheme.titleSmall)),
-              _StateCell(student: s, away: away, time: time, inCard: true),
+              _StateCell(student: s, away: away, time: time, zone: zone, inCard: true),
             ],
           ),
-          if (time != null) _TimeLine(userId: s.userId, time: time!),
+          if (time != null) _TimeLine(userId: s.userId, time: time!, zone: zone),
           const SizedBox(height: 4),
           Text(
             s.devices.isEmpty ? '–' : s.deviceLabel(l10n),
@@ -832,7 +843,7 @@ class _StudentCard extends StatelessWidget {
             key: ValueKey('exam-monitor-student-${s.userId}-totals'),
             style: theme.textTheme.bodyMedium?.copyWith(color: flagged ? c.danger : null),
           ),
-          if (s.data != null) ...[const SizedBox(height: 4), _DataLines(student: s)],
+          if (s.data != null) ...[const SizedBox(height: 4), _DataLines(student: s, zone: zone)],
         ],
       ),
     );

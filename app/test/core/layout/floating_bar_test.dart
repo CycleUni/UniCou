@@ -10,6 +10,7 @@ import 'package:unicou_app/core/layout/theme.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/demo/demo_app.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 const _screen = Size(390, 700);
 const _homeIndicator = 34.0;
@@ -55,7 +56,14 @@ void main() {
         final list = [for (final e in lists.hitTestable().evaluate()) find.byElementPredicate((x) => x == e)]
           ..sort((a, b) => tester.getSize(b).height.compareTo(tester.getSize(a).height));
         expect(list, isNotEmpty, reason: page);
-        if (page != '/courses/join') expect(tester.getRect(list.first).bottom, _screen.height, reason: '$page is cut off above the bar');
+        // Above a notice at the bottom, which takes its own room; else behind the bar.
+        final notice = find.descendant(of: find.byType(UNoticeDock), matching: find.byType(UNotice)).hitTestable();
+        if (notice.evaluate().isNotEmpty) {
+          expect(tester.getRect(list.first).bottom, lessThanOrEqualTo(tester.getRect(notice.first).top), reason: page);
+          expect(tester.getRect(notice.first).bottom, lessThanOrEqualTo(capsule), reason: '$page: the notice is above the bar');
+        } else if (page != '/courses/join') {
+          expect(tester.getRect(list.first).bottom, _screen.height, reason: '$page is cut off above the bar');
+        }
         // A list builds its end as it comes near: more than one jump.
         final position = tester.state<ScrollableState>(list.first).position;
         for (var i = 0; i < 5; i++) {

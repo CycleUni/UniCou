@@ -238,7 +238,7 @@ function avatarVisibleTo(visibility: AvatarVisibility, rel: Relationship | null)
 
 /**
  * A user's week as others see it: the meetings of the active courses they can see (title, instructor, room, times
- * from each course's own table) and their hand-added classes. Nothing else of theirs.
+ * from each course's own table, on the clock of its region) and their hand-added classes. Nothing else of theirs.
  */
 async function weekOf(env: Env, user: { id: string; name: string }) {
   const { courses, personal } = await weekOfUser(env, user.id);
@@ -248,7 +248,7 @@ async function weekOf(env: Env, user: { id: string; name: string }) {
     periods: personal.periods,
     courses: courses
       .filter((c) => c.meetings.length > 0 && onTimetable(c, now()))
-      .map((c) => ({ id: c.id, title: c.title, owner_name: c.owner_name, periods: c.periods, meetings: c.meetings })),
+      .map((c) => ({ id: c.id, title: c.title, owner_name: c.owner_name, region: c.region, periods: c.periods, meetings: c.meetings })),
     entries: personal.entries,
   };
 }

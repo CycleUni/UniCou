@@ -12,6 +12,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -29,13 +30,20 @@ import '../courses/meetings_editor.dart' show meetingLabel;
 import '../periods/period_models.dart';
 import 'course_colors.dart';
 import 'friends.dart';
+import 'own_week.dart';
 import 'personal_timetable.dart';
 import 'timetable_history.dart';
 import 'timetable_terms.dart';
 
 /// One meeting of one course.
 class TimetableEntry {
-  const TimetableEntry(this.course, this.meeting, {this.personal, this.readOnly = false});
+  const TimetableEntry(this.course, this.meeting, {this.personal, this.readOnly = false, this.inCourse, this.afterMidnight = false});
+
+  /// A course's meeting [m] on the device's clock.
+  static List<TimetableEntry> own(CourseSummary c, CourseMeeting m, int nowMs) => [
+    for (final o in ownMeetings(m, c.region, nowMs))
+      TimetableEntry(c, o.meeting, inCourse: o.moved ? m : null, afterMidnight: o.afterMidnight),
+  ];
 
   /// A class the user added by hand, shown like a course meeting (its "course" is synthesized: the title, the
   /// teacher as owner). A tap edits it instead of opening a course.
@@ -46,33 +54,52 @@ class TimetableEntry {
   );
 
   final CourseSummary course;
+
+  /// On the device's clock.
   final CourseMeeting meeting;
   final PersonalEntry? personal;
+
+  /// The same class on the course's clock, where that is another one.
+  final CourseMeeting? inCourse;
+
+  /// The rest of a class that began the evening before.
+  final bool afterMidnight;
 
   /// A friend's entry: details only, never opens or edits anything.
   final bool readOnly;
 
-  /// Whether its course runs at [now] (Taipei wall clock): the current term also has ones that begin later in it.
-  bool runsAt(DateTime now) => course.onTimetable(now.millisecondsSinceEpoch - 8 * Duration.millisecondsPerHour);
+  /// Whether its course runs at [now] (the device's clock): the current term also has ones that begin later in it.
+  bool runsAt(DateTime now) => course.onTimetable(CourseZone.of(course.region).epoch(now));
 
   /// The days of a course with dates of its own, null for one of a term.
   String? dates(AppLocalizations l10n) => course.dateMode == CourseDateMode.term ? null : course.dates.text(l10n);
 
-  String get key => '${course.id}-${meeting.id.isEmpty ? '${meeting.weekday}-${meeting.periodFrom}' : meeting.id}';
+  String get key =>
+      '${course.id}-${meeting.id.isEmpty ? '${meeting.weekday}-${meeting.periodFrom}' : meeting.id}${afterMidnight ? '-after-midnight' : ''}';
 }
 
-/// Every meeting of [courses] and every [personal] entry, sorted by (weekday, first period, title).
-List<TimetableEntry> timetableEntries(List<CourseSummary> courses, [List<PersonalEntry> personal = const []]) =>
-    [
-      for (final c in courses)
-        for (final m in c.meetings) TimetableEntry(c, m),
-      for (final p in personal) TimetableEntry.personal(p),
-    ]..sort((a, b) {
-      final d = a.meeting.weekday.compareTo(b.meeting.weekday);
-      if (d != 0) return d;
-      final s = a.meeting.periodFrom.compareTo(b.meeting.periodFrom);
-      return s != 0 ? s : a.course.title.compareTo(b.course.title);
-    });
+/// Every meeting of [courses] and every [personal] entry, sorted by (weekday, first period, title). With [nowMs] the courses' are on
+/// the device's clock in that week; without it on their own. Hand-added classes are written on the clock of who added them.
+List<TimetableEntry> timetableEntries(List<CourseSummary> courses, [List<PersonalEntry> personal = const [], int? nowMs]) {
+  final entries = [
+    for (final c in courses)
+      for (final m in c.meetings)
+        if (nowMs == null) TimetableEntry(c, m) else ...TimetableEntry.own(c, m, nowMs),
+    for (final p in personal) TimetableEntry.personal(p),
+  ];
+  // Periods of courses on other clocks say nothing about which is first.
+  final byTime = entries.any((e) => e.inCourse != null);
+  return entries..sort((a, b) {
+    final d = a.meeting.weekday.compareTo(b.meeting.weekday);
+    if (d != 0) return d;
+    if (byTime) {
+      final t = a.meeting.startMinute.compareTo(b.meeting.startMinute);
+      if (t != 0) return t;
+    }
+    final s = a.meeting.periodFrom.compareTo(b.meeting.periodFrom);
+    return s != 0 ? s : a.course.title.compareTo(b.course.title);
+  });
+}
 
 /// Tap on a timetable entry: a course opens; a hand-added class shows its details (with an edit button), the
 /// same sheet a course shows on a phone.
@@ -106,7 +133,12 @@ Future<void> showTimetableEntryDetails(BuildContext context, TimetableEntry entr
           children: [
             Text(entry.course.title, style: Theme.of(sheet).textTheme.titleLarge),
             const SizedBox(height: 8),
-            Text(meetingLabel(l10n, m)),
+            Text(entry.inCourse == null ? meetingLabel(l10n, m) : _dayAndTime(l10n, m)),
+            if (entry.inCourse case final theirs?)
+              Text(
+                l10n.zoneCourseTime(l10n.zoneTimeIn(meetingLabel(l10n, theirs), CourseZone.of(entry.course.region).city(l10n))),
+                key: const ValueKey('timetable-details-course-time'),
+              ),
             if (entry.dates(l10n) case final dates?) Text(dates, key: const ValueKey('timetable-details-dates')),
             if (location != null && location.isNotEmpty) Text(location),
             if (owner != null && owner.isNotEmpty)
@@ -147,10 +179,19 @@ Future<void> showTimetableEntryDetails(BuildContext context, TimetableEntry entr
   },
 );
 
-/// Columns of the week grid: Monday–Friday, plus the weekend when anything meets then.
+String _dayAndTime(AppLocalizations l10n, CourseMeeting m) =>
+    '${l10n.weekdayFull(weekdayLabel(l10n, m.weekday))} ${m.startTime}–${m.endTime}';
+
+/// Days the week grid and the day list show: Monday–Friday, plus the weekend when anything meets then.
 List<int> timetableDays(List<TimetableEntry> entries) {
   final weekend = entries.any((e) => e.meeting.weekday == 6 || e.meeting.weekday == 0);
   return weekend ? weekdayOrder : weekdayOrder.take(5).toList();
+}
+
+/// The day the day list shows: the [picked] one, else [today]; Monday where that is a weekend with nothing on it.
+int timetableShownDay(List<TimetableEntry> entries, {required int? picked, required int today}) {
+  final days = timetableDays(entries);
+  return [?picked, today].where(days.contains).firstOrNull ?? days.first;
 }
 
 /// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). The vertical
@@ -206,7 +247,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     // Hand-added classes; their failure never hides the courses.
     final personal = ref.watch(personalTimetableProvider).value ?? const <PersonalEntry>[];
     final nowMs = ref.watch(clockProvider)().millisecondsSinceEpoch;
-    final now = taipeiTime(nowMs);
+    final now = deviceTime(nowMs);
     final me = ref.watch(authStateProvider);
     final userId = me is SignedIn ? me.userId : null;
     if (userId != _userId) {
@@ -244,10 +285,16 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     // At a large text scale the week's narrow columns cannot hold a title: the day list (full-width rows) takes over.
     final bigText = MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.5;
     final dayView = compact && (_dayView || bigText);
+    // A class added from the day list starts on the day it shows.
+    final shownDay = dayView
+        ? timetableShownDay(timetableEntries(onWeek(courses.value ?? const []), own, nowMs), picked: _day, today: backendWeekday(now))
+        : null;
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
     final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
     return UPage(
       documentTitle: l10n.timetableTitle,
+      // The term is picked here: it keeps its place at the left while the week scrolls.
+      foldTitle: false,
       // A friend's week is always the current one. Before the courses are here their calendar is not known.
       title: _friend == null && (courses.hasValue || courses.hasError)
           ? _TermTitle(
@@ -273,12 +320,12 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               ? UIconButton(
                   key: const ValueKey('timetable-add-personal'),
                   tooltip: l10n.ttPersonalAdd,
-                  onPressed: () => showPersonalEntryEditor(context, weekday: dayView ? (_day ?? backendWeekday(now)) : null),
+                  onPressed: () => showPersonalEntryEditor(context, weekday: shownDay),
                   icon: AppIcons.plus,
                 )
               : UButton.quiet(
                   key: const ValueKey('timetable-add-personal'),
-                  onPressed: () => showPersonalEntryEditor(context, weekday: dayView ? (_day ?? backendWeekday(now)) : null),
+                  onPressed: () => showPersonalEntryEditor(context, weekday: shownDay),
                   icon: AppIcons.plus,
                   label: Text(l10n.ttPersonalAdd),
                 ),
@@ -291,93 +338,95 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
         if (friend != null) FriendMenu(friend: friend),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_friend == null) const AiChangesNotice(courseId: null, pages: {AiChangePage.timetable}),
-          FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
-          Expanded(
-            child: _friend != null
-                ? _FriendWeek(
-                    key: ValueKey('friend-week-$_friend'),
-                    userId: _friend!,
-                    now: now,
-                    compact: compact,
-                    dayView: dayView,
-                    day: _day,
-                    onDay: (d) => setState(() => _day = d),
-                  )
-                : URefresh(
-                    onRefresh: () async {
-                      unawaited(ref.read(aiChangesProvider(null).notifier).refresh());
-                      try {
-                        ref.invalidate(personalTimetableProvider);
-                        if (inPast) ref.invalidate(archivedCoursesProvider);
-                        final done = ref.refresh(coursesProvider.future);
-                        await done;
-                      } on Object {
-                        // The error view shows it.
-                      }
-                    },
-                    child: AsyncView<List<CourseSummary>>(
-                      value: archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a)),
-                      loading: const SkeletonList(),
-                      onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
-                      describeError: ErrorCodeMapper.describe,
-                      isEmpty: (list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
-                      // D22: one's own timetable can always gain a hand-added class from the empty state;
-                      // students also get the next step for course times.
-                      empty: live
-                          ? EmptyView(
-                              key: const ValueKey('timetable-empty'),
-                              icon: AppIcons.calendarDays,
-                              message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
-                              hint: staffish ? null : l10n.emptyTimetableStudentHint,
-                              action: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                alignment: WrapAlignment.center,
-                                children: [
-                                  UButton(
-                                    key: const ValueKey('timetable-empty-add'),
-                                    onPressed: () => showPersonalEntryEditor(context),
-                                    icon: AppIcons.plus,
-                                    label: Text(l10n.ttPersonalAdd),
-                                  ),
-                                  UButton.secondary(
-                                    key: const ValueKey('timetable-empty-history'),
-                                    onPressed: () => showTimetableHistory(context),
-                                    icon: AppIcons.history,
-                                    label: Text(l10n.ttHistoryTitle),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : EmptyView(
-                              key: const ValueKey('timetable-term-empty'),
-                              icon: AppIcons.calendarDays,
-                              message: term == null ? l10n.timetableEarlierEmpty : l10n.timetableTermEmpty,
-                            ),
-                      data: (list) {
-                        final entries = timetableEntries(onWeek(list), own);
-                        if (!dayView) {
-                          return _WeekGrid(
-                            // Another term opens at its own first class.
-                            key: ValueKey('timetable-term-${live ? '' : term?.key}'),
-                            entries: entries,
-                            periods: periods,
-                            now: now,
-                            live: live,
-                            compact: compact,
-                          );
+      body: AiChangesNotice(
+        courseId: null,
+        pages: {if (_friend == null) AiChangePage.timetable},
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
+            Expanded(
+              child: _friend != null
+                  ? _FriendWeek(
+                      key: ValueKey('friend-week-$_friend'),
+                      userId: _friend!,
+                      now: now,
+                      compact: compact,
+                      dayView: dayView,
+                      day: _day,
+                      onDay: (d) => setState(() => _day = d),
+                    )
+                  : URefresh(
+                      onRefresh: () async {
+                        unawaited(ref.read(aiChangesProvider(null).notifier).refresh());
+                        try {
+                          ref.invalidate(personalTimetableProvider);
+                          if (inPast) ref.invalidate(archivedCoursesProvider);
+                          final done = ref.refresh(coursesProvider.future);
+                          await done;
+                        } on Object {
+                          // The error view shows it.
                         }
-                        final day = _day ?? backendWeekday(now);
-                        return _DayList(entries: entries, day: day, now: now, live: live, onDay: (d) => setState(() => _day = d));
                       },
+                      child: AsyncView<List<CourseSummary>>(
+                        value: archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a)),
+                        loading: const SkeletonList(),
+                        onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
+                        describeError: ErrorCodeMapper.describe,
+                        isEmpty: (list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
+                        // D22: one's own timetable can always gain a hand-added class from the empty state;
+                        // students also get the next step for course times.
+                        empty: live
+                            ? EmptyView(
+                                key: const ValueKey('timetable-empty'),
+                                icon: AppIcons.calendarDays,
+                                message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
+                                hint: staffish ? null : l10n.emptyTimetableStudentHint,
+                                action: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    UButton(
+                                      key: const ValueKey('timetable-empty-add'),
+                                      onPressed: () => showPersonalEntryEditor(context),
+                                      icon: AppIcons.plus,
+                                      label: Text(l10n.ttPersonalAdd),
+                                    ),
+                                    UButton.secondary(
+                                      key: const ValueKey('timetable-empty-history'),
+                                      onPressed: () => showTimetableHistory(context),
+                                      icon: AppIcons.history,
+                                      label: Text(l10n.ttHistoryTitle),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : EmptyView(
+                                key: const ValueKey('timetable-term-empty'),
+                                icon: AppIcons.calendarDays,
+                                message: term == null ? l10n.timetableEarlierEmpty : l10n.timetableTermEmpty,
+                              ),
+                        data: (list) {
+                          final entries = timetableEntries(onWeek(list), own, nowMs);
+                          if (!dayView) {
+                            return _WeekGrid(
+                              // Another term opens at its own first class.
+                              key: ValueKey('timetable-term-${live ? '' : term?.key}'),
+                              entries: entries,
+                              periods: periods,
+                              now: now,
+                              live: live,
+                              compact: compact,
+                            );
+                          }
+                          return _DayList(entries: entries, picked: _day, now: now, live: live, onDay: (d) => setState(() => _day = d));
+                        },
+                      ),
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -515,16 +564,17 @@ class _FriendWeek extends ConsumerWidget {
         empty: EmptyView(key: const ValueKey('friend-timetable-empty'), icon: AppIcons.calendarDays, message: l10n.friendsTimetableEmpty),
         data: (t) {
           if (!dayView) return ReadOnlyWeek(timetable: t, now: now, compact: compact);
-          return _DayList(entries: readOnlyEntries(t), day: day ?? backendWeekday(now), now: now, onDay: onDay);
+          return _DayList(entries: readOnlyEntries(t, now), picked: day, now: now, onDay: onDay);
         },
       ),
     );
   }
 }
 
-/// Someone else's classes as timetable entries that open nothing.
-List<TimetableEntry> readOnlyEntries(FriendTimetable t) => [
-  for (final e in timetableEntries(t.courses, t.entries)) TimetableEntry(e.course, e.meeting, personal: e.personal, readOnly: true),
+/// Someone else's classes as timetable entries that open nothing, in the week of [now] (the device's clock).
+List<TimetableEntry> readOnlyEntries(FriendTimetable t, DateTime now) => [
+  for (final e in timetableEntries(t.courses, t.entries, CourseZone.of(null).epoch(now)))
+    TimetableEntry(e.course, e.meeting, personal: e.personal, readOnly: true, inCourse: e.inCourse, afterMidnight: e.afterMidnight),
 ];
 
 /// A week someone shares (a friend's, a public profile's): read-only, against their own period table.
@@ -536,15 +586,16 @@ class ReadOnlyWeek extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _WeekGrid(entries: readOnlyEntries(timetable), periods: timetable.periods, now: now, compact: compact);
+      _WeekGrid(entries: readOnlyEntries(timetable, now), periods: timetable.periods, now: now, compact: compact);
 }
 
 /// Minutes since midnight a meeting occupies, in the viewer's [periods]: from the start of its first period to the
 /// end of its last. The single place positions and heights come from, so a course with its own times can later
 /// replace it. A period the table lacks falls back to the meeting's own times, else an hourly estimate past the
-/// table's last period; never throws, and the end is always after the start.
+/// table's last period; never throws, and the end is always after the start. A course on another clock is placed by its times.
 ({int startMin, int endMin}) meetingSpan(TimetableEntry e, PeriodTable periods) {
   final m = e.meeting;
+  if (e.inCourse != null) return (startMin: m.startMinute, endMin: math.max(m.endMinute, m.startMinute + 1));
   final list = periods.periods;
   final from = math.max(0, m.periodFrom);
   final to = math.max(from, m.periodTo);
@@ -562,23 +613,27 @@ const timetableMaxStartHour = 6;
 const timetableMaxEndHour = 24;
 
 /// Hours the week shows, `[startHour, endHour]`: earliest start rounded down and latest end rounded up to the
-/// hour, never smaller than 8:00–17:00 and never beyond 6:00–24:00.
+/// hour, never smaller than 8:00–17:00 and never beyond 6:00–24:00 (from midnight for a course on another clock).
 ({int startHour, int endHour}) timetableHourRange(PeriodTable periods, List<TimetableEntry> entries) {
   var start = timetableMinStartHour;
   var end = timetableMinEndHour;
+  var first = timetableMaxStartHour;
   for (final e in entries) {
     final s = meetingSpan(e, periods);
     start = math.min(start, s.startMin ~/ 60);
+    if (e.inCourse != null) first = math.min(first, s.startMin ~/ 60);
     end = math.max(end, (s.endMin + 59) ~/ 60);
   }
-  return (startHour: math.max(timetableMaxStartHour, start), endHour: math.min(timetableMaxEndHour, end));
+  return (startHour: math.max(first, start), endHour: math.min(timetableMaxEndHour, end));
 }
 
 /// Compact / medium: a chip per day (today preselected) and that day's meetings.
 class _DayList extends StatelessWidget {
-  const _DayList({required this.entries, required this.day, required this.now, required this.onDay, this.live = true});
+  const _DayList({required this.entries, required this.picked, required this.now, required this.onDay, this.live = true});
   final List<TimetableEntry> entries;
-  final int day;
+
+  /// The day that was tapped; null = none yet.
+  final int? picked;
   final DateTime now;
   final ValueChanged<int> onDay;
 
@@ -591,6 +646,8 @@ class _DayList extends StatelessWidget {
     final theme = Theme.of(context);
     final today = live ? backendWeekday(now) : -1;
     final nowMin = minuteOfDayOf(now);
+    final days = timetableDays(entries);
+    final day = timetableShownDay(entries, picked: picked, today: backendWeekday(now));
     final rows = entries.where((e) => e.meeting.weekday == day).toList();
     return ListView(
       key: const ValueKey('timetable-day-list'),
@@ -602,7 +659,7 @@ class _DayList extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
           child: Row(
             children: [
-              for (final d in weekdayOrder)
+              for (final d in days)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: UChip(
@@ -678,7 +735,7 @@ class _DayList extends StatelessWidget {
                             Text(
                               e.meeting.startTime,
                               key: ValueKey('timetable-item-start-${e.key}'),
-                              style: AppTypography.serifStyle(16, current ? ink.brick : ink.ink),
+                              style: AppTypography.numeralStyle(16, current ? ink.brick : ink.ink),
                             ),
                             Text(e.meeting.endTime, style: theme.textTheme.labelSmall?.copyWith(color: ink.muted)),
                           ],
@@ -872,7 +929,7 @@ class _WeekGridState extends State<_WeekGrid> {
                                 alignment: Alignment.centerRight,
                                 // Axis label, not content: never selectable, never I-beam.
                                 child: SelectionContainer.disabled(
-                                  child: Text('$h', maxLines: 1, style: AppTypography.serifStyle(compact ? 13 : 14, c.muted)),
+                                  child: Text('$h', maxLines: 1, style: AppTypography.numeralStyle(compact ? 13 : 14, c.muted)),
                                 ),
                               ),
                             ),
@@ -1004,6 +1061,7 @@ class _Block extends StatelessWidget {
   }
 
   bool get _ownTimes {
+    if (entry.inCourse != null) return false; // the details say the course's time
     final m = entry.meeting;
     if (m.periodTo >= viewer.length) return true;
     return viewer.periods[m.periodFrom].startTime != m.startTime || viewer.periods[m.periodTo].endTime != m.endTime;

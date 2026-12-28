@@ -1,12 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel;
 import '../courses/course_models.dart';
 import 'home_models.dart';
-
-String _two(int n) => n.toString().padLeft(2, '0');
 
 /// Kind line of a live row (attendance, or the activity kind).
 String homeLiveKindLabel(AppLocalizations l, HomeLive item) {
@@ -31,22 +30,32 @@ IconData homeLiveIcon(HomeLive item) {
   };
 }
 
-/// Due time relative to [now] (device local time): today / tomorrow / Friday 23:59, or a date further out.
-String relativeDue(AppLocalizations l, int dueAt, DateTime now) {
-  final due = DateTime.fromMillisecondsSinceEpoch(dueAt);
-  if (!due.isAfter(now)) return l.homeDuePassed;
-  final time = '${_two(due.hour)}:${_two(due.minute)}';
-  final days = DateTime(due.year, due.month, due.day).difference(DateTime(now.year, now.month, now.day)).inDays;
-  if (days == 0) return l.homeDueToday(time);
-  if (days == 1) return l.homeDueTomorrow(time);
-  if (days < 7) return l.homeDueWeekday(l.weekdayFull(weekdayLabel(l, due.weekday % 7)), time);
-  final date = due.year == now.year ? '${due.month}/${due.day}' : '${due.year}/${due.month}/${due.day}';
-  return l.homeDueDate(date, time);
+/// Due time relative to [now] on the device's clock: today / tomorrow / Friday 23:59, or a date further out,
+/// with the course's time beside it when that differs.
+String relativeDue(AppLocalizations l, int dueAt, DateTime now, CourseZone zone) {
+  final nowMs = now.millisecondsSinceEpoch;
+  if (dueAt <= nowMs) return l.homeDuePassed;
+  final due = zone.wall(dueAt);
+  final nowWall = zone.wall(nowMs);
+  final time = zone.clock(dueAt);
+  final days = zone.daysBetween(nowMs, dueAt);
+  final String sentence;
+  if (days == 0) {
+    sentence = l.homeDueToday(time);
+  } else if (days == 1) {
+    sentence = l.homeDueTomorrow(time);
+  } else if (days < 7) {
+    sentence = l.homeDueWeekday(l.weekdayFull(weekdayLabel(l, due.weekday % 7)), time);
+  } else {
+    final date = due.year == nowWall.year ? '${due.month}/${due.day}' : '${due.year}/${due.month}/${due.day}';
+    sentence = l.homeDueDate(date, time);
+  }
+  return zone.withCourse(l, dueAt, sentence);
 }
 
-/// Morning / afternoon / evening greeting by the hour of [taipei] (a Taipei wall-clock time).
-String homeGreeting(AppLocalizations l, DateTime taipei) {
-  final h = taipei.hour;
+/// Morning / afternoon / evening greeting by the hour of [own] (a time on the device's clock).
+String homeGreeting(AppLocalizations l, DateTime own) {
+  final h = own.hour;
   if (h >= 5 && h < 12) return l.homeGreetingMorning;
   if (h >= 12 && h < 18) return l.homeGreetingAfternoon;
   return l.homeGreetingEvening;
@@ -58,9 +67,8 @@ String homeGreetingLine(AppLocalizations l, DateTime taipei, String name) {
   return name.trim().isEmpty ? g : l.homeGreetingNamed(g, name.trim());
 }
 
-/// Month, day and weekday for a Taipei wall-clock time.
-String homeDateLine(AppLocalizations l, DateTime taipei) =>
-    l.homeDate(taipei.month, taipei.day, l.weekdayFull(weekdayLabel(l, taipei.weekday % 7)));
+/// Month, day and weekday of a time on the device's clock.
+String homeDateLine(AppLocalizations l, DateTime own) => l.homeDate(own.month, own.day, l.weekdayFull(weekdayLabel(l, own.weekday % 7)));
 
 /// Today's classes, to-dos and unread announcements in one line (parts that are zero are left out). Empty when there is nothing to
 /// count: "no classes today" is said once, by the today section or the all-clear card below.

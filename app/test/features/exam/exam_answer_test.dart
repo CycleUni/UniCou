@@ -65,7 +65,7 @@ Future<Map<String, dynamic>?> draftOf(String aid) async {
 Map<String, Object?> receipt() => {
   'submission_id': 'sub1',
   'rev': 1,
-  'accepted_at': DateTime(2026, 11, 22, 10, 5).millisecondsSinceEpoch,
+  'accepted_at': DateTime.utc(2026, 11, 22, 2, 5).millisecondsSinceEpoch,
   'ends_at': null,
   'revise_allowed': false,
   'group_id': null,
@@ -152,7 +152,7 @@ void main() {
     // Items come in the student's order from GET /activities/{aid}, with points.
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-prompt'))).data, '說明理由');
     expect(tester.widget<Text>(find.byKey(const ValueKey('item1-exam-prompt'))).data, '1+1=?');
-    expect(find.text('考卷 · 2 題 · 總分 10'), findsOneWidget);
+    expect(find.text('考卷 · 2 題 · 滿分 10'), findsOneWidget);
     expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為 1+1=2');
@@ -360,7 +360,7 @@ void main() {
             'rev': 1,
             'submitted_at': _now,
           },
-        ], submission: submissionJson(status: 'submitted', submittedAt: DateTime(2026, 11, 22, 10, 1).millisecondsSinceEpoch)),
+        ], submission: submissionJson(status: 'submitted', submittedAt: DateTime.utc(2026, 11, 22, 2, 1).millisecondsSinceEpoch)),
       ),
     }, exam: examJson(student: true, items: _studentItems, allowRevise: true, endsAt: _now + 600000, mySubmission: submissionJson()));
     await openLive(tester, api, [liveExam(allowRevise: true)]);
@@ -635,6 +635,31 @@ void main() {
     api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'grades'});
     await tester.pumpAndSettle();
     expect(api.calls('GET', '/activities/q1'), hasLength(reads));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('submitted-exam receipt labels paper total as full marks rather than total score', (tester) async {
+    final submitted = examJson(
+      status: 'open',
+      student: true,
+      items: _studentItems,
+      endsAt: _now + 600000,
+      mySubmission: submissionJson(status: 'submitted', submittedAt: _now),
+    );
+    final api = await studentApi({
+      'GET /activities/q1/my-response': (o) async => json(
+        mine(
+          const [],
+          submission: submissionJson(status: 'submitted', submittedAt: _now),
+        ),
+      ),
+    }, exam: submitted);
+    await openLive(tester, api, [liveExam()]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-submitted')), findsOneWidget);
+    expect(find.text('滿分'), findsOneWidget);
+    expect(find.text('10 分'), findsOneWidget);
+    expect(find.text('總分'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

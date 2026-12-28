@@ -226,6 +226,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                   initialLoading: cacheState.isInitialLoadingFor(_read, _courseId),
                   error: cacheState.errorFor(_read, _courseId),
                   hasRowsInHand: cacheState.items.isNotEmpty,
+                  ruled: true,
                   // A filtered view is local rows: its short tail must not pull a page (and
                   // turn the filter switch into a request). Scrolling to the end still does.
                   autoLoadTail: _read == NotificationReadFilter.all && _courseId == null,
@@ -242,10 +243,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                     },
                     hint: _read == NotificationReadFilter.all && _courseId == null ? l10n.notificationsEmptyHint : null,
                   ),
-                  itemBuilder: (context, item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _NotificationRow(item: item, onTap: () => _open(item)),
-                  ),
+                  itemBuilder: (context, item) => _NotificationRow(item: item, onTap: () => _open(item)),
                 ),
               ),
             ],
@@ -272,7 +270,7 @@ class _NotificationRow extends StatelessWidget {
       if (item.courseName != null && item.courseName!.isNotEmpty) item.courseName!,
       dateTimeText(l10n, item.createdAt.toLocal()),
     ].join(' · ');
-    return UObjectRow(
+    return UListRow(
       key: ValueKey('notification-${item.id}'),
       onTap: onTap,
       threeLine: true,

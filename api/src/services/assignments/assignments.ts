@@ -482,6 +482,7 @@ export function submissionsRead(db: Database, id: string, q: { cursor?: Cursor |
       auditing: cm.auditing,
       file_id: s.fileId,
       file_ids_json: s.fileIdsJson,
+      links_json: s.linksJson,
       submitted_at: s.submittedAt,
       version: s.version,
       file_name: files.originalName,
@@ -523,13 +524,14 @@ export function submissionsPage(results: ReturnType<ReturnType<typeof submission
       student_no: r.student_no,
       seat_no: r.seat_no,
       auditing: r.auditing,
-      submitted: r.file_id !== null,
-      ...(r.file_id !== null
+      submitted: r.version !== null,
+      ...(r.version !== null
         ? {
-            file_id: r.file_id,
+            file_id: r.file_id ?? NO_FILE,
             file_name: r.file_name,
             size_bytes: r.size_bytes,
             files: filesInOrder({ fileId: r.file_id, fileIdsJson: r.file_ids_json ?? '[]' }, r.files_json),
+            links: submissionLinks(r.links_json),
             submitted_at: r.submitted_at,
             version: r.version,
             score: r.score,
@@ -561,6 +563,7 @@ export function assignmentsRead(db: Database, courseId: string, userId: string) 
       ...assignmentCols,
       my_file_id: s.fileId,
       my_file_ids_json: s.fileIdsJson,
+      my_links_json: s.linksJson,
       my_submitted_at: s.submittedAt,
       my_version: s.version,
       my_file_name: files.originalName,
@@ -626,14 +629,15 @@ export function listAssignments(
         ? {}
         : {
             my_submission:
-              r.my_file_id === null
+              r.my_version === null
                 ? null
                 : {
-                    file_id: r.my_file_id,
+                    file_id: r.my_file_id ?? NO_FILE,
                     file_name: r.my_file_name,
                     files: submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }).flatMap(
                       (x) => myInfos.get(x) ?? [],
                     ),
+                    links: submissionLinks(r.my_links_json),
                     submitted_at: r.my_submitted_at,
                     version: r.my_version,
                     // S-HW-02: only once staff release the scores (or §22.61 reveals this one), and only if graded.
@@ -657,18 +661,31 @@ export function listAssignments(
   };
 }
 
-/** Most files one submission may hold. */
+/** Most files and links together that one submission may hold. */
 export const MAX_SUBMISSION_FILES = 10;
 
-/** The ids of a submission's files in order: the JSON list, or just the first file for a row from before several files. */
-export function submissionFileIds(row: { fileId: string; fileIdsJson: string }): string[] {
+/** `file_id` in answers for a submission without files: Apps from before links need a text there. */
+const NO_FILE = '';
+
+/** The links of a submission, in order. */
+export function submissionLinks(json: string | null): string[] {
+  try {
+    const v: unknown = JSON.parse(json ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The ids of a submission's files in order: the JSON list, or just the first file for a row from before several files; none with links only. */
+export function submissionFileIds(row: { fileId: string | null; fileIdsJson: string }): string[] {
   try {
     const v: unknown = JSON.parse(row.fileIdsJson);
     if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string')) return v;
   } catch {
     // fall through to the single file
   }
-  return [row.fileId];
+  return row.fileId === null ? [] : [row.fileId];
 }
 
 interface FileInfo {
@@ -699,6 +716,7 @@ export function mySubmissionRead(db: Database, id: string, userId: string) {
       due_at: assignments.dueAt,
       file_id: s.fileId,
       file_ids_json: s.fileIdsJson,
+      links_json: s.linksJson,
       version: s.version,
       until: assignmentReveals.untilAt,
     })
@@ -711,40 +729,47 @@ export function mySubmissionRead(db: Database, id: string, userId: string) {
 }
 
 /**
- * S-HW-01: PUT semantics — the same files again change nothing; a different set replaces the old one (a file left out
- * is dropped). One to MAX_SUBMISSION_FILES files, each the student's own, committed, for this course, and not in use for
- * another assignment.
+ * S-HW-01: PUT semantics — the same files and links again change nothing; a different set replaces the old one (what is left
+ * out is dropped). One to MAX_SUBMISSION_FILES of them; each file the student's own, committed, for this course, and not in use
+ * for another assignment. A link is kept as given and never fetched (SDD §22.101).
  */
 export async function submitAssignment(
   env: Env,
   id: string,
   userId: string,
   a: ReturnType<ReturnType<typeof mySubmissionRead>['of']>,
-  fileIds: string[],
+  handedIn: { fileIds: string[]; links: string[] },
   meta: RequestMeta,
 ) {
-  const ids = [...new Set(fileIds)];
-  const [first] = ids;
-  if (first === undefined || ids.length > MAX_SUBMISSION_FILES) throw new AppError('hw.errFileInvalid');
+  const ids = [...new Set(handedIn.fileIds)];
+  const links = [...new Set(handedIn.links)];
+  const first = ids[0] ?? null;
+  const count = ids.length + links.length;
+  if (count === 0 || count > MAX_SUBMISSION_FILES) throw new AppError('hw.errFileInvalid');
   if (a === undefined) throw new AppError('common.errNotFound');
   const t = now();
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
   const db = createDb(env.UNICOU_DB);
-  const prevIds = a.file_id === null ? [] : submissionFileIds({ fileId: a.file_id, fileIdsJson: a.file_ids_json ?? '[]' });
+  const prevLinks = submissionLinks(a.links_json);
+  const prevIds = submissionFileIds({ fileId: a.file_id, fileIdsJson: a.file_ids_json ?? '[]' });
   // Checked by the write itself; the two answers below that write nothing ask for it first.
   // A file already in this submission may be shared with another assignment (handed in before that was refused): it can stay.
-  const usable = sql<number>`(SELECT COUNT(*) FROM files f WHERE ${inList(sql`f.id`, ids)} AND f.owner_id = ${userId}
+  const usable =
+    ids.length === 0
+      ? sql<number>`TRUE`
+      : sql<number>`(SELECT COUNT(*) FROM files f WHERE ${inList(sql`f.id`, ids)} AND f.owner_id = ${userId}
     AND f.course_id = ${a.course_id} AND f.purpose = 'assignment_submission' AND f.status = 'committed'
     AND (${inList(sql`f.id`, prevIds)} OR ${notInOtherAssignment(id, userId, sql`f.id`)})) = ${ids.length}`;
   const assertUsable = async () => {
     const [row] = (await db.execute(sql`SELECT 1 AS ok WHERE ${usable}`)) as unknown as unknown[];
     if (row === undefined) throw new AppError('hw.errFileInvalid');
   };
-  const prev = a.file_id === null || a.version === null ? undefined : { version: a.version };
-  if (prev && prevIds.length === ids.length && prevIds.every((x, i) => x === ids[i])) {
+  const prev = a.version === null ? undefined : { version: a.version };
+  const same = (x: string[], y: string[]) => x.length === y.length && x.every((v, i) => v === y[i]);
+  if (prev && same(prevIds, ids) && same(prevLinks, links)) {
     await assertUsable();
-    return { file_id: first, file_ids: ids, version: prev.version, replaced: false };
+    return { file_id: first ?? NO_FILE, file_ids: ids, links, version: prev.version, replaced: false };
   }
   // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
   // someone who never handed in may still hand in. After the response deadline it is an ordinary assignment again.
@@ -756,9 +781,10 @@ export async function submitAssignment(
   const written = await oneWriteRow<{ version: number }>(
     db,
     [
-      sql`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at, version)
-        SELECT ${id}, ${userId}, ${first}, ${JSON.stringify(ids)}, ${t}::bigint, 1 WHERE ${usable}
+      sql`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, links_json, submitted_at, version)
+        SELECT ${id}, ${userId}, ${first}, ${JSON.stringify(ids)}, ${JSON.stringify(links)}, ${t}::bigint, 1 WHERE ${usable}
         ON CONFLICT (assignment_id, user_id) DO UPDATE SET file_id = excluded.file_id, file_ids_json = excluded.file_ids_json,
+          links_json = excluded.links_json,
           submitted_at = excluded.submitted_at, version = assignment_submissions.version + 1`,
       ...(dropped.length > 0
         ? [
@@ -783,7 +809,7 @@ export async function submitAssignment(
           action: 'assignment.submit',
           targetType: 'assignment',
           targetId: id,
-          details: { version: (prev?.version ?? 0) + 1, files: ids.length },
+          details: { version: (prev?.version ?? 0) + 1, files: ids.length, links: links.length },
           ...meta,
         },
         wrote(0),
@@ -806,7 +832,7 @@ export async function submitAssignment(
       },
     },
   ]);
-  return { file_id: first, file_ids: ids, version, replaced: prev !== undefined };
+  return { file_id: first ?? NO_FILE, file_ids: ids, links, version, replaced: prev !== undefined };
 }
 
 /** The assignment, the student's submission and place in the course, and the feedback-first switch. Rides the sign-in check. */

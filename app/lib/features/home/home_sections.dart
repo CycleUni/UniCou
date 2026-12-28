@@ -8,6 +8,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -15,6 +16,7 @@ import '../../shared/widgets/countdown.dart';
 import '../announcements/announcements_repository.dart';
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
+import '../courses/courses_repository.dart' show knownCoursesProvider;
 import '../periods/period_models.dart' show minuteOfDay, periodRangeName;
 import '../timetable/course_colors.dart';
 import '../timetable/personal_timetable.dart' show personalTimetableProvider;
@@ -206,7 +208,7 @@ class _LiveFooterState extends ConsumerState<_LiveFooter> {
             Text(
               text,
               key: const ValueKey('countdown'),
-              style: theme.textTheme.headlineSmall?.copyWith(color: c.brick),
+              style: theme.textTheme.headlineSmall?.numerals.copyWith(color: c.brick),
             ),
           ],
         ),
@@ -270,7 +272,7 @@ class HomeTodaySection extends ConsumerWidget {
         ),
       );
     }
-    final now = minuteOfDayOf(taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs));
+    final now = minuteOfDayOf(deviceTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs));
     final current = rows.indexWhere((t) => minuteOfDay(t.startTime) <= now && now < minuteOfDay(t.endTime));
     final next = rows.indexWhere((t) => minuteOfDay(t.startTime) > now);
     _ClassState state(int i) {
@@ -341,7 +343,7 @@ class _TimelineRow extends StatelessWidget {
     final end = minuteOfDay(row.endTime);
     final location = row.location;
     final hasLocation = location != null && location.isNotEmpty;
-    final detail = hasLocation ? '$period · $location' : period;
+    final detail = [if (!row.moved) period, if (hasLocation) location].join(' · ');
     final range = '${row.startTime}–${row.endTime}';
     // A hand-added class has no course: it shows its details (with edit), the same sheet the timetable shows.
     void open() => row.personal ? unawaited(_openPersonal(context)) : context.go(Routes.course(row.courseId));
@@ -509,13 +511,15 @@ class HomeTodoSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final now = ref.watch(clockProvider)();
+    final courses = ref.watch(knownCoursesProvider);
+    CourseZone zoneOf(String cid) => CourseZone.of(courses?.where((c) => c.id == cid).firstOrNull?.region);
     return Column(
       key: const ValueKey('home-todo'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeSectionHeader(title: l10n.homeTodoTitle, count: summary.todo.length),
         HomeListCard(
-          children: [for (final t in summary.todo) _TodoRow(todo: t, now: now)],
+          children: [for (final t in summary.todo) _TodoRow(todo: t, now: now, zone: zoneOf(t.courseId))],
         ),
       ],
     );
@@ -523,9 +527,10 @@ class HomeTodoSection extends ConsumerWidget {
 }
 
 class _TodoRow extends StatelessWidget {
-  const _TodoRow({required this.todo, required this.now});
+  const _TodoRow({required this.todo, required this.now, required this.zone});
   final HomeTodo todo;
   final DateTime now;
+  final CourseZone zone;
 
   @override
   Widget build(BuildContext context) {
@@ -533,7 +538,7 @@ class _TodoRow extends StatelessWidget {
     final theme = Theme.of(context);
     final c = context.appColors;
     final t = todo;
-    final when = t.dueAt == null ? l10n.homeNoDue : relativeDue(l10n, t.dueAt!, now);
+    final when = t.dueAt == null ? l10n.homeNoDue : relativeDue(l10n, t.dueAt!, now, zone);
     final variant = switch (dueUrgency(t.dueAt, now)) {
       DueUrgency.urgent => PaperTagVariant.brick,
       DueUrgency.soon => PaperTagVariant.normal,

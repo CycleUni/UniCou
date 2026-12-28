@@ -275,7 +275,14 @@ describe('shared question sets: saving a copy', () => {
       clear_at: null,
     });
     const copy = await get(other.h, made.id);
-    expect(copy).toEqual({ ...made, items: original.items, progress: {}, share: null, pictures: { expires_in: 300, urls: {} } });
+    expect(copy).toEqual({
+      ...made,
+      items: original.items,
+      progress: {},
+      history: [],
+      share: null,
+      pictures: { expires_in: 300, urls: {} },
+    });
     const row = await d1.prepare('SELECT progress_json, share_token, shared_at FROM question_sets WHERE id = ?').bind(made.id).first();
     expect(row).toEqual({ progress_json: null, share_token: null, shared_at: null });
 

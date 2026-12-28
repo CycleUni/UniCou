@@ -137,42 +137,39 @@ class StudyPlanSection extends ConsumerWidget {
       children: [
         Text(l10n.studyCountdown, style: text.titleMedium),
         if (plan.events.isEmpty) Text(l10n.studyCountdownEmpty, style: text.bodyMedium),
-        for (final e in plan.events)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: UObjectRow(
-              key: ValueKey('study-event-${e.id}'),
-              title: Text('${e.title} · ${daysLeftText(l10n, e.daysLeft)}'),
-              subtitle: Text([?e.courseTitle, when(e.at)].join('\n')),
-              trailing: e.kind == 'exam'
-                  ? UIconButton(
-                      key: ValueKey('study-remove-${e.id}'),
-                      icon: AppIcons.trash2,
-                      tooltip: l10n.studyRemoveExam,
-                      onPressed: () async {
-                        if (!await confirm(
-                          context,
-                          title: l10n.studyRemoveExam,
-                          message: e.title,
-                          confirmLabel: l10n.delete,
-                          destructive: true,
-                        )) {
-                          return;
-                        }
-                        if (context.mounted) await run(() => ref.read(studyPlanRepositoryProvider).deleteExam(e.id));
-                      },
-                    )
-                  : null,
-            ),
+        if (plan.events.isNotEmpty) const SizedBox(height: 12),
+        for (final (i, e) in plan.events.indexed)
+          UListRow(
+            key: ValueKey('study-event-${e.id}'),
+            first: i == 0,
+            title: Text('${e.title} · ${daysLeftText(l10n, e.daysLeft)}'),
+            subtitle: Text([?e.courseTitle, when(e.at)].join('\n')),
+            trailing: e.kind == 'exam'
+                ? UIconButton(
+                    key: ValueKey('study-remove-${e.id}'),
+                    icon: AppIcons.trash2,
+                    tooltip: l10n.studyRemoveExam,
+                    onPressed: () async {
+                      if (!await confirm(
+                        context,
+                        title: l10n.studyRemoveExam,
+                        message: e.title,
+                        confirmLabel: l10n.delete,
+                        destructive: true,
+                      )) {
+                        return;
+                      }
+                      if (context.mounted) await run(() => ref.read(studyPlanRepositoryProvider).deleteExam(e.id));
+                    },
+                  )
+                : null,
           ),
         if (plan.sessions.isNotEmpty) ...[
           const SizedBox(height: 24),
           Text(l10n.studySessions, style: text.titleSmall),
-          for (final s in plan.sessions.take(7))
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: UObjectRow(dense: true, title: Text('${when(s.startAt)} · ${s.title}')),
-            ),
+          const SizedBox(height: 12),
+          for (final (i, s) in plan.sessions.take(7).indexed)
+            UListRow(first: i == 0, dense: true, title: Text('${when(s.startAt)} · ${s.title}')),
         ],
         const SizedBox(height: 8),
         Wrap(

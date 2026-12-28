@@ -131,18 +131,12 @@ class UpdateReadyBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final show = ref.watch(appUpdatesProvider.select((s) => s.ready)) && ref.watch(outboxProvider.select((m) => m.isEmpty));
     final l10n = AppLocalizations.of(context);
-    // The same tree with and without it, so the pages below keep their state.
-    return Column(
-      children: [
-        if (!show)
-          const SizedBox.shrink()
-        else
-          SafeArea(
-            bottom: false,
-            child: UNotice(
+    return UNoticeDock(
+      notice: !show
+          ? null
+          : UNotice(
               key: const ValueKey('update-ready'),
               icon: AppIcons.refreshCw,
-              atPageTop: true,
               liveRegion: true,
               message: Text(l10n.updateReady),
               actions: [
@@ -160,11 +154,7 @@ class UpdateReadyBar extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
-        Expanded(
-          child: MediaQuery.removePadding(context: context, removeTop: show, child: child),
-        ),
-      ],
+      child: child,
     );
   }
 }

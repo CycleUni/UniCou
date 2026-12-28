@@ -103,17 +103,21 @@ class _ReviewSessionState extends ConsumerState<ReviewSession> {
           const SizedBox(height: 8),
         ],
         if (f == null && _error == null)
-          UButton(
-            key: const ValueKey('review-submit'),
-            onPressed: _picked.isEmpty ? null : _submit,
-            busy: _sending,
-            label: Text(l10n.studyCheck),
+          UWidePrimary(
+            child: UButton(
+              key: const ValueKey('review-submit'),
+              onPressed: _picked.isEmpty ? null : _submit,
+              busy: _sending,
+              label: Text(l10n.studyCheck),
+            ),
           )
         else
-          UButton(
-            key: const ValueKey('review-next'),
-            onPressed: _next,
-            label: Text(_index + 1 >= widget.items.length ? l10n.liveDone : l10n.studyNext),
+          UWidePrimary(
+            child: UButton(
+              key: const ValueKey('review-next'),
+              onPressed: _next,
+              label: Text(_index + 1 >= widget.items.length ? l10n.liveDone : l10n.studyNext),
+            ),
           ),
       ],
     );

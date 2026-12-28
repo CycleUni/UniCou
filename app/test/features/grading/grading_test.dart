@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/forms/form_card.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
@@ -376,5 +377,30 @@ void main() {
       await saveByKeys();
       expect(api.calls('PATCH', '/responses/r-s1/grade'), isEmpty);
     });
+  });
+
+  testWidgets('non-AI grading rows and auto source chip use check/clipboard icons, not sparkles', (tester) async {
+    final api = await staffApi({
+      'GET /activities/q1/responses': (o) async => json({
+        'source': 'd1',
+        'phase': 'closed',
+        'anonymous': false,
+        'results': [
+          gradeRow('r-choice', item: 'i1', user: 's2', name: '學生乙', options: ['i1a'], score: 5, graded: true),
+          gradeRow('r-manual', item: 'i2', user: 's2', name: '學生乙', score: 0, graded: true)..['graded_at'] = null,
+        ],
+        'next_cursor': null,
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/grading?user=s2', size: const Size(900, 1600));
+    expect(find.byIcon(AppIcons.sparkles), findsNothing);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('grade-row-r-choice')), matching: find.byIcon(AppIcons.checkCheck)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('grade-source-r-manual')), matching: find.byIcon(AppIcons.clipboardCheck)),
+      findsOneWidget,
+    );
   });
 }

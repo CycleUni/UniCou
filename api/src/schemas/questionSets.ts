@@ -146,6 +146,32 @@ export const questionSetDeleteItemsBody = z.strictObject({
 });
 
 const progress = 'qset.validation.progress';
+const practisedAt = z
+  .number(progress)
+  .int(progress)
+  .min(1, progress)
+  .refine((v) => v <= now() + DAY, progress);
+const count = z.number(progress).int(progress).max(POLICY.QUESTION_SET_ITEMS_MAX, progress);
+/** Compared as text in the stored history. */
+const sessionId = z.uuid(progress).toLowerCase();
+/** One finished round of practice (SDD §22.99). The client makes the id, so that sending it again does not count it twice. */
+const practiceSession = z
+  .strictObject(
+    {
+      id: sessionId,
+      at: practisedAt,
+      /** Questions with a result, and how many of them were right. */
+      scored: count.min(1, progress),
+      right: count.min(0, progress),
+      /** Only questions answered wrong before: its share of right answers says less. */
+      only_wrong: z.boolean(progress).default(false),
+    },
+    progress,
+  )
+  .refine((s) => s.right <= s.scored, progress);
+/** As stored; the server says where it came from. */
+export type PracticeRound = z.output<typeof practiceSession> & { via: 'app' | 'mcp' };
+
 export const questionSetProgressBody = z.strictObject({
   items: z
     .record(
@@ -154,17 +180,21 @@ export const questionSetProgressBody = z.strictObject({
         {
           last_correct: z.boolean(progress),
           wrong_count: z.number(progress).int(progress).min(0, progress).max(9999, progress),
-          at: z
-            .number(progress)
-            .int(progress)
-            .min(1, progress)
-            .refine((v) => v <= now() + DAY, progress),
+          at: practisedAt,
         },
         progress,
       ),
       progress,
     )
     .refine((m) => Object.keys(m).length <= POLICY.QUESTION_SET_ITEMS_MAX, progress),
+  /** Rounds to add to the history. */
+  sessions: z
+    .array(practiceSession, progress)
+    .max(POLICY.QUESTION_SET_ROUNDS_PER_SAVE, progress)
+    .refine((a) => new Set(a.map((s) => s.id)).size === a.length, progress)
+    .optional(),
+  /** Rounds to take out of it again: taking back what an AI tool recorded. */
+  forget_sessions: z.array(sessionId, progress).max(POLICY.QUESTION_SET_ROUNDS_PER_SAVE, progress).optional(),
 });
 
 export const addToCourseBody = z.strictObject({

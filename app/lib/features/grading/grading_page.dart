@@ -548,7 +548,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ],
       );
     }
-    if (a.text != null) return SelectableText(a.text!, key: ValueKey('grade-text-${r.responseId}'));
+    if (a.text != null) return USelectableText(a.text!, key: ValueKey('grade-text-${r.responseId}'));
     return Text(answerSummaryOrEmpty(l10n, a, item));
   }
 
@@ -571,7 +571,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           Row(
             children: [
               Icon(
-                manual ? (r.graded ? AppIcons.circleCheck : AppIcons.circleDashed) : AppIcons.sparkles,
+                manual ? (r.graded ? AppIcons.circleCheck : AppIcons.circleDashed) : AppIcons.checkCheck,
                 size: 18,
                 color: r.graded ? context.appColors.success : theme.colorScheme.outline,
               ),
@@ -589,7 +589,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
               if (manual && r.graded)
                 UChip(
                   key: ValueKey('grade-source-${r.responseId}'),
-                  icon: r.manual ? AppIcons.user : AppIcons.sparkles,
+                  icon: r.manual ? AppIcons.user : AppIcons.clipboardCheck,
                   label: r.manual ? l10n.gradingSourceManual : l10n.gradingSourceAuto,
                 ),
             ],

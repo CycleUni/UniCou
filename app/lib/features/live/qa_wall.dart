@@ -698,7 +698,7 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
                                 const SizedBox(width: 8),
                                 Text(
                                   '${q.votes}',
-                                  style: theme.textTheme.headlineSmall?.copyWith(
+                                  style: theme.textTheme.headlineSmall?.numerals.copyWith(
                                     fontWeight: FontWeight.w700,
                                     fontFeatures: const [FontFeature.tabularFigures()],
                                   ),

@@ -1025,6 +1025,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabActivities => '題目';
 
   @override
+  String get tabActivitiesStaff => '題目與考卷';
+
+  @override
   String get tabAttendance => '點名';
 
   @override
@@ -1052,7 +1055,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hubMyAttendance => '我的出席紀錄';
 
   @override
-  String get hubQuestionBank => '題目';
+  String get hubQuestionBank => '題目與考卷';
 
   @override
   String get hubRoster => '名單';
@@ -1103,7 +1106,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+  String get memberAddedNewAccount => '已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -1201,7 +1204,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String importPendingInvitations(int n) {
-    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+    return '其中 $n 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
   }
 
   @override
@@ -1743,7 +1746,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actMarkCorrect => '設為正確答案';
 
   @override
-  String get actOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';
+  String get actOptionsSingleHint => '點選圓圈標記正確答案（可不設正確答案）';
 
   @override
   String get actOptionsMultiHint => '勾選所有正確答案（可不設正確答案）';
@@ -1821,9 +1824,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actScheduleCancel => '取消排程';
 
   @override
-  String get actScheduleZone => '時間以台北時間（UTC+8）計。';
-
-  @override
   String get actScheduleTitle => '排程開放作答';
 
   @override
@@ -1865,7 +1865,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSaveAndPlay => '儲存並開放作答';
 
   @override
-  String get liveNoReady => '尚無可開放作答的題目。請至「題目」新增題目。';
+  String get liveNoReady => '尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。';
 
   @override
   String get liveStop => '停止作答';
@@ -2226,7 +2226,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwReupload => '重新上傳';
 
   @override
-  String get hwReuploadHint => '重新繳交後，將以本次的全部檔案取代前一次繳交的內容。';
+  String get hwReuploadHint => '重新繳交後，將以本次的全部檔案與連結取代前一次繳交的內容。';
 
   @override
   String get hwPastDue => '已超過繳交期限，無法再上傳';
@@ -2240,7 +2240,89 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get hwAddFile => '新增附件';
+  String get hwAdd => '新增';
+
+  @override
+  String get zoneTaipei => '台北';
+
+  @override
+  String get zoneHongKong => '香港';
+
+  @override
+  String get zoneShanghai => '上海';
+
+  @override
+  String get zoneTokyo => '東京';
+
+  @override
+  String get zoneSeoul => '首爾';
+
+  @override
+  String get zoneNewYork => '紐約';
+
+  @override
+  String get zoneSydney => '雪梨';
+
+  @override
+  String get zoneLondon => '倫敦';
+
+  @override
+  String zoneWithCourse(String time, String course) {
+    return '$time · 課程時間 $course';
+  }
+
+  @override
+  String zoneTimeIn(String time, String city) {
+    return '$time（$city）';
+  }
+
+  @override
+  String zoneCourseTime(Object time) {
+    return '課程時間 $time';
+  }
+
+  @override
+  String zoneNote(Object city) {
+    return '以你的時間顯示，課程時間以$city為準';
+  }
+
+  @override
+  String get hwAddFile => '檔案';
+
+  @override
+  String get hwAddLinkItem => '連結';
+
+  @override
+  String get hwAddLink => '新增連結';
+
+  @override
+  String get hwLinkLabel => '連結網址';
+
+  @override
+  String get hwLinkHelp => '例如雲端硬碟文件、影片或網站。請先確認老師有權限開啟。';
+
+  @override
+  String get hwLinkAdd => '加入';
+
+  @override
+  String get hwLinkOpen => '開啟連結';
+
+  @override
+  String get hwLinkOpenFailed => '無法開啟連結';
+
+  @override
+  String hwLinkCount(int count) {
+    return '$count 個連結';
+  }
+
+  @override
+  String get hwOpenSubmission => '開啟繳交內容';
+
+  @override
+  String get v_hw_validation_link => '請輸入以 https:// 開頭的完整網址';
+
+  @override
+  String get v_hw_validation_submissionCount => '請附上 1 到 10 個檔案或連結';
 
   @override
   String get hwSubmit => '繳交作業';
@@ -2255,11 +2337,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwStagedTag => '尚未繳交';
 
   @override
-  String get hwStagedHint => '檔案已上傳，尚未繳交。點選下方按鈕後才完成繳交。';
+  String get hwStagedHint => '以上內容尚未繳交。點選下方按鈕後才完成繳交。';
 
   @override
   String hwFilesLimit(int max) {
-    return '最多 $max 個檔案。選取全部檔案後，點選「繳交」即可一次送出全部檔案。';
+    return '檔案與連結合計最多 $max 個。全部加入後，點選「繳交」一次送出。';
   }
 
   @override
@@ -2336,6 +2418,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwUnreleaseConfirm => '取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？';
+
+  @override
+  String get hwReleaseGradeHidden => '目前學生看不到平時成績總分。若要開放，請到「統計」的平時成績，開啟「學生可查看」。';
 
   @override
   String get hwReleased => '成績已公布';
@@ -2800,7 +2885,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
+  String get taInvitedNewAccount => '已建立助教邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get taAlreadyMember => '此使用者已是本課程的助教';
@@ -2853,7 +2938,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attScheduleTime => '開放時間';
 
   @override
-  String get attScheduleTimezoneNote => '時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。';
+  String attScheduleTimezoneNote(Object city) {
+    return '日期和時間是課程所在地（$city）的時間；已經過去的時間不會建立。';
+  }
 
   @override
   String get attScheduleGpsHint => '以你現在的位置作為每一次點名的中心點，請在上課地點建立。';
@@ -3937,7 +4024,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String examTotalPoints(String points) {
-    return '總分 $points';
+    return '滿分 $points';
   }
 
   @override
@@ -5371,7 +5458,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
 
   @override
-  String get pulseButton => '30 秒脈衝';
+  String get pulseButton => '30 秒回饋';
 
   @override
   String pulseCollecting(int n) {
@@ -5455,7 +5542,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String pulseResultCount(int n) {
-    return '上一次脈衝 · $n 人回答';
+    return '上一次即時回饋 · $n 人回答';
   }
 
   @override
@@ -5467,7 +5554,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pulseHide => '收起';
 
   @override
-  String get err_feedback_errPulseOver => '這次脈衝已經結束';
+  String get err_feedback_errPulseOver => '這次即時回饋已經結束';
 
   @override
   String decisionThresholds(String version) {
@@ -7396,9 +7483,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examWindowMakeupLength => '補考長度（分鐘，最多 180）';
 
   @override
-  String get examWindowZone => '時間以台北時間（UTC+8）計';
-
-  @override
   String get examWindowReason => '原因';
 
   @override
@@ -9181,7 +9265,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepClass => '開第一堂課';
 
   @override
-  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目」出一題給學生作答。';
+  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目與考卷」出一題給學生作答。';
 
   @override
   String get onboardingStepExport => '匯出成績';
@@ -9233,7 +9317,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目與考卷」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生一定要安裝 App 嗎？';
@@ -9645,7 +9729,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteUpNext => '可開放作答的題目（點選後投影至螢幕，不會開放作答）';
 
   @override
-  String get remoteNothing => '尚無可開放作答的題目。請先於「題庫」新增題目，或於主控台建立快速題。';
+  String get remoteNothing => '尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於主控台建立快速題。';
 
   @override
   String get remoteConsoleOnly => '考試與互評請於主控台操作。';
@@ -11437,7 +11521,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseTermsLoadFailed => '無法載入學期選項。';
 
   @override
-  String get navQuestions => '題目';
+  String get navQuestions => '練習';
 
   @override
   String get questionsReview => '錯題複習';
@@ -11449,10 +11533,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qsetEmpty => '目前沒有題目集';
 
   @override
-  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
+  String get qsetEmptyHint => '自己出題，或匯入 Excel、CSV、QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。';
 
   @override
-  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
+  String get qsetEmptyHintTeacher => '自己出題，或匯入 Excel、CSV、QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。';
 
   @override
   String get qsetImport => '匯入題目';
@@ -11805,6 +11889,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetOpenBank => '前往課程題庫';
+
+  @override
+  String get qsetHistory => '練習紀錄';
+
+  @override
+  String qsetHistoryScore(int right, int scored, int percent) {
+    return '$right／$scored 題，$percent%';
+  }
+
+  @override
+  String get qsetHistoryOnlyWrong => '只練答錯的';
+
+  @override
+  String get qsetHistoryViaAi => '透過 AI 工具';
+
+  @override
+  String qsetHistoryAll(int n) {
+    return '顯示全部（$n）';
+  }
+
+  @override
+  String get qsetHistoryLess => '收合';
 
   @override
   String get qsetNoneMissed => '沒有答錯的題目';
@@ -12424,6 +12530,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importFromZuvio => '已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。';
 
   @override
+  String importNoNames(int n) {
+    return '有 $n 位沒有姓名，會先以 Email 開頭的文字顯示。可在檔案中補上姓名後重新匯入。';
+  }
+
+  @override
+  String importNoName(String name) {
+    return '沒有姓名，先顯示為「$name」';
+  }
+
+  @override
   String importUnclearNames(int n) {
     return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。';
   }
@@ -12984,7 +13100,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examReceiptAnswered => '已作答';
 
   @override
-  String get examReceiptTotalPoints => '總分';
+  String get examReceiptTotalPoints => '滿分';
 
   @override
   String get examReceiptEarlyScore => '目前得分';
@@ -13091,6 +13207,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveProjectorNewWindowBlocked => '瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次';
+
+  @override
+  String get actNewExam => '新增考卷';
+
+  @override
+  String get examShowKey => '顯示正解';
+
+  @override
+  String get examHideKey => '隱藏正解';
+
+  @override
+  String get qsetOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

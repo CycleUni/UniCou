@@ -136,7 +136,9 @@ class _Due extends ConsumerWidget {
                 Text(l10n.studyNextOn(dateText(l10n, taipeiTime(q.nextDueAt!))), style: text.bodyMedium),
               if (q.items.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                UButton(key: const ValueKey('study-start'), onPressed: () => onStart(q.items), label: Text(l10n.studyStart)),
+                UWidePrimary(
+                  child: UButton(key: const ValueKey('study-start'), onPressed: () => onStart(q.items), label: Text(l10n.studyStart)),
+                ),
               ],
             ],
           ),

@@ -389,7 +389,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
             Row(
               children: [
                 Expanded(
-                  child: SelectableText(
+                  child: USelectableText(
                     link,
                     key: const ValueKey('friends-my-link'),
                     maxLines: 1,
@@ -480,51 +480,49 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
             const SizedBox(height: 4),
             Text(l10n.friendsIncoming, style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
             const SizedBox(height: 8),
-            for (final f in s.incoming)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: UObjectRow(
-                  key: ValueKey('friend-incoming-${f.userId}'),
-                  leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
-                  title: Text(f.displayName),
-                  subtitle: f.username == null ? null : subtitleOf(f),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      UButton.quiet(
-                        key: ValueKey('friend-decline-${f.userId}'),
-                        onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
-                        label: Text(l10n.friendsDecline),
-                      ),
-                      UButton(
-                        key: ValueKey('friend-accept-${f.userId}'),
-                        onPressed: _busy ? null : () => _run(() => _repo.accept(f.userId)),
-                        label: Text(l10n.friendsAccept),
-                      ),
-                    ],
-                  ),
+            for (final (i, f) in s.incoming.indexed)
+              UListRow(
+                key: ValueKey('friend-incoming-${f.userId}'),
+                first: i == 0,
+                leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
+                title: Text(f.displayName),
+                subtitle: f.username == null ? null : subtitleOf(f),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    UButton.quiet(
+                      key: ValueKey('friend-decline-${f.userId}'),
+                      onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
+                      label: Text(l10n.friendsDecline),
+                    ),
+                    UButton(
+                      key: ValueKey('friend-accept-${f.userId}'),
+                      onPressed: _busy ? null : () => _run(() => _repo.accept(f.userId)),
+                      label: Text(l10n.friendsAccept),
+                    ),
+                  ],
                 ),
               ),
+            const SizedBox(height: 12),
           ],
           if (s != null && s.outgoing.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(l10n.friendsOutgoing, style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
             const SizedBox(height: 8),
-            for (final f in s.outgoing)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: UObjectRow(
-                  key: ValueKey('friend-outgoing-${f.userId}'),
-                  leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
-                  title: Text(f.displayName),
-                  subtitle: Text([if (f.username != null) '@${f.username}', l10n.friendsWaiting].join(' · ')),
-                  trailing: UButton.quiet(
-                    key: ValueKey('friend-cancel-${f.userId}'),
-                    onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
-                    label: Text(l10n.cancel),
-                  ),
+            for (final (i, f) in s.outgoing.indexed)
+              UListRow(
+                key: ValueKey('friend-outgoing-${f.userId}'),
+                first: i == 0,
+                leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
+                title: Text(f.displayName),
+                subtitle: Text([if (f.username != null) '@${f.username}', l10n.friendsWaiting].join(' · ')),
+                trailing: UButton.quiet(
+                  key: ValueKey('friend-cancel-${f.userId}'),
+                  onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
+                  label: Text(l10n.cancel),
                 ),
               ),
+            const SizedBox(height: 12),
           ],
           const SizedBox(height: 4),
           Text(l10n.friendsList, style: theme.textTheme.titleSmall),
@@ -535,27 +533,27 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(l10n.friendsNone, style: theme.textTheme.bodyMedium),
             ),
-          for (final f in s?.friends ?? const <Friend>[])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: UObjectRow(
-                key: ValueKey('friend-row-${f.userId}'),
-                leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
-                title: Text(f.displayName),
-                subtitle: f.username == null ? null : subtitleOf(f),
-                trailing: UIconButton(
-                  key: ValueKey('friend-remove-${f.userId}'),
-                  tooltip: l10n.friendsRemove,
-                  icon: AppIcons.userMinus,
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final container = ProviderScope.containerOf(context, listen: false);
-                          if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(f.displayName))) return;
-                          await _run(() => _repo.remove(f.userId));
-                          container.invalidate(friendTimetableProvider(f.userId));
-                        },
-                ),
+          for (final (i, f) in (s?.friends ?? const <Friend>[]).indexed)
+            UListRow(
+              key: ValueKey('friend-row-${f.userId}'),
+              first: i == 0,
+              leading: PersonAvatar(id: f.userId, name: f.displayName, photo: f.avatarUrl, radius: 18),
+              title: Text(f.displayName),
+              subtitle: f.username == null ? null : subtitleOf(f),
+              trailing: UIconButton(
+                key: ValueKey('friend-remove-${f.userId}'),
+                tooltip: l10n.friendsRemove,
+                icon: AppIcons.userMinus,
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final container = ProviderScope.containerOf(context, listen: false);
+                        if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(f.displayName))) {
+                          return;
+                        }
+                        await _run(() => _repo.remove(f.userId));
+                        container.invalidate(friendTimetableProvider(f.userId));
+                      },
               ),
             ),
         ],

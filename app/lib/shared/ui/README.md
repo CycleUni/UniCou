@@ -10,7 +10,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 
 | Instead of | Use | Notes |
 | --- | --- | --- |
-| `Scaffold` + `AppBar` | `UPage(title:, actions:, leading:, body:, bottomBar:, headerBottom:)` | big serif title that folds into a slim running head on scroll; `largeTitle: false` for the slim head only; `topBar:` takes a whole `UTopBar`; pages of the bottom bar scroll on behind it, so their scroll views add `MediaQuery.paddingOf(context).bottom` after the last item |
+| `Scaffold` + `AppBar` | `UPage(title:, actions:, leading:, body:, bottomBar:, headerBottom:)` | big serif title that folds into a slim running head on scroll; `foldTitle: false` keeps it open; `largeTitle: false` for the slim head only; `topBar:` takes a whole `UTopBar`; pages of the bottom bar scroll on behind it, so their scroll views add `MediaQuery.paddingOf(context).bottom` after the last item |
 | `AppBar` alone | `UTopBar(title:, actions:, leading:, automaticallyImplyLeading:)` | back button is automatic when the route can pop |
 | `BackButton` / `CloseButton` | `UBackButton` / `UCloseButton` | |
 | `FilledButton` | `UButton(onPressed:, label: Text(..), icon:, busy:, expand:)` | `label:` is a widget; `.icon` constructors → `icon:` |
@@ -22,7 +22,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, boxed:, dense:, …)` | still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
 | `InputDecorator` with a decoration | `InputDecorator(decoration: uFieldDecoration(context, label: …))` | |
 | `DropdownButtonFormField` | `USelect<T>(value:, options: [USelectOption(v, 'label', short: '…')], onChanged:, label:)` | opens a menu; tests tap the field then `find.text('label').last` |
-| `showDialog` + `AlertDialog` | `showUDialog(context:, builder: (_) => UDialog(title:, content:, actions:, scrollable:))` | `confirm()` in `shared/widgets/confirm_dialog.dart` for yes/no |
+| `showDialog` + `AlertDialog` | `showUDialog(context:, builder: (_) => UDialog(title:, titleAction:, content:, actions:, scrollable:))` | `confirm()` in `shared/widgets/confirm_dialog.dart` for yes/no; deleting what is being edited is a `titleAction` that asks first, never a button beside Cancel |
 | `showModalBottomSheet` | `showUSheet(context:, builder:)` | |
 | `showDatePicker` / `showTimePicker` | `showUDatePicker(...)` / `showUTimePicker(context:, initialTime:)` | keys: `date-day-N`, `date-ok`, `time-ok` |
 | `ScaffoldMessenger…showSnackBar(SnackBar(…))` | `showToast(context, 'text', actionLabel:, onAction:)` | across an `await`: `final toast = UToaster.of(context); await …; toast.show('…');` |
@@ -31,6 +31,8 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `Switch` / `Checkbox` | `USwitch` / `UCheckbox` | |
 | `ExpansionTile` | `UExpander(title:, children:)` | |
 | a coloured strip or box that tells something | `UNotice(kind:, icon:, message:, detail:, actions:, onTap:, onClose:, atPageTop:)` | rounded card; `atPageTop: true` above the page's own content (it brings its margins). Something that goes away by itself is a toast, which draws the same card |
+| a notice the reader may close | `UNoticeDock(notice: UNotice(…) or null, child: page)` | at the bottom of the page, in the right-hand corner from `medium` up (toasts too); takes its own room, so it covers nothing. What only the state of the page ends stays `atPageTop` |
+| a list the reader looks through | `UListRow(first: i == 0, title:, subtitle:, leading:, trailing:, onTap:)` | hairlines, no card and no gap between rows; see "Which surface" |
 | `Card` | `UCard(child:, onTap:, padding:, margin:)` | margin defaults to zero (Card's was 4) |
 | `Chip` / `FilterChip` / `ChoiceChip` / `ActionChip` | `UChip(label: 'text', selected:, onSelected:, icon:)` or `PaperTag` for a static label | `label:` is a `String` |
 | `SegmentedButton` | `USegmented<T>(segments: [USegment(value:, label:, icon:)], selected:, onChanged:)` | single choice |
@@ -45,7 +47,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | a page's `Center` + `ConstrainedBox` | `PageColumn(child:)` (`maxWidth:` `list`, `wide` or `form`) | `shared/widgets/page_column.dart`: navigation, buttons and content share one column's edges on a wide window |
 | `CircularProgressIndicator` | `USpinner()` / `ULoading()` (centred) | |
 | `LinearProgressIndicator` | `UProgressBar(value:)` | |
-| `RefreshIndicator` | `URefresh(onRefresh:, child:)` | |
+| `RefreshIndicator` | `URefresh(onRefresh:, child:)` | the line is drawn right under the title of the nearest `UPage` head, above its `headerBottom` (at the top of the list without one); pages do not position it |
 | `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
 | `Badge` | `UBadge(count:, dot:)` | |
 | `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | |
@@ -53,3 +55,16 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | a hand-painted selected/hover row ground | `UInsetGround(states:, selected:, child:)` | the inset rounded accent-soft ground behind `URow`, menu rows and hub entries; `inset:`/`radius:`/`focusStyle:` for nested surfaces |
 | Material `Icons.*` | `AppIcons.*` (`lib/core/theme/app_icons.dart`, Lucide line icons) | add a glyph there when a page needs a new one |
 | `Divider` / `VerticalDivider` | `RuleDivider(height: 16)` / `RuleDivider(vertical: true)` | `Divider()` took 16 px; pass `height:` to keep spacing |
+
+## Which surface
+
+Different kinds of content look different. A page where everything is a card gives nothing more weight than the rest.
+
+| Content | Use |
+| --- | --- |
+| Something to act on now, or one object that stands by itself (a running activity, a notice, a form block) | `UObjectCard` / `UObjectRow` |
+| Entries of the same kind to look through (assignments, roster, notifications) | `UListRow`, with `SkeletonList(ruled: true)` while it loads |
+| Results to read (rates, scores, totals) | `UFigureBlock` |
+| Settings and menu entries | `URow` |
+
+A page's one primary button goes in `UWidePrimary`: the full width of a phone, at most 360 px on wider windows.

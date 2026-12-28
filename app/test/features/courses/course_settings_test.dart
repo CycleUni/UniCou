@@ -10,7 +10,7 @@ void main() {
   testWidgets('staff see every tab', (tester) async {
     final staff = await signedInApi(courseRoutes());
     await bootApp(tester, staff, location: '/courses/c1', size: const Size(1280, 800), settle: false);
-    for (final t in ['即時', '題目', '點名', '作業', '名單', '統計', '設定']) {
+    for (final t in ['即時', '題目與考卷', '點名', '作業', '名單', '統計', '設定']) {
       expect(find.text(t), findsWidgets);
     }
   });

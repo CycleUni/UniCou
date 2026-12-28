@@ -1040,6 +1040,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabActivities => 'Questions';
 
   @override
+  String get tabActivitiesStaff => 'Questions & exams';
+
+  @override
   String get tabAttendance => 'Attendance';
 
   @override
@@ -1067,7 +1070,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubMyAttendance => 'My attendance';
 
   @override
-  String get hubQuestionBank => 'Questions';
+  String get hubQuestionBank => 'Questions & exams';
 
   @override
   String get hubRoster => 'Roster';
@@ -1119,7 +1122,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memberAddedNewAccount =>
-      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
+      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.';
 
   @override
   String get memberAlreadyIn => 'This student is already in the course';
@@ -1225,7 +1228,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String importPendingInvitations(int n) {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations created', one: '1 invitation created');
-    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster.';
+    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.';
   }
 
   @override
@@ -1779,7 +1782,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actMarkCorrect => 'Mark as correct';
 
   @override
-  String get actOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';
+  String get actOptionsSingleHint => 'Select the circle to mark the correct answer (optional)';
 
   @override
   String get actOptionsMultiHint => 'Tick every correct answer (optional)';
@@ -1862,9 +1865,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actScheduleCancel => 'Cancel schedule';
 
   @override
-  String get actScheduleZone => 'Times are Taipei time (UTC+8).';
-
-  @override
   String get actScheduleTitle => 'Schedule opening';
 
   @override
@@ -1906,7 +1906,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveSaveAndPlay => 'Save and open for responses';
 
   @override
-  String get liveNoReady => 'There are no questions ready to open. Add questions under \"Questions\".';
+  String get liveNoReady => 'There are no questions ready to open. Add questions in Questions & exams (on phones, under Manage).';
 
   @override
   String get liveStop => 'Stop';
@@ -2270,7 +2270,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwReupload => 'Upload again';
 
   @override
-  String get hwReuploadHint => 'Submitting again replaces the previous submission with these files';
+  String get hwReuploadHint => 'Submitting again replaces the previous submission with these files and links';
 
   @override
   String get hwPastDue => 'The deadline has passed; uploads are closed';
@@ -2285,7 +2285,90 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get hwAddFile => 'Add file';
+  String get hwAdd => 'Add';
+
+  @override
+  String get zoneTaipei => 'Taipei';
+
+  @override
+  String get zoneHongKong => 'Hong Kong';
+
+  @override
+  String get zoneShanghai => 'Shanghai';
+
+  @override
+  String get zoneTokyo => 'Tokyo';
+
+  @override
+  String get zoneSeoul => 'Seoul';
+
+  @override
+  String get zoneNewYork => 'New York';
+
+  @override
+  String get zoneSydney => 'Sydney';
+
+  @override
+  String get zoneLondon => 'London';
+
+  @override
+  String zoneWithCourse(String time, String course) {
+    return '$time · course time $course';
+  }
+
+  @override
+  String zoneTimeIn(String time, String city) {
+    return '$time ($city)';
+  }
+
+  @override
+  String zoneCourseTime(Object time) {
+    return 'Course time $time';
+  }
+
+  @override
+  String zoneNote(Object city) {
+    return 'Shown in your time; the course runs on $city time';
+  }
+
+  @override
+  String get hwAddFile => 'File';
+
+  @override
+  String get hwAddLinkItem => 'Link';
+
+  @override
+  String get hwAddLink => 'Add link';
+
+  @override
+  String get hwLinkLabel => 'Link address';
+
+  @override
+  String get hwLinkHelp => 'For example a shared document, a video or a website. Make sure your teacher may open it.';
+
+  @override
+  String get hwLinkAdd => 'Add';
+
+  @override
+  String get hwLinkOpen => 'Open link';
+
+  @override
+  String get hwLinkOpenFailed => 'The link could not be opened';
+
+  @override
+  String hwLinkCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count links', one: '1 link');
+    return '$_temp0';
+  }
+
+  @override
+  String get hwOpenSubmission => 'Open what was handed in';
+
+  @override
+  String get v_hw_validation_link => 'Enter a full address that starts with https://';
+
+  @override
+  String get v_hw_validation_submissionCount => 'Attach 1 to 10 files or links';
 
   @override
   String get hwSubmit => 'Submit assignment';
@@ -2300,11 +2383,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwStagedTag => 'Not yet submitted';
 
   @override
-  String get hwStagedHint => 'Files uploaded but not yet submitted. Select the button below to complete submission.';
+  String get hwStagedHint => 'The items above are not submitted yet. Select the button below to complete submission.';
 
   @override
   String hwFilesLimit(int max) {
-    return 'Up to $max files; add all of them, then press Submit once';
+    return 'Up to $max files and links together; add all of them, then press Submit once';
   }
 
   @override
@@ -2390,6 +2473,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hwUnreleaseConfirm =>
       'Students will no longer see their score and feedback, and this assignment will not count in the course grade for now. Hide them?';
+
+  @override
+  String get hwReleaseGradeHidden =>
+      'Students cannot see their course grade yet. To show it, open the course grade under Statistics and turn on “Visible to students”.';
 
   @override
   String get hwReleased => 'Grades released';
@@ -2868,7 +2955,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taInvitedNewAccount =>
-      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
+      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster. UniCou sends no email, so let them know yourself.';
 
   @override
   String get taAlreadyMember => 'This user is already a TA in this course';
@@ -2921,7 +3008,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attScheduleTime => 'Opens at';
 
   @override
-  String get attScheduleTimezoneNote => 'Times are Taiwan time (Asia/Taipei); times already past are skipped.';
+  String attScheduleTimezoneNote(Object city) {
+    return 'Dates and times are those of the course ($city); times already past are skipped.';
+  }
 
   @override
   String get attScheduleGpsHint => 'Your current position becomes the center of every sheet: create it in the classroom.';
@@ -4043,7 +4132,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examTotalPoints(String points) {
-    return 'Total $points';
+    return 'Full marks $points';
   }
 
   @override
@@ -5525,7 +5614,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
-  String get pulseButton => '30s pulse';
+  String get pulseButton => '30s feedback';
 
   @override
   String pulseCollecting(int n) {
@@ -5609,7 +5698,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pulseResultCount(int n) {
-    return 'Last pulse · $n answered';
+    return 'Last quick feedback · $n answered';
   }
 
   @override
@@ -5621,7 +5710,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pulseHide => 'Hide';
 
   @override
-  String get err_feedback_errPulseOver => 'This pulse is over';
+  String get err_feedback_errPulseOver => 'This quick feedback has ended';
 
   @override
   String decisionThresholds(String version) {
@@ -7599,9 +7688,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examWindowMakeupLength => 'Length (minutes, at most 180)';
 
   @override
-  String get examWindowZone => 'Times are Taipei time (UTC+8)';
-
-  @override
   String get examWindowReason => 'Reason';
 
   @override
@@ -9487,7 +9573,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStepClass => 'Run your first class';
 
   @override
-  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions.';
+  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions & exams.';
 
   @override
   String get onboardingStepExport => 'Export grades';
@@ -11832,7 +11918,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseTermsLoadFailed => 'Could not load the term choices.';
 
   @override
-  String get navQuestions => 'Questions';
+  String get navQuestions => 'Practice';
 
   @override
   String get questionsReview => 'Review missed';
@@ -11844,11 +11930,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qsetEmpty => 'No question sets yet';
 
   @override
-  String get qsetEmptyHint => 'Import an Excel, CSV or QTI file to practice here. Only you can see your sets unless you share them.';
+  String get qsetEmptyHint =>
+      'Write your own questions or import an Excel, CSV or QTI file to practice here. Only you can see your sets unless you share them.';
 
   @override
   String get qsetEmptyHintTeacher =>
-      'Import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets unless you share them.';
+      'Write your own questions or import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets unless you share them.';
 
   @override
   String get qsetImport => 'Import questions';
@@ -12210,6 +12297,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetOpenBank => 'Open the question bank';
+
+  @override
+  String get qsetHistory => 'Practice history';
+
+  @override
+  String qsetHistoryScore(int right, int scored, int percent) {
+    return '$right of $scored right, $percent%';
+  }
+
+  @override
+  String get qsetHistoryOnlyWrong => 'Missed questions only';
+
+  @override
+  String get qsetHistoryViaAi => 'With an AI tool';
+
+  @override
+  String qsetHistoryAll(int n) {
+    return 'Show all ($n)';
+  }
+
+  @override
+  String get qsetHistoryLess => 'Show fewer';
 
   @override
   String get qsetNoneMissed => 'No missed questions';
@@ -12699,10 +12808,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiDidFeedbackReset => 'Class feedback cleared';
 
   @override
-  String get aiDidPulse => '30-second pulse started';
+  String get aiDidPulse => '30-second quick feedback started';
 
   @override
-  String get aiDidPulseEnd => 'Pulse ended early';
+  String get aiDidPulseEnd => 'Quick feedback ended early';
 
   @override
   String get aiDidQa => 'Q&A wall';
@@ -12841,6 +12950,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importFromZuvio =>
       'Student IDs and names were read from Zuvio\'s attendance file; school email addresses and attendance records are not imported.';
+
+  @override
+  String importNoNames(int n) {
+    return '$n students have no name and will be shown by the start of their email. Add the names to the file and import it again.';
+  }
+
+  @override
+  String importNoName(String name) {
+    return 'No name; shown as “$name” for now';
+  }
 
   @override
   String importUnclearNames(int n) {
@@ -13447,7 +13566,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examReceiptAnswered => 'Answered';
 
   @override
-  String get examReceiptTotalPoints => 'Total points';
+  String get examReceiptTotalPoints => 'Full marks';
 
   @override
   String get examReceiptEarlyScore => 'Score so far';
@@ -13563,4 +13682,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveProjectorNewWindowBlocked => 'The browser blocked the new window. Allow pop-ups for this site and try again';
+
+  @override
+  String get actNewExam => 'New exam';
+
+  @override
+  String get examShowKey => 'Show answer key';
+
+  @override
+  String get examHideKey => 'Hide answer key';
+
+  @override
+  String get qsetOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';
 }

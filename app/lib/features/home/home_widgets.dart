@@ -11,6 +11,8 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../courses/course_form_dialog.dart';
+import '../courses/courses_repository.dart';
 
 /// Space between home sections.
 const homeSectionGap = 24.0;
@@ -100,9 +102,18 @@ class HomeAllClear extends ConsumerWidget {
   const HomeAllClear({super.key, required this.onOpenTimetable});
   final VoidCallback onOpenTimetable;
 
+  Future<void> _createCourse(BuildContext context, WidgetRef ref) async {
+    final created = await showCourseFormDialog(context);
+    if (created == null || !context.mounted) return;
+    ref.invalidate(coursesProvider);
+    context.go(Routes.courseSetup(created.id));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(authStateProvider);
+    // Like joining, whatever courses there are: looking at the course list here would ask the server for it.
+    final canCreate = me is SignedIn && me.canCreateCourses;
     final canJoin = me is SignedIn && me.canJoinCourses;
     final theme = Theme.of(context);
     final c = context.appColors;
@@ -127,13 +138,27 @@ class HomeAllClear extends ConsumerWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (canJoin)
+              if (canCreate)
                 UButton(
-                  key: const ValueKey('home-join-course'),
-                  onPressed: () => context.go(Routes.joinCourse),
-                  icon: AppIcons.keyRound,
-                  label: Text(l10n.courseJoin),
+                  key: const ValueKey('home-create-course'),
+                  onPressed: () => _createCourse(context, ref),
+                  icon: AppIcons.plus,
+                  label: Text(l10n.courseCreate),
                 ),
+              if (canJoin)
+                canCreate
+                    ? UButton.secondary(
+                        key: const ValueKey('home-join-course'),
+                        onPressed: () => context.go(Routes.joinCourse),
+                        icon: AppIcons.keyRound,
+                        label: Text(l10n.courseJoin),
+                      )
+                    : UButton(
+                        key: const ValueKey('home-join-course'),
+                        onPressed: () => context.go(Routes.joinCourse),
+                        icon: AppIcons.keyRound,
+                        label: Text(l10n.courseJoin),
+                      ),
               UButton.secondary(onPressed: onOpenTimetable, icon: AppIcons.calendarDays, label: Text(l10n.homeOpenTimetable)),
             ],
           ),

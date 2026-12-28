@@ -1314,6 +1314,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 ExamTimingFields(
                   settings: _exam,
                   durationSec: _durationSec,
+                  zone: ref.watch(courseZoneProvider(widget.courseId)),
                   enabled: editable,
                   latestEndError: _latestEndPast || ErrorCodeMapper.fieldError(l10n, _error, 'exam.latest_end_at') != null
                       ? l10n.examSetLatestEndPast

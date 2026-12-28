@@ -43,7 +43,7 @@ void main() {
     expect(aiChangeLines(zh, c, periods: PeriodTable.builtin), ['星期：週一 → 週三', '開始節次：第1節 → 第3節', '教室：（空白） → A101', '內容：是 → 否']);
     // A course's table is not known here: only counted.
     expect(aiChangeLines(zh, c)[1], '開始節次：第 1 個節次 → 第 3 個節次');
-    final due = DateTime(2026, 12, 24, 9, 5).millisecondsSinceEpoch;
+    final due = DateTime.utc(2026, 12, 24, 1, 5).millisecondsSinceEpoch;
     expect(
       aiChangeLines(
         zh,

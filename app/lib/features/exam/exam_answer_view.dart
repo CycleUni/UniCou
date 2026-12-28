@@ -16,6 +16,7 @@ import '../../core/platform/device_id.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/math/math_text.dart';
@@ -31,8 +32,8 @@ import '../activities/activity_models.dart';
 import '../activities/image_upload_field.dart';
 import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
-import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
 import '../question_types/hotspot.dart';
@@ -1588,6 +1589,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
     // My score moved (a grade, a correction, the results shown): the server hints only once I may see scores (docs/02-SDD.md 9.4.5).
@@ -1789,6 +1791,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                         if (handedIn)
                           _receipt(
                             context,
+                            zone: zone,
                             review: review,
                             open: open,
                             results: !showResult && !endedForMe && !pendingMakeup,
@@ -1840,7 +1843,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                               child: Text(l10n.outboxSending, key: const ValueKey('exam-sending'), textAlign: TextAlign.center),
                             ),
                           ),
-                        if (pendingMakeup) _makeupCard(context, makeupStartsAt),
+                        if (pendingMakeup) _makeupCard(context, zone, makeupStartsAt),
                         if (endedForMe && !_busy && !pending) _timeUpCard(context, handedIn: handedIn, review: review),
                         if (_restored && canEdit && !reviewing)
                           Padding(
@@ -1926,12 +1929,15 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                               onQuestion: _busy ? null : _goToQuestion,
                               message: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [notice, ?offline]),
                               handIn: UKeepClear(
-                                child: UButton(
-                                  key: const ValueKey('exam-hand-in'),
-                                  busy: _busy,
-                                  // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
-                                  onPressed: _submit,
-                                  label: Text(pending ? l10n.outboxRetryNow : l10n.examSubmit),
+                                child: UWidePrimary(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: UButton(
+                                    key: const ValueKey('exam-hand-in'),
+                                    busy: _busy,
+                                    // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
+                                    onPressed: _submit,
+                                    label: Text(pending ? l10n.outboxRetryNow : l10n.examSubmit),
+                                  ),
                                 ),
                               ),
                             )
@@ -1960,7 +1966,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   /// [open]: others may still be writing. [results]: when they come is not said elsewhere on the page. [early]: the
   /// published score is not there yet.
-  Widget _receipt(BuildContext context, {required String review, required bool open, required bool results, required bool early}) {
+  Widget _receipt(
+    BuildContext context, {
+    required CourseZone zone,
+    required String review,
+    required bool open,
+    required bool results,
+    required bool early,
+  }) {
     final l10n = AppLocalizations.of(context);
     final a = _exam!;
     final at = _submission?.submittedAt;
@@ -1974,7 +1987,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       heading: l10n.examStatusSubmitted,
       examTitle: a.title,
       rows: [
-        if (at != null) (label: l10n.examReceiptSubmittedAt, value: clockTime(at)),
+        if (at != null) (label: l10n.examReceiptSubmittedAt, value: zone.withCourse(l10n, at, zone.clockSeconds(at))),
         if (showCount) (label: l10n.examReceiptAnswered, value: '$answered / ${items.length}'),
         if (!showCount && totalQuestions > 0) (label: l10n.examEntryQuestions, value: '$totalQuestions'),
         if (a.totalPoints != null)
@@ -2017,7 +2030,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         children: [
           Text(l10n.examMyScore, style: text.labelLarge?.copyWith(color: c.muted)),
           const SizedBox(height: AppSpacing.xs),
-          Text(examScoreOf(l10n, sub.totalScore, a.totalPoints), key: const ValueKey('exam-total-score'), style: text.headlineMedium),
+          Text(
+            examScoreOf(l10n, sub.totalScore, a.totalPoints),
+            key: const ValueKey('exam-total-score'),
+            style: text.headlineMedium?.numerals,
+          ),
           if (review != 'score') ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -2052,11 +2069,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 if (_minVersion != null)
                   Text(l10n.appUpdateMinVersion(_minVersion!), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 12),
-                UButton(
-                  key: const ValueKey('exam-update-show'),
-                  onPressed: () => showAppUpdateDialog(context, ref, minVersion: _minVersion),
-                  icon: AppIcons.download,
-                  label: Text(l10n.appUpdateShow),
+                UWidePrimary(
+                  alignment: Alignment.center,
+                  child: UButton(
+                    key: const ValueKey('exam-update-show'),
+                    onPressed: () => showAppUpdateDialog(context, ref, minVersion: _minVersion),
+                    icon: AppIcons.download,
+                    label: Text(l10n.appUpdateShow),
+                  ),
                 ),
               ],
             ),
@@ -2067,7 +2087,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   }
 
   /// T-EXAM-14: my make-up has not begun — when it does (no paper, no countdown before then).
-  Widget _makeupCard(BuildContext context, int startsAt) {
+  Widget _makeupCard(BuildContext context, CourseZone zone, int startsAt) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return UCard(
@@ -2085,7 +2105,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(l10n.examMakeupStartsAt(taipeiText(startsAt)), key: const ValueKey('exam-makeup-starts')),
+          Text(l10n.examMakeupStartsAt(zone.text(l10n, startsAt)), key: const ValueKey('exam-makeup-starts')),
           const SizedBox(height: 4),
           Text(l10n.examMakeupHint, style: theme.textTheme.bodyMedium),
         ],
@@ -2138,16 +2158,19 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         children: [
           ExamMonitorNotice(fullscreen: fullscreen),
           const SizedBox(height: 12),
-          UButton(
-            key: const ValueKey('exam-monitor-accept'),
-            onPressed: () {
-              if (fullscreen && !ref.read(examOnlySessionProvider)) unawaited(ref.read(examBrowserProvider)?.enter());
-              final who = '$_userId:$runNo';
-              setState(() => _acked = who);
-              unawaited(ref.read(examMonitorStoreProvider).acknowledge(_aid, _userId, runNo));
-            },
-            icon: AppIcons.chevronRight,
-            label: Text(l10n.examMonitorGateAccept),
+          UWidePrimary(
+            alignment: AlignmentDirectional.centerStart,
+            child: UButton(
+              key: const ValueKey('exam-monitor-accept'),
+              onPressed: () {
+                if (fullscreen && !ref.read(examOnlySessionProvider)) unawaited(ref.read(examBrowserProvider)?.enter());
+                final who = '$_userId:$runNo';
+                setState(() => _acked = who);
+                unawaited(ref.read(examMonitorStoreProvider).acknowledge(_aid, _userId, runNo));
+              },
+              icon: AppIcons.chevronRight,
+              label: Text(l10n.examMonitorGateAccept),
+            ),
           ),
         ],
       ),

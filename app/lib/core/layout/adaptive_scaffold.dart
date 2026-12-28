@@ -226,23 +226,10 @@ class DesktopSidebar extends StatelessWidget {
               if (showBrand)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
-                  child: Row(
-                    children: [
-                      const UniCouMark(size: 32),
-                      const SizedBox(width: 10),
-                      // The wordmark keeps its serif face, independent of the sans title ladder:
-                      // it used to borrow titleLarge, so retitling that rung silently rebranded it.
-                      // Large text: the wordmark fills the sidebar and no more.
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'UniCou',
-                            style: AppTypography.serifStyle(18, p.ink, height: 1.35).copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                    ],
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: UniCouLogo(markSize: 32),
                   ),
                 ),
               for (var i = 0; i < destinations.length; i++)

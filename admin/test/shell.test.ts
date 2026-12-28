@@ -67,19 +67,63 @@ describe('bootstrap(): the counts in the menu', () => {
   });
 });
 
-describe('bootstrap(): the folded menu of a narrow window', () => {
-  it('opens and closes from its button, and Escape closes it and returns the focus', async () => {
-    document.body.innerHTML = '<button id="menu-toggle" aria-expanded="false" aria-controls="menu"></button><nav id="menu"></nav><main></main>';
-    cachedGet.mockResolvedValue({ id: 'a', role: 'admin', admin_scope: 'platform', display_name: 'A', school: null });
-    await bootstrap({ counts: false });
-    const button = document.getElementById('menu-toggle') as HTMLButtonElement;
-    button.click();
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(button);
-    button.click();
-    button.click();
-    expect(button.getAttribute('aria-expanded')).toBe('false');
+describe('grouped and responsive navigation', () => {
+  const navHtml = `
+    <nav aria-label="主選單" class="main-nav">
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-panel">
+        <span class="nav-toggle-page">使用者</span>
+        <span class="count" data-count="total-pending" hidden></span>
+      </button>
+      <div id="nav-panel" class="nav-panel">
+        <a href="/">總覽</a>
+        <div class="nav-group" id="g-review">
+          <span class="nav-group-label">審核</span>
+          <a href="/teachers/">教師審核<span class="count" data-count="pending-teachers" hidden></span></a>
+          <a href="/reports/" data-platform-only hidden>檢舉<span class="count" data-count="open-reports" hidden></span></a>
+        </div>
+        <div class="nav-group" id="g-platform">
+          <span class="nav-group-label">平台專用</span>
+          <a href="/site-notice/" data-platform-only hidden>全站公告</a>
+          <a href="/audit/" data-platform-only hidden>稽核</a>
+        </div>
+      </div>
+    </nav>
+    <main></main>
+  `;
+
+  it('hides groups whose items are all hidden and keeps partially visible groups', async () => {
+    document.body.innerHTML = navHtml;
+    cachedGet.mockImplementation(async (path: string) =>
+      path === '/me'
+        ? { id: 'a', role: 'admin', admin_scope: 'school', display_name: 'A', school: { id: 's', name: 'S' } }
+        : { pending_teachers: 2, open_reports: null },
+    );
+    await bootstrap();
+    await Promise.resolve();
+    expect(document.getElementById('g-review')!.hidden).toBe(false);
+    expect(document.getElementById('g-platform')!.hidden).toBe(true);
+    const total = document.querySelector<HTMLElement>('[data-count="total-pending"]')!;
+    expect(total.hidden).toBe(false);
+    expect(total.textContent).toBe('2');
+  });
+
+  it('sums pending counts into total-pending and toggles the mobile menu with Escape', async () => {
+    document.body.innerHTML = navHtml;
+    cachedGet.mockImplementation(async (path: string) =>
+      path === '/me' ? { id: 'a', role: 'admin', admin_scope: 'platform', display_name: 'A' } : { pending_teachers: 3, open_reports: 4 },
+    );
+    await bootstrap();
+    await Promise.resolve();
+    expect(document.getElementById('g-platform')!.hidden).toBe(false);
+    const total = document.querySelector<HTMLElement>('[data-count="total-pending"]')!;
+    expect(total.hidden).toBe(false);
+    expect(total.textContent).toBe('7');
+
+    const toggle = document.querySelector<HTMLButtonElement>('.nav-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    document.querySelector('nav')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
   });
 });

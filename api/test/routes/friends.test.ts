@@ -235,8 +235,9 @@ describe('timetables and privacy', () => {
 
     const res = await call('GET', `/me/friends/${b.u.id}/timetable`, { headers: a.h });
     expect(res.status).toBe(200);
-    const tt = await res.json<{ courses: { id: string; meetings: unknown[] }[]; entries: { title: string }[] }>();
+    const tt = await res.json<{ courses: { id: string; region: string | null; meetings: unknown[] }[]; entries: { title: string }[] }>();
     expect(tt.courses.map((x) => x.id)).toEqual([cid]);
+    expect(tt.courses[0]).toHaveProperty('region', null); // the clock of its times; none said: Taiwan's
     expect(tt.courses[0]?.meetings).toHaveLength(1);
     expect(tt.entries.map((e) => e.title)).toEqual(['社團']);
     expect(JSON.stringify(tt)).not.toContain('join_code');

@@ -51,9 +51,22 @@ class HomeLive {
   final bool done;
 
   bool get isAttendance => kind == 'attendance';
+
+  HomeLive copyWith({bool? done}) => HomeLive(
+    courseId: courseId,
+    courseTitle: courseTitle,
+    kind: kind,
+    id: id,
+    title: title,
+    role: role,
+    activityKind: activityKind,
+    openedAt: openedAt,
+    endsAt: endsAt,
+    done: done ?? this.done,
+  );
 }
 
-/// `GET /me/home` today row: one of today's meetings (Asia/Taipei).
+/// `GET /me/home` today row: one of today's meetings (Asia/Taipei; on the device's clock once homeOnOwnClock made it).
 class HomeToday {
   const HomeToday({
     required this.courseId,
@@ -67,6 +80,7 @@ class HomeToday {
     this.toLabel = '',
     this.location,
     this.personal = false,
+    this.moved = false,
   });
 
   factory HomeToday.fromJson(Map<String, dynamic> j) => HomeToday(
@@ -90,7 +104,10 @@ class HomeToday {
   /// A class the user added to their own timetable (no course to open; [courseTitle] is its name).
   final bool personal;
 
-  /// The course's own times (Asia/Taipei `HH:MM`).
+  /// The course is on another clock: its periods do not say when this is here.
+  final bool moved;
+
+  /// `HH:MM`.
   final String startTime;
   final String endTime;
 
@@ -256,7 +273,12 @@ class HomeSummary {
   /// the order `GET /me/home` answers in.
   HomeSummary withLive({HomeLive? upsert, String? removeId}) {
     final id = upsert?.id ?? removeId;
-    final next = [...live.where((l) => l.id != id), ?upsert]
+    var row = upsert;
+    if (row != null && !row.done && !row.role.isStaff) {
+      final existing = live.where((l) => l.id == row!.id && l.kind == row.kind).firstOrNull;
+      if (existing != null && existing.done && existing.openedAt == row.openedAt) row = row.copyWith(done: true);
+    }
+    final next = [...live.where((l) => l.id != id), ?row]
       ..sort((a, b) {
         final byOpened = (b.openedAt ?? 0).compareTo(a.openedAt ?? 0);
         return byOpened != 0 ? byOpened : b.id.compareTo(a.id);
@@ -277,21 +299,52 @@ class HomeSummary {
     );
   }
 
+  /// Marks one open attendance sheet or activity as done for this student (no request). Returns `this` when nothing changed.
+  HomeSummary withLiveDone({required String kind, required String id}) {
+    var changed = false;
+    final next = [
+      for (final l in live)
+        if (l.kind == kind && l.id == id && !l.role.isStaff && !l.done)
+          () {
+            changed = true;
+            return l.copyWith(done: true);
+          }()
+        else
+          l,
+    ];
+    if (!changed) return this;
+    return HomeSummary(
+      serverNow: serverNow,
+      offsetMs: offsetMs,
+      live: next,
+      today: today,
+      todo: todo,
+      announcements: announcements,
+      unreadCount: unreadCount,
+      courseUnread: courseUnread,
+      friendRequests: friendRequests,
+      hasUnread: hasUnread,
+      liveTicket: liveTicket,
+      study: study,
+    );
+  }
+
   /// The same summary with some lists replaced (a live hint applied in place).
-  HomeSummary copyWith({List<HomeTodo>? todo, List<HomeAnnouncement>? announcements, int? unreadCount}) => HomeSummary(
-    serverNow: serverNow,
-    offsetMs: offsetMs,
-    live: live,
-    today: today,
-    todo: todo ?? this.todo,
-    announcements: announcements ?? this.announcements,
-    unreadCount: unreadCount ?? this.unreadCount,
-    courseUnread: courseUnread,
-    friendRequests: friendRequests,
-    hasUnread: hasUnread,
-    liveTicket: liveTicket,
-    study: study,
-  );
+  HomeSummary copyWith({List<HomeToday>? today, List<HomeTodo>? todo, List<HomeAnnouncement>? announcements, int? unreadCount}) =>
+      HomeSummary(
+        serverNow: serverNow,
+        offsetMs: offsetMs,
+        live: live,
+        today: today ?? this.today,
+        todo: todo ?? this.todo,
+        announcements: announcements ?? this.announcements,
+        unreadCount: unreadCount ?? this.unreadCount,
+        courseUnread: courseUnread,
+        friendRequests: friendRequests,
+        hasUnread: hasUnread,
+        liveTicket: liveTicket,
+        study: study,
+      );
 
   final HomeStudy study;
   final int serverNow;

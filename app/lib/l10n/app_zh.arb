@@ -402,6 +402,7 @@
   "folderDeleteConfirm": "確定刪除「{name}」？章節內的題目不會被刪除。",
   "tabLive": "即時",
   "tabActivities": "題目",
+  "tabActivitiesStaff": "題目與考卷",
   "tabAttendance": "點名",
   "tabRoster": "名單",
   "tabStats": "統計",
@@ -411,7 +412,7 @@
   "hubActivityResults": "作答結果",
   "hubMyStats": "我的統計",
   "hubMyAttendance": "我的出席紀錄",
-  "hubQuestionBank": "題目",
+  "hubQuestionBank": "題目與考卷",
   "hubRoster": "名單",
   "hubStats": "統計",
   "hubSettings": "設定",
@@ -435,7 +436,7 @@
   "memberAdd": "新增學生",
   "memberAddAction": "新增",
   "memberAdded": "已加入課程",
-  "memberAddedNewAccount": "已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
+  "memberAddedNewAccount": "已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "memberAlreadyIn": "這位學生已在課程中",
   "memberRemove": "退選",
   "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
@@ -462,7 +463,7 @@
   "importNotYetBanner": "尚未匯入：目前僅為預覽。點選「確認匯入」後，名單中的學生才會加入課程。",
   "importConfirm": "確認匯入 {n} 位",
   "importDone": "已加入 {n} 位學生，其中新建 {created} 個帳號",
-  "importPendingInvitations": "其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
+  "importPendingInvitations": "其中 {n} 位尚無帳號，已建立邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "@importPendingInvitations": {
     "placeholders": {
       "n": {
@@ -795,7 +796,7 @@
   "actOption": "選項 {letter}",
   "actAddOption": "新增選項",
   "actMarkCorrect": "設為正確答案",
-  "actOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）",
+  "actOptionsSingleHint": "點選圓圈標記正確答案（可不設正確答案）",
   "actOptionsMultiHint": "勾選所有正確答案（可不設正確答案）",
   "actAnonymous": "匿名作答",
   "actAnonymousHint": "教師與助教看不到作答者；開放作答後不能改回記名",
@@ -821,7 +822,6 @@
   "actSchedule": "排程開放作答",
   "actScheduleEdit": "修改排程",
   "actScheduleCancel": "取消排程",
-  "actScheduleZone": "時間以台北時間（UTC+8）計。",
   "actScheduleTitle": "排程開放作答",
   "actScheduleDuration": "開放時間（到時自動結束）",
   "actScheduledAt": "將於 {at} 自動開放作答",
@@ -842,7 +842,7 @@
   "liveReadyToPlay": "可開放作答的題目",
   "liveDraftToPlay": "草稿題目",
   "liveSaveAndPlay": "儲存並開放作答",
-  "liveNoReady": "尚無可開放作答的題目。請至「題目」新增題目。",
+  "liveNoReady": "尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。",
   "liveStop": "停止作答",
   "liveExtend": "延長 {n} 秒",
   "liveReveal": "公布正確答案",
@@ -1050,7 +1050,7 @@
   "hwMySubmission": "我的繳交",
   "hwUpload": "上傳作業",
   "hwReupload": "重新上傳",
-  "hwReuploadHint": "重新繳交後，將以本次的全部檔案取代前一次繳交的內容。",
+  "hwReuploadHint": "重新繳交後，將以本次的全部檔案與連結取代前一次繳交的內容。",
   "hwPastDue": "已超過繳交期限，無法再上傳",
   "hwSubmitDone": "已繳交作業",
   "hwFilesNotAdded": "尚有 {count} 個檔案未加入，請確認後再新增",
@@ -1061,13 +1061,46 @@
       }
     }
   },
-  "hwAddFile": "新增附件",
+  "hwAdd": "新增",
+  "zoneTaipei": "台北",
+  "zoneHongKong": "香港",
+  "zoneShanghai": "上海",
+  "zoneTokyo": "東京",
+  "zoneSeoul": "首爾",
+  "zoneNewYork": "紐約",
+  "zoneSydney": "雪梨",
+  "zoneLondon": "倫敦",
+  "zoneWithCourse": "{time} · 課程時間 {course}",
+  "@zoneWithCourse": {"placeholders": {"time": {"type": "String"}, "course": {"type": "String"}}},
+  "zoneTimeIn": "{time}（{city}）",
+  "@zoneTimeIn": {"placeholders": {"time": {"type": "String"}, "city": {"type": "String"}}},
+  "zoneCourseTime": "課程時間 {time}",
+  "zoneNote": "以你的時間顯示，課程時間以{city}為準",
+  "hwAddFile": "檔案",
+  "hwAddLinkItem": "連結",
+  "hwAddLink": "新增連結",
+  "hwLinkLabel": "連結網址",
+  "hwLinkHelp": "例如雲端硬碟文件、影片或網站。請先確認老師有權限開啟。",
+  "hwLinkAdd": "加入",
+  "hwLinkOpen": "開啟連結",
+  "hwLinkOpenFailed": "無法開啟連結",
+  "hwLinkCount": "{count} 個連結",
+  "hwOpenSubmission": "開啟繳交內容",
+  "v_hw_validation_link": "請輸入以 https:// 開頭的完整網址",
+  "v_hw_validation_submissionCount": "請附上 1 到 10 個檔案或連結",
+  "@hwLinkCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hwSubmit": "繳交作業",
   "hwResubmit": "重新繳交",
   "hwRemoveFile": "移除",
   "hwStagedTag": "尚未繳交",
-  "hwStagedHint": "檔案已上傳，尚未繳交。點選下方按鈕後才完成繳交。",
-  "hwFilesLimit": "最多 {max} 個檔案。選取全部檔案後，點選「繳交」即可一次送出全部檔案。",
+  "hwStagedHint": "以上內容尚未繳交。點選下方按鈕後才完成繳交。",
+  "hwFilesLimit": "檔案與連結合計最多 {max} 個。全部加入後，點選「繳交」一次送出。",
   "hwFileCount": "{count} 個檔案",
   "@hwFilesLimit": {
     "placeholders": {
@@ -1144,6 +1177,7 @@
     }
   },
   "hwUnreleaseConfirm": "取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？",
+  "hwReleaseGradeHidden": "目前學生看不到平時成績總分。若要開放，請到「統計」的平時成績，開啟「學生可查看」。",
   "hwReleased": "成績已公布",
   "hwNotReleased": "成績未公布，學生還看不到",
   "hwResubmitted": "批改後學生又重新繳交，待重新批改",
@@ -1458,7 +1492,7 @@
   "tasEmpty": "尚無助教",
   "taInvite": "邀請助教",
   "taInvited": "已加入助教",
-  "taInvitedNewAccount": "已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
+  "taInvitedNewAccount": "已建立助教邀請，系統不會寄信，請自行通知。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "taAlreadyMember": "此使用者已是本課程的助教",
   "taRemove": "移除助教",
   "taRemoveConfirm": "確定要移除助教「{name}」嗎？移除後，該助教將無法管理本課程。",
@@ -1482,7 +1516,7 @@
   "attScheduleEndDate": "結束日期",
   "attScheduleWeekdays": "每週",
   "attScheduleTime": "開放時間",
-  "attScheduleTimezoneNote": "時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。",
+  "attScheduleTimezoneNote": "日期和時間是課程所在地（{city}）的時間；已經過去的時間不會建立。",
   "attScheduleGpsHint": "以你現在的位置作為每一次點名的中心點，請在上課地點建立。",
   "attSchedulePreview": "將建立 {n} 張點名單",
   "@attSchedulePreview": {
@@ -2268,7 +2302,7 @@
       }
     }
   },
-  "examTotalPoints": "總分 {points}",
+  "examTotalPoints": "滿分 {points}",
   "@examTotalPoints": {
     "placeholders": {
       "points": {
@@ -3279,7 +3313,7 @@
   "profileNamesInAccountCenter": "姓名和使用者名稱請至 CycleUni 帳號中心修改。",
   "profileNameInAccountCenter": "姓名請至 CycleUni 帳號中心修改。",
   "err_auth_errManagedByAccountCenter": "請到 CycleUni 帳號中心進行這項操作",
-  "pulseButton": "30 秒脈衝",
+  "pulseButton": "30 秒回饋",
   "pulseCollecting": "{n} 人已回答",
   "@pulseCollecting": {
     "placeholders": {
@@ -3351,7 +3385,7 @@
       }
     }
   },
-  "pulseResultCount": "上一次脈衝 · {n} 人回答",
+  "pulseResultCount": "上一次即時回饋 · {n} 人回答",
   "@pulseResultCount": {
     "placeholders": {
       "n": {
@@ -3368,7 +3402,7 @@
     }
   },
   "pulseHide": "收起",
-  "err_feedback_errPulseOver": "這次脈衝已經結束",
+  "err_feedback_errPulseOver": "這次即時回饋已經結束",
   "decisionThresholds": "閾值 {version}",
   "@decisionThresholds": {
     "placeholders": {
@@ -4570,7 +4604,6 @@
   "examWindowMultiplierInvalid": "請輸入 110～300 之間 5 的倍數",
   "examWindowMakeup": "安排補考時段",
   "examWindowMakeupLength": "補考長度（分鐘，最多 180）",
-  "examWindowZone": "時間以台北時間（UTC+8）計",
   "examWindowReason": "原因",
   "examWindowReasonAccommodation": "特殊需求",
   "examWindowReasonLeave": "請假",
@@ -5816,7 +5849,7 @@
   "onboardingStepRoster": "匯入名單",
   "onboardingStepRosterHint": "在課程的「名單」匯入名單檔案，或把名單貼上。",
   "onboardingStepClass": "開第一堂課",
-  "onboardingStepClassHint": "在「點名」開一次快速點名，或在「題目」出一題給學生作答。",
+  "onboardingStepClassHint": "在「點名」開一次快速點名，或在「題目與考卷」出一題給學生作答。",
   "onboardingStepExport": "匯出成績",
   "onboardingStepExportHint": "在「統計」建立匯出，下載 CSV 或 Excel。",
   "onboardingGo": "前往",
@@ -5833,7 +5866,7 @@
   "faqJoinQ": "學生如何加入課程？",
   "faqJoinA": "可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
   "faqZuvioQ": "可以匯入 Zuvio 的資料嗎？",
-  "faqZuvioA": "題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
+  "faqZuvioA": "題目可以。在 Zuvio 逐題按「更多」→「下載數據」，再到「題目與考卷」的匯入一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可以在網頁版用 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可以直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
   "faqAppQ": "學生一定要安裝 App 嗎？",
   "faqAppA": "不需要，使用手機瀏覽器即可簽到與作答。",
   "faqProxyQ": "如何降低代為簽到的情形？",
@@ -6130,7 +6163,7 @@
   "remoteRevealed": "答案已公布",
   "remoteNext": "下一題",
   "remoteUpNext": "可開放作答的題目（點選後投影至螢幕，不會開放作答）",
-  "remoteNothing": "尚無可開放作答的題目。請先於「題庫」新增題目，或於主控台建立快速題。",
+  "remoteNothing": "尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於主控台建立快速題。",
   "remoteConsoleOnly": "考試與互評請於主控台操作。",
   "remoteHeldTitle": "下一題準備好了",
   "remoteHeldHint": "教師開放作答後，題目會出現在這裡",
@@ -7521,12 +7554,12 @@
   "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。",
   "autoUpdateStopped": "已停止自動更新。",
   "courseTermsLoadFailed": "無法載入學期選項。",
-  "navQuestions": "題目",
+  "navQuestions": "練習",
   "questionsReview": "錯題複習",
   "questionsMine": "我的題目",
   "qsetEmpty": "目前沒有題目集",
-  "qsetEmptyHint": "匯入 Excel、CSV 或 QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。",
-  "qsetEmptyHintTeacher": "匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。",
+  "qsetEmptyHint": "自己出題，或匯入 Excel、CSV、QTI 檔案，即可在此練習。除非開啟分享，題目集僅本人可見。",
+  "qsetEmptyHintTeacher": "自己出題，或匯入 Excel、CSV、QTI 檔案，之後可選擇題目加入課程。除非開啟分享，題目集僅本人可見。",
   "qsetImport": "匯入題目",
   "qsetNew": "新增空白題目集",
   "qsetName": "題目集名稱",
@@ -7824,6 +7857,32 @@
     }
   },
   "qsetOpenBank": "前往課程題庫",
+  "qsetHistory": "練習紀錄",
+  "qsetHistoryScore": "{right}／{scored} 題，{percent}%",
+  "@qsetHistoryScore": {
+    "placeholders": {
+      "right": {
+        "type": "int"
+      },
+      "scored": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryOnlyWrong": "只練答錯的",
+  "qsetHistoryViaAi": "透過 AI 工具",
+  "qsetHistoryAll": "顯示全部（{n}）",
+  "@qsetHistoryAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetHistoryLess": "收合",
   "qsetNoneMissed": "沒有答錯的題目",
   "err_aiChanges_errAlreadyUndone": "這項修改已經還原過了",
   "err_aiChanges_errCannotUndo": "這項修改無法還原",
@@ -8168,6 +8227,22 @@
   "importReportHint": "致理的老師：在教師課程資訊系統匯出點名表即可，Excel、Word、RTF、CSV 都可以，但不支援 PDF；座位表沒有學生資料，不能使用。Zuvio 的出缺席檔也可以匯入。班級與出缺席紀錄不會匯入。",
   "importFromChihlee": "已從學校報表讀取學號與姓名，班級與出缺席紀錄不會匯入。",
   "importFromZuvio": "已從 Zuvio 出缺席檔讀取學號與姓名，學校信箱與出缺席紀錄不會匯入。",
+  "importNoNames": "有 {n} 位沒有姓名，會先以 Email 開頭的文字顯示。可在檔案中補上姓名後重新匯入。",
+  "@importNoNames": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importNoName": "沒有姓名，先顯示為「{name}」",
+  "@importNoName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。",
   "@importUnclearNames": {
     "placeholders": {
@@ -8567,7 +8642,7 @@
   "examReceiptResults": "教師公布後可查看得分與詳解。",
   "examReceiptSubmittedAt": "交卷時間",
   "examReceiptAnswered": "已作答",
-  "examReceiptTotalPoints": "總分",
+  "examReceiptTotalPoints": "滿分",
   "examReceiptEarlyScore": "目前得分",
   "examReceiptMyAnswers": "我的作答",
   "examMyDuration": "作答時間",
@@ -8637,5 +8712,9 @@
   "hwGradeOpenFile": "開啟檔案",
   "hwGradeNothingToOpen": "這份作業沒有附檔案或連結",
   "liveProjectorNewWindow": "在新視窗投影",
-  "liveProjectorNewWindowBlocked": "瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次"
+  "liveProjectorNewWindowBlocked": "瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次",
+  "actNewExam": "新增考卷",
+  "examShowKey": "顯示正解",
+  "examHideKey": "隱藏正解",
+  "qsetOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）"
 }

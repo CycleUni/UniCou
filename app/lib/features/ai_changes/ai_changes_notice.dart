@@ -19,10 +19,13 @@ import 'ai_change_text.dart';
 import 'ai_changes_repository.dart';
 import 'ai_undo_refresh.dart';
 
-/// "Changed through an AI tool (MCP)": one line on top of the page where the changed things live, until it is closed. It opens the list
-/// of changes ([_ChangesSheet]) with before and after, and taking each back. Nothing when there is nothing to tell, or no answer.
+/// "Changed through an AI tool (MCP)": a card at the bottom of the page where the changed things live ([UNoticeDock]), until it is closed. It opens the list
+/// of changes ([_ChangesSheet]) with before and after, and taking each back. Only [child] when there is nothing to tell, or no answer.
 class AiChangesNotice extends ConsumerStatefulWidget {
-  const AiChangesNotice({super.key, required this.courseId, required this.pages});
+  const AiChangesNotice({super.key, required this.courseId, required this.pages, required this.child});
+
+  /// The page.
+  final Widget child;
 
   /// Null for the person's own things.
   final String? courseId;
@@ -52,13 +55,15 @@ class _AiChangesNoticeState extends ConsumerState<AiChangesNotice> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UNoticeDock(notice: _notice(context), child: widget.child);
+
+  Widget? _notice(BuildContext context) {
     final all = _shown(ref.watch(aiChangesProvider(widget.courseId)), widget.pages);
     final standing = [
       for (final c in all)
         if (!c.undone) c,
     ];
-    if (standing.isEmpty) return const SizedBox.shrink();
+    if (standing.isEmpty) return null;
     final l10n = AppLocalizations.of(context);
     final last = standing.first;
     final time = dateTime(last.createdAt);
@@ -69,7 +74,6 @@ class _AiChangesNoticeState extends ConsumerState<AiChangesNotice> {
     final low = MediaQuery.sizeOf(context).height / MediaQuery.textScalerOf(context).scale(1) < 480;
     return UNotice(
       key: const ValueKey('ai-notice'),
-      atPageTop: true,
       icon: AppIcons.sparkles,
       message: Text(
         l10n.aiNoticeTitle,

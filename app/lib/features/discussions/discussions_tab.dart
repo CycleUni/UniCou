@@ -238,7 +238,8 @@ class _TopicListState extends ConsumerState<_TopicList> {
             onRefresh: _paged.reload,
             child: PagedListView<DiscussionTopic>(
               controller: _paged,
-              // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+              ruled: true,
+              // Ruled rows inside the 16 px page margin.
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
               // D22: staff open the first topic from the empty state; students get the next step.
               empty: EmptyView(
@@ -250,28 +251,25 @@ class _TopicListState extends ConsumerState<_TopicList> {
                     ? UButton(key: const ValueKey('disc-empty-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew))
                     : null,
               ),
-              itemBuilder: (context, t) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: UObjectRow(
-                  key: ValueKey('disc-${t.id}'),
-                  leading: const Icon(AppIcons.messageSquareText),
-                  title: AiMarked(
-                    courseId: widget.courseId,
-                    target: 'discussion',
-                    id: t.id,
-                    child: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ),
-                  subtitle: Text(
-                    [
-                      if (t.authorName != null && t.authorName!.isNotEmpty) t.authorName!,
-                      dateTime(t.createdAt),
-                      l10n.discReplyCount(t.replyCount),
-                      if (!t.repliesOpen) l10n.discClosed,
-                    ].join(' · '),
-                  ),
-                  trailing: const Icon(AppIcons.chevronRight),
-                  onTap: () => _open(t),
+              itemBuilder: (context, t) => UListRow(
+                key: ValueKey('disc-${t.id}'),
+                leading: const Icon(AppIcons.messageSquareText),
+                title: AiMarked(
+                  courseId: widget.courseId,
+                  target: 'discussion',
+                  id: t.id,
+                  child: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                 ),
+                subtitle: Text(
+                  [
+                    if (t.authorName != null && t.authorName!.isNotEmpty) t.authorName!,
+                    dateTime(t.createdAt),
+                    l10n.discReplyCount(t.replyCount),
+                    if (!t.repliesOpen) l10n.discClosed,
+                  ].join(' · '),
+                ),
+                trailing: const Icon(AppIcons.chevronRight),
+                onTap: () => _open(t),
               ),
             ),
           ),
@@ -327,12 +325,13 @@ class _ThreadList extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             if (list.threads.isEmpty) EmptyView(icon: AppIcons.messageCircle, message: l10n.msgEmptyStaff, hint: l10n.emptyMsgStaffHint),
-            for (final t in list.threads)
+            for (final (i, t) in list.threads.indexed)
               Padding(
-                // Object cards: 16 px page margin, 12 px between objects (the switch above stays a settings row).
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: UObjectRow(
+                // Ruled rows: 16 px page margin (the switch above stays a settings row).
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: UListRow(
                   key: ValueKey('msg-thread-${t.student.id}'),
+                  first: i == 0,
                   leading: t.awaitingReply
                       ? UBadge(dot: true, child: const Icon(AppIcons.messageCircle))
                       : const Icon(AppIcons.messageCircle),

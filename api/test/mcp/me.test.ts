@@ -139,13 +139,17 @@ describe('question sets', () => {
     expect(seen.body).toMatchObject({ shared: true, share: null });
     const item = seen.body.items[0]?.id ?? '';
     const results = { [item]: { last_correct: false, wrong_count: 1, at: now() } };
-    expect((await via(u, LIB, 'PUT', `${path}/progress`, { items: results })).status).toBe(204);
+    const round = { id: crypto.randomUUID(), at: now(), scored: 1, right: 0, only_wrong: false };
+    expect((await via(u, LIB, 'PUT', `${path}/progress`, { items: results, sessions: [round] })).status).toBe(204);
+    expect(await app(u, path)).toMatchObject({ progress: results, history: [{ ...round, via: 'mcp' }] });
+    // A tool adds rounds; it cannot take any out.
+    expect((await via(u, LIB, 'PUT', `${path}/progress`, { items: {}, forget_sessions: [round.id] })).status).toBe('forbidden');
     expect((await via(u, LIB, 'DELETE', `${path}/share`)).status).toBe(204);
     const [off, practised] = await changes(u);
     expect(off).toMatchObject({ action: 'edit', can_undo: false, fields: [{ field: 'shared', before: true, after: false }] });
     expect(JSON.stringify(await changes(u))).not.toContain(share.token);
     expect(await undo(u, practised?.id)).toBe(204);
-    expect((await app(u, path)).progress).toEqual({});
+    expect(await app(u, path)).toMatchObject({ progress: {}, history: [] });
   });
 
   it('are nobody else’s, need the scope, and take no file', async () => {

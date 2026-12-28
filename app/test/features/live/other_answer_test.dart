@@ -17,7 +17,7 @@ Map<String, dynamic> otherItem() => {...itemJson(withKey: false), 'allow_other':
 Map<String, Object?> receipt() => {
   'response_id': 'r1',
   'rev': 1,
-  'accepted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+  'accepted_at': DateTime.utc(2026, 11, 22, 2, 0, 5).millisecondsSinceEpoch,
   'ends_at': null,
   'revise_allowed': false,
 };

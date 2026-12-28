@@ -109,12 +109,8 @@ class RecordsListState extends ConsumerState<RecordsList> {
     }
   }
 
-  Widget _name(AttendanceRecord r, {TextStyle? style}) => AiMarked(
-    courseId: widget.courseId,
-    target: 'attendance',
-    id: '${widget.attendanceId}/${r.userId}',
-    child: Text(r.displayName, style: style),
-  );
+  Widget _name(AttendanceRecord r) =>
+      AiMarked(courseId: widget.courseId, target: 'attendance', id: '${widget.attendanceId}/${r.userId}', child: Text(r.displayName));
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +127,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
     final rows = _rows;
     if (rows == null) {
       if (_loadError != null) return ErrorView(error: _loadError!, onRetry: reload, describe: ErrorCodeMapper.describe);
-      return const SkeletonList(count: 6, itemHeight: 56);
+      return const SkeletonList(count: 6, itemHeight: 56, ruled: true);
     }
     if (rows.isEmpty) {
       // D22: an empty sheet means an empty roster; the next step is the roster page, not this sheet.
@@ -174,46 +170,24 @@ class RecordsListState extends ConsumerState<RecordsList> {
                   ].join(' · '),
                   style: r.suspicious ? Theme.of(context).textTheme.bodyMedium?.copyWith(color: suspiciousColor(context)) : null,
                 );
-                final trailing = PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status));
-                // Suspicious GPS rows keep a caution frame on the object card (a tint before).
-                final Widget row = r.suspicious
-                    ? UObjectCard(
-                        onTap: () => _override(r),
-                        frame: suspiciousColor(context),
-                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                        child: Row(
-                          children: [
-                            SeatNo(r.seatNo),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _name(r, style: Theme.of(context).textTheme.bodyLarge),
-                                  Padding(padding: const EdgeInsets.only(top: 2), child: subtitle),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            trailing,
-                          ],
-                        ),
-                      )
-                    : UObjectRow(
-                        leading: SeatNo(r.seatNo),
-                        title: _name(r),
-                        subtitle: subtitle,
-                        trailing: trailing,
-                        onTap: () => _override(r),
-                      );
+                final trailing = Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (r.suspicious) ...[Icon(AppIcons.circleAlert, size: 18, color: suspiciousColor(context)), const SizedBox(width: 8)],
+                    PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
+                  ],
+                );
                 return Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: widget.maxWidth),
-                    child: Padding(
+                    child: UListRow(
                       key: ValueKey('record-${r.userId}'),
-                      padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                      child: row,
+                      first: i == 0,
+                      leading: SeatNo(r.seatNo),
+                      title: _name(r),
+                      subtitle: subtitle,
+                      trailing: trailing,
+                      onTap: () => _override(r),
                     ),
                   ),
                 );

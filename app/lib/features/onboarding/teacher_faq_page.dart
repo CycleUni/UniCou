@@ -77,7 +77,7 @@ class TeacherFaqPage extends ConsumerWidget {
                     l.faqContactTitle,
                     email.isEmpty
                         ? Text(l.faqContactNone, key: const ValueKey('faq-no-contact'))
-                        : SelectableText(email, key: const ValueKey('faq-contact')),
+                        : USelectableText(email, key: const ValueKey('faq-contact')),
                   ),
                 ],
               ),

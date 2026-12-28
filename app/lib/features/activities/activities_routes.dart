@@ -24,7 +24,10 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'new',
-    builder: (_, state) => ActivityEditorPage(courseId: state.pathParameters['cid']!),
+    builder: (_, state) => ActivityEditorPage(
+      courseId: state.pathParameters['cid']!,
+      initialKind: state.uri.queryParameters['kind'] == 'exam' ? 'exam' : 'question',
+    ),
   ),
   // T-QST-14 question import (before :aid so `import` is never read as an id).
   KeyedRoute(

@@ -310,11 +310,11 @@ void main() {
     }, activity: closedActivity());
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
     await connectLive(tester, api);
-    expect(find.byKey(const ValueKey('live-review')), findsOneWidget);
-    // Not beside review / export: it cannot be undone, so it is behind the "more" menu.
-    expect(find.byKey(const ValueKey('live-export')), findsOneWidget);
-    expect(find.byKey(const ValueKey('live-reset')), findsNothing);
     await tapKey(tester, 'live-more');
+    expect(find.byKey(const ValueKey('live-review')), findsOneWidget);
+    // Below review / export and apart from them: it cannot be undone.
+    final export = tester.getRect(find.byKey(const ValueKey('live-export')));
+    expect(tester.getRect(find.byKey(const ValueKey('live-reset'))).top, greaterThanOrEqualTo(export.bottom + 12));
     await tapKey(tester, 'live-reset');
     expect(find.text('清除後，此題可再次啟用作答；先前紀錄仍可於檢討頁面查看。確定要清除紀錄嗎？'), findsOneWidget);
     await tester.tap(find.text('清除紀錄').last);
@@ -341,6 +341,7 @@ void main() {
     }, activity: closedActivity());
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
     await connectLive(tester, api);
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-export');
     await tester.tap(find.text('XLSX'));
     await tester.pump();
@@ -372,6 +373,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
     await connectLive(tester, api);
+    await tapKey(tester, 'live-more');
     bool shown() => tester.widget<UChip>(find.byKey(const ValueKey('live-reveal'))).selected;
     final reads = api.calls('GET', '/activities/q1').length;
     expect(shown(), isFalse);
@@ -418,6 +420,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-draw');
     await tapKey(tester, 'draw-count-plus');
     expect(find.text('抽 2 人'), findsOneWidget);
@@ -458,6 +461,7 @@ void main() {
         liveActivity(items: [other]),
       ],
     );
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-draw');
     await tester.tap(find.text('選擇特定選項的學生'));
     await tester.pumpAndSettle();
@@ -482,6 +486,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tapKey(tester, 'live-more');
     await tapKey(tester, 'live-draw');
     await tester.tap(find.byKey(const ValueKey('draw-go')));
     await tester.pump();

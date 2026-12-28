@@ -141,7 +141,7 @@ Map<String, dynamic> responseJson(
           'options': options ?? ['o1'],
         },
   'is_correct': correct,
-  'submitted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+  'submitted_at': DateTime.utc(2026, 11, 22, 2, 0, 5).millisecondsSinceEpoch,
   'rev': 1,
   'user_id': user,
   'display_name': ?name,

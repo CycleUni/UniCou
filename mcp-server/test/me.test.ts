@@ -123,10 +123,13 @@ describe('question sets', () => {
     expect(seen).toEqual(items.map((i) => i.id));
   });
 
-  it('adds up practice results and keeps the others', async () => {
+  it('adds up practice results, keeps the others and records one round', async () => {
     const { api, calls } = fakeApi(set);
     await run('save_question_set_progress', { set_id: ID, results: [{ item_id: ID, correct: false }] }, api);
-    expect(calls.at(-1)?.body).toMatchObject({ items: { [ID]: { last_correct: false, wrong_count: 3 } } });
+    expect(calls.at(-1)?.body).toMatchObject({
+      items: { [ID]: { last_correct: false, wrong_count: 3 } },
+      sessions: [{ scored: 1, right: 0, only_wrong: false }],
+    });
   });
 
   it('adds to a course one question a call', async () => {

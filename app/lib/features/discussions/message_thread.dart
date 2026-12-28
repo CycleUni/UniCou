@@ -154,7 +154,7 @@ class _Bubble extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: c.line, width: context.ui.lineWidth),
                 ),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: SelectableText(m.body)),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: USelectableText(m.body)),
               ),
               const SizedBox(height: 2),
               Text(meta, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),

@@ -30,6 +30,7 @@ import Layout from '../layouts/Layout.astro';
   import { api } from '../lib/api';
   import { t } from '../lib/i18n';
   import { bootstrap, isPlatform } from '../lib/shell';
+  import { confirmAndPublishNotice, type NoticeDraft } from '../lib/siteNotice';
   import { $, confirmDialog, errText, fmtTime, guarded, toast } from '../lib/ui';
 
   interface Notice { id: string; level: 'info' | 'warning'; message_zh: string; message_en: string; published_at: number; ends_at: number | null }
@@ -69,8 +70,8 @@ import Layout from '../layouts/Layout.astro';
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const ends = field<HTMLInputElement>('ends_at').value;
-      const body = {
-        level: field<HTMLSelectElement>('level').value,
+      const body: NoticeDraft = {
+        level: field<HTMLSelectElement>('level').value === 'warning' ? 'warning' : 'info',
         message_zh: field<HTMLTextAreaElement>('message_zh').value.trim(),
         message_en: field<HTMLTextAreaElement>('message_en').value.trim(),
         ends_at: ends ? new Date(ends).getTime() : null,
@@ -78,7 +79,9 @@ import Layout from '../layouts/Layout.astro';
       if (!body.message_zh) return toast(t('請輸入中文內容'), 'error');
       if (body.ends_at !== null && body.ends_at <= Date.now()) return toast(t('自動撤下時間必須晚於現在'), 'error');
       void guarded($<HTMLButtonElement>('#publish'), async () => {
-        render((await api<{ notice: Notice }>('PUT', '/admin/site-notice', body)).notice);
+        const res = await confirmAndPublishNotice(body, (payload) => api<{ notice: Notice }>('PUT', '/admin/site-notice', payload));
+        if (res === null) return;
+        render(res.notice);
         toast(t('已發布'));
       });
     });

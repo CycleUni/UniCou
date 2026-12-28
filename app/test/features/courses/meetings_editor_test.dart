@@ -211,6 +211,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/setup', size: tall);
     await tester.tap(find.byKey(const ValueKey('meeting-add')));
     await tester.pumpAndSettle();
+    if (tall.width > 600) expect(tester.getSize(find.byKey(const ValueKey('setup-done'))).width, UWidePrimary.maxWidth);
     await tester.tap(find.byKey(const ValueKey('setup-done')));
     await pumpFrames(tester);
     expect(sent!['meetings'], hasLength(1));
