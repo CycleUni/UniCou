@@ -24,18 +24,26 @@ const assignmentTools: Tool[] = [
     title: ['修改或發布作業', 'Change or publish an assignment'],
     description:
       'Change an assignment, publish a draft, or close it. Only the given fields change. Publishing, and a new due date of a published one, notify the whole class at once. Attached files and releasing scores are not possible here.',
-    input: z.object({
-      course_id: courseId,
-      assignment_id: assignmentId,
-      title: z.string().trim().min(1).max(200).optional(),
-      body: z.string().max(10_000).optional().describe('Instructions for the students, in plain text. Replaces the text there is.'),
-      due_at: moment('When it is due; null for no due date.').nullable().optional(),
-      max_score: z.number().positive().max(1000).multipleOf(0.01).nullable().optional().describe('Full score; null when it is not scored.'),
-      status: z
-        .enum(['draft', 'published', 'closed'])
-        .optional()
-        .describe('published: students see it and hand in. closed: they see it, nothing more is taken. draft: they no longer see it.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        assignment_id: assignmentId,
+        title: z.string().trim().min(1).max(200).optional(),
+        body: z.string().max(10_000).optional().describe('Instructions for the students, in plain text. Replaces the text there is.'),
+        due_at: moment('When it is due; null for no due date.').nullable().optional(),
+        max_score: z
+          .number()
+          .positive()
+          .max(1000)
+          .multipleOf(0.01)
+          .nullable()
+          .optional()
+          .describe('Full score; null when it is not scored.'),
+        status: z
+          .enum(['draft', 'published', 'closed'])
+          .optional()
+          .describe('published: students see it and hand in. closed: they see it, nothing more is taken. draft: they no longer see it.'),
+      }),
     effect: 'publish',
     async confirm({ course_id, assignment_id, ...changes }, api) {
       const found = await findAssignment(api, course_id, assignment_id);
@@ -73,7 +81,7 @@ const assignmentTools: Tool[] = [
     title: ['刪除作業', 'Delete an assignment'],
     description:
       'Delete an assignment with what was handed in. It disappears for students and its scores no longer count. It can be put back for 30 days (restore_deleted).',
-    input: z.object({ course_id: courseId, assignment_id: assignmentId }),
+    input: () => z.object({ course_id: courseId, assignment_id: assignmentId }),
     effect: 'change',
     async confirm({ course_id, assignment_id }, api) {
       const now = await findAssignment(api, course_id, assignment_id);
@@ -93,7 +101,7 @@ const assignmentTools: Tool[] = [
     title: ['先看回饋的設定', 'Feedback before scores'],
     description:
       'Whether students read the written feedback of an assignment and answer it before they see their score, until when, and how many have. No names.',
-    input: z.object({ assignment_id: assignmentId }),
+    input: () => z.object({ assignment_id: assignmentId }),
     run: async ({ assignment_id }, api) =>
       pick(
         await api.get(`/assignments/${assignment_id}/feedback-first`),
@@ -104,13 +112,14 @@ const assignmentTools: Tool[] = [
     title: ['設定先看回饋', 'Set feedback before scores'],
     description:
       'Let students read the written feedback of a closed, fully graded assignment and answer it before they see their score; move the deadline; or switch it off. After the deadline every score shows by itself.',
-    input: z.object({
-      assignment_id: assignmentId,
-      until: moment('Until when, at most 60 days ahead.')
-        .nullable()
-        .describe('ISO 8601 with an offset, at most 60 days ahead; null switches it off.'),
-      allow_revision: z.boolean().default(false).describe('Students may hand in one revised file.'),
-    }),
+    input: () =>
+      z.object({
+        assignment_id: assignmentId,
+        until: moment('Until when, at most 60 days ahead.')
+          .nullable()
+          .describe('ISO 8601 with an offset, at most 60 days ahead; null switches it off.'),
+        allow_revision: z.boolean().default(false).describe('Students may hand in one revised file.'),
+      }),
     effect: 'publish',
     async confirm({ assignment_id, until, allow_revision }, api) {
       const now = await api.get(`/assignments/${assignment_id}/feedback-first`);
@@ -148,7 +157,7 @@ const folderTools: Tool[] = [
   defineTool('teacher:content', 'create_folder', {
     title: ['建立資料夾', 'Create a folder'],
     description: 'Create a folder in a course, for example a chapter or a week, to sort activities into.',
-    input: z.object({ course_id: courseId, name: folderName, sort: sort.optional() }),
+    input: () => z.object({ course_id: courseId, name: folderName, sort: sort.optional() }),
     effect: 'create',
     run: async ({ course_id, ...body }, api) => folder(await api.post(`/courses/${course_id}/folders`, body)),
   }),
@@ -156,7 +165,7 @@ const folderTools: Tool[] = [
     title: ['重新命名或移動資料夾', 'Rename or move a folder'],
     description:
       'Rename a folder or change its place in the list. Only the given fields change. Activities are moved with update_activity.',
-    input: z.object({ folder_id: folderId, name: folderName.optional(), sort: sort.optional() }),
+    input: () => z.object({ folder_id: folderId, name: folderName.optional(), sort: sort.optional() }),
     effect: 'change',
     run: async ({ folder_id, ...body }, api) => folder(await api.patch(`/folders/${folder_id}`, body)),
   }),
@@ -164,7 +173,7 @@ const folderTools: Tool[] = [
     title: ['刪除資料夾', 'Delete a folder'],
     description:
       'Delete a folder. The activities in it stay in the course, without a folder. It can be put back for 30 days (restore_deleted).',
-    input: z.object({ course_id: courseId, folder_id: folderId }),
+    input: () => z.object({ course_id: courseId, folder_id: folderId }),
     effect: 'change',
     async confirm({ course_id, folder_id }, api) {
       const found = rows((await api.get(`/courses/${course_id}/folders`)).results).find((f) => f.id === folder_id);
@@ -184,7 +193,7 @@ const folderTools: Tool[] = [
     title: ['還原已刪除的項目', 'Put back something deleted'],
     description:
       'Put back an activity, assignment or folder deleted in the last 30 days, by its id. A scheduled activity comes back without its schedule.',
-    input: z.object({ what: z.enum(['activity', 'assignment', 'folder']), id: uuid('Id of what was deleted.') }),
+    input: () => z.object({ what: z.enum(['activity', 'assignment', 'folder']), id: uuid('Id of what was deleted.') }),
     effect: 'publish',
     untrusted: true,
     async confirm({ what, id }, api) {
@@ -239,7 +248,7 @@ const courseSettingTools: Tool[] = [
     title: ['可選的學期', 'Terms to choose from'],
     description:
       "List the current and the next term of each region, for create_course, copy_course and update_course; region is the user's own.",
-    input: empty,
+    input: () => empty,
     async run(_args, api) {
       const { region, regions } = await api.get('/courses/terms');
       const term = (t: unknown) => pick(t, 'code', 'starts_at', 'ends_at');
@@ -250,7 +259,7 @@ const courseSettingTools: Tool[] = [
     title: ['建立課程', 'Create a course'],
     description:
       'Create a new, empty course of which the user is the teacher. Nobody else is in it. To start from an existing one, use copy_course.',
-    input: z.object({ title: courseTitle, description: description.optional(), ...dates }),
+    input: () => z.object({ title: courseTitle, description: description.optional(), ...dates }),
     effect: 'create',
     confirm: (args) => Promise.resolve({ action: 'Create a new course.', ...args, undo: NO_UNDO_COURSE }),
     run: async (args, api) => course(await api.post('/courses', args)),
@@ -259,12 +268,13 @@ const courseSettingTools: Tool[] = [
     title: ['複製整門課', 'Copy a course'],
     description:
       'Make a new course with the folders, activities and assignments of one the user is the main teacher of; no students, answers or grades. It may ask to be called again while files are copied: use exactly the same arguments. The same copy asked for again within a day returns the one already made.',
-    input: z.object({
-      course_id: courseId.describe('The course to copy.'),
-      title: courseTitle.describe('Name of the new course.'),
-      description: description.optional().describe('Omit to keep that of the source.'),
-      ...dates,
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId.describe('The course to copy.'),
+        title: courseTitle.describe('Name of the new course.'),
+        description: description.optional().describe('Omit to keep that of the source.'),
+        ...dates,
+      }),
     effect: 'create',
     async confirm({ course_id, ...args }, api) {
       const { title: from } = await api.get(`/courses/${course_id}`);
@@ -286,14 +296,15 @@ const courseSettingTools: Tool[] = [
     title: ['修改課程設定', 'Change the course settings'],
     description:
       'Change the name, description, dates or visibility of a course. Only the given fields change. Hiding a course from students takes it away from them at once.',
-    input: z.object({
-      course_id: courseId,
-      title: courseTitle.optional(),
-      description: description.optional(),
-      ...dates,
-      visible_to_students: z.boolean().optional().describe('false hides the whole course from its students.'),
-      student_history_enabled: z.boolean().optional().describe('Students may look at past activities and their own answers.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        title: courseTitle.optional(),
+        description: description.optional(),
+        ...dates,
+        visible_to_students: z.boolean().optional().describe('false hides the whole course from its students.'),
+        student_history_enabled: z.boolean().optional().describe('Students may look at past activities and their own answers.'),
+      }),
     effect: 'publish',
     async confirm({ course_id, ...changes }, api) {
       const now = await api.get(`/courses/${course_id}`);
@@ -329,20 +340,21 @@ const courseSettingTools: Tool[] = [
     title: ['設定上課時間', 'Set the weekly class times'],
     description:
       'Replace all weekly class times of a course. They are on the timetable of everyone in it. Periods go by their labels, which this tool names when one is wrong.',
-    input: z.object({
-      course_id: courseId,
-      meetings: z
-        .array(
-          z.object({
-            weekday: z.enum(WEEKDAYS),
-            from_period: label.describe('Label of the first period.'),
-            to_period: label.optional().describe('Label of the last period. Omit for a single one.'),
-            location: z.string().trim().max(50).optional().describe('Room.'),
-          }),
-        )
-        .max(14)
-        .describe('All class times the course will have. An empty list removes them.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        meetings: z
+          .array(
+            z.object({
+              weekday: z.enum(WEEKDAYS),
+              from_period: label.describe('Label of the first period.'),
+              to_period: label.optional().describe('Label of the last period. Omit for a single one.'),
+              location: z.string().trim().max(50).optional().describe('Room.'),
+            }),
+          )
+          .max(14)
+          .describe('All class times the course will have. An empty list removes them.'),
+      }),
     effect: 'publish',
     async confirm({ course_id, meetings }, api) {
       const now = await api.get(`/courses/${course_id}`);
@@ -375,15 +387,16 @@ const courseSettingTools: Tool[] = [
     title: ['設定課程節次表', 'Set the class periods of a course'],
     description:
       'Give a course its own table of class periods, or go back to that of its school. Class times keep their place in the table (first period, second …) and so may get other hours; the table must be long enough for them.',
-    input: z.object({
-      course_id: courseId,
-      periods: z
-        .array(z.object({ label, start_time: time, end_time: time }))
-        .min(1)
-        .max(20)
-        .nullable()
-        .describe('All periods in order; null for the table of the school.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        periods: z
+          .array(z.object({ label, start_time: time, end_time: time }))
+          .min(1)
+          .max(20)
+          .nullable()
+          .describe('All periods in order; null for the table of the school.'),
+      }),
     effect: 'publish',
     async confirm({ course_id, periods }, api) {
       const now = await api.get(`/courses/${course_id}`);
@@ -412,7 +425,7 @@ const courseSettingTools: Tool[] = [
     title: ['封存或取消封存課程', 'Archive a course or bring it back'],
     description:
       'Archive a course: it becomes read-only for everyone and leaves the lists and timetables. Or bring an archived one back. Only a teacher of the course can, not an assistant.',
-    input: z.object({ course_id: courseId, archived: z.boolean().describe('true archives it, false brings it back.') }),
+    input: () => z.object({ course_id: courseId, archived: z.boolean().describe('true archives it, false brings it back.') }),
     effect: 'publish',
     async confirm({ course_id, archived }, api) {
       const now = await api.get(`/courses/${course_id}`);
@@ -431,7 +444,7 @@ const courseSettingTools: Tool[] = [
   defineTool('teacher:content', 'list_slide_decks', {
     title: ['簡報列表', 'Slide decks'],
     description: 'List the slide decks uploaded to a course, by name and number of pages. The pages themselves are only in UniCou.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     run: async ({ course_id }, api) => ({
       results: rows((await api.get(`/courses/${course_id}/slides`)).results).map((d) =>
         pick(d, 'id', 'title', 'page_count', 'ready', 'created_at'),

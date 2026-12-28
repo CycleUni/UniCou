@@ -99,12 +99,13 @@ export const rosterTools: Tool[] = [
     title: ['名單', 'Roster'],
     description:
       'List the students of a course as they are managed: name, student number and its state (claimed: typed in by the student and not checked; conflict: someone else holds it), seat, auditing, and whether they have signed in yet. Also those who left.',
-    input: z.object({
-      course_id: courseId,
-      who: z.enum(['students', 'left']).default('students').describe('left: students who dropped the course or were removed.'),
-      student_no_state: z.enum(['claimed', 'conflict']).optional().describe('Only students whose number needs a look.'),
-      ...paging,
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        who: z.enum(['students', 'left']).default('students').describe('left: students who dropped the course or were removed.'),
+        student_no_state: z.enum(['claimed', 'conflict']).optional().describe('Only students whose number needs a look.'),
+        ...paging,
+      }),
     untrusted: true,
     run: async ({ course_id, who, student_no_state, ...page }, api) =>
       apiPage(
@@ -119,7 +120,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'list_staff', {
     title: ['教師與助教', 'Teachers and assistants'],
     description: 'List the teachers and assistants of a course. primary is the teacher who runs it.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     untrusted: true,
     run: async ({ course_id }, api) => ({
       results: rows((await api.get(`/courses/${course_id}/staff`)).results).map((s) =>
@@ -130,7 +131,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'list_roster_changes', {
     title: ['名單異動', 'Roster changes'],
     description: 'List how the last roster imports differed from the course: who was added, removed or missing, newest first.',
-    input: z.object({ course_id: courseId, ...paging }),
+    input: () => z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {
       const { results } = await api.get(`/courses/${course_id}/roster-diffs`);
@@ -146,20 +147,21 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'add_students', {
     title: ['加入學生', 'Add students'],
     description: `Add up to 10 students to a course by e-mail address; call it again for more. ${NO_MAIL} Whoever is in the course already stays as they are. While the roster is frozen only auditing students can be added. Whole class lists are imported in UniCou.`,
-    input: z.object({
-      course_id: courseId,
-      students: z
-        .array(
-          z.object({
-            email,
-            display_name: displayName.optional(),
-            student_no: studentNo.optional(),
-            auditing: z.boolean().optional().describe('true: takes part but is not graded.'),
-          }),
-        )
-        .min(1)
-        .max(PEOPLE),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        students: z
+          .array(
+            z.object({
+              email,
+              display_name: displayName.optional(),
+              student_no: studentNo.optional(),
+              auditing: z.boolean().optional().describe('true: takes part but is not graded.'),
+            }),
+          )
+          .min(1)
+          .max(PEOPLE),
+      }),
     effect: 'publish',
     async confirm({ course_id, students: added }, api) {
       const course = await courseName(api, course_id);
@@ -176,7 +178,7 @@ export const rosterTools: Tool[] = [
     title: ['移除學生', 'Remove students'],
     description:
       'Remove up to 10 students from a course; call it again for more. They lose access at once. Their attendance, answers and grades are kept, and restore_student brings them back as they were for 30 days.',
-    input: z.object({ course_id: courseId, user_ids: z.array(userId).min(1).max(PEOPLE) }),
+    input: () => z.object({ course_id: courseId, user_ids: z.array(userId).min(1).max(PEOPLE) }),
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, user_ids }, api) {
@@ -200,11 +202,12 @@ export const rosterTools: Tool[] = [
     title: ['復原學生', 'Bring a student back'],
     description:
       'Bring back a student who left or was removed in the last 30 days, with their student number and records, and their seat when it is still free. The group has to be set again unless group_id is given.',
-    input: z.object({
-      course_id: courseId,
-      user_id: uuid('Student id, from list_roster with who: left.'),
-      group_id: groupId.optional(),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        user_id: uuid('Student id, from list_roster with who: left.'),
+        group_id: groupId.optional(),
+      }),
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, user_id, group_id }, api) {
@@ -229,12 +232,13 @@ export const rosterTools: Tool[] = [
     title: ['修改學生資料', 'Change a student'],
     description:
       'Change whether a student is auditing (takes part but is not graded), or their student number in this course. Setting the number they typed in themselves confirms it. A number held by another student is refused; one another student only claimed is taken from them.',
-    input: z.object({
-      course_id: courseId,
-      user_id: userId,
-      auditing: z.boolean().optional(),
-      student_no: studentNo.nullable().optional().describe('null removes it.'),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        user_id: userId,
+        auditing: z.boolean().optional(),
+        student_no: studentNo.nullable().optional().describe('null removes it.'),
+      }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, user_id, auditing, student_no }, api) {
@@ -270,11 +274,12 @@ export const rosterTools: Tool[] = [
     title: ['調整座號', 'Change the seating order'],
     description:
       'Put students in a new order; seat numbers follow it. The students named come in this order, first in the class or behind after_user_id; everyone else keeps their order.',
-    input: z.object({
-      course_id: courseId,
-      user_ids: z.array(userId).min(1).max(1000),
-      after_user_id: uuid('Put them behind this student. Omit for the front.').optional(),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        user_ids: z.array(userId).min(1).max(1000),
+        after_user_id: uuid('Put them behind this student. Omit for the front.').optional(),
+      }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, user_ids, after_user_id }, api) {
@@ -291,7 +296,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'renew_invitations', {
     title: ['延長邀請', 'Renew invitations'],
     description: 'Give everyone in a course who has not signed in yet the full time again to do so. No message is sent.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
       const { invites } = await api.get(`/courses/${course_id}/members`, { limit: 1 });
@@ -307,7 +312,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'add_assistant', {
     title: ['新增助教', 'Add an assistant'],
     description: `Make someone an assistant of a course by e-mail address. Assistants see all students, answers and grades, and may grade. ${NO_MAIL} Only teachers of the course may do this.`,
-    input: z.object({ course_id: courseId, email, display_name: displayName.optional() }),
+    input: () => z.object({ course_id: courseId, email, display_name: displayName.optional() }),
     effect: 'publish',
     async confirm({ course_id, email: address, display_name }, api) {
       return {
@@ -325,7 +330,7 @@ export const rosterTools: Tool[] = [
     title: ['移除助教', 'Remove an assistant'],
     description:
       'Take an assistant out of a course. They lose access at once; what they did stays. Only teachers of the course may do this.',
-    input: z.object({ course_id: courseId, user_id: uuid('Id of the assistant, from list_staff.') }),
+    input: () => z.object({ course_id: courseId, user_id: uuid('Id of the assistant, from list_staff.') }),
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, user_id }, api) {
@@ -345,7 +350,7 @@ export const rosterTools: Tool[] = [
     title: ['新增共同教師', 'Add a co-teacher'],
     description:
       'Make someone who has a teacher account a teacher of a course too, by e-mail address. They may do almost everything the user may. An assistant becomes a teacher. Only teachers of the course may do this.',
-    input: z.object({ course_id: courseId, email }),
+    input: () => z.object({ course_id: courseId, email }),
     effect: 'publish',
     async confirm({ course_id, email: address }, api) {
       return {
@@ -363,7 +368,7 @@ export const rosterTools: Tool[] = [
     title: ['移除共同教師', 'Remove a co-teacher'],
     description:
       'Take a co-teacher out of a course. They lose access at once; what they did stays. Only the teacher who runs the course may do this, and nobody can remove that teacher.',
-    input: z.object({ course_id: courseId, user_id: uuid('Id of the teacher, from list_staff.') }),
+    input: () => z.object({ course_id: courseId, user_id: uuid('Id of the teacher, from list_staff.') }),
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, user_id }, api) {
@@ -382,13 +387,13 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'get_join_code', {
     title: ['加入代碼', 'Join code'],
     description: 'Get the code with which students join a course by themselves, and whether it is on. Whoever has the code can join.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     run: async ({ course_id }, api) => joinCode(await api.get(`/courses/${course_id}`)),
   }),
   defineTool('teacher:roster', 'create_join_code', {
     title: ['產生加入代碼', 'New join code'],
     description: 'Turn joining by code on, with a new code. A code that was on stops working for good.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
       const course = await api.get(`/courses/${course_id}`);
@@ -407,7 +412,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'disable_join_code', {
     title: ['停用加入代碼', 'Turn the join code off'],
     description: 'Turn joining by code off. Members stay. The code is gone for good; turning it on again makes a new one.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
       const course = await api.get(`/courses/${course_id}`);
@@ -425,7 +430,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'get_roster_freeze', {
     title: ['名單凍結狀態', 'Roster freeze'],
     description: 'Get whether the roster of a course is frozen (no graded student can join or be added), since when, and earlier freezes.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     untrusted: true,
     async run({ course_id }, api) {
       const { frozen, history } = await api.get(`/courses/${course_id}/roster-freeze`);
@@ -436,7 +441,7 @@ export const rosterTools: Tool[] = [
     title: ['凍結名單', 'Freeze the roster'],
     description:
       'Fix the list of graded students, usually after the add/drop period. Afterwards only auditing students can join. Only teachers of the course may do this.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
       const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
@@ -448,7 +453,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'unfreeze_roster', {
     title: ['解除名單凍結', 'Unfreeze the roster'],
     description: 'Let graded students join and be added again. Only teachers of the course may do this.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
       const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
@@ -466,7 +471,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'list_groups', {
     title: ['分組', 'Groups'],
     description: 'List the groups of a course with their members, and the students who are in none.',
-    input: z.object({ course_id: courseId, ...paging }),
+    input: () => z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {
       const { groups, ungrouped } = await groupsOf(api, course_id);
@@ -476,11 +481,12 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'create_group', {
     title: ['新增分組', 'Create a group'],
     description: 'Create one group, with members if given. A student is in one group at most: those named leave the one they are in.',
-    input: z.object({
-      course_id: courseId,
-      name: z.string().trim().min(1).max(30).optional().describe('Omit for the next number.'),
-      user_ids: z.array(userId).max(1000).default([]),
-    }),
+    input: () =>
+      z.object({
+        course_id: courseId,
+        name: z.string().trim().min(1).max(30).optional().describe('Omit for the next number.'),
+        user_ids: z.array(userId).max(1000).default([]),
+      }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, name, user_ids }, api) {
@@ -499,7 +505,7 @@ export const rosterTools: Tool[] = [
     title: ['自動分組', 'Create random groups'],
     description:
       'Divide all students of a course at random into a number of groups of about the same size. All present groups are replaced.',
-    input: z.object({ course_id: courseId, group_count: z.number().int().min(1).max(100) }),
+    input: () => z.object({ course_id: courseId, group_count: z.number().int().min(1).max(100) }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_count }, api) {
@@ -519,7 +525,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'rename_group', {
     title: ['重新命名分組', 'Rename a group'],
     description: 'Give a group another name. Its members see it.',
-    input: z.object({ course_id: courseId, group_id: groupId, name: z.string().trim().min(1).max(30) }),
+    input: () => z.object({ course_id: courseId, group_id: groupId, name: z.string().trim().min(1).max(30) }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_id, name }, api) {
@@ -532,7 +538,7 @@ export const rosterTools: Tool[] = [
     title: ['設定組員', 'Set the members of a group'],
     description:
       'Replace the members of a group. Name everyone who is to be in it: those left out are in no group afterwards, those in another group leave it.',
-    input: z.object({ course_id: courseId, group_id: groupId, user_ids: z.array(userId).max(1000) }),
+    input: () => z.object({ course_id: courseId, group_id: groupId, user_ids: z.array(userId).max(1000) }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_id, user_ids }, api) {
@@ -552,7 +558,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'delete_group', {
     title: ['刪除分組', 'Delete a group'],
     description: 'Delete one group. Its members stay in the course without a group.',
-    input: z.object({ course_id: courseId, group_id: groupId }),
+    input: () => z.object({ course_id: courseId, group_id: groupId }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_id }, api) {
@@ -567,7 +573,7 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'delete_all_groups', {
     title: ['解散所有分組', 'Delete all groups'],
     description: 'Delete every group of a course. The students stay in the course without a group.',
-    input: z.object({ course_id: courseId }),
+    input: () => z.object({ course_id: courseId }),
     effect: 'change',
     untrusted: true,
     async confirm({ course_id }, api) {

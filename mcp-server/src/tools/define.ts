@@ -11,7 +11,8 @@ export interface Tool {
   scopes: readonly McpScope[];
   title: Record<Locale, string>;
   description: string;
-  input: z.ZodObject;
+  /** Built when it is first read: a new isolate would otherwise spend its first request on the schemas of every tool. */
+  readonly input: z.ZodObject;
   /**
    * `read` changes nothing, `create` adds something only this person sees, `change` edits or deletes what is there, `publish` reaches
    * other people at once.
@@ -72,7 +73,8 @@ export function defineTool<S extends z.ZodObject>(
   tool: {
     title: [zh: string, en: string];
     description: string;
-    input: S;
+    /** A function, so that only the tools a request uses build theirs. */
+    input: () => S;
     effect?: Tool['effect'];
     /** The answer holds text that people typed. */
     untrusted?: true;
@@ -85,13 +87,16 @@ export function defineTool<S extends z.ZodObject>(
   },
 ): Tool {
   const { confirm } = tool;
+  let input: z.ZodObject | undefined;
   const title = { 'zh-TW': tool.title[0], en: tool.title[1] };
   return {
     name,
     scopes: typeof scopes === 'string' ? [scopes] : scopes,
     title,
     description: tool.description + (tool.untrusted ? UNTRUSTED : ''),
-    input: confirm === undefined ? tool.input : tool.input.extend({ confirm: CONFIRM }),
+    get input() {
+      return (input ??= confirm === undefined ? tool.input() : tool.input().extend({ confirm: CONFIRM }));
+    },
     effect: tool.effect ?? 'read',
     // The SDK has parsed the arguments with this very schema.
     run: (args, api) =>

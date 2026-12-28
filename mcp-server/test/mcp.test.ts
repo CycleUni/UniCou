@@ -1,5 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { McpServer } from '@modelcontextprotocol/server';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { TOOLS } from '../src/tools';
 import { callTool, connect, env, message, RESOURCE, rpc, send, toolNames } from './helpers/flow';
 
@@ -101,6 +103,36 @@ describe('the transport', () => {
     expect(tool('create_question_draft')).toMatchObject({ annotations: { readOnlyHint: false, destructiveHint: false } });
     expect(tool('publish_announcement')).toMatchObject({ annotations: { readOnlyHint: false, destructiveHint: true } });
     expect(tools.every((t) => t.inputSchema.type === 'object')).toBe(true);
+  });
+});
+
+describe('the work one request does', () => {
+  it('describes each tool once, not at every tools/list, and exactly as its schema says', async () => {
+    const { tokens } = await connect(['admin'], ['admin:read']);
+    const tool = TOOLS.find((t) => t.name === 'list_schools');
+    if (tool === undefined) throw new Error('no such tool');
+    const convert = vi.spyOn(tool.input['~standard'].jsonSchema, 'input');
+    type Listed = { name: string; inputSchema: unknown };
+    const list = async () => (await message<{ tools: Listed[] }>(await rpc(tokens.access_token, 'tools/list'))).tools;
+    const first = await list();
+    expect(await list()).toEqual(first);
+    expect(convert.mock.calls.length).toBeLessThanOrEqual(1);
+    const { $schema: _, ...expected } = z.toJSONSchema(tool.input, { io: 'input' });
+    expect(first.find((t) => t.name === tool.name)?.inputSchema).toMatchObject(expected);
+  });
+
+  it('registers all tools to list them, the called ones to call them, and none otherwise', async () => {
+    const { tokens } = await connect(['student']);
+    const register = vi.spyOn(McpServer.prototype, 'registerTool');
+    const names = async (method: string, params: object) => {
+      register.mockClear();
+      await (await rpc(tokens.access_token, method, params)).text();
+      return register.mock.calls.map(([name]) => name);
+    };
+    expect(await names('tools/call', { name: 'list_my_courses', arguments: {} })).toEqual(['list_my_courses']);
+    expect(await names('tools/call', { name: 'no_such_tool', arguments: {} })).toEqual([]);
+    expect(await names('ping', {})).toEqual([]);
+    expect((await names('tools/list', {})).length).toBeGreaterThan(1);
   });
 });
 

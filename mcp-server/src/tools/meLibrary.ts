@@ -110,7 +110,7 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'list_question_sets', {
     title: ['我的題庫', 'My question sets'],
     description: "List the user's own question sets, the latest changed first.",
-    input: z.object(paging),
+    input: () => z.object(paging),
     untrusted: true,
     run: async (page, api) => localPage((await api.get('/me/question-sets')).sets, page, meta),
   }),
@@ -118,7 +118,7 @@ export const libraryTools: Tool[] = [
     title: ['題庫內容', 'A question set'],
     description:
       'Get one of the question sets with its questions, answers and practice results. practice_history has the latest rounds, newest first: how many questions were scored and right, only_wrong when only questions missed before were asked. chapter is the part a question belongs to; media_file_id, on a question or an option, is there when it has a picture. A long set comes in pages (next_cursor). shared says whether it has a share link; the link itself is only in UniCou.',
-    input: z.object({ set_id: setId, ...paging }),
+    input: () => z.object({ set_id: setId, ...paging }),
     untrusted: true,
     async run({ set_id, ...page }, api) {
       const set = await getSet(api, set_id);
@@ -141,14 +141,14 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'create_question_set', {
     title: ['建立題庫', 'Create a question set'],
     description: `Create a question set of the user's own, outside any course; only they see it. Add more questions with add_questions_to_set. It can be taken back in UniCou until something is added. ${importing('chapter')}`,
-    input: z.object({ title: z.string().trim().min(1).max(100), questions: questions.optional() }),
+    input: () => z.object({ title: z.string().trim().min(1).max(100), questions: questions.optional() }),
     effect: 'create',
     run: async ({ title, questions: items = [] }, api) => meta(await api.post('/me/question-sets', { title, items })),
   }),
   defineTool('me:library', 'add_questions_to_set', {
     title: ['新增題目到題庫', 'Add questions to a question set'],
     description: `Add questions to the end of one of the question sets. Nothing that is there changes, and each call can be taken back on its own in UniCou for 30 days. A set holds at most 500 questions. If a call ends without an answer, check item_count with list_question_sets before sending the same questions again. ${importing('chapter')}`,
-    input: z.object({ set_id: setId, questions }),
+    input: () => z.object({ set_id: setId, questions }),
     effect: 'create',
     run: async ({ set_id, questions: items }, api) => ({
       ...meta(await api.post(`/me/question-sets/${set_id}/items`, { items })),
@@ -159,13 +159,14 @@ export const libraryTools: Tool[] = [
     title: ['修改題庫', 'Change a question set'],
     description:
       'Change one of the question sets: its title, and questions added, changed (only the given fields) or removed by id. Only to add questions, use add_questions_to_set. An option that keeps its id keeps its picture. It asks the user to confirm first.',
-    input: z.object({
-      set_id: setId,
-      title: z.string().trim().min(1).max(100).optional(),
-      add_questions: questions.optional(),
-      change_questions: z.array(questionChange).max(200).optional(),
-      remove_question_ids: z.array(itemId).max(200).optional(),
-    }),
+    input: () =>
+      z.object({
+        set_id: setId,
+        title: z.string().trim().min(1).max(100).optional(),
+        add_questions: questions.optional(),
+        change_questions: z.array(questionChange).max(200).optional(),
+        remove_question_ids: z.array(itemId).max(200).optional(),
+      }),
     effect: 'change',
     async confirm(args, api) {
       const set = await getSet(api, args.set_id);
@@ -207,7 +208,7 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'delete_question_set', {
     title: ['刪除題庫', 'Delete a question set'],
     description: 'Delete one of the question sets. It asks the user to confirm first.',
-    input: z.object({ set_id: setId }),
+    input: () => z.object({ set_id: setId }),
     effect: 'change',
     async confirm({ set_id }, api) {
       const set = await getSet(api, set_id);
@@ -231,15 +232,16 @@ export const libraryTools: Tool[] = [
     title: ['記錄題庫練習結果', 'Record practice results'],
     description:
       "Record how the user did on questions of one of their sets, after they really answered them (for example while you quizzed them). Call it once when the quiz is over, with all results: each call becomes one round in their practice history, which it also adds to. Don't guess. Other results stay.",
-    input: z.object({
-      set_id: setId,
-      results: z
-        .array(z.object({ item_id: itemId, correct: z.boolean() }))
-        .min(1)
-        .max(200)
-        .refine((r) => new Set(r.map((x) => x.item_id)).size === r.length, 'Give each question once.'),
-      only_wrong: z.boolean().default(false).describe('True when you only asked questions they had got wrong before.'),
-    }),
+    input: () =>
+      z.object({
+        set_id: setId,
+        results: z
+          .array(z.object({ item_id: itemId, correct: z.boolean() }))
+          .min(1)
+          .max(200)
+          .refine((r) => new Set(r.map((x) => x.item_id)).size === r.length, 'Give each question once.'),
+        only_wrong: z.boolean().default(false).describe('True when you only asked questions they had got wrong before.'),
+      }),
     effect: 'change',
     async run({ set_id, results, only_wrong }, api) {
       const set = await getSet(api, set_id);
@@ -262,7 +264,7 @@ export const libraryTools: Tool[] = [
     title: ['停止分享題庫', 'Stop sharing a question set'],
     description:
       'Turn off the share link of one of the question sets. Whoever has the link can no longer open it. Turning sharing on is done in UniCou.',
-    input: z.object({ set_id: setId }),
+    input: () => z.object({ set_id: setId }),
     effect: 'change',
     async confirm({ set_id }, api) {
       const set = await getSet(api, set_id);
@@ -281,12 +283,13 @@ export const libraryTools: Tool[] = [
     title: ['把題庫題目加入課程', 'Add questions of a set to a course'],
     description:
       "Copy questions from one of the user's own question sets into the question bank of a course they teach, as drafts that students do not see. Question ids come from get_question_set.",
-    input: z.object({
-      set_id: setId,
-      course_id: courseId,
-      item_ids: z.array(itemId).min(1).max(20),
-      folder_id: uuid('Folder of the course, from list_folders.').optional(),
-    }),
+    input: () =>
+      z.object({
+        set_id: setId,
+        course_id: courseId,
+        item_ids: z.array(itemId).min(1).max(20),
+        folder_id: uuid('Folder of the course, from list_folders.').optional(),
+      }),
     effect: 'create',
     // One call a question, so that each is taken back on its own.
     async run({ set_id, course_id, item_ids, folder_id }, api) {
@@ -311,7 +314,7 @@ export const libraryTools: Tool[] = [
     title: ['待複習的題目', 'Questions due for review'],
     description:
       'Get the missed course questions that are due for review now, without the answers, and how many are scheduled or learned. Quiz the user with them.',
-    input: z.object({ course_id: courseId.optional() }),
+    input: () => z.object({ course_id: courseId.optional() }),
     untrusted: true,
     async run({ course_id }, api) {
       const body = await api.get('/me/review/queue', { course_id });
@@ -321,7 +324,7 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'get_review_book', {
     title: ['錯題本', 'Wrong-answer book'],
     description: "Get every question in the user's review book with what they answered and the right answer, newest first.",
-    input: z.object({ course_id: courseId.optional(), ...paging }),
+    input: () => z.object({ course_id: courseId.optional(), ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {
       const body = await api.get('/me/review/book', { course_id });
@@ -337,7 +340,7 @@ export const libraryTools: Tool[] = [
     title: ['回答一題複習', 'Answer a review question'],
     description:
       'Send the options the user chose for one question of get_review_queue; it says whether that was right and when it comes back. Only send what the user chose, never your own answer. It asks the user to confirm first.',
-    input: z.object({ item_id: itemId, option_ids: z.array(uuid('Option id, from get_review_queue.')).min(1).max(20) }),
+    input: () => z.object({ item_id: itemId, option_ids: z.array(uuid('Option id, from get_review_queue.')).min(1).max(20) }),
     effect: 'change',
     async confirm({ item_id, option_ids }, api) {
       const item = rows((await api.get('/me/review/queue')).items).find((q) => q.item_id === item_id);
@@ -358,14 +361,14 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'list_study_exams', {
     title: ['讀書計畫的考試', 'Exams in the study plan'],
     description: 'List the exams the user added to their study plan that are ahead (within the next two months).',
-    input: empty,
+    input: () => empty,
     untrusted: true,
     run: async (_args, api) => ({ exams: (await examsOf(api)).map((e) => pick(e, 'id', 'title', 'at', 'days_left')) }),
   }),
   defineTool('me:library', 'delete_study_exam', {
     title: ['刪除考試日期', 'Delete an exam date'],
     description: 'Remove an exam from the study plan. It can be put back for 30 days in UniCou.',
-    input: z.object({ exam_id: uuid('Exam id, from list_study_exams.') }),
+    input: () => z.object({ exam_id: uuid('Exam id, from list_study_exams.') }),
     effect: 'change',
     async run({ exam_id }, api) {
       const found = (await examsOf(api)).find((e) => e.id === exam_id);
@@ -377,13 +380,13 @@ export const libraryTools: Tool[] = [
   defineTool('me:library', 'get_study_reminder', {
     title: ['讀書提醒', 'Study reminder'],
     description: 'Get whether the daily study reminder is on and at which hour (Taiwan time).',
-    input: empty,
+    input: () => empty,
     run: async (_args, api) => pick(await api.get('/me/study-reminder'), 'enabled', 'hour'),
   }),
   defineTool('me:library', 'update_study_reminder', {
     title: ['修改讀書提醒', 'Change the study reminder'],
     description: 'Turn the daily study reminder on or off, or change its hour.',
-    input: z.object({ enabled: z.boolean().optional(), hour: z.number().int().min(0).max(23).optional().describe('0 to 23.') }),
+    input: () => z.object({ enabled: z.boolean().optional(), hour: z.number().int().min(0).max(23).optional().describe('0 to 23.') }),
     effect: 'change',
     run: async ({ enabled, hour }, api) =>
       pick(
