@@ -398,7 +398,9 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     }
 
     final done = target != null && rated.contains(target.key) && !_editing.contains(target.key);
-    final pending = target != null && (outbox['$_aid:${target.key}']?.pending ?? false);
+    final mine = target == null ? null : outbox['$_aid:${target.key}'];
+    final pending = mine?.pending ?? false;
+    final sending = _busy || (mine?.onItsWay ?? false);
     final canEdit = open && !timeUp && target != null && !done && !_busy;
     final form = target == null ? null : _form(target.key);
     final complete = form != null && criteria.every((c) => !c.ratingEnabled || form.scores.containsKey(c.id));
@@ -480,13 +482,15 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                   const SizedBox(height: 8),
                   SubmitButton(
                     key: const ValueKey('peer-submit'),
-                    // Waiting in the outbox: the button says so and sends now instead of queueing a second copy.
-                    label: pending
+                    // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+                    label: sending
+                        ? l10n.outboxSending
+                        : pending
                         ? l10n.outboxRetryNow
                         : _editing.contains(target.key)
                         ? l10n.liveSubmitRevision
                         : l10n.peerSubmit,
-                    busy: _busy,
+                    busy: sending,
                     // Offline still presses (D1): the rating queues and goes out when the connection returns.
                     onPressed: pending
                         ? () => unawaited(ref.read(outboxProvider.notifier).flush())

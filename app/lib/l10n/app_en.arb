@@ -473,6 +473,8 @@
   "attCheckIn": "Check in",
   "attLiveTag": "Attendance open",
   "attTimeLeft": "until check-in closes",
+  "attOnTimeLeft": "left to check in on time",
+  "attLateTimeLeft": "left to check in late",
   "attCodeEnterHint": "{n, plural, =1{Enter the digit your teacher shows} other{Enter the {n} digits your teacher shows}}",
   "attStampChar": "IN",
   "attCheckedInAt": "Checked in at {time}",
@@ -4670,7 +4672,7 @@
   "liveProjectorNewWindow": "Project in a new window",
   "liveProjectorNewWindowBlocked": "The browser blocked the new window. Allow pop-ups for this site and try again",
   "actNewExam": "New exam",
-  "examShowKey": "Show answer key",
-  "examHideKey": "Hide answer key",
+  "liveShowKey": "Show answer key",
+  "liveHideKey": "Hide answer key",
   "qsetOptionsSingleHint": "Tick the box to mark the correct answer (optional)"
 }

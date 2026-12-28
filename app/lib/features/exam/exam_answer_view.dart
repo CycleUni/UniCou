@@ -1651,6 +1651,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final withheld = review == 'score' && !canEdit && !pendingMakeup;
     final online = ref.watch(onlineProvider).value ?? true;
     final pending = ref.watch(outboxProvider.select((m) => m[_aid]?.pending ?? false));
+    final sending = ref.watch(outboxProvider.select((m) => m[_aid]?.onItsWay ?? false)) || _busy;
     // Waiting, or not delivered and not dismissed yet.
     final owed = ref.watch(outboxProvider.select((m) => m[_aid] != null && m[_aid]!.state != SendState.delivered));
     ref.listen<AsyncValue<bool>>(onlineProvider, (prev, next) {
@@ -1757,10 +1758,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                       : UButton(
                           key: const ValueKey('exam-submit'),
                           focusNode: _reviewButton,
-                          busy: _busy,
-                          // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                          busy: sending,
+                          // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
                           onPressed: pending ? () => unawaited(_outbox.flush()) : _openReview,
-                          label: Text(pending ? l10n.outboxRetryNow : l10n.examReview),
+                          label: Text(
+                            sending
+                                ? l10n.outboxSending
+                                : pending
+                                ? l10n.outboxRetryNow
+                                : l10n.examReview,
+                          ),
                         ),
                 ),
           child: _copyGuard(
@@ -1929,10 +1936,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                                   alignment: AlignmentDirectional.centerStart,
                                   child: UButton(
                                     key: const ValueKey('exam-hand-in'),
-                                    busy: _busy,
+                                    busy: sending,
                                     // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
                                     onPressed: _submit,
-                                    label: Text(pending ? l10n.outboxRetryNow : l10n.examSubmit),
+                                    label: Text(
+                                      sending
+                                          ? l10n.outboxSending
+                                          : pending
+                                          ? l10n.outboxRetryNow
+                                          : l10n.examSubmit,
+                                    ),
                                   ),
                                 ),
                               ),

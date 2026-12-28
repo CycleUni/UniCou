@@ -1732,7 +1732,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 DO 只有一個 alarm。`alarms.ts` 維護一張「下一批到期事件」表（活動 `ends_at`、`hard_close_at`、closing 寬限結束、轉存回合與退避重試、status outbox 重送、`purge_after`、點名 `closes_at`、事件 ring buffer 清理、連線壽命檢查），每次設定 alarm 為最早者；alarm 觸發後處理所有已到期項目再重設。到期表本身存在 DO storage，重啟後由 `live_units` 重建。
 
 - 倒數結束：自動以 `timer` 觸發結束（T-LIVE-03，10.3.2）；閒置上限以 `hard_cap` 觸發。
-- 點名時窗：`on_time_until = opened_at + on_time_min`；`closes_at = on_time_until + late_min`（D-09）；到 `closes_at` 自動關閉（T-ATT-03）。
+- 點名時窗：`on_time_until = opened_at + on_time_min`；`closes_at = on_time_until + late_min`（D-09）；`record_late=0` 時沒有遲到，`on_time_until` 回 `closes_at`；到 `closes_at` 自動關閉（T-ATT-03）。
 - 排程點名（T-ATT-09）：DO 可能尚未存在，所以由 **cron 每分鐘**掃描 `ix_att_due`，以 JobLock 互斥，只處理 `auto_open=1` 排程的到期點名單（選用，見 22.17），經 DO `openAttendance` 做條件式 UPDATE（`scheduled → open`）。同課程有進行中點名單、或有更早到期的點名單者在 SQL 就排除，不佔批次名額；每次最多 `ATT_SCHEDULE_BATCH_LIMIT` 張、`ATT_SCHEDULE_OPEN_CONCURRENCY` 張並行開啟。時窗自 `min(實際開放, scheduled_open_at + ATT_SCHEDULE_LAG_GRACE)` 起算：一般 cron 延遲不縮短時窗，等待後遲開則保留教師設定的截止時間（最多順延寬限）。
 
 ### 10.6 讀取路由
@@ -6342,3 +6342,12 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - 底下的頁面離開或被遮住時（考試結束、要求回到全螢幕），放大的圖片一起關閉。投影畫面不變。
 
 **測試**：`test/features/activities/media_viewer_test.dart`、`test/shared/widgets/action_bar_test.dart`。
+
+### 22.107 上課畫面與送出按鈕的修正（2026-12-28；不需 migration）
+
+設計審查（`設計審查-UniCou-2026-12-28`）的第 1、2、4、6 項。與前面各節不同時，以本節為準。
+
+- **即時控制台作答中不顯示正解**：老師的電腦畫面可能直接鏡射給全班。題目開放作答時，正解標記、答對人數與每位學生的對錯預設都不顯示；「顯示正解」只影響自己的畫面，新一輪開始時恢復隱藏。結束作答或公布正確答案後自動顯示。考卷原本的規則不變。同一個開關也管同儕討論面板的正解標記與對錯人數（兩輪之間仍在作答）；沒有正解的題目不顯示這個開關。投影頁與手機遙控本來就不顯示。
+- **簽到頁的大倒數先數到準時截止**，寫「準時簽到剩餘時間」；過了才換成點名結束的倒數，寫「遲到簽到剩餘時間」。進度條在準時與遲到的分界有刻度，兩端標「遲到」「準時」。不記遲到的點名單（`record_late=0`）只有一個到結束的倒數：伺服器把 `on_time_until` 回成 `closes_at`（快照、`attendance.opened` 與 `GET /attendance/{atid}` 一致）。
+- **手機上從「管理」或「紀錄」進去的頁面**（題目與考卷、名單、統計、設定）標題是該頁名稱，返回鍵與系統返回都回到「管理」或「紀錄」，不離開課程。學習預警改成蓋在「管理」上面的一頁。平板與電腦的分頁全部看得到，返回仍是課程列表。
+- **送出按鈕**（即時作答、交卷、互評、簽到）：正在送時寫「送出中…」；真的沒送到、留在待送出時才寫「立即重送」（`OutboxEntry.onItsWay`）。

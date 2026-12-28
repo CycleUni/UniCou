@@ -602,6 +602,8 @@
   "attCheckIn": "簽到",
   "attLiveTag": "點名中",
   "attTimeLeft": "距離點名結束",
+  "attOnTimeLeft": "準時簽到剩餘時間",
+  "attLateTimeLeft": "遲到簽到剩餘時間",
   "attCodeEnterHint": "輸入教師投影的 {n} 位數字",
   "attStampChar": "到",
   "attCheckedInAt": "簽到時間 {time}",
@@ -8654,7 +8656,7 @@
   "liveProjectorNewWindow": "在新視窗投影",
   "liveProjectorNewWindowBlocked": "瀏覽器擋下了新視窗，請允許這個網站開啟彈出式視窗後再試一次",
   "actNewExam": "新增考卷",
-  "examShowKey": "顯示正解",
-  "examHideKey": "隱藏正解",
+  "liveShowKey": "顯示正解",
+  "liveHideKey": "隱藏正解",
   "qsetOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）"
 }

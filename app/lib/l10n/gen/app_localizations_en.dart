@@ -1457,6 +1457,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attTimeLeft => 'until check-in closes';
 
   @override
+  String get attOnTimeLeft => 'left to check in on time';
+
+  @override
+  String get attLateTimeLeft => 'left to check in late';
+
+  @override
   String attCodeEnterHint(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
@@ -13541,10 +13547,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actNewExam => 'New exam';
 
   @override
-  String get examShowKey => 'Show answer key';
+  String get liveShowKey => 'Show answer key';
 
   @override
-  String get examHideKey => 'Hide answer key';
+  String get liveHideKey => 'Hide answer key';
 
   @override
   String get qsetOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';

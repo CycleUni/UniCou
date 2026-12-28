@@ -1430,6 +1430,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attTimeLeft => '距離點名結束';
 
   @override
+  String get attOnTimeLeft => '準時簽到剩餘時間';
+
+  @override
+  String get attLateTimeLeft => '遲到簽到剩餘時間';
+
+  @override
   String attCodeEnterHint(int n) {
     return '輸入教師投影的 $n 位數字';
   }
@@ -13070,10 +13076,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actNewExam => '新增考卷';
 
   @override
-  String get examShowKey => '顯示正解';
+  String get liveShowKey => '顯示正解';
 
   @override
-  String get examHideKey => '隱藏正解';
+  String get liveHideKey => '隱藏正解';
 
   @override
   String get qsetOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';

@@ -171,6 +171,9 @@ class ActivityItem {
   bool get canReveal => isChoice || isHotspot || isNumeric || isOrdering;
   bool get hasKey => options.any((o) => o.isCorrect == true);
 
+  /// Has a key that a results screen marks before answering ends (an ordering's is read afterwards).
+  bool get keyed => hasKey || isNumeric || (hotspot?.regions.isNotEmpty ?? false);
+
   /// Answered with `{file_id, note?}`.
   bool get isImage => type == 'image' || (type == 'text' && requireImage);
 

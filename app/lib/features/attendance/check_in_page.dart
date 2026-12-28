@@ -419,6 +419,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     });
     final online = ref.watch(onlineProvider).value ?? true;
     final pending = ref.watch(outboxProvider.select((m) => m[s.id]?.pending ?? false));
+    final sending = ref.watch(outboxProvider.select((m) => m[s.id]?.onItsWay ?? false)) || _busy;
     final mine = _result == null
         ? s.mine
         : MyCheckIn(status: _result!.status, checkedInAt: _result!.checkedInAt, gpsFlag: _result!.gpsFlag);
@@ -583,9 +584,15 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                     height: 52,
                     child: SubmitButton(
                       key: const ValueKey('check-in'),
-                      // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
-                      label: pending ? l10n.outboxRetryNow : (_locating ? l10n.attLocating : l10n.attCheckIn),
-                      busy: _busy,
+                      // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+                      label: _locating
+                          ? l10n.attLocating
+                          : sending
+                          ? l10n.outboxSending
+                          : pending
+                          ? l10n.outboxRetryNow
+                          : l10n.attCheckIn,
+                      busy: sending,
                       // Offline still presses (D1): the check-in queues and goes out when the connection returns.
                       onPressed: pending
                           ? () => unawaited(ref.read(outboxProvider.notifier).flush())
@@ -651,18 +658,49 @@ class _Panel extends StatelessWidget {
   }
 }
 
-/// The open sheet at a glance: live tag and on-time deadline, a large countdown, and the time-left bar
-/// (green while still on time, amber once only "late" is left).
-class _StatusPanel extends StatelessWidget {
+/// The open sheet at a glance: live tag and on-time deadline, a large countdown, and the time-left bar.
+///
+/// The countdown runs to what the student has to make: the end of "on time", and once that is past, the end of the
+/// sheet. The bar is green while still on time and amber once only "late" is left, with a notch where one turns into the
+/// other. A sheet that counts nobody as late has a single countdown to its end.
+class _StatusPanel extends StatefulWidget {
   const _StatusPanel({required this.sheet, required this.offsetMs});
   final LiveAttendance sheet;
   final int offsetMs;
+
+  @override
+  State<_StatusPanel> createState() => _StatusPanelState();
+}
+
+class _StatusPanelState extends State<_StatusPanel> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = context.appColors;
+    final sheet = widget.sheet;
+    final now = DateTime.now().millisecondsSinceEpoch + widget.offsetMs;
+    final hasLate = sheet.onTimeUntil < sheet.closesAt;
+    // On time up to and including the deadline, as the server counts it.
+    final late = hasLate && now > sheet.onTimeUntil;
+    final total = sheet.closesAt - sheet.openedAt;
+    double share(int ms) => total > 0 ? (ms / total).clamp(0.0, 1.0) : 0;
     return _Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -674,7 +712,7 @@ class _StatusPanel extends StatelessWidget {
             spacing: 12,
             runSpacing: 8,
             children: [
-              _LiveTag(endsAt: sheet.closesAt, offsetMs: offsetMs),
+              _LiveTag(endsAt: sheet.closesAt, offsetMs: widget.offsetMs),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -682,7 +720,7 @@ class _StatusPanel extends StatelessWidget {
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      l10n.attOnTimeUntil(clockTime(sheet.onTimeUntil)),
+                      l10n.attOnTimeUntil(clockTime(math.min(sheet.onTimeUntil, sheet.closesAt))),
                       style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
                     ),
                   ),
@@ -694,14 +732,47 @@ class _StatusPanel extends StatelessWidget {
           Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.numeralStyle(52, c.ink, height: 1.1)),
+              child: Countdown(
+                endsAt: hasLate && !late ? sheet.onTimeUntil : sheet.closesAt,
+                offsetMs: widget.offsetMs,
+                style: AppTypography.numeralStyle(52, c.ink, height: 1.1),
+              ),
             ),
           ),
-          Center(
-            child: Text(l10n.attTimeLeft, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+          // Read out when it changes: from then on a check-in counts as late.
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              !hasLate
+                  ? l10n.attTimeLeft
+                  : late
+                  ? l10n.attLateTimeLeft
+                  : l10n.attOnTimeLeft,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(color: late ? c.onCautionContainer : c.inkSoft),
+            ),
           ),
           const SizedBox(height: 12),
-          _RemainingLine(openedAt: sheet.openedAt, closesAt: sheet.closesAt, onTimeUntil: sheet.onTimeUntil, offsetMs: offsetMs),
+          UProgressBar(
+            key: const ValueKey('remaining-line'),
+            value: share(sheet.closesAt - now),
+            mark: hasLate ? share(sheet.closesAt - sheet.onTimeUntil) : null,
+            height: 6,
+            color: late ? c.caution : c.success,
+          ),
+          if (hasLate) ...[
+            const SizedBox(height: 4),
+            // The bar runs down from its end: the on-time part goes first, "late" is what is left.
+            Wrap(
+              key: const ValueKey('remaining-parts'),
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              children: [
+                Text(l10n.attLate, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+                Text(l10n.attOnTime, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -837,50 +908,6 @@ class _CodeBoxes extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Rounded bar of the time left until the sheet closes.
-class _RemainingLine extends StatefulWidget {
-  const _RemainingLine({required this.openedAt, required this.closesAt, required this.onTimeUntil, required this.offsetMs});
-  final int openedAt;
-  final int closesAt;
-  final int onTimeUntil;
-  final int offsetMs;
-
-  @override
-  State<_RemainingLine> createState() => _RemainingLineState();
-}
-
-class _RemainingLineState extends State<_RemainingLine> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final total = widget.closesAt - widget.openedAt;
-    final now = DateTime.now().millisecondsSinceEpoch + widget.offsetMs;
-    final left = widget.closesAt - now;
-    final c = context.appColors;
-    return UProgressBar(
-      key: const ValueKey('remaining-line'),
-      value: total > 0 ? (left / total).clamp(0.0, 1.0) : 0,
-      height: 6,
-      color: now <= widget.onTimeUntil ? c.success : c.caution,
     );
   }
 }

@@ -46,7 +46,7 @@ import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from './p
 import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
-import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
+import { judgeCheckIn, onTimeEnd, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
 import { isLive, keyHeld, LIVE } from './policies/keyLock';
 import { deadlineClock } from './policies/receivedAt';
@@ -1630,8 +1630,9 @@ export class CourseLive extends DurableObject<Env> {
 
     const t = clockNow();
     const start = input.anchorAt === undefined ? t : Math.min(t, input.anchorAt);
-    const onTimeUntil = start + input.onTimeMin * 60_000;
-    const closesAt = Math.min(onTimeUntil + input.lateMin * 60_000, t + POLICY.ATT_WINDOW_MAX_MIN * 60_000);
+    const lateFrom = start + input.onTimeMin * 60_000;
+    const closesAt = Math.min(lateFrom + input.lateMin * 60_000, t + POLICY.ATT_WINDOW_MAX_MIN * 60_000);
+    const onTimeUntil = onTimeEnd(lateFrom, closesAt, input.recordLate);
     if (closesAt <= t) return fail('attendance.errNotOpenable'); // a scheduled sheet whose whole window has passed
     const config: AttendanceConfig = {
       course_id: input.courseId,
@@ -4170,7 +4171,7 @@ export class CourseLive extends DurableObject<Env> {
       course_id: this.courseId(),
       title: row.title,
       mode: row.mode as AttendanceConfig['mode'],
-      on_time_until: row.opened_at + row.on_time_min * 60_000,
+      on_time_until: onTimeEnd(row.opened_at + row.on_time_min * 60_000, closesAt, row.record_late),
       closes_at: closesAt,
       record_late: row.record_late,
       code_required: row.code_required,
