@@ -55,7 +55,6 @@
     // origin) and the MCP server (<SITE_ORIGIN>/mcp); the API takes its origin from each request. Empty: native builds refuse to start.
     "SITE_ORIGIN": "https://unicou.app",
     "APP_ORIGINS": "",
-    "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",
     // "local" = UniCou's own accounts (today); "uniauth" = sign in through UniAuth (needs the UNICOU_AUTH service to be deployed).
     "AUTH_BACKEND": "uniauth",

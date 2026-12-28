@@ -6,7 +6,6 @@ import { API, testEnv } from '../helpers/app';
 const base = {
   ENVIRONMENT: 'staging',
   APP_ORIGINS: '',
-  WEB_AUTH_MODE: 'cookie',
   SMOKE_ENABLED: '0',
 } as const;
 
@@ -61,10 +60,6 @@ describe('parseOriginConfig (SDD §4.3 startup checks)', () => {
 
   it('rejects SMOKE_ENABLED=1 in production', () => {
     expect(() => parseOriginConfig({ ...base, ENVIRONMENT: 'production', SMOKE_ENABLED: '1' })).toThrow(/SMOKE_ENABLED/);
-  });
-
-  it('rejects unknown WEB_AUTH_MODE', () => {
-    expect(() => parseOriginConfig({ ...base, WEB_AUTH_MODE: 'token' as 'cookie' })).toThrow(/WEB_AUTH_MODE/);
   });
 });
 

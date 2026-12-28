@@ -32,7 +32,6 @@ export const POLICY = {
   ACCESS_TTL_NATIVE: 60 * MINUTE,
   REFRESH_TTL: 14 * DAY,
   REFRESH_REPLAY_GRACE: 60 * SECOND,
-  REFRESH_TTL_WEB_BEARER: 12 * HOUR,
   RECENT_SIGNIN_WINDOW: 15 * MINUTE,
   /** /auth/reauth with a sign-in on CycleUni's page: how old that sign-in may be when its code arrives. */
   REAUTH_CODE_MAX_AGE: 5 * MINUTE,
@@ -93,7 +92,7 @@ export const POLICY = {
    */
   TERMS_VERSION: '2026-12-03',
 
-  // ── Deployment and cross-origin (APP_ORIGINS / WEB_AUTH_MODE are environment variables, see env.ts) ──
+  // ── Deployment and cross-origin (APP_ORIGINS is an environment variable, see env.ts) ──
   CORS_MAX_AGE_SECONDS: 7200,
 
   // ── Rate limiting ───────────────────────────────────────────────

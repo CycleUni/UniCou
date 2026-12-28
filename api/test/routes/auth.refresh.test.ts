@@ -138,20 +138,6 @@ describe('refresh rotation (SDD §6.5)', () => {
     expect(await familyRows(s.familyId)).toHaveLength(1);
   });
 
-  it('web_bearer: body only, allowed Origin required, family capped at 12 h', async () => {
-    const u = await createUser();
-    const bearerEnv = testEnv({ WEB_AUTH_MODE: 'bearer' });
-    const s = await issueSession(env, u.id, 0, 'web_bearer');
-    expect(await errCode(await refreshBody(s.refreshToken, { env: bearerEnv }))).toBe('auth.errClientMismatch'); // no Origin
-    const ok = await call('POST', '/auth/refresh', { body: { refresh_token: s.refreshToken }, env: bearerEnv });
-    expect(ok.status).toBe(200);
-    const row = await d1
-      .prepare(`SELECT MAX(expires_at) - MIN(issued_at) AS span FROM refresh_tokens WHERE family_id = ?`)
-      .bind(s.familyId)
-      .first<{ span: number }>();
-    expect(row?.span).toBeLessThanOrEqual(POLICY.REFRESH_TTL_WEB_BEARER);
-  });
-
   it('banned users cannot refresh; D1 outage is 503, not 401', async () => {
     const u = await createUser();
     const s = await issueSession(env, u.id, 0, 'native');

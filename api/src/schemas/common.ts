@@ -18,7 +18,7 @@ export const isoDate = (error: string) =>
     .string(error)
     .regex(/^\d{4}-\d{2}-\d{2}$/, error)
     .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), { error });
-export const clientKind = z.enum(['web', 'native', 'web_bearer'], 'auth.validation.invalidClient');
+export const clientKind = z.enum(['web', 'native'], 'auth.validation.invalidClient');
 export const deviceLabel = z.string().trim().max(60).optional();
 
 export const params = {

@@ -621,7 +621,7 @@ void main() {
         api,
         location: '/courses/c1/live/slides',
         size: const Size(1280, 900),
-        config: const AppConfig(webAuthMode: 'cookie', slidesEnabled: true),
+        config: const AppConfig(slidesEnabled: true),
       );
       await connectLive(tester, api);
       await check(tester, api, '/courses/c1/slides', 'slides', () async {

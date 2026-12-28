@@ -20,8 +20,7 @@ const base: SecureHeadersOptions = {
   permissionsPolicy: { geolocation: ['self'], camera: ['self'] },
 };
 
-const sameSite = honoSecureHeaders({ ...base, crossOriginResourcePolicy: 'same-site' });
-const crossOrigin = honoSecureHeaders({ ...base, crossOriginResourcePolicy: 'cross-origin' });
+const headers = honoSecureHeaders({ ...base, crossOriginResourcePolicy: 'same-site' });
 
 export const FILES_PREFIX = '/api/v1/files/';
 /** Slide page images (SDD §22.51.3) are signed private files too. */
@@ -29,7 +28,7 @@ const SLIDES_PREFIX = '/api/v1/slides/pages/';
 
 export const secureHeaders = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const isFile = c.req.path.startsWith(FILES_PREFIX) || c.req.path.startsWith(SLIDES_PREFIX);
-  await (c.env.WEB_AUTH_MODE === 'bearer' && isFile ? crossOrigin : sameSite)(c, next);
+  await headers(c, next);
   // Private file bodies are user content: sandbox them (SDD §7 #20, §13.3) instead of the JSON API policy.
   if (isFile && c.res.status === 200) c.res.headers.set('Content-Security-Policy', 'sandbox');
 };

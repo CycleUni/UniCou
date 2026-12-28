@@ -125,8 +125,8 @@ class SessionService {
   }
 
   /// App start. Throws (network / 5xx) so the splash can offer a retry — an outage is not a logout.
-  ///  - nothing stored (native without refresh, same-origin web without `uc_session`, bearer reload) → login;
-  ///  - native / bearer without a usable access token → refresh, whose answer carries the account: no `/me`;
+  ///  - nothing stored (native without refresh, same-origin web without `uc_session`) → login;
+  ///  - native without a usable access token → refresh, whose answer carries the account: no `/me`;
   ///  - otherwise `GET /me`, with one refresh when the access token has already expired or been revoked.
   Future<void> bootstrap() async {
     try {

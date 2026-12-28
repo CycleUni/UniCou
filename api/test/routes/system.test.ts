@@ -108,7 +108,7 @@ describe('GET /api/v1/config', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=300, stale-while-revalidate=3600');
     const body = await res.json<Record<string, unknown>>();
-    expect(body).toMatchObject({ api_version: 'v1', web_auth_mode: 'cookie', min_app_version: '0.0.0' });
+    expect(body).toMatchObject({ api_version: 'v1', min_app_version: '0.0.0' });
     expect(body.policy).toEqual(JSON.parse(JSON.stringify(PUBLIC_POLICY)));
     expect(body).not.toHaveProperty('turnstile_site_key');
     // SDD §22.75: every region's current and next term.

@@ -58,13 +58,9 @@ describe('POST /auth/login (C-AUTH-01)', () => {
     expect(await errCode(await login(u.email, 'web', {}, { browser: false }))).toBe('auth.errClientMismatch');
   });
 
-  it('client=web_bearer only in WEB_AUTH_MODE=bearer', async () => {
+  it('an unknown client kind is refused', async () => {
     const u = await userWithPassword();
-    expect(await errCode(await login(u.email, 'web_bearer'))).toBe('auth.errClientMismatch');
-    const res = await login(u.email, 'web_bearer', {}, { env: testEnv({ WEB_AUTH_MODE: 'bearer' }) });
-    expect(res.status).toBe(200);
-    expect(res.headers.getSetCookie()).toEqual([]);
-    expect(await res.json()).toHaveProperty('refresh_token');
+    expect((await login(u.email, 'web_bearer')).status).toBe(400);
   });
 
   it('unknown e-mail, wrong password and unactivated account (pending invitation) are indistinguishable', async () => {

@@ -21,17 +21,13 @@ export function originAllowed(c: Context<AppEnv>): boolean {
   return !(cfg instanceof Error) && isAllowedOrigin(c.req.header('Origin'), c.req.raw, cfg);
 }
 
-/**
- * SDD §6.2 #1: `web` needs an allowed Origin (cookies only for real browsers on our App);
- * `web_bearer` additionally only exists in WEB_AUTH_MODE=bearer.
- */
+/** SDD §6.2 #1: `web` needs an allowed Origin (cookies only for real browsers on our App). */
 export function assertClientAllowed(c: Context<AppEnv>, client: ClientKind): void {
   if (client === 'native') return;
-  if (client === 'web_bearer' && c.env.WEB_AUTH_MODE !== 'bearer') throw new AppError('auth.errClientMismatch');
   if (!originAllowed(c)) throw new AppError('auth.errClientMismatch');
 }
 
-/** web → cookies + {access_expires_at}; native / web_bearer → tokens in the body, no cookies. [account]: the row, or the profile when it was read already. */
+/** web → cookies + {access_expires_at}; native → tokens in the body, no cookies. [account]: the row, or the profile when it was read already. */
 export async function sessionResponse(
   c: Context<AppEnv>,
   s: IssuedSession,

@@ -178,7 +178,7 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `GET /activities/{aid}/seb/config` | 教師、助教 | 下載全班共用的 `.seb`（`application/seb`），供預覽、試考；學生用自己的啟動連結（§2.5） |
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
-| `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同格式的回應（web 設 Cookie，native／web_bearer 回權杖），但換到的是**考試專用 session**（§4.2）；見 §4.1 |
+| `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同格式的回應（web 設 Cookie，native 回權杖），但換到的是**考試專用 session**（§4.2）；見 §4.1 |
 | `POST /activities/{aid}/seb/short-code` | 學生（一般 session） | `{ code: "ABCD-EFGH", expires_in }`：在考試瀏覽器裡輸入的短碼（§4.3） |
 | `POST /seb/short-login` | 公開（短碼） | `{ activity_id, code, client }` → 同 `/seb/login`，換到考試專用 session |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |

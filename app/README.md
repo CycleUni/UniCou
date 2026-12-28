@@ -4,7 +4,7 @@ UniCou 的 Flutter 前端（iOS、Android、Web、macOS、Windows）。設計見
 
 ## 狀態
 
-M0 完成 F01～F07：專案骨架（Riverpod、go_router、dio、gen-l10n、嚴格 lint）、adaptive layout 與共用元件（含三斷點 golden）、API client 與三種 TokenStore（cookie／bearer 後備／原生）、錯誤碼翻譯與檢查工具、路由與守衛、App Worker（Static Assets）建置與部署設定、CI。
+M0 完成 F01～F07：專案骨架（Riverpod、go_router、dio、gen-l10n、嚴格 lint）、adaptive layout 與共用元件（含三斷點 golden）、API client 與三種 TokenStore（cookie／記憶體（示範模式與測試）／原生）、錯誤碼翻譯與檢查工具、路由與守衛、App Worker（Static Assets）建置與部署設定、CI。
 
 M1 完成 F01～F06：登入／註冊（教師申請）／驗證 email／啟用帳號（D-13）／改密碼、session bootstrap 與 refresh 失效登出、課程列表／建立／編輯／加課碼／學生加入（四態與三斷點 golden）、名單（cursor 捲動、搜尋、退選、單筆加入、CSV 匯入精靈）、章節管理、admin（教師審核、停權、稽核；平台管理已移到網頁後台 [`admin/`](../admin)，App 不再有管理頁面）。
 

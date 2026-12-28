@@ -12,7 +12,6 @@ class AppConfig {
   const AppConfig({
     this.reached = true,
     this.passwordSignIn = false,
-    required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
     this.googleEnabled = false,
     this.appleEnabled = false,
@@ -54,7 +53,6 @@ class AppConfig {
     int policyInt(String k, int fallback) => policy[k] is int ? policy[k] as int : fallback;
     return AppConfig(
       passwordSignIn: j['password_sign_in'] == true,
-      webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
       googleEnabled: j['google_enabled'] == true,
       appleEnabled: j['apple_enabled'] == true,
@@ -95,11 +93,11 @@ class AppConfig {
     );
   }
 
-  /// Used when /config cannot be reached: cookie mode (the backend default).
-  static const fallback = AppConfig(webAuthMode: 'cookie');
+  /// Used when /config cannot be reached.
+  static const fallback = AppConfig();
 
   /// [fallback], because the server did not answer when the App started: nothing is known about how to sign in.
-  static const unreached = AppConfig(reached: false, webAuthMode: 'cookie');
+  static const unreached = AppConfig(reached: false);
 
   /// False: the server did not answer (see [unreached]).
   final bool reached;
@@ -119,8 +117,6 @@ class AppConfig {
   /// Sign in with Apple on the web: the Services ID (`apple_services_id` of /config); empty = no Apple button there.
   final String appleServicesId;
 
-  /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
-  final String webAuthMode;
   final String? minAppVersion;
 
   final int joinCodeLength;

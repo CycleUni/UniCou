@@ -213,7 +213,6 @@ flowchart LR
 |---|---|---|
 | `ENVIRONMENT` | var | `development` / `test` / `staging` / `production` |
 | `APP_ORIGINS` | var | 逗號分隔的**跨 origin** 白名單（只允許完整 `https://host[:port]`，不接受萬用字元與 `*`）。部署的 env 一律為空＝CORS 完全關閉；只在本機熱重載開發（`.dev.vars`：`http://localhost:8080`、`:4321`）與 W→D 過渡期使用（6.8） |
-| `WEB_AUTH_MODE` | var | `cookie`（預設）或 `bearer`（跨 origin 後備模式，6.8）；部署的 env 一律 `cookie` |
 | `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在本機 `.dev.vars`；production 強制關閉，啟動時檢查） |
 | `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
 | `MIN_APP_VERSION` | var | App 低於此版本時，啟動先提示更新（`/api/v1/config`，22.79） |
@@ -358,7 +357,6 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 用戶端 | 傳遞方式 | 存放 | 理由 |
 |---|---|---|---|
 | Flutter Web | HttpOnly Cookie。D 階段同源；W 階段 same-site、cross-origin，經 `APP_ORIGINS` 白名單 CORS（credentials）（6.8） | 瀏覽器 cookie jar；JS 讀不到 | Flutter Web 若把 token 放 `localStorage`／記憶體，任何 XSS（含第三方套件）可直接讀走；HttpOnly 讓 token 不進 JS。cookie 設在 API 主機（`__Host-` host-only）並用 SameSite。CSRF 由 SameSite＋sameOriginGuard（Origin 白名單）雙重防護。 |
-| Flutter Web（後備，`WEB_AUTH_MODE=bearer`） | `Authorization: Bearer <access>` | access 與 refresh **只在記憶體** | 只在 W 階段 same-site 假設不成立時啟用；重新整理或開新分頁需重新登入（6.8.4）。 |
 | 原生 App | `Authorization: Bearer <access>` | access 只在記憶體；refresh 存 `flutter_secure_storage`（iOS Keychain、Android Keystore 加密） | 原生 HTTP client 沒有可靠的 cookie 語意，也沒有 CSRF 問題（不是瀏覽器，不會被第三方網站代發請求）。Keychain／Keystore 是平台提供的最佳秘密存放處。 |
 
 ### 6.2 兩條路徑如何共存
@@ -366,19 +364,18 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 1. **登入時決定通道**：`POST /api/v1/auth/login` 的 body 帶 `client: "web" | "native"`（zod enum）。
    - `web`：以 `Set-Cookie` 下發 `__Host-uc_at`（access）、`__Secure-uc_rt`（refresh，Path `/api/v1/auth/`、SameSite=Strict）、`uc_session`（非機密提示）；body **不含** token，只含 `access_expires_at`（讓跨 origin 的 App 不必讀 cookie 就能主動 refresh）。
    - `native`：body 回 `{access_token, refresh_token, expires_in}`；**不設** cookie。
-   - `web_bearer`（只在 `WEB_AUTH_MODE=bearer` 時接受，否則 400 `auth.errClientMismatch`）：body 回 `{access_token, refresh_token, expires_in}`，**不設** cookie；前端只放記憶體（6.8.4）。
-   - `client=web`／`web_bearer` 但請求缺 `Origin`，或 Origin 不是「允許的 Web origin」（Worker 自身 origin（取自請求）或 `APP_ORIGINS` 內的一項，下稱**允許 origin**）→ 400 `auth.errClientMismatch`，避免非瀏覽器取得 cookie session 後偽裝。
-2. **refresh family 綁通道**：`refresh_tokens.client_kind` 記錄 `web` / `native` / `web_bearer`。web family 的 refresh 只接受來自 cookie；native 與 web_bearer family 只接受 body（web_bearer 另要求 Origin 為允許 origin）。拿 native refresh 放進 cookie（或反之）→ 401 並作廢 family。
+   - `client=web` 但請求缺 `Origin`，或 Origin 不是「允許的 Web origin」（Worker 自身 origin（取自請求）或 `APP_ORIGINS` 內的一項，下稱**允許 origin**）→ 400 `auth.errClientMismatch`，避免非瀏覽器取得 cookie session 後偽裝。
+2. **refresh family 綁通道**：`refresh_tokens.client_kind` 記錄 `web` / `native`。web family 的 refresh 只接受來自 cookie；native family 只接受 body。拿 native refresh 放進 cookie（或反之）→ 401 並作廢 family。
 3. **請求解析順序**（`middleware/auth.ts`）：
    - 有 `Authorization: Bearer` → 只用 Bearer，**完全忽略 cookie**（避免混用時被 cookie 誤授權）。
    - 否則讀 `__Host-uc_at` cookie。
    - 兩者都沒有 → 匿名。
 4. **CSRF（sameOriginGuard，改寫）**：對非安全方法（以及 WS upgrade）依序判斷：
    - 有 `Origin`：必須是允許 origin，否則 403 `common.errForbiddenOrigin`。
-   - `Sec-Fetch-Site`：`same-origin`、`none` 放行；`same-site` **只有在 Origin ∈ `APP_ORIGINS` 時**放行（同 site 的其他 `*.<acct>.workers.dev` Worker 不會在白名單內）；`cross-site` 只在 `WEB_AUTH_MODE=bearer`、Origin ∈ `APP_ORIGINS`、且請求以 Bearer 認證（不讀 cookie）時放行，其餘 403。
+   - `Sec-Fetch-Site`：`same-origin`、`none` 放行；`same-site` **只有在 Origin ∈ `APP_ORIGINS` 時**放行（同 site 的其他 `*.<acct>.workers.dev` Worker 不會在白名單內）；`cross-site` 只有公開作答（`/api/v1/public/*`，不讀 cookie）且 Origin ∈ `APP_ORIGINS` 時放行，其餘 403。
    - 兩個 header 都沒有則放行（承襲：非瀏覽器、不帶 cookie）。Bearer 請求即使來自瀏覽器也安全，因為第三方頁面拿不到 token。
 5. **WebSocket**：兩端都先呼叫 `POST /api/v1/courses/{cid}/live/ticket` 取得 20 秒 live ticket（Cookie 或 Bearer 皆可），再以 `Sec-WebSocket-Protocol: unicou.v1, ticket.<jwt>` 連線 `wss://<API 主機>/api/v1/courses/{cid}/live/ws`（承襲：token 絕不放 query string）。如此 Web 與原生走同一條 WS 驗證路徑。瀏覽器的 upgrade 一律帶 `Origin`：必須是允許 origin（與 CORS 同一份白名單），否則 403；原生 App 不帶 `Origin` 時放行（靠 ticket）。
-6. **登出**：web 清 cookie 並撤銷 family；native／web_bearer 呼叫 `POST /auth/logout` 帶 refresh（body），native 另刪除 secure storage。
+6. **登出**：web 清 cookie 並撤銷 family；native 呼叫 `POST /auth/logout` 帶 refresh（body），並刪除 secure storage。
    - **web 登出時連不上伺服器**：HttpOnly cookie 只有伺服器能清除，所以 App 在瀏覽器留下「尚欠一次登出」的記號（`sign_out_owed`，整個瀏覽器共用，不含個人資料），送達後才移除。記號還在時，啟動一律先送登出、不呼叫 `/me`，送不出去也維持登出；恢復連線或回到頁面時再送，其他分頁也在這時登出。access cookie 已過期時先 refresh 再送，refresh 也被拒絕（401）才算工作階段已不存在。
    - 有新的登入時，先送出欠的登出再登入，新的工作階段建立後移除記號；同一分頁的登入與登出依序進行，遲到的登出不會結束新的工作階段。學校登入（整頁轉址，由伺服器設定 cookie）必須等欠的登出送達才離開頁面。瀏覽器不能儲存資料時沒有記號，只在本機登出。
    - **管理後台共用同一個記號**：後台與 App 同源、共用 cookie，所以讀寫同一個記號（localStorage `flutter.uc.v1.g.sign_out_owed`，值為 JSON `true`；`admin/src/lib/signOut.ts`）。後台登出先寫記號再送，伺服器確認（成功，或 refresh 也被拒絕後的 401）才移除；沒送達時登入頁會說明，並在載入、恢復連線或回到頁面時再送。後台各分頁的登入與登出以 Web Locks（`navigator.locks`，名稱 `uc.session`）依序進行，遲到的登出回應不會清掉另一個分頁剛登入的 cookie；登出在等待鎖之前就先寫記號，輪到時記號已不在（別的分頁已送達，或已重新登入）就不再送。瀏覽器不支援或拒絕 Web Locks 時，只保證同一分頁內的順序。App 目前不使用這個鎖。記號還在時，後台每頁先送登出，不讀 `/me` 也不用它的快取：送達後回登入頁，送不出去顯示離線畫面。已開著的後台頁面在其他分頁或 App 寫下記號時（`storage` 事件），或回到頁面時（`visibilitychange`、從上一頁快取恢復的 `pageshow`）發現記號，會立即清除畫面上的資料與快取，再照同樣方式處理；正在登出的分頁不受影響。在後台登入（CycleUni 或密碼）必須等欠的登出送達，否則以「服務暫時無法使用」拒絕；從 CycleUni 帶回的授權碼這時不兌換也不清除，重新整理即可再試。例外是前一個帳號已停用（登出回 403 `auth.errAccountDisabled`）：它的工作階段本來就不能用，登入照常進行。登入成功後移除記號。瀏覽器不能儲存資料且伺服器也連不上時，後台帳號頁顯示登出失敗。
@@ -412,7 +409,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `uc_session` | Secure, SameSite=Lax（非 HttpOnly，值為 `1`） | 同源（D 階段）時讓 Web 啟動判斷是否呼叫 `/me`；W 階段 App 讀不到 API 主機的 cookie，改直接呼叫 `/me` |
 | `uc_access` | Secure, SameSite=Lax，比 access 早 30 秒過期 | 同源時讓 Web 主動 refresh；跨 origin 時改用 login／refresh 回應的 `access_expires_at` |
 
-> SameSite 以 site（eTLD+1）判斷、不看 origin：W 階段 App 與 API 同 site，Lax／Strict cookie 在帶 credentials 的 `fetch` 中都會送出；若 same-site 不成立則改走 6.8.4。
+> SameSite 以 site（eTLD+1）判斷、不看 origin：W 階段 App 與 API 同 site，Lax／Strict cookie 在帶 credentials 的 `fetch` 中都會送出。
 
 ### 6.5 Refresh 旋轉與重放偵測（承襲）
 
@@ -421,7 +418,6 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 - 60 秒寬限內重放（多分頁、原生 App 前後景切換重試）→ 回同一對新 token。
 - 超過寬限的重放 → 作廢整個 family、寫 audit `auth.refresh_replay`、401 `auth.errSessionRevoked`。
 - token 儲存層（D1）故障 → 503 `common.errUnavailable`，不回 401（避免我方故障登出使用者）。
-- `web_bearer` family 的壽命上限 `REFRESH_TTL_WEB_BEARER`（12 小時，政策值）；refresh 本來就只在記憶體，長壽命沒有用處，縮短可降低外洩後的可用時間。
 
 ### 6.6 角色模型
 
@@ -474,8 +470,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 階段／用戶端 | App 與 API 關係 | 認證 | CORS | sameOriginGuard 接受 | WS Origin |
 |---|---|---|---|---|---|
 | Web（W、D 兩階段，同源） | 同源（workers.dev 或 `https://<domain>`） | HttpOnly Cookie（6.4） | 關閉（`APP_ORIGINS=""`，預檢 404） | `Sec-Fetch-Site ∈ {same-origin, none}`，Origin＝請求自身 origin | 必須＝請求自身 origin |
-| W 階段 Web（預設，`WEB_AUTH_MODE=cookie`） | cross-origin、same-site（`<acct>.workers.dev`，待 M0 驗證） | HttpOnly Cookie（屬性不變，設在 API 主機） | 開：只對 `APP_ORIGINS`，`Allow-Credentials: true` | `same-site` 且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS` |
-| W 階段 Web（後備，`WEB_AUTH_MODE=bearer`） | cross-site（若 PSL 假設不成立） | Bearer，access／refresh 只在記憶體 | 開：只對 `APP_ORIGINS`，**不**帶 `Allow-Credentials` | `cross-site` 只在 Bearer 認證且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS`（靠 ticket） |
+| W 階段 Web | cross-origin、same-site（`<acct>.workers.dev`，待 M0 驗證） | HttpOnly Cookie（屬性不變，設在 API 主機） | 開：只對 `APP_ORIGINS`，`Allow-Credentials: true` | `same-site` 且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS` |
 | local | `localhost:8080` → `localhost:8787`，same-site | 同 W 階段 cookie 模式（Chrome／Firefox 允許 localhost 的 Secure cookie） | 開：`APP_ORIGINS=http://localhost:8080` | 同 W 階段 | 同 W 階段 |
 | 原生 App（任何階段） | 不適用 | Bearer＋secure storage（不變） | 不需要 | 不帶 Origin／Sec-Fetch-* → 放行 | 不帶 Origin → 放行 |
 
@@ -483,8 +478,8 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 - `APP_ORIGINS` 為空 → middleware 完全不輸出任何 `Access-Control-*`，`OPTIONS` 一律 404。
 - 請求 `Origin` 與白名單逐字比對（scheme＋host＋port，大小寫正規化後比對；不做後綴或萬用字元比對）。不在白名單 → 不加 CORS 標頭（瀏覽器自然擋下讀取），預檢回 404。
-- 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、cookie 模式另加 `Access-Control-Allow-Credentials: true`。
-- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers` 為 `CORS_ALLOW_HEADERS`（`middleware/cors.ts`）：`Content-Type, Idempotency-Key, Authorization`，加上 `X-Guest-Token`、`X-UniCou-App`、SEB 的五個標頭與 `X-UniCou-Tat`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
+- 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、`Access-Control-Allow-Credentials: true`。
+- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers` 為 `CORS_ALLOW_HEADERS`（`middleware/cors.ts`）：`Content-Type, Idempotency-Key, Authorization`，加上 `X-Guest-Token`、`X-UniCou-App`、SEB 的五個標頭與 `X-UniCou-Tat`（也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
 - `Access-Control-Expose-Headers: Retry-After, Idempotent-Replayed`（前端需讀 429 等待時間）。
 - 錯誤回應（含 401、429、5xx）同樣加 CORS 標頭，否則前端只看到 network error。
 - CORS 只決定「瀏覽器能否讀回應」，不是 CSRF 防線；寫入仍由 sameOriginGuard 檢查 Origin（6.2 第 4 點）。
@@ -493,14 +488,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 - 假設：`workers.dev` 在 Public Suffix List（以 `workers.dev` 一層列入），故 `<acct>.workers.dev` 是 registrable domain，App 與 API 主機同 site。若 PSL 實際列的是 `*.workers.dev`（或日後改變），每個 Worker 主機各自成為一個 site，App → API 變成 cross-site，SameSite cookie 不會在 `fetch` 中送出，且會受第三方 cookie 封鎖影響。
 - 驗證（M0-B12，A-05 改為單一 Worker 後只用於本機熱重載與 W→D 過渡期，不再是部署前提）：`smoke/cross-origin.spec.ts` 以 Playwright（Chromium、WebKit、Firefox）開啟 App Worker 主機上的頁面，在頁面內以 `fetch(API_URL + '/api/v1/_smoke/cookie', {method:'POST', credentials:'include'})` 取得與正式相同屬性的 `__Host-` 與 `__Secure-`（Path=/api/v1/auth/）測試 cookie，再呼叫 `/api/v1/auth/_smoke/echo` 與 `/api/v1/_smoke/echo`，斷言兩個 cookie 都被送出、`Sec-Fetch-Site=same-site`、CORS 標頭正確，且從不在白名單內的 origin 呼叫會被擋。`/_smoke/*` 只在 `SMOKE_ENABLED=1`（staging）存在。M1 完成 refresh 後，`smoke/auth-refresh.spec.ts` 以真實帳號重跑「登入 → 等 access 過期 → refresh → `/me`」。
-- 任一瀏覽器失敗即判定假設不成立：跨 origin 開發改設 `WEB_AUTH_MODE=bearer`（A-20）。
-
-#### 6.8.4 後備：Web Bearer（只在 cross-site 的 W 階段）
-
-- 登入 `client: "web_bearer"`；access 與 refresh 都只放 Dart 記憶體（不寫 `localStorage`、`sessionStorage`、IndexedDB、cookie）。refresh 照常旋轉（同 6.5），family 壽命 12 小時。
-- **重新整理頁面或開新分頁 → 需重新登入**（明確取捨，不嘗試以可被 JS 讀取的儲存保留 refresh）。
-- XSS 取捨：cookie 模式下 XSS 可代替使用者發請求，但讀不到 token；bearer 模式下 XSS 可直接讀走記憶體中的 access 與 refresh 並在別處使用（最長 12 小時，直到 refresh 旋轉偵測或登出作廢 family）。因此後備模式只用在上線前的 W 階段，正式 D 階段一律 cookie；CSP（7.1）只放行登入與分析用到的外部 script以降低 XSS 面。
-- 不採用 `SameSite=None; Partitioned` 第三方 cookie：Safari 與部分瀏覽器設定會封鎖，行為不可預期。
+- 任一瀏覽器失敗即判定假設不成立：改用同一個 origin 開發（`npm run start` 由 Worker 提供網頁）。
 
 ---
 
@@ -523,7 +511,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 11 | apiThrottle（第 1 層） | 讀 1500／寫 300 每 60 秒 per IP | 校園出口 IP 只有少數幾個（致理約 4 個），per IP 會讓全校擠同一桶。改為：帶有效簽章 access token 的請求 per user（讀 1200／寫 300 每 60 秒）；未登入或 token 無法歸屬者 per IP（讀 15000／寫 15000 每 60 秒，依 12.5 的估算）。只驗 JWT 簽章、不查 D1（5.3）；第 2、3 層 per-user／per-route 不變 | 改寫 |
 | 12 | platformRateLimit（第 2 層） | `scope:userId`（無則 IP），綁定 LIMIT_N_PER_MIN | 同；作答、簽到、上傳、加課碼各自 scope | 承襲 |
 | 13 | rateLimit DO / outcomeLimit（第 3 層） | 固定窗；只計失敗 | 同；登入失敗、加課碼錯誤、動態點名碼錯誤用 outcomeLimit | 承襲 |
-| 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝Worker 自身 origin（取自請求，非 https 一律拒絕）∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只在 bearer 後備模式且以 Bearer 認證時放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
+| 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝Worker 自身 origin（取自請求，非 https 一律拒絕）∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只有公開作答放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
 | 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 已移除（§22.86）：UniCou 沒有密碼登入，人機驗證在 CycleUni 的登入頁 | 不承襲 |
 | 16 | readCapped + 驗證 | 串流讀 body，64KB 上限；部分路由手寫驗證 | 同；**全部路由**用 zod（body、query、path、header），issue message 即 i18n key；交卷 body 上限另設 256KB | 改寫 |
 | 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同（不附 request_id；錯誤追蹤交給 Sentry） | 承襲 |
@@ -540,7 +528,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 28 | Sentry | `@sentry/cloudflare` | 同；不送 PII（只送 user id 與 route） | 承襲 |
 | 29 | 整合測試 | vitest-pool-workers、applyD1Migrations | 同 | 承襲 |
 | 30 | CI 閘門 | typecheck、format:check、test、deploy --dry-run | 同，加 `lint` 與錯誤碼同步檢查 | 承襲＋新增 |
-| 31 | secureHeaders | 無（Worker 層） | Hono `secureHeaders`：HSTS、`X-Content-Type-Options`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（只開 `geolocation=(self)`、`camera=(self)`）、`X-Frame-Options: DENY`（API Worker 回應）；`Cross-Origin-Resource-Policy` 設 `same-site`（Hono 預設 `same-origin` 會讓 W 階段 App 以 `<img>` 載入 API 主機的 `/api/v1/files/*` 失敗；bearer 後備模式為 cross-site，`/files/*` 改 `cross-origin`，檔案仍由短效 download token 保護）；Web 文件的 CSP 與 Permissions-Policy 由 App Worker 的 `_headers` 提供（7.1） | 新增 |
+| 31 | secureHeaders | 無（Worker 層） | Hono `secureHeaders`：HSTS、`X-Content-Type-Options`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（只開 `geolocation=(self)`、`camera=(self)`）、`X-Frame-Options: DENY`（API Worker 回應）；`Cross-Origin-Resource-Policy` 設 `same-site`（Hono 預設 `same-origin` 會讓 W 階段 App 以 `<img>` 載入 API 主機的 `/api/v1/files/*` 失敗）；Web 文件的 CSP 與 Permissions-Policy 由 App Worker 的 `_headers` 提供（7.1） | 新增 |
 | 32 | Request ID | 無 | 取消：不產生、不儲存每請求編號（避免每筆都存 ID 佔空間）；錯誤監測交給外部服務（Sentry），暫不做使用者自行回報機制 | 取消 |
 | 33 | Idempotency-Key | 無 | 送出答案、交卷、簽到、互評必填；DO 內以 `(user_id, key)` 存 24 小時；同 key 不同 body → 422 `common.errIdempotencyMismatch` | 新增（技術需求） |
 | 34 | Cursor 分頁 | `page/page_size` | 高頻清單（名單、作答、點名紀錄、稽核）一律 cursor | 新增 |
@@ -721,7 +709,7 @@ erDiagram
 
 索引：`ux_users_email (email) WHERE deleted_at IS NULL`；`ix_users_role (role, created_at)`（admin 列表）。
 
-**refresh_tokens**：`jti PK`、`user_id FK`、`family_id`、`client_kind CHECK IN ('web','native','web_bearer')`、`device_label`（≤ 60，native 帶裝置名）、`issued_at`、`expires_at`、`rotated_at NULL`、`replaced_by NULL`、`revoked_at NULL`。
+**refresh_tokens**：`jti PK`、`user_id FK`、`family_id`、`client_kind CHECK IN ('web','native','web_bearer')`（`web_bearer` 已不再寫入）、`device_label`（≤ 60，native 帶裝置名）、`issued_at`、`expires_at`、`rotated_at NULL`、`replaced_by NULL`、`revoked_at NULL`。
 索引：`ix_rt_family (family_id)`、`ix_rt_user (user_id, revoked_at)`、`ix_rt_expiry (expires_at)`（cron 清理）。
 
 **one_time_tokens**：`id PK`、`user_id FK`、`purpose CHECK IN ('activate','verify_email','reset_password')`、`token_hash UNIQUE`、`expires_at`、`consumed_at NULL`、`created_at`。
@@ -1005,7 +993,7 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/health` | pub | R | — | 技術需求 |
-| GET | `/config` | pub | R（Edge 快取） | — | 技術需求（min_app_version、`web_auth_mode`、政策值子集） |
+| GET | `/config` | pub | R（Edge 快取） | — | 技術需求（min_app_version、政策值子集） |
 | GET | `/error-codes` | pub | R（Edge 快取） | — | 技術需求（前端翻譯對照檢查） |
 | GET | `/periods` | pub | R（Edge 快取，鍵含 `school-periods` 版本；`public, max-age=60`） | — | 平台預設節次表，未設定時為內建表（22.10）；各校的表由使用者／課程 JSON 帶出 |
 | POST／GET | `/_smoke/cookie`、`/_smoke/echo`、`/auth/_smoke/echo` | pub（只在 `SMOKE_ENABLED=1`，否則 404） | 10/min | — | 技術需求（6.8.3 same-site 驗證；設定與正式相同屬性的測試 cookie 並回報收到哪些 cookie 與 `Sec-Fetch-Site`） |
@@ -2050,7 +2038,6 @@ stateDiagram-v2
 | `ACCESS_TTL_NATIVE` | 60 分（App 的存取權杖存在裝置安全儲存區，冷啟動一小時內免換發；每次請求仍即時確認帳號與該裝置的 refresh family，UniAuth 端改密碼／鎖帳號最晚在下次換發生效） | 建議 |
 | `REFRESH_TTL` | 14 天（每次旋轉重新起算） | UniBooks |
 | `REFRESH_REPLAY_GRACE` | 60 秒 | UniBooks |
-| `REFRESH_TTL_WEB_BEARER` | 12 小時（只在 bearer 後備模式，6.8.4） | 建議 |
 | `RECENT_SIGNIN_WINDOW` | 15 分 | UniBooks |
 | `WS_TICKET_TTL` | 20 秒 | 建議 |
 | `UPLOAD_TOKEN_TTL` | 15 分 | UniBooks |
@@ -2062,7 +2049,6 @@ stateDiagram-v2
 | `APP_ORIGINS` | 部署的 env 一律為空＝CORS 關閉（整站同源）；只有本機（熱重載開發的 8080、4321）與 W→D 過渡期使用（精確比對，不接受 `*`） | 建議（環境變數，非常數） |
 | `APP_BASE_PATH` | `/`（根模式，A-21）；route 模式才會是前綴 | 建議 |
 | `CORS_MAX_AGE_SECONDS` | 7,200 秒（預檢快取） | 建議 |
-| `WEB_AUTH_MODE` | `cookie`；`bearer` 只在 same-site 驗證失敗時用於 W 階段 | 建議（A-20） |
 | **限流** | | |
 | `API_USER_READ_LIMIT` | 1,200 / 60 秒 per user（已登入） | 建議（單一用戶端最壞一分鐘：首頁約 20 個 GET＋輪詢 12 次＋教師儀表板） |
 | `API_USER_WRITE_LIMIT` | 300 / 60 秒 per user（已登入） | 建議（各寫入路由另有第 2、3 層 per-user 限制） |
@@ -2430,17 +2416,17 @@ app/
 ```
 dio
  ├─ IdempotencyInterceptor   對標記 idempotent 的請求附 Idempotency-Key（由呼叫端產生並在重試時沿用）
- ├─ RefreshInterceptor       native／web_bearer：送出前若 access 已過期，先等同一個單飛 refresh（每個 token 最多試一次）；
+ ├─ RefreshInterceptor       native：送出前若 access 已過期，先等同一個單飛 refresh（每個 token 最多試一次）；
  │                           401 auth.errTokenExpired → 單飛（single-flight）refresh → 重送原請求一次
- ├─ AuthInterceptor          native／web_bearer：附 Bearer；web cookie 模式：不附，Web adapter 設 withCredentials=true（跨 origin 時 cookie 才會送出）
+ ├─ AuthInterceptor          native：附 Bearer；web：不附，Web adapter 設 withCredentials=true（跨 origin 時 cookie 才會送出）
  └─ ErrorInterceptor         DioException → AppError(code, retryAfter)
 ```
 
 - `TokenStore` 介面兩種實作，以條件 import 切換：
   - `WebTokenStore`（cookie 模式）：不存任何 token。同源（D 階段）時以 `uc_session`／`uc_access` 提示 cookie 判斷登入與是否先 refresh；跨 origin（W 階段）讀不到 API 主機的 cookie，改為啟動時直接 `GET /api/v1/me`，並以 login／refresh 回應的 `access_expires_at` 排程主動 refresh。兩種情況都以 401 單飛 refresh 作為最後防線。
-  - `MemoryTokenStore`（bearer 後備，6.8.4）：access 與 refresh 只在記憶體，頁面重新整理即清空並導向登入。
+  - `MemoryTokenStore`（示範模式與測試）：access 與 refresh 只在記憶體，頁面重新整理即清空並導向登入。
   - `NativeTokenStore`：access（連同到期時間，`ACCESS_TTL_NATIVE`）與 refresh 都存 `flutter_secure_storage`（iOS `first_unlock_this_device`、Android `encryptedSharedPreferences`）；啟動時載入仍有效（離到期超過 1 分鐘）的 access，過期的刪除；另存 `device_id`。
-- 登入 body 帶 `client: kIsWeb ? (webAuthMode == bearer ? "web_bearer" : "web") : "native"`；`webAuthMode` 由 `/api/v1/config` 取得（後端 `WEB_AUTH_MODE`）。
+- 登入 body 帶 `client: kIsWeb ? "web" : "native"`。
 - `API_BASE` 與目前頁面不同 origin 時，dio 走 CORS；所有自訂標頭（`Idempotency-Key`）都已在後端預檢允許清單內（6.8.2）。
 - refresh 單飛：同時多個 401 只發一次 refresh，其餘等待結果；refresh 失敗（`auth.errSessionRevoked`）→ 清除 token、導回登入並顯示「已在其他裝置登出或工作階段失效」。
 - 原生 App 啟動：有仍有效的 access → `GET /me`；否則有 refresh → refresh，回應的 `user`（與 `GET /me` 相同）直接當登入狀態，不再打 `/me`；Web 啟動：同源且無 `uc_session` → 直接顯示登入；其餘情況 `GET /me`（401 → 登入）。
@@ -2650,7 +2636,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | A-06 | 寄信服務 | **已決定** | **2026-12 暫停**：目前不寄任何 Email，寄信程式與設定已移除（原設計：外部交易信 API 經 `EMAIL_QUEUE`，預設 Mailjet） | 14.1 |
 | A-07 | 教師帳號開通 | **已決定（2026-12-09 恢復審核）** | 只有「自行申請」要審核：首次登入勾「我是教師」或學生在設定中申請 → `teacher_applications` 待審，帳號仍是完整的學生；所選學校的 school admin（未選學校者由平台 admin）核准後 `role=teacher`，退回附理由、可修改後再申請、可撤回。可信來源直接成為教師並關閉待審申請：學校帳號登入帶教師身分、校方選課名單、admin 改角色。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可）。（2026-11-26 曾改為免審核，見 22.33） | T-AUTH-01、S-AUTH-04、C-AUTH-10 |
 | A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、Admin `/admin/*`、App 其餘 `/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
-| A-20 | W 階段 Web 認證模式 | **P0（M0 驗證）** | `WEB_AUTH_MODE=cookie`，依賴 `workers.dev` 在 PSL 的 same-site 假設；M0-B12 smoke 失敗則改 `bearer` 後備（記憶體 token、重新整理需重新登入） | 6.8.3、6.8.4、R-18 |
+| A-20 | W 階段 Web 認證模式 | 已決定 | 一律 cookie；`WEB_AUTH_MODE=bearer` 後備模式已移除（App 與 API 同源，沒有 cross-site 的部署） | 6.8.3、R-18 |
 | A-21 | App 掛載位置 | **已決定** | 根模式：App 在網域根 `/`，管理後台 `/admin/`，API `/api/*`（同一個 Worker） | 16.1；route 模式保留於 `tool/build_web.sh` |
 | A-22 | W → D 過渡期 | P1 | 30 天：API 保留 `workers_dev: true`，`APP_ORIGINS` 暫留舊 App origin；期滿移除並提高 `min_app_version` | 4.1、R-21 |
 | A-23 | 不限時活動的閒置上限與課堂結束規則 | P1 | `LIVE_IDLE_CLOSE`：最後一次作答或教師操作後 12 小時自動結束；課堂結束只關閉 `question`／`quick`；課堂開始滿 12 小時自動結束 | 10.3.2 |
@@ -2691,7 +2677,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | R-15 | 匿名承諾被誤解（後端仍保留 user_id） | 中／中 | D-05 預設寫入使用者說明；admin 也無查詢介面；資料庫直接存取權限限縮 |
 | R-16 | UniBooks 設計搬移時沿用了舊 HKDF info 或 cookie 名稱，造成跨專案 token 互通 | 低／高 | info 與 cookie 名稱寫入測試斷言（`unicou/v1/`、`uc_`）；兩專案禁止共用 `SECRET_KEY` |
 | R-17 | 結算流程的邊界錯誤：DO 在轉存中重啟、cursor 與 D1 不一致、重複關閉、結算中再次開放、DO 儲存遺失 | 中／高 | 轉存冪等（rev 條件 upsert、batch 交易、cursor 只在成功後前進）；驗證語句同時比對筆數與 rev 總和；`closeActivity` 冪等；結算中拒絕再次開放，刪除與清除紀錄則記下、驗證完成後才執行；`closed` 後再次開放一律從 D1 hydrate；sweeper 收養孤兒單位；以 `runDurableObjectAlarm` 注入每一步重啟的測試（17.1）；DO 儲存遺失屬平台級殘餘風險 |
-| R-18 | W 階段 same-site 假設不成立（`workers.dev` 的 PSL 列法與預期不同，或瀏覽器政策改變），cookie 在跨 origin `fetch` 中不送出 | 中／中 | M0-B12 在三種瀏覽器引擎執行 smoke；失敗即切 `WEB_AUTH_MODE=bearer`（A-20），代價是重新整理需重新登入與較大的 XSS 影響；D 階段同源不受影響 |
+| R-18 | W 階段 same-site 假設不成立（`workers.dev` 的 PSL 列法與預期不同，或瀏覽器政策改變），cookie 在跨 origin `fetch` 中不送出 | 中／中 | M0-B12 在三種瀏覽器引擎執行 smoke；失敗時改用同一個 origin 開發；D 階段同源不受影響 |
 | R-19 | Cache API 為 per-colo 且無全域清除，舊統計在其他 colo 殘留 | 中／低 | 不依賴清除：版本鍵含 D1 `stats_rev`，版本一變舊鍵即不可達；TTL 只回收空間；讀取前一律先讀 `stats_rev` 與授權 |
 | R-20 | W 階段同帳號下的其他 `*.<acct>.workers.dev` Worker（例如 UniBooks）與 UniCou 同 site：可發 same-site 請求或以 `Domain=<acct>.workers.dev` 植入 cookie | 低／中 | sameOriginGuard 對 `same-site` 只接受 `APP_ORIGINS`；CORS 精確白名單；access cookie 用 `__Host-`（不能被覆寫）；收到多個 `uc_rt` 即拒絕；同帳號 workers.dev 不部署不受信任的程式；D 階段改為同源後消失 |
 | R-21 | W → D 切換時 cookie 為 host-only，Web 使用者需重新登入；已發佈的原生 App 仍指向 workers.dev | 高／低 | 過渡期保留 API `workers_dev` 與舊 App origin（A-22）；以 `min_app_version` 推動更新；切換排在學期間空檔並事先公告 |

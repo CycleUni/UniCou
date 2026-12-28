@@ -57,7 +57,7 @@ Map<String, dynamic> meJson({String id = 'u1', String role = 'teacher', String n
 };
 
 /// A local development server: UniCou's own accounts, with the password form.
-const testConfig = AppConfig(passwordSignIn: true, webAuthMode: 'cookie');
+const testConfig = AppConfig(passwordSignIn: true);
 
 /// A fake backend wired into the providers the app reads.
 class FakeApi {

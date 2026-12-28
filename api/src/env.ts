@@ -65,7 +65,6 @@ export interface Env {
   // Vars
   ENVIRONMENT: 'development' | 'test' | 'staging' | 'production';
   APP_ORIGINS: string;
-  WEB_AUTH_MODE: 'cookie' | 'bearer';
   SMOKE_ENABLED: string;
   /** "uniauth": every sign-in goes through UNICOU_AUTH (UniAuth); anything else: UniCou's own, with passwords (development only). */
   AUTH_BACKEND?: string;

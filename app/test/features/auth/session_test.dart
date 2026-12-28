@@ -30,7 +30,7 @@ Future<FakeResponse> unauthorized(RequestOptions _) async => FakeResponse.error(
 
 void main() {
   group('bootstrap (M1-F02)', () {
-    test('bearer fallback after a reload: nothing in memory → signed out without a request', () async {
+    test('tokens in memory only, after a reload: nothing in memory → signed out without a request', () async {
       final api = FakeApi({'GET /me': me});
       final c = containerFor(api);
       await c.read(sessionProvider).bootstrap();
@@ -277,7 +277,7 @@ void main() {
       final api = FakeApi({
         'POST /auth/login': (o) async {
           final b = bodyOf(o);
-          expect(b['client'], 'web_bearer');
+          expect(b['client'], 'native');
           return json({'access_token': 'at', 'refresh_token': 'rt', 'access_expires_at': 1, 'user': meJson(role: 'admin')});
         },
       });

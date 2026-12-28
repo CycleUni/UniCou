@@ -25,7 +25,6 @@ export default defineConfig({
           ENVIRONMENT: 'test',
           SECRET_KEY: 'test-secret-key-0123456789abcdef-0123456789abcdef',
           APP_ORIGINS: 'http://localhost:8080',
-          WEB_AUTH_MODE: 'cookie',
           // Production signs in through UniAuth; the tests exercise the local accounts (the uniauth tests set their own).
           AUTH_BACKEND: 'local',
           TEACHER_REVIEW: '1',

@@ -10,23 +10,22 @@ import { testEnv } from '../helpers/app';
 
 const API = 'https://unicou-api.acct.workers.dev';
 const APP = 'https://unicou-app.acct.workers.dev';
-const wEnv = testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: APP, WEB_AUTH_MODE: 'cookie' });
-const bearerEnv = testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: APP, WEB_AUTH_MODE: 'bearer' });
-const dEnv = testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '', WEB_AUTH_MODE: 'cookie' });
+const wEnv = testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: APP });
+const dEnv = testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '' });
 
 const accessControl = (h: Headers) => [...h.keys()].filter((k) => k.startsWith('access-control-'));
 const preflight = (origin: string, env = wEnv) =>
   app.request(`${API}/api/v1/health`, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' } }, env);
 
 describe('CORS preflight (SDD §6.8.2)', () => {
-  it('answers an allowlisted preflight with exact headers (cookie mode)', async () => {
+  it('answers an allowlisted preflight with exact headers', async () => {
     const res = await preflight(APP);
     expect(res.status).toBe(204);
     const h = res.headers;
     expect(h.get('Access-Control-Allow-Origin')).toBe(APP);
     expect(h.get('Access-Control-Allow-Credentials')).toBe('true');
     expect(h.get('Access-Control-Allow-Methods')).toBe('GET, POST, PUT, PATCH, DELETE');
-    // Authorization too: the upload PUT carries `Authorization: Upload <token>` even in cookie mode.
+    // Authorization too: the upload PUT carries `Authorization: Upload <token>` although the session is a cookie.
     expect(h.get('Access-Control-Allow-Headers')).toBe(
       'Content-Type, Idempotency-Key, Authorization, X-Guest-Token, X-UniCou-App, X-SafeExamBrowser-RequestHash, X-SafeExamBrowser-ConfigKeyHash, X-UniCou-Seb-Page, X-UniCou-Seb-Config-Key, X-UniCou-Seb-Browser-Key, X-UniCou-Tat',
     );
@@ -40,13 +39,6 @@ describe('CORS preflight (SDD §6.8.2)', () => {
     const allowed = new Set(CORS_ALLOW_HEADERS.map((h) => h.toLowerCase()));
     const read = [H_CONFIG, H_REQUEST, H_PAGE, H_JS_CONFIG, H_JS_BEK, H_TAT, APP_HEADER, GUEST_TOKEN_HEADER, IDEMPOTENCY_HEADER];
     expect(read.filter((h) => !allowed.has(h.toLowerCase()))).toEqual([]);
-  });
-
-  it('bearer mode allows Authorization and omits credentials', async () => {
-    const res = await preflight(APP, bearerEnv);
-    expect(res.status).toBe(204);
-    expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
-    expect(res.headers.get('Access-Control-Allow-Credentials')).toBeNull();
   });
 
   it('404s a preflight from a non-allowlisted origin with no Access-Control-* headers', async () => {

@@ -28,12 +28,7 @@ final _desktop = TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.win
 final _windows = TargetPlatformVariant.only(TargetPlatform.windows);
 bool get _onWindows => defaultTargetPlatform == TargetPlatform.windows;
 
-const _shared = AppConfig(
-  webAuthMode: 'cookie',
-  accountCenterUrl: 'https://cycleuni.com/account/',
-  googleEnabled: true,
-  appleEnabled: true,
-);
+const _shared = AppConfig(accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true, appleEnabled: true);
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 

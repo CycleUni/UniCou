@@ -74,7 +74,6 @@ export function configDocument(env: Env) {
      *  (no e-mail is sent, so accounts come from Google / Apple / school sign-in). Clients default a missing flag to true. */
     signup_enabled: pages.register_url !== '',
     min_app_version: env.MIN_APP_VERSION,
-    web_auth_mode: env.WEB_AUTH_MODE,
     /** UniAuth's account center (password, e-mail, sign-in methods, devices, deletion, merging duplicate accounts) and
      *  its hosted sign-up / forgot-password pages; "" = not linked, or UniCou keeps its own accounts. */
     ...pages,

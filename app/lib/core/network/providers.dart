@@ -11,20 +11,14 @@ import 'cookie_hints_stub.dart' if (dart.library.js_interop) 'cookie_hints_web.d
 import 'token_store.dart';
 import 'token_stores.dart';
 
-/// `cookie` (default) or `bearer` — the backend's WEB_AUTH_MODE, read from GET /config at start-up
-/// and overridden in main(); the default keeps cookie mode until then.
-final webAuthModeProvider = Provider<String>((ref) => 'cookie');
-
-/// Picks the TokenStore for this platform and phase (SDD §16.6).
-TokenStore createTokenStore({required bool isWeb, required String webAuthMode, required Uri page}) {
+/// Picks the TokenStore for this platform (SDD §16.6).
+TokenStore createTokenStore({required bool isWeb, required Uri page}) {
   if (!isWeb) return NativeTokenStore(const FlutterSecureKeyValue());
-  if (webAuthMode == 'bearer') return MemoryTokenStore();
   return WebTokenStore(sameOrigin: !isCrossOrigin(Env.apiBase, page), readCookieHints: readCookieHints);
 }
 
 final tokenStoreProvider = Provider<TokenStore>(
-  (ref) =>
-      createTokenStore(isWeb: ref.watch(platformCapabilitiesProvider).isWeb, webAuthMode: ref.watch(webAuthModeProvider), page: Uri.base),
+  (ref) => createTokenStore(isWeb: ref.watch(platformCapabilitiesProvider).isWeb, page: Uri.base),
 );
 
 /// Fires when a refresh proves the session is gone; the router listens and goes to /login.

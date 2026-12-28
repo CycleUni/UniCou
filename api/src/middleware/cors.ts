@@ -49,7 +49,6 @@ export const cors = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const enabled = cfg.appOrigins.size > 0;
   const origin = c.req.header('Origin');
   const matched = enabled && origin !== undefined && cfg.appOrigins.has(origin);
-  const credentials = cfg.webAuthMode === 'cookie';
 
   if (c.req.method === 'OPTIONS') {
     if (!matched) throw new AppError('common.errNotFound');
@@ -58,9 +57,9 @@ export const cors = (): MiddlewareHandler<AppEnv> => async (c, next) => {
       'Access-Control-Allow-Methods': CORS_ALLOW_METHODS,
       'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS.join(', '),
       'Access-Control-Max-Age': String(POLICY.CORS_MAX_AGE_SECONDS),
+      'Access-Control-Allow-Credentials': 'true',
       Vary: 'Origin',
     });
-    if (credentials) headers.set('Access-Control-Allow-Credentials', 'true');
     return new Response(null, { status: 204, headers });
   }
 
@@ -71,6 +70,6 @@ export const cors = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   if (!matched) return undefined;
   c.res.headers.set('Access-Control-Allow-Origin', origin);
   c.res.headers.set('Access-Control-Expose-Headers', CORS_EXPOSE_HEADERS);
-  if (credentials) c.res.headers.set('Access-Control-Allow-Credentials', 'true');
+  c.res.headers.set('Access-Control-Allow-Credentials', 'true');
   return undefined;
 };

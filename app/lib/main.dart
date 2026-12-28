@@ -15,7 +15,6 @@ import 'core/l10n/locale.dart';
 import 'core/lock_screen/lock_screen_platform.dart';
 import 'core/lock_screen/lock_screen_questions.dart';
 import 'core/network/api_base.dart';
-import 'core/network/providers.dart';
 import 'core/network/retry_policy.dart';
 import 'core/notifications/local_notifier.dart';
 import 'core/notifications/plugin_local_notifier.dart';
@@ -67,7 +66,6 @@ Future<void> main() async {
       retry: appRetry,
       overrides: [
         appConfigSourceProvider.overrideWith(() => AppConfigSource(config, lateConfig)),
-        webAuthModeProvider.overrideWithValue(config.webAuthMode),
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),
         appearanceStoreProvider.overrideWithValue(appearanceStore),

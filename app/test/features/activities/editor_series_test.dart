@@ -307,7 +307,7 @@ void main() {
       await bank.api(),
       location: '/courses/c1/activities/new',
       size: const Size(900, 2000),
-      config: const AppConfig(webAuthMode: 'cookie', orderingEnabled: true),
+      config: const AppConfig(orderingEnabled: true),
     );
     await tester.tap(find.text(zh.actTypeOrdering));
     await tester.pumpAndSettle();
