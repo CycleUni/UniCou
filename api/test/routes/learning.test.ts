@@ -3,6 +3,7 @@
  * API, and what staff, students and sockets never receive.
  */
 import { describe, expect, it } from 'vitest';
+import { d1 } from '../pg';
 import { call } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
@@ -352,5 +353,24 @@ describe('calibration', () => {
       overconfident: [{ activity_id: q.id, answered: 10, sure_wrong: 3, share: 0.3, concepts: ['質量＝重量'] }],
     });
     for (const s of lc.students) expect(JSON.stringify(staff)).not.toContain(s.id);
+  });
+
+  it('still answers when a reason holds text that JSON can hold and Postgres cannot', async () => {
+    const lc = await liveCourse(1);
+    const [s] = lc.students as [TestUser];
+    const q = await createQuestion(lc);
+    await ok(await settings(lc, q, { confidence: true }));
+    await playQuestion(lc, q);
+    await ok(await vote(s, q, 'A', 'sure'));
+    await close(lc, q);
+    await ok(await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders }));
+    await d1
+      .prepare('UPDATE responses SET answer_json = ? WHERE item_id = ?')
+      .bind(JSON.stringify({ options: [opt(q, 'A')], confidence: 'sure', reason: '\0 \ud800' }), q.items[0]?.id)
+      .run();
+
+    const headers = await bearer(s);
+    expect(await ok(await call('GET', `/courses/${lc.cid}/my-calibration`, { headers }))).toMatchObject({ answered: 1 });
+    expect(await ok(await call('GET', `/courses/${lc.cid}/calibration`, { headers: lc.staffHeaders }))).toMatchObject({ answered: 1 });
   });
 });

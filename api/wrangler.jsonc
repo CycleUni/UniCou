@@ -18,6 +18,9 @@
   // global_fetch_strictly_public: the MCP server's OAuth library fetches client metadata documents from addresses the client names
   // (CIMD). The flag keeps every fetch() of this Worker on the public Internet; without it the library switches CIMD off.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Bundle 6.9 MB -> 3.5 MB (gzip 1.46 -> 1.03 MB), for a shorter cold start. The source maps keep the stack traces in the logs readable.
+  "minify": true,
+  "upload_source_maps": true,
   // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
   "workers_dev": false,
   "preview_urls": false,
