@@ -2551,13 +2551,16 @@ dio
 ### 18.1 檢查（`.github/workflows/ci.yml`，每次 push `main` 與 PR）
 
 ```
-api：    npm ci && npm run check（lint、typecheck、format、test）；npm run error-codes:check；actionlint
+api：    npm ci && npm run check:static（lint、typecheck、format、migration 檢查）；npm run error-codes:check；actionlint
+api-tests：npm test -- --shard=N/4（4 台平行，各有自己的 Postgres；本機 npm run check ＝ check:static ＋ 全部測試）
 app：    flutter pub get && build_runner && dart format --set-exit-if-changed && flutter analyze
-         flutter test --exclude-tags golden；dart run tool/check_error_codes.dart --codes ../api/error-codes.json
+         dart run tool/check_error_codes.dart --codes ../api/error-codes.json
+app-tests：flutter test --exclude-tags golden（依檔案清單分 3 台平行）
 goldens：macOS，flutter test --tags golden
 admin：  npm ci && npm run check（astro check + build）
 site：   npm ci && npm run check（astro check + build + 測試）
 bundle： npm run build:site（Flutter Web + Astro）→ wrangler deploy --dry-run（整站可部署）
+ci：     彙總：以上工作全部通過才通過（integration 尚非必要，不計入）
 ```
 
 ### 18.2 部署（本機，`api/`）
