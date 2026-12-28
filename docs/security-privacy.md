@@ -117,7 +117,7 @@
 4. **App 網頁版載入 Google Analytics 與 Microsoft Clarity**。程式不傳使用者 ID、遮蔽路徑，並要求 Clarity 在有內容的頁面暫停，但腳本仍會載入，暫停的實際效果未驗證。
 5. **關懷訊息**經推播服務全文傳送，可能顯示在鎖定畫面。
 6. **共用電腦**：待送作答與 session 過期時的草稿留在瀏覽器本機儲存空間，沒有加密。
-7. **UniAuth（另一個專案，這次未修改）有相同的日誌問題**：`api/src/middleware/error.ts` 與 `api/src/lib/errors.ts` 直接記錄錯誤物件，查詢失敗時會把 email 等參數寫進日誌；`wrangler.jsonc` 取樣率為 1，也沒有關閉 invocation log。
+7. **UniAuth（另一個專案）曾有相同的日誌問題**：查詢失敗時會把 email 等參數寫進日誌，也沒有關閉 invocation log。2026-12-27 已在 UniAuth 修正，部署後才生效。
 8. 使用者名稱頁 `GET /users/@名稱` 對未登入者顯示姓名（有頻率限制）。
 9. 匯出檔在 7 天內仍含已刪除帳號者的資料。
 10. PNG、WebP、HEIC 的中繼資料與 JPEG 內嵌的第二張圖沒有清除；2026-12-23 之前上傳的 JPEG 仍含拍攝地點。
