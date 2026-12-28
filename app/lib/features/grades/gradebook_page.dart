@@ -191,7 +191,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
   }
 
   List<Widget> _mappingInputs(AppLocalizations l10n, GradebookLook look) {
-    final columns = [for (final c in look.columns) USelectOption(c, look.columnLabel(c, _header))];
+    final columns = [for (final c in look.columns) USelectOption(c, look.columnLabel(l10n, c, _header))];
     return [
       const SizedBox(height: 16),
       if (look.sheets.length > 1)
@@ -313,7 +313,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
                 URow(
                   dense: true,
                   title: Text(who(c.studentNo, c.name)),
-                  subtitle: Text('${c.column}${c.row}：${c.before.isEmpty ? l10n.gbEmptyCell : c.before} → ${c.after}'),
+                  subtitle: Text(l10n.labelColon('${c.column}${c.row}', '${c.before.isEmpty ? l10n.gbEmptyCell : c.before} → ${c.after}')),
                 ),
             ],
           ),

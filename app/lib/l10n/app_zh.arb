@@ -268,6 +268,8 @@
   },
   "cancel": "取消",
   "confirm": "確定",
+  "labelColon": "{label}：{value}",
+  "@labelColon": { "placeholders": { "label": { "type": "String" }, "value": { "type": "String" } } },
   "labelWithNote": "{label}（{note}）",
   "@labelWithNote": { "placeholders": { "label": { "type": "String" }, "note": { "type": "String" } } },
   "save": "儲存",

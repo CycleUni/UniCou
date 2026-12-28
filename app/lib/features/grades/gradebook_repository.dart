@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../l10n/gen/app_localizations.dart';
 
 /// Filling the school gradebook (SDD §22.43): the server stores nothing, so every call carries the file.
 
@@ -58,11 +59,11 @@ class GradebookLook {
   final String? idColumn;
 
   /// `C (regular grade)`: the column letter with its heading in row [header].
-  String columnLabel(String column, int header) {
+  String columnLabel(AppLocalizations l10n, String column, int header) {
     final i = columns.indexOf(column);
     final row = header >= 1 && header <= rows.length ? rows[header - 1] : const <String>[];
     final title = i >= 0 && i < row.length ? row[i].trim() : '';
-    return title.isEmpty ? column : '$column（$title）';
+    return title.isEmpty ? column : l10n.labelWithNote(column, title);
   }
 }
 

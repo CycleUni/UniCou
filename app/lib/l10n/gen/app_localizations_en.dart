@@ -760,6 +760,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get confirm => 'OK';
 
   @override
+  String labelColon(String label, String value) {
+    return '$label: $value';
+  }
+
+  @override
   String labelWithNote(String label, String note) {
     return '$label ($note)';
   }

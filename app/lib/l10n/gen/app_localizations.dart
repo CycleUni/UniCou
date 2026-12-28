@@ -1559,6 +1559,12 @@ abstract class AppLocalizations {
   /// **'確定'**
   String get confirm;
 
+  /// No description provided for @labelColon.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}：{value}'**
+  String labelColon(String label, String value);
+
   /// No description provided for @labelWithNote.
   ///
   /// In zh, this message translates to:

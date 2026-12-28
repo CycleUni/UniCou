@@ -110,15 +110,14 @@ ${resources.join('\n')}
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
 
 /**
- * Skip reasons stay bilingual in the report (it may be read in another system): the operator's locale only
- * decides which language comes first, so the Chinese report is unchanged and no information is dropped.
+ * The Chinese report names the reasons in English too (it may be read in another system); the English one is English only.
  */
 const SKIP_REASONS = {
-  image: ['要學生上傳圖片作答 / image answer', 'image answer / 要學生上傳圖片作答'],
-  hotspot: ['圖片熱點題 / image hotspot', 'image hotspot / 圖片熱點題'],
-  numeric: ['參數化數值題 / parametric numeric', 'parametric numeric / 參數化數值題'],
-  ordering: ['排序題 / ordering', 'ordering / 排序題'],
-  empty: ['沒有題目文字 / no question text', 'no question text / 沒有題目文字'],
+  image: ['要學生上傳圖片作答 / image answer', 'image answer'],
+  hotspot: ['圖片熱點題 / image hotspot', 'image hotspot'],
+  numeric: ['參數化數值題 / parametric numeric', 'parametric numeric'],
+  ordering: ['排序題 / ordering', 'ordering'],
+  empty: ['沒有題目文字 / no question text', 'no question text'],
 } as const;
 
 const skipReason = (locale: UiLocale, reason: keyof typeof SKIP_REASONS): string =>

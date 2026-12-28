@@ -252,6 +252,7 @@
   "logoutAll": "Sign out of all devices",
   "cancel": "Cancel",
   "confirm": "OK",
+  "labelColon": "{label}: {value}",
   "labelWithNote": "{label} ({note})",
   "@labelWithNote": { "placeholders": { "label": { "type": "String" }, "note": { "type": "String" } } },
   "save": "Save",

@@ -749,6 +749,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirm => '確定';
 
   @override
+  String labelColon(String label, String value) {
+    return '$label：$value';
+  }
+
+  @override
   String labelWithNote(String label, String note) {
     return '$label（$note）';
   }

@@ -354,7 +354,7 @@ class _MembersDialogState extends State<_MembersDialog> {
     final l10n = AppLocalizations.of(context);
     final students = widget.view.allStudents;
     return UDialog(
-      title: Text('${l10n.groupEditMembers}：${widget.group.name}'),
+      title: Text(l10n.labelColon(l10n.groupEditMembers, widget.group.name)),
       content: SizedBox(
         width: 460,
         height: (MediaQuery.sizeOf(context).height * 0.6).clamp(240, 560),
@@ -493,7 +493,7 @@ class _MyGroupDialog extends ConsumerWidget {
     listenCourseChanged(ref, courseId, 'groups', () => ref.invalidate(groupsProvider(courseId)), active: () => ref.context.mounted);
     final mine = groups.value?.groups.firstOrNull;
     return UDialog(
-      title: Text(mine == null ? l10n.myGroup : '${l10n.myGroup}：${mine.name}'),
+      title: Text(mine == null ? l10n.myGroup : l10n.labelColon(l10n.myGroup, mine.name)),
       content: SizedBox(
         width: 360,
         child: AsyncView<GroupsView>(
