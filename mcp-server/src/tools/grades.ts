@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { localPage, ToolError, type ToolApi } from './api';
 import { namesakes, person } from './common';
 import { activityId, courseId, defineTool, paging, uuid, type Tool } from './define';
-import { everyPage, oneByOne, PEOPLE } from './many';
+import { everyPage, oneByOne, PEOPLE, together } from './many';
 import { pick, row, rows, start, type Row } from './shape';
 
 const itemId = uuid('Question id, from get_activity.');
@@ -48,8 +48,10 @@ interface ExamGrades {
   grades: { user_id: string; score: number | null }[];
 }
 async function examGrades({ activity_id, item_id, grades }: ExamGrades, api: ToolApi) {
-  const activity = await api.get(`/activities/${activity_id}`);
-  const found = await everyPage(api, `/activities/${activity_id}/responses`, { item: item_id });
+  const [activity, found] = await together(
+    api.get(`/activities/${activity_id}`),
+    everyPage(api, `/activities/${activity_id}/responses`, { item: item_id }),
+  );
   const of = matched(grades, found, 'No answer to this question from');
   return {
     activity,
@@ -73,8 +75,10 @@ interface SubmissionGrades {
   grades: { user_id: string; score?: number | null | undefined; feedback?: string | undefined }[];
 }
 async function submissionGrades({ course_id, assignment_id, grades }: SubmissionGrades, api: ToolApi) {
-  const assignment = await assignmentOf(api, course_id, assignment_id);
-  const found = await everyPage(api, `/assignments/${assignment_id}/submissions`);
+  const [assignment, found] = await together(
+    assignmentOf(api, course_id, assignment_id),
+    everyPage(api, `/assignments/${assignment_id}/submissions`),
+  );
   const handedIn = found.filter((s) => s.submitted !== false);
   const of = matched(grades, handedIn, 'Nothing handed in by').map(({ now, ...g }) => ({
     now,
@@ -328,8 +332,7 @@ export const gradeTools: Tool[] = [
     effect: 'publish',
     untrusted: true,
     async confirm(args, api) {
-      const { preview } = await correction(args, api);
-      const activity = await api.get(`/activities/${args.activity_id}`);
+      const [{ preview }, activity] = await together(correction(args, api), api.get(`/activities/${args.activity_id}`));
       return {
         exam: activity.title,
         question: start(rows(activity.items).find((i) => i.id === args.item_id)?.prompt) ?? `id ${args.item_id}`,
@@ -387,11 +390,11 @@ export const gradeTools: Tool[] = [
       }),
     effect: 'publish',
     async confirm(args, api) {
-      const { now, next } = await schemeAfter(args, api);
+      const [{ now, next }, course] = await together(schemeAfter(args, api), api.get(`/courses/${args.course_id}`));
       const total = Object.values(next.weights).reduce<number>((sum, w) => sum + w, 0);
       if (Object.keys(next.weights).length > 0 && total !== 100) throw new ToolError(`The weights add up to ${total}, not 100.`, 400);
       return {
-        course: (await api.get(`/courses/${args.course_id}`)).title,
+        course: course.title,
         now: scheme(now),
         new: next,
         note: `The grade of every student in the course is computed anew.${

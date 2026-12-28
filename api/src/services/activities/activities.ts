@@ -57,13 +57,12 @@ import {
   type UpdateActivityInput,
 } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { promptCols, studentTitles, titleFromPrompt, viewerTitle, withStudentTitles } from './titles';
+import { promptCols, studentTitles, titleFromPrompt, viewerTitle } from './titles';
 import { examStudentView } from '../exams/exams';
 import {
   liveExamTimes,
   makeupToOpen,
   myWindowRead,
-  myWindowRows,
   myWindowsSelect,
   startMakeup,
   studentExamStatus,
@@ -1066,20 +1065,23 @@ export async function listActivities(
     ),
     q.limit + 1,
   );
-  const windows =
-    view.staff || view.userId === undefined
-      ? new Map<string, never>()
-      : await myWindowRows(
-          env,
-          results.filter((r) => r.kind === 'exam'),
-          view.userId,
-        );
+  // A student's own windows of the exams on the page, and the questions their titles must not give away: one round trip.
+  const exams = view.staff ? [] : results.filter((r) => r.kind === 'exam');
+  const examIds = exams.map((r) => r.id);
+  const promptsOf = db.select(promptCols).from(activityItems).where(inArray(activityItems.activityId, examIds));
+  const [found, prompts] =
+    exams.length === 0
+      ? [[], []]
+      : view.userId === undefined
+        ? [[], await promptsOf]
+        : await runBatch(db, [myWindowsSelect(db, view.userId, examIds), promptsOf]);
+  const windows = windowsOfRuns(exams, found);
   const own = view.staff || view.userId === undefined ? undefined : await liveExamTimes(env, results, view.userId);
   const viewerLocale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
   return toPage(
     view.staff
       ? results.map((r) => ({ ...r, title: viewerTitle('staff', r, [], viewerLocale) }))
-      : await withStudentTitles(db, results, viewerLocale),
+      : studentTitles(results, prompts, viewerLocale),
     q.limit,
     (r) => r.created_at,
     listJson(view, windows, own, now()),

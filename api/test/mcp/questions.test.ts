@@ -30,7 +30,7 @@ async function run(u: TestUser, scopes: McpScope[], name: string, args: Json): P
   const ua = { authTokenVersion: 0, authCheckedAt: at * 1000 };
   const ticket = await signTicket(env, u.id, { gid: crypto.randomUUID(), scopes, tv: 0, at, st: at, ua }, at + 3600);
   const ctx = createExecutionContext();
-  const api = apiFor(mcpGateway(env, ctx), ticket, scopes, undefined, SITE);
+  const api = apiFor(mcpGateway(env, ctx), ticket, scopes, undefined, SITE, Promise.resolve(true));
   try {
     const first = await tool.run(tool.input.parse(args), api);
     if (first.needs_confirmation !== true) return first;

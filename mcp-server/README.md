@@ -45,6 +45,7 @@ cd ../mcp-server && npm run check   # lint、typecheck、format、測試
 
 1. 先改 docs/11 §4 的表格，並在 API 的白名單加上同樣的 scope、方法與路徑。
 2. 在 `src/tools/` 對應的檔案加一個 `defineTool`。`input` 是函式（`() => z.object({ … })`）：schema 在用到時才建，冷啟動的請求不必替所有工具付 CPU。輸出用 `pick()` 逐欄列出，API 之後新增的欄位才不會自己流出去。
+   要讀好幾個位址、彼此不相依時，用 `together()`（`src/tools/many.ts`）一起送，不要一個一個 `await`。
 3. 內容若有學生或其他人寫的文字，加上 `untrusted: true`。
 4. `test/tools.test.ts` 會拿工具表和 docs/11 逐列比對。
 

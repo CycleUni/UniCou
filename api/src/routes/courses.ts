@@ -45,7 +45,7 @@ import {
   disableJoinCode,
   getCourseDetail,
   joinByCode,
-  listFolders,
+  foldersRead,
   listMyCourses,
   previewJoin,
   replaceMeetings,
@@ -79,6 +79,7 @@ const signedInCourse = signedInWith((db, userId, c) =>
 );
 const signedInNewDiscussions = signedInWith((db, userId, c) => newDiscussionsRead(db, c.req.param('cid') ?? '', userId));
 const signedInBadges = signedInWith((db, userId, c) => courseBadges(db, c.req.param('cid') ?? '', userId));
+const signedInFolders = signedInWith((db, _userId, c) => foldersRead(db, c.req.param('cid') ?? ''));
 const signedInTerms = signedInWith((db, userId) => regionOf(db, userId));
 
 const signedInSample = signedInWith((db, userId) => sampleRead(db, userId));
@@ -375,8 +376,8 @@ export const courseRoutes = new Hono<AppEnv>()
     },
   )
 
-  .get('/:cid/folders', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) =>
-    c.json({ results: await listFolders(c.env, getCourse(c).courseId) }),
+  .get('/:cid/folders', signedInFolders.guard, validate('param', params.cid), requireCourseRole(MEMBER), (c) =>
+    c.json({ results: signedInFolders.of(c) }),
   )
 
   .post(

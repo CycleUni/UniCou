@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { apiPage, ToolError, type ToolApi } from './api';
 import { activityId, courseId, defineTool, paging, uuid, type Tool } from './define';
+import { together } from './many';
 import { short, tryRead } from './names';
 import { omit, pick, row, rows, start, type Row } from './shape';
 
@@ -52,8 +53,7 @@ export const workTools: Tool[] = [
     input: () => z.object({ activity_id: activityId }),
     untrusted: true,
     async run({ activity_id }, api) {
-      const a = await api.get(`/activities/${activity_id}`);
-      const mine = await api.get(`/activities/${activity_id}/my-response`);
+      const [a, mine] = await together(api.get(`/activities/${activity_id}`), api.get(`/activities/${activity_id}/my-response`));
       const records = api.scopes.includes('student:records');
       const submission = row(mine.submission);
       return {

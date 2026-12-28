@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { McpScope } from '../../../api/src/mcp/contract';
 import type { Locale } from '../i18n';
-import type { ToolApi } from './api';
+import { readingOnce, type ToolApi } from './api';
 import { AskPerson, question } from './person';
 import { DEFAULT_LIMIT, MAX_LIMIT, type Row } from './shape';
 
@@ -43,10 +43,11 @@ async function confirmed<A extends Row>(
   name: string,
   title: Record<Locale, string>,
   { confirm, ...args }: A & { confirm?: string },
-  api: ToolApi,
+  given: ToolApi,
   about: (args: A, api: ToolApi) => Promise<Row>,
   run: (args: A, api: ToolApi) => Promise<Row>,
 ): Promise<Row> {
+  const api = readingOnce(given);
   const will = await about(args as unknown as A, api);
   const code = await api.seal(JSON.stringify([name, args, will]));
   const { person } = api;

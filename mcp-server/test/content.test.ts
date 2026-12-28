@@ -19,7 +19,7 @@ function fakeApi(answer: (input: McpCallInput) => unknown, status: (input: McpCa
   return {
     calls,
     writes: () => calls.filter((c) => c.method !== 'GET'),
-    api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app'),
+    api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app', Promise.resolve(true)),
   };
 }
 type Api = ReturnType<typeof fakeApi>['api'];

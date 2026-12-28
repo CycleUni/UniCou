@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { activityId, courseId, defineTool, moment, paging, toMs, uuid, type Tool } from './define';
+import { together } from './many';
 import { short, tryRead, unread } from './names';
 import { pick, row, rows, taipei, WEEKDAYS, start, type Row } from './shape';
 
@@ -147,8 +148,8 @@ async function drawnFrom(api: ToolApi, course: string, { scope, activity_id, opt
 const scheduleTimes = (s: Row) => `${String(s.start_date)} to ${String(s.end_date)} at ${String(s.time_of_day)}`;
 
 async function channelNow(api: ToolApi, id: string): Promise<{ about: Row; live: Row }> {
-  const about = await courseNow(api, id);
-  return { about, live: await api.get(`/courses/${id}/live`) };
+  const [about, live] = await together(courseNow(api, id), api.get(`/courses/${id}/live`));
+  return { about, live };
 }
 
 const questionFlags = ['answered', 'pinned', 'hidden'] as const;
@@ -599,8 +600,7 @@ export const liveTools: Tool[] = [
       }),
     effect: 'change',
     async confirm({ id, student_id, attendance_status, leave_type }, api) {
-      const { about } = await sheetNow(api, id);
-      const now = await api.get(`/attendance/${id}/records/${student_id}`);
+      const [{ about }, now] = await together(sheetNow(api, id), api.get(`/attendance/${id}/records/${student_id}`));
       return {
         action: "Change this student's attendance.",
         ...about,

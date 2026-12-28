@@ -11,6 +11,19 @@ export const PEOPLE = 10;
 /** More than the largest course. */
 const PAGES = 50;
 
+/**
+ * Reads that need nothing from each other, sent at once: one after the other, each would wait for its own trip to the database. When
+ * several fail, the first one named is what is told.
+ */
+export async function together<const T extends readonly Promise<unknown>[]>(
+  ...reads: T
+): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  const settled = await Promise.allSettled(reads);
+  const failed = settled.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
+  return settled.map((r) => (r as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> };
+}
+
 /** All rows of a list the API pages. */
 export async function everyPage(api: ToolApi, path: string, query: Query = {}): Promise<Row[]> {
   const all: Row[] = [];

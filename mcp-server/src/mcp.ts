@@ -108,7 +108,8 @@ function serverFor(props: Props, kinds: readonly McpKind[], tools: readonly Tool
     { instructions: [COMMON, ...kinds.map((kind) => INSTRUCTIONS[kind])].join(' '), capabilities: { tools: { listChanged: false } } },
   );
   for (const tool of tools) {
-    const title = tool.title[props.locale];
+    // One text for every client: the protocol has no translations, and an app keeps the list whatever language it is in later.
+    const title = tool.title.en;
     server.registerTool(
       tool.name,
       {
@@ -156,8 +157,20 @@ type Message = { method?: unknown; params?: { name?: unknown } | null } | null |
 /** Normally one message, several in a batch of the older protocol. */
 const messagesOf = (body: unknown) => (Array.isArray(body) ? body : [body]) as Message[];
 
-/** An MCP request whose token has been checked (oauth.ts). Stateless: a server is made for it and forgotten. */
-export async function serveMcp(request: Request, env: Env, ctx: McpContext): Promise<Response> {
+/**
+ * An MCP request whose token is valid. `check` is the API's word on the connection behind it (oauth.ts): undefined, or the refusal to
+ * answer with. It is asked at the same time as whatever a tool reads. Nothing read is given out before it is in, and nothing is
+ * changed before it either (tools/api.ts).
+ */
+export async function serveMcp(request: Request, env: Env, ctx: McpContext, check: Promise<Response | undefined>): Promise<Response> {
+  const [refused, answer] = await Promise.all([check, answerTo(request, env, ctx, check)]);
+  if (refused === undefined) return answer;
+  await answer.body?.cancel();
+  return refused;
+}
+
+/** Stateless: a server is made for the request and forgotten. */
+async function answerTo(request: Request, env: Env, ctx: McpContext, check: Promise<Response | undefined>): Promise<Response> {
   const { props, auth } = ctx;
   // Without offline_access: that is between the client and the authorization server, not something a tool needs.
   const scopes = MCP_ALL_SCOPES.filter((scope) => auth.scope.includes(scope));
@@ -190,7 +203,8 @@ export async function serveMcp(request: Request, env: Env, ctx: McpContext): Pro
   // Only what this request can use: registering all of them takes longer than most calls.
   const tools = TOOLS.filter((tool) => (listing || called.includes(tool.name)) && granted(tool));
   const kinds = [...new Set(scopes.map(kindOfScope))];
-  const api = apiFor(env.API, props.ticket, scopes, request.headers.get('CF-Connecting-IP') ?? undefined, env.PUBLIC_ORIGIN);
+  const allowed = check.then((refused) => refused === undefined);
+  const api = apiFor(env.API, props.ticket, scopes, request.headers.get('CF-Connecting-IP') ?? undefined, env.PUBLIC_ORIGIN, allowed);
   const handler = createMcpHandler(() => serverFor(props, kinds, tools, api), {
     // Nothing here ever changes on its own, so nobody needs to keep a stream open.
     maxSubscriptions: 0,

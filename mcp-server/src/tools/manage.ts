@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { apiPage, ToolError, type ToolApi } from './api';
 import { defineTool, empty, moment, paging, toMs, uuid, type Tool } from './define';
+import { together } from './many';
 import { pick, row, rows, type Row } from './shape';
 
 const ADMIN = 'admin:manage';
@@ -97,8 +98,8 @@ const PERIODS_REACH =
   'Courses without a table of their own take their class times from this one, so their times change for everyone in them.';
 
 async function aboutSchoolPeriods(api: ToolApi, school_id: string): Promise<Row> {
-  const school = await schoolOf(api, school_id);
-  return { school: school.name, now: table(await api.get(`/admin/schools/${school_id}/periods`)) };
+  const [school, now] = await together(schoolOf(api, school_id), api.get(`/admin/schools/${school_id}/periods`));
+  return { school: school.name, now: table(now) };
 }
 
 export const manageTools: Tool[] = [

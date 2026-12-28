@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { announcement } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
+import { together } from './many';
 import { short, tryRead, unread } from './names';
 import { pick, row, rows, type Row } from './shape';
 
@@ -195,11 +196,11 @@ export const messageTools: Tool[] = [
     input: () => z.object({ course_id: courseId, body: text }),
     effect: 'publish',
     async confirm({ course_id, body }, api) {
-      const { open } = await api.get(`/courses/${course_id}/messages/me`);
+      const [{ open }, course] = await together(api.get(`/courses/${course_id}/messages/me`), courseTitle(api, course_id));
       if (open === false) throw new ToolError('The teacher has not opened private messages in this course.', 409);
       return {
         action: "Send this private message to the course's teachers and assistants. It cannot be taken back.",
-        course: await courseTitle(api, course_id),
+        course,
         body,
       };
     },
@@ -236,10 +237,10 @@ export const messageTools: Tool[] = [
     effect: 'publish',
     untrusted: true,
     async confirm({ course_id, student_id, body }, api) {
-      const found = await api.get(`/courses/${course_id}/messages/${student_id}`);
+      const [found, course] = await together(api.get(`/courses/${course_id}/messages/${student_id}`), courseTitle(api, course_id));
       return {
         action: 'Send this private message to the student. It cannot be taken back.',
-        course: await courseTitle(api, course_id),
+        course,
         to: studentRow(found.student),
         body,
       };
@@ -252,10 +253,10 @@ export const messageTools: Tool[] = [
     input: () => z.object({ course_id: courseId, open: z.boolean() }),
     effect: 'change',
     async confirm({ course_id, open }, api) {
-      const now = await api.get(`/courses/${course_id}/messages`);
+      const [now, course] = await together(api.get(`/courses/${course_id}/messages`), courseTitle(api, course_id));
       return {
         action: open ? 'Allow students to send private messages.' : 'Stop students from sending private messages.',
-        course: await courseTitle(api, course_id),
+        course,
         open_now: now.open,
         open_after: open,
       };

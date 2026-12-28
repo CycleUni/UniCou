@@ -3,7 +3,7 @@ import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { namesakes, person } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
 import { courseName, oneLine, tryRead, unread } from './names';
-import { everyPage, oneByOne, PEOPLE } from './many';
+import { everyPage, oneByOne, PEOPLE, together } from './many';
 import { pick, row, rows, type Row } from './shape';
 
 const userId = uuid('Student id (user_id), from list_roster.');
@@ -299,9 +299,9 @@ export const rosterTools: Tool[] = [
     input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
-      const { invites } = await api.get(`/courses/${course_id}/members`, { limit: 1 });
+      const [{ invites }, course] = await together(api.get(`/courses/${course_id}/members`, { limit: 1 }), courseName(api, course_id));
       return {
-        course: await courseName(api, course_id),
+        course,
         invitations: pick(invites, 'pending', 'expiring_soon', 'earliest_expires_at'),
         note: 'Their time to sign in starts again. Nobody is notified. This cannot be taken back.',
       };
@@ -444,9 +444,9 @@ export const rosterTools: Tool[] = [
     input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
-      const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
+      const [{ frozen }, course] = await together(api.get(`/courses/${course_id}/roster-freeze`), courseName(api, course_id));
       if (frozen) throw new ToolError('The roster is frozen already.', 409);
-      return { course: await courseName(api, course_id), note: `From now on no graded student can join or be added. ${UNDO}` };
+      return { course, note: `From now on no graded student can join or be added. ${UNDO}` };
     },
     run: async ({ course_id }, api) => ({ frozen: freeze((await api.post(`/courses/${course_id}/roster-freeze`)).frozen) }),
   }),
@@ -456,9 +456,9 @@ export const rosterTools: Tool[] = [
     input: () => z.object({ course_id: courseId }),
     effect: 'change',
     async confirm({ course_id }, api) {
-      const { frozen } = await api.get(`/courses/${course_id}/roster-freeze`);
+      const [{ frozen }, course] = await together(api.get(`/courses/${course_id}/roster-freeze`), courseName(api, course_id));
       return {
-        course: await courseName(api, course_id),
+        course,
         frozen: freeze(frozen),
         note: `Graded students can join again. Taking it back freezes the roster as it is by then. ${UNDO}`,
       };
@@ -490,9 +490,9 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, name, user_ids }, api) {
-      const all = await groupsOf(api, course_id);
+      const [all, course] = await together(groupsOf(api, course_id), courseName(api, course_id));
       return {
-        course: await courseName(api, course_id),
+        course,
         name: name ?? 'the next number',
         members: moving(all, user_ids),
         note: noticed(all),
@@ -509,9 +509,9 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id, group_count }, api) {
-      const all = await groupsOf(api, course_id);
+      const [all, course] = await together(groupsOf(api, course_id), courseName(api, course_id));
       return {
-        course: await courseName(api, course_id),
+        course,
         new_groups: group_count,
         students: classSize(all),
         replaces: all.groups.map(inGroup),
@@ -577,9 +577,9 @@ export const rosterTools: Tool[] = [
     effect: 'change',
     untrusted: true,
     async confirm({ course_id }, api) {
-      const all = await groupsOf(api, course_id);
+      const [all, course] = await together(groupsOf(api, course_id), courseName(api, course_id));
       return {
-        course: await courseName(api, course_id),
+        course,
         delete: all.groups.map(inGroup),
         count: all.groups.length,
         note: noticed(all),

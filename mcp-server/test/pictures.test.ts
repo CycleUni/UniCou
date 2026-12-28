@@ -17,7 +17,7 @@ function fakeApi() {
       return Promise.resolve({ ok: true, data: { status: 201, body } });
     },
   } as unknown as McpGatewayRpc;
-  return { calls, api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app') };
+  return { calls, api: apiFor(gateway, 'ticket', MCP_ALL_SCOPES, undefined, 'https://unicou.app', Promise.resolve(true)) };
 }
 const run = (args: Row, api: ReturnType<typeof fakeApi>['api']) => {
   const tool = TOOLS.find((t) => t.name === 'request_picture_upload');

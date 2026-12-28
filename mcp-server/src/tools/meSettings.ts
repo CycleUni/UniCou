@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ToolError, type ToolApi } from './api';
 import { defineTool, empty, paging, uuid, type Tool } from './define';
+import { together } from './many';
 import { firstFew, oneLine, short, SHOWN, tryRead } from './names';
 import { pick, row, rows, type Row } from './shape';
 
@@ -34,8 +35,7 @@ export const settingsTools: Tool[] = [
       "Get the user's settings: name, language, who sees their timetable, notification switches and their table of class periods. Sign-in methods are not shown.",
     input: () => empty,
     async run(_args, api) {
-      const me = await api.get('/me');
-      const { push_enabled } = await api.get('/notifications/preferences');
+      const [me, { push_enabled }] = await together(api.get('/me'), api.get('/notifications/preferences'));
       return { ...settings(me), push_enabled, class_periods: periodsOf(row(me.periods)) };
     },
   }),
@@ -93,7 +93,10 @@ export const settingsTools: Tool[] = [
       }),
     effect: 'publish',
     async confirm(args, api) {
-      const me = await api.get('/me');
+      const [me, school] = await together(
+        api.get('/me'),
+        typeof args.school_id === 'string' ? schoolName(api, args.school_id) : Promise.resolve(null),
+      );
       const now = settings(me);
       const change = (name: keyof typeof args, next: unknown) =>
         args[name] === undefined ? {} : { [name]: { now: now[name] ?? null, new: next } };
@@ -101,9 +104,7 @@ export const settingsTools: Tool[] = [
         action: 'Change the profile.',
         ...change('timetable_visibility', args.timetable_visibility),
         ...change('friend_requests_open', args.friend_requests_open),
-        ...(args.school_id === undefined
-          ? {}
-          : { school: { now: row(me.school).name ?? null, new: args.school_id === null ? null : await schoolName(api, args.school_id) } }),
+        ...(args.school_id === undefined ? {} : { school: { now: row(me.school).name ?? null, new: school } }),
       };
     },
     async run(args, api) {

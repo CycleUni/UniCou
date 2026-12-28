@@ -123,6 +123,9 @@ describe('statements per request', () => {
       // The activity and the student's own window ride the sign-in check too (middleware/sebGate.ts).
       ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 1],
       ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 2],
+      // The student's own window and the title without its question ride one statement, after the list.
+      ['GET activities (student)', () => call('GET', `/courses/${lc.cid}/activities`, { headers: mine }), 3],
+      ['GET folders', () => call('GET', `/courses/${lc.cid}/folders`, { headers: mine }), 1],
       ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 1],
       ['GET groups', () => call('GET', `/courses/${lc.cid}/groups`, { headers: lc.staffHeaders }), 1],
     ];

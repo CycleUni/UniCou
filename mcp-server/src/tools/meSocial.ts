@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ifReadable, ToolError, type ToolApi } from './api';
 import { courseId, defineTool, empty, uuid, type Tool } from './define';
+import { together } from './many';
 import { unread } from './names';
 import { pick, row, rows, start, type Row } from './shape';
 
@@ -57,8 +58,10 @@ async function reported({ target_kind, target_id, course_id, discussion_id, user
     return { target: { topic: topic?.title, reply_by: row(reply.author).display_name, reply: start(reply.body) } };
   }
   if (target_kind === 'question' && course_id !== undefined) {
-    const course = await ifReadable(() => api.get(`/courses/${course_id}`));
-    const live = await ifReadable(() => api.get(`/courses/${course_id}/live`));
+    const [course, live] = await together(
+      ifReadable(() => api.get(`/courses/${course_id}`)),
+      ifReadable(() => api.get(`/courses/${course_id}/live`)),
+    );
     const asked = rows(row(live?.qa).questions).find((q) => q.id === target_id);
     return {
       ...(course === undefined ? {} : { course: course.title }),

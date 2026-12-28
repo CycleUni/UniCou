@@ -62,6 +62,25 @@ async function onTokenExchange(options: TokenExchangeCallbackOptions<Env>): Prom
   };
 }
 
+/**
+ * The answers when the connection may not be used, as the library gives them (its functions are not exported): 401 makes the client
+ * refresh or sign in again, 503 does not.
+ */
+const NO_STORE = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
+const ended = (origin: string) =>
+  new Response(null, {
+    status: 401,
+    headers: {
+      ...NO_STORE,
+      'WWW-Authenticate': `Bearer realm="OAuth", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", error="invalid_token"`,
+    },
+  });
+const down = () =>
+  Response.json(
+    { error: 'temporarily_unavailable', error_description: 'UniCou is temporarily unavailable' },
+    { status: 503, headers: NO_STORE },
+  );
+
 function build(origin: string, resource: string, dcr: boolean) {
   const authorizationServer = new OAuthAuthorizationServer<Env>({
     // The site itself, so that discovery is at the plain well-known address every client tries; the endpoints are below /mcp.
@@ -81,13 +100,21 @@ function build(origin: string, resource: string, dcr: boolean) {
     },
   });
 
+  // Per request: what the API says about the connection. Undefined when it may go on, otherwise the answer to give.
+  const checks = new WeakMap<Props, Promise<Response | undefined>>();
+  async function refusal(env: Env, { ticket, userId }: Props): Promise<Response | undefined> {
+    const checked = await ask(env.API.check(ticket));
+    if (!checked.ok) return checked.code === 'unavailable' ? down() : ended(origin);
+    return checked.data.userId === userId ? undefined : ended(origin);
+  }
+
   const resourceServer = new OAuthResourceServer<Env, Props>({
     // No requiredScopes: which ones make sense depends on the person, and the consent page knows.
     resourceMetadata: { resource, authorization_servers: [origin], resource_name: 'UniCou' },
     validateToken: (env) => async (asked, token) => {
       const valid = await authorizationServer.validateToken<Props>(asked, token, env);
       if (!valid || valid.audience !== resource) return null;
-      const { userId, ticket } = valid.props;
+      const { userId } = valid.props;
       // Before the API is asked: a client in a loop costs one read of the store, not an RPC and a database query.
       if (!(await env.MCP_USER_LIMIT.limit({ key: userId })).success) {
         throw new OAuthError('rate_limited', {
@@ -96,14 +123,13 @@ function build(origin: string, resource: string, dcr: boolean) {
           headers: { 'Retry-After': '60' },
         });
       }
-      const checked = await ask(env.API.check(ticket));
-      if (!checked.ok) {
-        if (checked.code === 'unavailable') throw unavailable();
-        return null;
-      }
-      return checked.data.userId === userId ? valid : null;
+      // Not waited for here: it is a trip to the database, and so is each thing a tool reads. serveMcp waits before it answers.
+      checks.set(valid.props, refusal(env, valid.props));
+      return valid;
     },
-    handler: { fetch: serveMcp },
+    handler: {
+      fetch: (request, env, ctx) => serveMcp(request, env, ctx, checks.get(ctx.props) ?? refusal(env, ctx.props)),
+    },
   });
 
   return { authorizationServer, resourceServer };
