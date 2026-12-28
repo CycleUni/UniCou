@@ -246,7 +246,6 @@ class _TopicListState extends ConsumerState<_TopicList> {
                 key: const ValueKey('disc-empty'),
                 icon: AppIcons.messageSquareText,
                 message: l10n.discEmpty,
-                hint: staff ? null : l10n.emptyStudentDiscHint,
                 action: staff && !archived
                     ? UButton(key: const ValueKey('disc-empty-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew))
                     : null,
@@ -324,7 +323,7 @@ class _ThreadList extends ConsumerWidget {
               onChanged: archived ? null : setOpen,
             ),
             const SizedBox(height: 12),
-            if (list.threads.isEmpty) EmptyView(icon: AppIcons.messageCircle, message: l10n.msgEmptyStaff, hint: l10n.emptyMsgStaffHint),
+            if (list.threads.isEmpty) EmptyView(icon: AppIcons.messageCircle, message: l10n.msgEmptyStaff),
             for (final (i, t) in list.threads.indexed)
               Padding(
                 // Ruled rows: 16 px page margin (the switch above stays a settings row).

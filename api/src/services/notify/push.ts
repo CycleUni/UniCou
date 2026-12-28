@@ -254,12 +254,12 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   announcement: { 'zh-TW': '新公告：', en: 'New announcement: ' },
   activity: { 'zh-TW': '題目開放作答：', en: 'Question open: ' },
   alert: { 'zh-TW': '學習預警：', en: 'Learning alerts: ' },
-  care: { 'zh-TW': '老師的關心：', en: 'A note from your teacher: ' },
+  care: { 'zh-TW': '教師關懷訊息：', en: 'A note from your teacher: ' },
   makeup: { 'zh-TW': '補考開始：', en: 'Make-up exam open: ' },
   teacher_application: { 'zh-TW': '', en: '' },
   study: { 'zh-TW': '今日複習：', en: 'Today’s review: ' },
   regrade: { 'zh-TW': '成績更正：', en: 'Score corrected: ' },
-  feedback: { 'zh-TW': '作業回饋等你看：', en: 'Feedback to read: ' },
+  feedback: { 'zh-TW': '作業回饋待查看：', en: 'Feedback to read: ' },
   hwfiles: { 'zh-TW': '繳交檔案即將到期：', en: 'Submitted files expire soon: ' },
   answerimages: { 'zh-TW': '作答圖片即將到期：', en: 'Photo answers expire soon: ' },
   inbox: { 'zh-TW': '', en: '' },
@@ -281,8 +281,8 @@ function studyText(m: DeliverItem): string {
   const en = m.locale === 'en';
   const parts: string[] = [];
   if (m.days_left !== undefined)
-    parts.push(en ? `“${m.ref_title}” in ${m.days_left} day${m.days_left === 1 ? '' : 's'}` : `「${m.ref_title}」還有 ${m.days_left} 天`);
-  if (n > 0) parts.push(en ? `${n} question${n === 1 ? '' : 's'} to go over again` : `有 ${n} 題錯題到期了`);
+    parts.push(en ? `“${m.ref_title}” in ${m.days_left} day${m.days_left === 1 ? '' : 's'}` : `「${m.ref_title}」剩餘 ${m.days_left} 天`);
+  if (n > 0) parts.push(en ? `${n} question${n === 1 ? '' : 's'} to go over again` : `有 ${n} 題錯題待複習`);
   return `${PREFIX.study[m.locale]}${parts.join(en ? '; ' : '，')}`;
 }
 

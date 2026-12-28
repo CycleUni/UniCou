@@ -224,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(fieldText(tester, 'r2'), '2'); // not overwritten
     expect(find.byKey(const ValueKey('grade-theirs-r2')), findsOneWidget);
-    expect(find.text('有人剛把這題改為 4，你的修改尚未儲存'), findsOneWidget);
+    expect(find.text('此題分數已由其他人改為 4，你的修改尚未儲存'), findsOneWidget);
     // Saving still carries the OLD rev, so the server refuses it and the existing reload path shows their score.
     await tester.tap(find.byKey(const ValueKey('grading-save')));
     await tester.pumpAndSettle();

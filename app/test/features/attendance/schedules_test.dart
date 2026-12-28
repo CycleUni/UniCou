@@ -197,13 +197,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('GPS 點名'));
     await tester.pumpAndSettle();
-    expect(find.text('以你現在的位置作為每一次點名的中心點，請在上課地點建立。'), findsOneWidget);
+    expect(find.text('將以你目前的位置作為每次點名的中心點，請於上課地點建立。'), findsOneWidget);
     await onlyWeekday(tester, 3);
     // "Show on student home" is on by default; unticked, every sheet of the schedule stays off students' Home page.
     final showOnHome = find.byKey(const ValueKey('show-on-home'));
     await tester.ensureVisible(showOnHome);
     await tester.pumpAndSettle();
-    expect(find.text('關閉後，學生需點開課程才會看到這次點名'), findsOneWidget);
+    expect(find.text('關閉後，學生需進入課程才能看到本次點名'), findsOneWidget);
     expect(tester.widget<USwitchRow>(showOnHome).value, isTrue);
     await tester.tap(showOnHome);
     await tester.pumpAndSettle();

@@ -34,7 +34,7 @@ void main() {
     final trip = await LoopbackTrip.listen();
     final (status, page) = await _get(trip.port, '/sso?code=abc');
     expect(status, 200);
-    expect(page, allOf(contains('請回到 UniCou App'), isNot(contains('Return to'))));
+    expect(page, allOf(contains('請返回 UniCou App'), isNot(contains('Return to'))));
     expect(await trip.answer, {'code': 'abc'});
     await expectLater(_get(trip.port, '/sso?code=again'), throwsA(isA<SocketException>()), reason: 'closed once answered');
   });

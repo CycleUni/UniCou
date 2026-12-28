@@ -137,13 +137,13 @@ void main() {
       await expandAdvanced(tester);
       expect(find.textContaining('可確認考生使用的是指定設定的 SEB'), findsNothing);
       expect(find.textContaining('未使用者無法檢視題目與作答'), findsNothing);
-      expect(find.textContaining('不能保證'), findsWidgets);
+      expect(find.textContaining('無法保證'), findsWidgets);
       expect(find.textContaining('未加鹽的 SHA-256'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('sec-method')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('SEB 或 Take a Test（學生任選）').last);
       await tester.pumpAndSettle();
-      expect(find.textContaining('整體強度等同 Take a Test'), findsOneWidget);
+      expect(find.textContaining('整體防護強度等同 Take a Test'), findsOneWidget);
     });
   });
 }

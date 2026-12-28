@@ -200,8 +200,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 題有提示'), findsOneWidget);
     expect(find.byKey(const ValueKey('qimp-warnings-2')), findsNothing);
-    expect(find.textContaining('正確答案（A）比其他選項長很多'), findsOneWidget);
-    expect(find.text('選項 B 和 C 幾乎一模一樣。'), findsOneWidget);
+    expect(find.textContaining('正確答案（A）明顯比其他選項長'), findsOneWidget);
+    expect(find.text('選項 B 與 C 的內容高度相似。'), findsOneWidget);
     expect(find.textContaining('迷思概念：B（把細胞壁當細胞膜）'), findsOneWidget);
     // The flawed row is listed first.
     expect(tester.getTopLeft(find.text('flawed')).dy, lessThan(tester.getTopLeft(find.text('fine')).dy));
@@ -316,9 +316,9 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('UniCou 不驗證 AI（或任何來源）題目的正確性'), findsOneWidget);
-    expect(find.text('題庫有同一題但正確答案不一樣：最高峰'), findsOneWidget);
-    expect(find.text('題目或選項裡疑似寫出了答案'), findsOneWidget);
+    expect(find.textContaining('不驗證題目內容的正確性'), findsOneWidget);
+    expect(find.text('題庫已有相同題目，但正確答案不同：最高峰'), findsOneWidget);
+    expect(find.text('題目或選項中可能包含答案'), findsOneWidget);
     expect(find.text('和第 4 列重複'), findsOneWidget);
     expect(find.text('1 題有提示'), findsOneWidget);
     final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));

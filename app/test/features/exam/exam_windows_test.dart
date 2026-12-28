@@ -184,7 +184,7 @@ void main() {
       await typeIn(tester, 'window-minutes', '10');
       await tapKey(tester, 'window-save');
       expect(find.byKey(const ValueKey('exam-window-error')), findsOneWidget);
-      expect(find.text('這一輪曾經公布過，只能縮短或刪除個別時段'), findsOneWidget);
+      expect(find.text('本輪結果曾公布，僅能縮短或刪除個別時段'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('exam-window-names')), matching: find.text('3 學生丙')), findsOneWidget);
     });
 
@@ -313,7 +313,7 @@ void main() {
       });
       await openConsole(tester, api);
       await tapKey(tester, 'live-reveal');
-      expect(find.text('還不能公布'), findsOneWidget);
+      expect(find.text('尚無法公布結果'), findsOneWidget);
       expect(find.text('2 學生乙'), findsOneWidget);
       expect(find.byKey(const ValueKey('exam-window-latest')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -396,7 +396,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities/q1/exam-stats', size: const Size(1280, 2000));
     expect(find.text('2 份作答／抽到 2 人'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-stat-item-1-drawn')), findsNothing);
-    expect(find.text('還有 1 位學生的延時或補考尚未結束'), findsOneWidget);
+    expect(find.text('仍有 1 位學生的延時或補考尚未結束'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-student-s3-status'))).data, contains('待補考'));
   });
 

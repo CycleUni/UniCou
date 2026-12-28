@@ -69,7 +69,7 @@ void main() {
     await pumpApp(tester, Scaffold(body: UploadTile(controller: c)), settle: false);
     await tester.runAsync(() => c.start(file(4096)));
     await tester.pump();
-    expect(find.text('4 KB · 檔案太大，單檔上限 1 KB'), findsOneWidget);
+    expect(find.text('4 KB · 檔案過大，單檔上限 1 KB'), findsOneWidget);
     expect(find.byKey(const ValueKey('upload-retry')), findsNothing);
     expect(puts, 0);
   });

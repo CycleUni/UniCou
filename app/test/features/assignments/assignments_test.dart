@@ -231,7 +231,7 @@ void main() {
       expect(find.byKey(const ValueKey('hw-publish')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('hw-close')));
       await tester.pumpAndSettle();
-      expect(find.text('關閉後學生就不能再繳交，確定關閉嗎？'), findsOneWidget);
+      expect(find.text('關閉後，學生將無法繳交。確定要關閉嗎？'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('confirm-ok')));
       await tester.pumpAndSettle();
       expect(patches.last, {'rev': 7, 'status': 'closed'});
@@ -392,7 +392,7 @@ void main() {
         );
         await bootApp(tester, api, location: '/courses/c1/assignments/h1', size: size);
         expect(find.textContaining('滿分 10 分'), findsOneWidget);
-        expect(find.text('成績未公布，學生還看不到'), findsOneWidget);
+        expect(find.text('成績尚未公布，學生無法查看'), findsOneWidget);
         expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未批改')), findsOneWidget);
         expect(find.byKey(const ValueKey('sub-grade-u2')), findsNothing); // nothing handed in
 
@@ -451,9 +451,9 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('hw-release')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('還有 1 份已繳交但未批改'), findsOneWidget);
+      expect(find.textContaining('仍有 1 份已繳交但未批改'), findsOneWidget);
       // How the course grade is shown could not be read: nothing is said about it.
-      expect(find.textContaining('學生看不到平時成績'), findsNothing);
+      expect(find.textContaining('學生目前無法查看平時成績'), findsNothing);
     });
 
     for (final visible in [false, true]) {
@@ -469,7 +469,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('hw-release')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('confirm-ok')), findsOneWidget);
-        expect(find.textContaining('學生看不到平時成績'), visible ? findsNothing : findsOneWidget);
+        expect(find.textContaining('學生目前無法查看平時成績'), visible ? findsNothing : findsOneWidget);
       });
     }
 
@@ -491,7 +491,7 @@ void main() {
       expect(find.text('4'), findsOneWidget); // the current score is prefilled
       await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
       await tester.pumpAndSettle();
-      expect(find.text('學生尚未繳交，無法批改。'), findsOneWidget);
+      expect(find.text('學生尚未繳交，無法批改'), findsOneWidget);
     });
 
     testWidgets('turning grading off asks first when scores exist (they come back when it is turned on again)', (tester) async {
@@ -549,7 +549,7 @@ void main() {
         list: [hwJson('h1', maxScore: 10)],
       );
       await bootApp(tester, staff, location: '/courses/c1/assignments/h1');
-      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('批改後學生又重新繳交，待重新批改')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('學生於批改後重新繳交，待重新批改')), findsOneWidget);
       expect(find.byKey(const ValueKey('sub-regrade-icon-u1')), findsOneWidget);
       expect(find.byKey(const ValueKey('sub-regrade-note')), findsOneWidget);
     });

@@ -105,7 +105,7 @@ void main() {
       'override_manual': <Object>[],
     });
     expect(applied, isEmpty);
-    expect(find.text('2 份考卷中，1 人分數會變（加分 1 人、減分 0 人）'), findsOneWidget);
+    expect(find.text('2 份考卷中，1 人的分數將變動（加分 1 人、減分 0 人）'), findsOneWidget);
     expect(find.text('學生甲 A001：總分 0 → 5'), findsOneWidget);
 
     // Replacing a hand grade is a different proposal: it is previewed again.

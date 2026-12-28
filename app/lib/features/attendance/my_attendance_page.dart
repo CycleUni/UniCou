@@ -60,7 +60,6 @@ class MyAttendancePage extends ConsumerWidget {
                     icon: AppIcons.calendarCheck,
                     kind: EmptyKind.ended,
                     message: l10n.myAttendanceEmpty,
-                    hint: l10n.emptyStatsHint,
                   ),
                 )
               : PageColumn(

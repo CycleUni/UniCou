@@ -97,7 +97,6 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
                 key: const ValueKey('hw-empty'),
                 icon: AppIcons.clipboardList,
                 message: staff ? l10n.hwEmpty : l10n.hwStudentEmpty,
-                hint: staff ? null : l10n.emptyStudentHwHint,
                 action: staff && !archived
                     ? UButton(
                         key: const ValueKey('hw-empty-new'),

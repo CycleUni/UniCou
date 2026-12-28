@@ -333,7 +333,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('submit-answer')));
     await tester.pumpAndSettle();
-    expect(find.text('已作答，這題不開放修改'), findsOneWidget);
+    expect(find.text('已作答，此題不開放修改答案'), findsOneWidget);
     expect(api.calls('GET', '/activities/q1/my-response'), isNotEmpty);
     await tester.pumpWidget(const SizedBox());
   });

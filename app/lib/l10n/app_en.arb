@@ -253,7 +253,16 @@
   "confirm": "OK",
   "labelColon": "{label}: {value}",
   "labelWithNote": "{label} ({note})",
-  "@labelWithNote": { "placeholders": { "label": { "type": "String" }, "note": { "type": "String" } } },
+  "@labelWithNote": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "note": {
+        "type": "String"
+      }
+    }
+  },
   "save": "Save",
   "delete": "Delete",
   "rename": "Rename",
@@ -317,7 +326,6 @@
   "courseSetupSkip": "Later",
   "courseSetupIntro": "The course has been created. Complete the two steps below so students can join and see it in their timetable. Both can be changed later in Settings.",
   "courseSetupStepTimes": "Pick class times",
-  "courseSetupStepTimesHint": "Weekdays and periods of each class",
   "courseSetupPeriodsOptional": "Different period times? Customize this course's table (optional)",
   "courseSetupStepJoin": "Let students join",
   "courseSetupStepJoinHint": "Share the join code, or show it full screen",
@@ -983,7 +991,7 @@
   "attWeekday6": "Sat",
   "gpsMap": "GPS map review",
   "gpsMapSummary": "Radius {radius} m · {n, plural, =1{1 position} other{{n} positions}}",
-  "gpsMapHint": "North is up; the center is the teacher's position when the sheet opened. Tap a dot, or use the list below (the way in for a keyboard or screen reader), to see the student.",
+  "gpsMapHint": "North is up; the center is the teacher's position when the sheet opened. Tap a dot or use the list below to see the student.",
   "gpsMapNoPins": "No attendance records with location yet",
   "gpsMapPurged": "Positions were deleted after the retention period",
   "gpsMapNoCenter": "This sheet has no center, so there is no map",
@@ -1102,9 +1110,21 @@
   },
   "rosterLiveStale": "The roster changed. Select to reload",
   "rosterLiveAdded": "{count, plural, =1{1 new member} other{{count} new members}}",
-  "@rosterLiveAdded": {"placeholders": {"count": {"type": "int"}}},
+  "@rosterLiveAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "rosterLiveRemoved": "{count, plural, =1{1 member left} other{{count} members left}}",
-  "@rosterLiveRemoved": {"placeholders": {"count": {"type": "int"}}},
+  "@rosterLiveRemoved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hwFilesStale": "Submitted again. Reload to get the files",
   "hwEditedElsewhere": "Someone else changed this assignment while you were editing. Saving will report a conflict first; save again to overwrite their change.",
   "hwSaveOverwrites": "Nothing was saved. Saving again overwrites their change.",
@@ -1387,13 +1407,31 @@
   "gradingSaved": "Saved {n, plural, =1{1 grade} other{{n} grades}}",
   "gradingConflict": "{n, plural, =1{1 grade was changed by someone else and has been reloaded; check it and save again} other{{n} grades were changed by someone else and have been reloaded; check them and save again}}",
   "gradingSynced": "{n, plural, =1{Synced 1 grade from another grader} other{Synced {n} grades from another grader}}",
-  "@gradingSynced": {"placeholders": {"n": {"type": "int"}}},
+  "@gradingSynced": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "gradingTheirs": "Someone just graded this {score}. Your edit is not saved yet.",
-  "@gradingTheirs": {"placeholders": {"score": {"type": "String"}}},
+  "@gradingTheirs": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
   "gradingTheirsCleared": "not graded",
   "gradingTheirsUse": "Use their score",
   "gradingTheirsAnnounce": "{n, plural, =1{Another grader changed 1 score you are editing; your edit is kept} other{Another grader changed {n} scores you are editing; your edits are kept}}",
-  "@gradingTheirsAnnounce": {"placeholders": {"n": {"type": "int"}}},
+  "@gradingTheirsAnnounce": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "gradingNothing": "This exam has no open-answer items to grade",
   "gradingNoAnswers": "No answers",
   "gradingNoAnswer": "None chosen",
@@ -1692,7 +1730,6 @@
   "homeClassFinished": "Finished",
   "homeOpenTimetable": "Open timetable",
   "homeAllClearTitle": "Nothing pending",
-  "homeAllClearBody": "No classes, to-dos or new announcements today.",
   "homeRelJustNow": "Just now",
   "homeRelMinutes": "{n} min ago",
   "homeRelHours": "{n} h ago",
@@ -2143,7 +2180,7 @@
   "examMonitorSuspicious": "Suspicious",
   "examMonitorEmpty": "No records of leaving the exam screen or opening it on another device",
   "examMonitorSetting": "Proctoring (anti-cheating)",
-  "examMonitorSettingHint": "Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou's own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.",
+  "examMonitorSettingHint": "Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.",
   "examMonitorSettingLocked": "The exam has been opened, so proctoring cannot be changed; it can be changed after the exam is reset for a new round.",
   "examMonitorGateTitle": "This exam is proctored",
   "examMonitorGateIntro": "Once you start, your teacher will see:",
@@ -2160,7 +2197,7 @@
   "examMonitorFullscreenSetting": "Full screen on the Web",
   "examMonitorFullscreenSettingHint": "Off by default; Web only. While a student is not in full screen the questions are covered; the time runs and answers are kept. Leaving full screen and the time outside it are recorded. If the browser has no full screen (such as Safari on iPhone) or does not enter it twice, the questions show as usual and this is recorded. Does not apply to the apps, Safe Exam Browser or Take a Test.",
   "sebMonitorTitle": "Proctoring",
-  "sebMonitorHelp": "The standard level is UniCou's own proctoring, on the Web and in the apps, and the same switch as the exam's Proctoring setting. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus but no screenshots. Recorded only: nothing happens automatically.",
+  "sebMonitorHelp": "Same switch as the exam's Proctoring setting. Recorded for teacher reference only; nothing happens automatically.",
   "sebMonitorLocked": "The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.",
   "examFullscreenEnter": "Enter full screen",
   "examMonitorSignalPaste": "Paste",
@@ -2241,7 +2278,7 @@
   "v_monitor_validation_events": "Invalid exam monitoring record; update the app and try again",
   "reminderTitle": "Class reminders",
   "reminderSwitch": "Remind me before class",
-  "reminderHelp": "Sends a notification before each class in your timetable, including manually added classes. This setting is stored only on this device and applies only to the signed-in account.",
+  "reminderHelp": "Includes manually added classes. Stored only on this device and applies only to the signed-in account.",
   "reminderLead": "{minutes} min",
   "reminderBody": "Class in {minutes} min ({time})",
   "reminderBodyAt": "Class in {minutes} min ({time}, {location})",
@@ -2268,7 +2305,7 @@
   "calendarFeedPrivacy": "Anyone with this link can see your timetable. Do not share it publicly; reset it if it leaks.",
   "calendarFeedLastFetched": "Last read by a calendar: {time}",
   "calendarFeedAssignments": "Include assignment due dates",
-  "calendarFeedUrlHidden": "For security, the subscription link is shown only once, when it is created or reset. Select \"Reset link\" to create a new one; existing calendar subscriptions will continue to work.",
+  "calendarFeedUrlHidden": "For security, the subscription link is shown only once, when it is created or reset; existing calendar subscriptions continue to work. To get a link again, select \"Reset link\"; resetting invalidates the old link and requires resubscribing.",
   "calendarFeedReset": "Reset link",
   "calendarFeedResetConfirm": "The old link stops working at once; calendars subscribed to it need the new link.",
   "calendarFeedDisable": "Turn off",
@@ -3134,7 +3171,7 @@
   "studyMyAnswer": "Your answer then",
   "studyBook": "Missed questions",
   "studyReminder": "Daily review reminder",
-  "studyReminderHint": "One notification when questions are due, at most one a day. Off means none at all.",
+  "studyReminderHint": "One notification when questions are due, at most one a day.",
   "studyReminderHour": "Reminder time (Taiwan time)",
   "studyHotspots": "Most missed",
   "studyHotspotsNone": "Not enough answers yet",
@@ -3591,7 +3628,6 @@
   "qexpDone": "{n, plural, =1{1 question} other{{n} questions}} exported",
   "qexpDoneSkipped": "{n} exported; {skipped} of types QTI export does not cover are listed in export-report.txt in the zip",
   "err_qimport_errTooLarge": "The package is too big once unpacked (or holds too many files or pictures); split it",
-  "err_qimport_errQtiVersion": "This is QTI 1.x; only QTI 2.x and 3.0 are supported",
   "err_qimport_errExportTooLarge": "The question bank is too big for one file; pick a chapter and export it",
   "err_qimport_errNothingToExport": "There are no questions to export. Create or select questions first.",
   "v_qimport_validation_skipInvalid": "Invalid skip setting",
@@ -3873,20 +3909,13 @@
   "faqStudentMissingA": "First confirm that you joined the correct course with the join code, then check \"Live\" and \"Exams\" in the course. If it still does not appear, contact the teacher to confirm the course and opening time.",
   "sebGateWhy": "The teacher has enabled exam protection for this exam. SEB limits switching to other apps and websites while you answer. Install it and test opening it before the exam; if you cannot install it, contact the teacher in advance rather than waiting until the exam starts.",
   "emptyClearFilters": "Clear search and filters",
-  "emptyStudentAnnHint": "Announcements from the teacher will appear here.",
-  "emptyStudentHwHint": "Assignments from the teacher will appear here. Note the submission deadline.",
-  "emptyStudentDiscHint": "Discussion topics from the teacher will appear here.",
-  "emptyStudentActHint": "Questions opened by the teacher will appear here.",
-  "emptyStudentExamHint": "Exams opened by the teacher will appear here. Before an exam starts, confirm that you have joined the correct course.",
+  "emptyStudentExamHint": "Before an exam starts, confirm that you have joined the correct course.",
   "emptyNoPermissionHint": "Contact the course teacher if you need access to this page.",
   "emptyHiddenHint": "This content can be viewed once it is made public.",
-  "emptyArchivedHint": "Courses will appear here after they are archived.",
   "emptyGoRoster": "Go to roster",
   "emptyRosterHint": "Go to Roster to import a roster or add students.",
-  "emptyStatsHint": "Statistics will appear here after a question or attendance session ends.",
   "emptyEndedHint": "This session has ended. Results can be viewed in the course once they are released.",
   "emptyNotFoundHint": "Check that the link is correct, or go back to the previous page.",
-  "emptyMsgStaffHint": "Messages from students will appear here.",
   "emptyTimetableStudentHint": "Class times will appear here after you join a course.",
   "teacherApplyConfirmMessage": "Once enabled, your account will have teacher access and can create and manage courses. If review is required, your application will be submitted for review, and teacher access will be enabled after approval. Continue?",
   "gradeNotReleased": "The teacher has not released the course grade yet. It will appear here once released.",
@@ -3935,7 +3964,6 @@
   "notificationsEmpty": "There are no notifications.",
   "notificationsEmptyUnread": "There are no unread notifications.",
   "notificationsEmptyRead": "There are no read notifications.",
-  "notificationsEmptyHint": "Course announcements, assignments, and exam notifications will appear here.",
   "notifyPushEnabled": "Push notifications",
   "notifyPushEnabledHint": "When this is off, this account will no longer receive push notifications. Notifications will still be kept in the notification center.",
   "autoUpdateStopped": "Automatic updates have stopped.",
@@ -4206,7 +4234,13 @@
     }
   },
   "aiValueMore": "{count, plural, one{and 1 more} other{and {count} more}}",
-  "@aiValueMore": {"placeholders": {"count": {"type": "int"}}},
+  "@aiValueMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "aiValueYes": "Yes",
   "aiValueNo": "No",
   "aiFieldChange": "{field}: {before} → {after}",

@@ -57,8 +57,8 @@ import Layout from '../../layouts/Layout.astro';
   }
 
   $('#intro').textContent = platform
-    ? t('平台預設是「沒有自訂節次的學校」與未選學校者共用的上課節次；各校可以在這裡改成自己的。課程與個人若另外自訂節次，仍優先使用自己的。修改後所有沿用該表的課程會立即套用新時間。')
-    : t('這是你所屬學校的上課節次。課程與個人若另外自訂節次，會優先使用自己的。修改後所有沿用學校表的課程會立即套用新時間。');
+    ? t('平台預設節次適用於未自訂節次的學校與未選擇學校的使用者。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。')
+    : t('你所屬學校的上課節次。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。');
 
   /** The choice in the picker: '' = the platform default (platform admins only); otherwise a school id. */
   let target = '';
@@ -89,8 +89,8 @@ import Layout from '../../layouts/Layout.astro';
       $('#src').textContent = table.own
         ? t('「{name}」使用自訂節次（更新於 {when}）', { name, when })
         : table.source === 'school'
-          ? t('「{name}」尚未自訂，目前沿用平台預設節次；儲存後會成為這間學校自己的節次表', { name })
-          : t('「{name}」尚未自訂，目前沿用系統內建節次；儲存後會成為這間學校自己的節次表', { name });
+          ? t('「{name}」尚未自訂，目前沿用平台預設節次；儲存後將成為該校的自訂節次表', { name })
+          : t('「{name}」尚未自訂，目前沿用系統內建節次；儲存後將成為該校的自訂節次表', { name });
       resetBtn.textContent = t('改用平台預設');
       resetBtn.hidden = !table.own;
     }

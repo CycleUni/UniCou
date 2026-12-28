@@ -110,6 +110,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('seat-down-u1')));
     await tester.pumpAndSettle();
     expect(shownOrder(tester), ['學生1', '學生2', '學生3']);
-    expect(find.text('沒有權限執行此操作。'), findsOneWidget);
+    expect(find.text('沒有權限執行此操作'), findsOneWidget);
   });
 }

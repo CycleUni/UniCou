@@ -95,14 +95,14 @@ void main() {
     final order = ['miskey', 'short', 'easy', 'fine', 'few', 'open', 'small'];
     final tops = [for (final id in order) tester.getTopLeft(card(id)).dy];
     expect(tops, [...tops]..sort());
-    expect(find.text('正確答案可能設錯了'), findsOneWidget);
+    expect(find.text('正確答案可能設定有誤'), findsOneWidget);
     expect(find.text('難度偏高：答對率低於 30%'), findsOneWidget);
-    expect(find.text('太簡單：超過九成答對'), findsOneWidget);
+    expect(find.text('難度偏低：答對率高於 90%'), findsOneWidget);
     expect(find.text('沒有發現問題'), findsNWidgets(2));
-    expect(find.textContaining('至少需要 10 人，這題只有 4 人'), findsOneWidget);
-    expect(find.textContaining('沒有設定正確答案'), findsOneWidget);
-    expect(find.textContaining('大家在其他題的成績完全一樣'), findsOneWidget);
-    expect(find.textContaining('每人至少要有 4 題'), findsOneWidget);
+    expect(find.textContaining('至少需要 10 人，本題僅 4 人'), findsOneWidget);
+    expect(find.textContaining('本題未設定正確答案'), findsOneWidget);
+    expect(find.textContaining('所有學生在其他題的成績相同'), findsOneWidget);
+    expect(find.textContaining('每人至少須有 4 題'), findsOneWidget);
     expect(find.textContaining('至少需要 20 人作答，目前 12 人'), findsOneWidget);
     // No codes on screen.
     for (final code in ['too_hard', 'possible_miskey', 'no_spread', 'not_scored', 'insufficient_data']) {
@@ -118,9 +118,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('甲選項'), findsOneWidget);
     expect(find.text('正確答案'), findsOneWidget);
-    expect(find.text('全班 75% 選這個（15 人）'), findsOneWidget);
+    expect(find.text('全班 75% 選擇此選項（15 人）'), findsOneWidget);
     expect(find.text('高分組 80%、低分組 40%'), findsOneWidget);
-    expect(find.text('高分組選它的比正確答案還多'), findsOneWidget);
+    expect(find.text('高分組選擇此選項的人數多於正確答案'), findsOneWidget);
     expect(find.text('高分組的答對率比低分組低 40 個百分點。'), findsOneWidget);
     // Too few respondents: nothing to open.
     expect(find.byKey(const ValueKey('analysis-toggle-few')), findsNothing);
@@ -146,11 +146,7 @@ void main() {
     expect(card('few'), findsNothing);
   });
 
-  for (final (code, text) in [
-    ('live.errStillOpen', '此題目還在作答中'),
-    ('live.errSettling', '正在整理作答結果'),
-    ('live.errNotClosed', '此題目目前沒有已結束的作答'),
-  ]) {
+  for (final (code, text) in [('live.errStillOpen', '此題目仍在作答中'), ('live.errSettling', '正在整理作答結果'), ('live.errNotClosed', '此題目尚無已結束的作答')]) {
     testWidgets('$code is a state with a reload, not an error', (tester) async {
       var ready = false;
       final api = await staff((o) async => ready ? json(analysisJson()) : FakeResponse.error(409, code));

@@ -32,6 +32,6 @@ void main() {
     await tester.tap(find.byKey(row));
     await tester.pumpAndSettle();
     expect(api.saved, isEmpty);
-    expect(find.textContaining('太'), findsWidgets);
+    expect(find.textContaining('頻繁'), findsWidgets);
   });
 }

@@ -16,7 +16,7 @@ import Layout from '../layouts/Layout.astro';
   <div id="msg" class="alert bad" hidden></div>
   <div id="owed" class="alert" role="status" hidden>已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出。</div>
   <div id="center-box" hidden>
-    <button id="center-go" class="btn primary block" type="button">用 CycleUni 帳號登入</button>
+    <button id="center-go" class="btn primary block" type="button">使用 CycleUni 帳號登入</button>
   </div>
   <form id="form" class="login-form" novalidate hidden>
     <label class="f">Email<input name="email" type="email" autocomplete="username" required /></label>
@@ -41,7 +41,7 @@ import Layout from '../layouts/Layout.astro';
   const show = (t: string, err?: unknown) => showErrorBanner(msg, t, err);
   if (params.get('denied')) show(t('此帳號沒有後台權限。'));
   if (params.get('reauth')) show(t('為了安全，請重新登入以繼續。'));
-  const twoStep = () => t('需要兩步驟驗證（每次有效 12 小時）：請按「用 CycleUni 帳號登入」，以通行密鑰、Google、Apple 或學校帳號登入，不能只用密碼。');
+  const twoStep = () => t('需要兩步驟驗證（每次有效 12 小時）。請點選「使用 CycleUni 帳號登入」，並以通行密鑰、Google、Apple 或學校帳號登入。');
   // The console asked for it, or CycleUni refused a sign-in made here: only its own page can take the second step.
   const reason = (err: unknown, fallback: string) =>
     !(err instanceof ApiError) ? fallback : err.code === 'auth.errSecondFactorRequired' ? twoStep() : err.message;

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart' show ProgressCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,27 +15,36 @@ import 'package:unicou_app/shared/uploads/upload_repository.dart';
 
 /// Fails with [error] until it is null.
 class _Repo implements UploadRepository {
-  _Repo(this.error);
+  _Repo(this.error, {Uint8List? picture}) : picture = picture ?? _png;
   AppError? error;
+  final Uint8List picture;
   int asked = 0;
 
   @override
   Future<Uint8List> download(String fileId, {ProgressCallback? onProgress}) async {
     asked++;
     if (error case final e?) throw e;
-    return _png;
+    return picture;
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A 1×1 PNG.
+/// Bytes for a picture that is only looked for, never drawn: they do not decode.
 final _png = Uint8List.fromList([
   ...[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0],
   ...[0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0, 1, 0, 0, 5, 0, 1, 0x0D, 0x0A, 0x2D, 0xB4],
   ...[0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82],
 ]);
+
+/// 40 × 20, and it does decode.
+Future<Uint8List> _realPng() async {
+  final rec = ui.PictureRecorder();
+  ui.Canvas(rec).drawRect(const ui.Rect.fromLTWH(0, 0, 40, 20), ui.Paint()..color = const ui.Color(0xFF3366CC));
+  final img = await rec.endRecording().toImage(40, 20);
+  return (await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+}
 
 Future<void> _pump(WidgetTester tester, _Repo repo, Widget child) async {
   await tester.pumpWidget(
@@ -153,7 +163,7 @@ void main() {
   });
 
   testWidgets('a reloaded picture opens large; the reload itself opens nothing', (tester) async {
-    final repo = _Repo(const AppError.network());
+    final repo = _Repo(const AppError.network(), picture: await tester.runAsync(_realPng));
     await _pump(tester, repo, const MediaImage(fileId: 'f1'));
     await _outlast(tester);
     expect(find.byType(ZoomMark), findsNothing);
@@ -161,6 +171,10 @@ void main() {
     await tester.tap(find.byKey(_reload));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewer), findsNothing);
+    // Decoded outside the test's clock, and without a size to tap until then.
+    final picture = find.byType(Image);
+    await tester.runAsync(() => precacheImage(tester.widget<Image>(picture).image, tester.element(picture)));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('media-f1')));
     await tester.pumpAndSettle();
     expect(find.byType(MediaViewer), findsOneWidget);

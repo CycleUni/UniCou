@@ -185,7 +185,7 @@ void main() {
     TextField field() =>
         tester.widget<TextField>(find.descendant(of: find.byKey(const ValueKey('username-field')), matching: find.byType(TextField)));
     expect(field().readOnly, isFalse);
-    expect(find.text('只能在這裡設定一次。'), findsOneWidget);
+    expect(find.text('僅能在此設定一次。'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('username-field')), 'new_name');
     await tester.tap(find.byKey(const ValueKey('username-save')));
     await tester.pumpAndSettle();

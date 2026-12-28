@@ -168,7 +168,7 @@ void main() {
 
     testWidgets('less than the whole length left: says how much', (tester) async {
       await entry(tester, {'duration_sec': 5400, 'latest_end_at': _now + 20 * 60000 + 30000});
-      expect(find.textContaining('剩約 20 分鐘'), findsOneWidget);
+      expect(find.textContaining('約剩 20 分鐘'), findsOneWidget);
       expect(keyed('exam-entry-start'), findsOneWidget);
       await leaveRoom(tester);
     });
@@ -439,7 +439,7 @@ void main() {
         await tapKey(tester, 'exam-hand-in');
         await _some(tester);
         expect(tester.widget<Text>(keyed('exam-early-score')).data, '5 / 10 分');
-        expect(find.text('還有 1 題等待教師批改，得分可能會改變。'), findsOneWidget);
+        expect(find.text('仍有 1 題等待教師批改，得分可能變動。'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await leaveRoom(tester);
       });

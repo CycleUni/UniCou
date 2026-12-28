@@ -3,11 +3,11 @@ import Layout from '../layouts/Layout.astro';
 ---
 
 <Layout title="學校" titleKey="學校#nav">
-  <p class="muted">每間學校有自己的節次表；使用者可在 App 自己選學校，管理員也能在「使用者」頁指派。課程使用開課教師所屬學校的節次表。</p>
+  <p class="muted">各校可設定自己的節次表。使用者可在 App 選擇學校，管理員也可在「使用者」頁面指派。課程使用主授教師所屬學校的節次表。</p>
   <div id="deny" class="alert bad" hidden>學校管理僅限平台管理員。</div>
   <div id="box" hidden>
     <div id="registry-bar" hidden>
-      <p class="muted">學校清單由 CycleUni 的學校主檔自動同步；節次表、名單串接與下面的教師規則是 UniCou 自己的設定，同步不會覆蓋。主檔沒有的學校仍可手動新增。</p>
+      <p class="muted">學校清單由 CycleUni 學校主檔自動同步。節次表、名單串接與教師規則為 UniCou 的設定，不會被同步覆蓋。主檔未收錄的學校可手動新增。</p>
       <button id="registry-sync" class="btn" type="button">立即從 CycleUni 同步</button>
     </div>
     <form id="create" class="filters" novalidate>
@@ -20,7 +20,7 @@ import Layout from '../layouts/Layout.astro';
         <thead><tr><th scope="col">學校</th><th scope="col">成員</th><th scope="col">節次表</th><th scope="col">學期制</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
-      <div id="empty" class="empty" hidden>還沒有學校</div>
+      <div id="empty" class="empty" hidden>尚無學校</div>
     </div>
   </div>
 </Layout>
@@ -64,7 +64,7 @@ import Layout from '../layouts/Layout.astro';
                 h('a', { class: 'btn small', href: `${BASE}/settings/periods/?school=${encodeURIComponent(s.id)}` }, t('節次表')),
                 // A registry school's name comes from the registry.
                 s.registry ? null : ' ',
-                s.registry ? null : h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, t('改名')),
+                s.registry ? null : h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, t('重新命名')),
                 s.teacher_rules ? ' ' : null,
                 s.teacher_rules ? h('button', { class: 'btn small', onclick: () => editShared(s) }, t('主檔與教師規則')) : null,
                 ' ',
@@ -155,8 +155,8 @@ import Layout from '../layouts/Layout.astro';
           'p',
           { class: 'muted' },
           rules.can_auto_approve_by_domain
-            ? t('只在學生確實拿不到這些網域的信箱時開啟（學生網域：{domain}）。', { domain: s.registry?.student_email_domain ?? '' })
-            : t('主檔沒有這間學校的學生專用網域，無法只憑信箱分辨師生。'),
+            ? t('僅在學生無法取得這些網域的信箱時開啟（學生網域：{domain}）。', { domain: s.registry?.student_email_domain ?? '' })
+            : t('主檔未設定此學校的學生專用網域，無法僅依信箱區分教師與學生。'),
         ),
         h(
           'div',
@@ -207,7 +207,7 @@ import Layout from '../layouts/Layout.astro';
     }
 
     async function remove(s: AdminSchool, btn: HTMLButtonElement) {
-      if (!(await confirmDialog(t('刪除「{name}」？此學校自訂的節次表也會一併刪除，無法復原。', { name: s.name }), t('刪除')))) return;
+      if (!(await confirmDialog(t('確定要刪除「{name}」嗎？此學校自訂的節次表也會一併刪除，無法復原。', { name: s.name }), t('刪除')))) return;
       await guarded(btn, async () => {
         await api('DELETE', `/admin/schools/${s.id}`);
         toast(t('已刪除'));

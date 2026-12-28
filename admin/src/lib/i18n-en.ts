@@ -19,7 +19,7 @@ export const EN = {
   資料審查包: 'Review pack',
 
   // school review pack
-  '供學校圖資處、教發中心審查用。下載後解壓縮，用瀏覽器打開 unicou-review-pack.html，可直接列印。':
+  '供學校圖資處、教發中心審查使用。下載並解壓縮後，以瀏覽器開啟 unicou-review-pack.html，即可列印。':
     'For a school\'s IT or teaching-centre reviewers. Unzip it and open unicou-review-pack.html in a browser; it prints as is.',
   '資料流向、個資類別與保存期限、子處理者清單（依本站目前設定）': 'Data flows, personal data categories and retention, sub-processors (from this site\'s settings)',
   '資料返還與銷毀流程、資通系統防護基準對照（自評草稿）': 'Data return and destruction, security baseline mapping (self-assessment draft)',
@@ -129,7 +129,7 @@ export const EN = {
   停用所選: 'Disable selected',
   啟用所選: 'Enable selected',
   清除選取: 'Clear selection',
-  '停用所選的 {n} 位使用者？他們會立即在所有裝置登出。': 'Disable the selected users ({n})? They are signed out on every device right away.',
+  '確定要停用所選的 {n} 位使用者嗎？停用後，其所有裝置將立即登出。': 'Disable the selected users ({n})? They are signed out on every device right away.',
   '{n} 位未能更新': '{n} could not be updated',
   角色: 'Role',
   姓名: 'Name',
@@ -142,15 +142,15 @@ export const EN = {
   未指定: 'None',
   所屬學校: 'School',
   帳號啟用: 'Account enabled',
-  '停用或停權會立即登出「{name}」的所有裝置，待審的教師申請也會撤回，確定？': 'Disabling or banning signs “{name}” out on every device right away and withdraws a waiting teacher application. Continue?',
+  '停用或停權後，「{name}」的所有裝置將立即登出，待審的教師申請也會撤回。確定要繼續嗎？': 'Disabling or banning signs “{name}” out on every device right away and withdraws a waiting teacher application. Continue?',
 
   // courses
   '課名、教師姓名或 Email': 'Course title, teacher name or email',
   學期: 'Semester',
-  開課教師: 'Teacher',
+  主授教師: 'Teacher',
   沒有符合的課程: 'No matching courses',
   '← 回課程列表': '← Back to courses',
-  '封存後課程轉為唯讀、離開學生首頁與課表，並取消排程中的點名；資料與加入碼都會保留，可隨時取消封存。':
+  '封存後，課程轉為唯讀，不再顯示於學生首頁與課表，並取消排程中的點名。資料與加課碼皆會保留，可隨時取消封存。':
     'Archiving makes the course read-only, removes it from students’ home and timetable, and cancels scheduled attendance checks. Data and the join code are kept; you can unarchive at any time.',
   '{name}（{email}）': '{name} ({email})',
   '學生 {student}・助教 {ta}': 'Students {student} · TAs {ta}',
@@ -164,13 +164,12 @@ export const EN = {
   已取消封存: 'Unarchived',
 
   // schools
-  '每間學校有自己的節次表；使用者可在 App 自己選學校，管理員也能在「使用者」頁指派。課程使用開課教師所屬學校的節次表。':
+  '各校可設定自己的節次表。使用者可在 App 選擇學校，管理員也可在「使用者」頁面指派。課程使用主授教師所屬學校的節次表。':
     'Each school has its own period table. Users pick their school in the App, and admins can assign it on the Users page. A course uses the period table of its teacher’s school.',
   '學校管理僅限平台管理員。': 'School management is for platform admins only.',
   新增學校: 'New school',
   學校名稱: 'School name',
-  還沒有學校: 'No schools yet',
-  改名: 'Rename',
+  尚無學校: 'No schools yet',
   學期制: 'Term calendar',
   '台灣（115-1）': 'Taiwan (115-1)',
   '香港（2026-27 S1）': 'Hong Kong (2026-27 S1)',
@@ -183,7 +182,7 @@ export const EN = {
   '{name} 的學期制': 'Term calendar of {name}',
   '沿用平台預設（台灣）': 'Platform default (Taiwan)',
   '已儲存，之後新開的課程使用這個學期制': 'Saved. New courses use this term calendar',
-  '刪除「{name}」？此學校自訂的節次表也會一併刪除，無法復原。':
+  '確定要刪除「{name}」嗎？此學校自訂的節次表也會一併刪除，無法復原。':
     'Delete “{name}”? Its custom period table is deleted too. This cannot be undone.',
 
   // periods
@@ -194,18 +193,18 @@ export const EN = {
   開始: 'Start',
   結束: 'End',
   新增節次: 'Add period',
-  '平台預設是「沒有自訂節次的學校」與未選學校者共用的上課節次；各校可以在這裡改成自己的。課程與個人若另外自訂節次，仍優先使用自己的。修改後所有沿用該表的課程會立即套用新時間。':
+  '平台預設節次適用於未自訂節次的學校與未選擇學校的使用者。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
     'The platform default is the period table shared by schools without their own and by users with no school; each school can replace it with its own here. Courses and people with their own periods keep using those. Changes apply right away to every course using the table.',
-  '這是你所屬學校的上課節次。課程與個人若另外自訂節次，會優先使用自己的。修改後所有沿用學校表的課程會立即套用新時間。':
+  '你所屬學校的上課節次。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
     'These are your school’s class periods. Courses and people with their own periods keep using those. Changes apply right away to every course using the school table.',
   平台預設: 'Platform default',
   '平台預設：自訂節次（更新於 {when}）': 'Platform default: custom periods (updated {when})',
   '平台預設：使用系統內建節次': 'Platform default: built-in periods',
   還原內建節次: 'Restore built-in periods',
   '「{name}」使用自訂節次（更新於 {when}）': '“{name}” uses custom periods (updated {when})',
-  '「{name}」尚未自訂，目前沿用平台預設節次；儲存後會成為這間學校自己的節次表':
+  '「{name}」尚未自訂，目前沿用平台預設節次；儲存後將成為該校的自訂節次表':
     '“{name}” has no custom periods and uses the platform default; saving makes this the school’s own table',
-  '「{name}」尚未自訂，目前沿用系統內建節次；儲存後會成為這間學校自己的節次表':
+  '「{name}」尚未自訂，目前沿用系統內建節次；儲存後將成為該校的自訂節次表':
     '“{name}” has no custom periods and uses the built-in ones; saving makes this the school’s own table',
   改用平台預設: 'Use platform default',
   '學校：{name}': 'School: {name}',
@@ -286,21 +285,21 @@ export const EN = {
   '校方帳號只能存取自己學校的資料，且不能修改管理員帳號或授予管理員身分。': "School admins can only reach their own school's data, and cannot change admin accounts or grant the admin role.",
   '不能修改自己的帳號。': 'You cannot change your own account.',
   '你的帳號尚未指派學校，請聯絡平台管理員。': 'Your account has no school yet. Contact a platform admin.',
-  '這間學校還有成員，請先把成員改到其他學校或移除學校。': 'This school still has members. Move them to another school first.',
+  '此學校仍有成員，請先將成員改派至其他學校。': 'This school still has members. Move them to another school first.',
   '已有同名的學校。': 'A school with this name already exists.',
   '請輸入學校名稱。': 'Enter a school name.',
-  '學校名稱太長（最多 60 字）。': 'The school name is too long (60 characters at most).',
+  '學校名稱最多 60 字。': 'The school name is too long (60 characters at most).',
   '找不到這間學校。': 'School not found.',
-  '有課程的上課時段超出新的節次表範圍，請先調整那些課程的上課時間。':
+  '部分課程的上課時段超出新的節次表範圍，請先調整其上課時間。':
     'Some courses meet outside the new period table. Adjust those courses’ meeting times first.',
   'Email 或密碼錯誤。': 'Wrong email or password.',
   '此帳號已停用或停權。': 'This account is disabled or banned.',
   '請先在 App 中同意最新的服務條款與隱私權政策。': 'Accept the latest Terms of Service and Privacy Policy in the app first.',
   '條款已更新，請在 App 中重新同意。': 'The terms have been updated; accept them again in the app.',
   '為了安全，請重新登入後再執行此操作。': 'For your security, sign in again before doing this.',
-  '需要兩步驟驗證：請用通行密鑰、Google、Apple 或學校帳號，不能只用密碼。':
+  '此帳號需要兩步驟驗證，請使用通行密鑰、Google、Apple 或學校帳號登入。':
     'Two-step verification is required: use a passkey, Google, Apple or your school account. A password alone is not enough.',
-  '需要兩步驟驗證：請新增通行密鑰，或改用 Google、Apple 或學校帳號登入，不能只用密碼。':
+  '此帳號需要兩步驟驗證，請新增通行密鑰，或改用 Google、Apple 或學校帳號登入。':
     'Two-step verification is required: add a passkey, or sign in with Google, Apple or your school account. A password alone is not enough.',
   '驗證已過期，請再試一次。': 'The check expired; try again.',
   '通行密鑰驗證失敗。': 'The passkey could not be verified.',
@@ -308,9 +307,9 @@ export const EN = {
     'Admins must keep one way to sign in besides a password. Link Google or Apple before removing your last passkey.',
   '通行密鑰已達上限。': 'Too many passkeys.',
   '通行密鑰（Passkey）': 'Passkeys',
-  '管理後台需要兩步驟驗證：請新增通行密鑰，或登出後改用 Google、Apple 或學校帳號登入，不能只用密碼。':
+  '管理後台需要兩步驟驗證。請新增通行密鑰，或登出後改用 Google、Apple 或學校帳號登入。':
     'The console requires two-step verification: add a passkey, or sign out and sign in with Google, Apple or your school account. A password alone is not enough.',
-  '新增通行密鑰後，後台會請你用它（指紋、Face ID 或安全金鑰）完成兩步驟驗證，每次登入有效 12 小時。網站規定兩步驟驗證時，用 Google、Apple 或學校帳號登入也算，只用密碼不算。':
+  '新增通行密鑰後，須以通行密鑰（指紋、Face ID 或安全金鑰）完成兩步驟驗證，每次登入有效 12 小時。以 Google、Apple 或學校帳號登入亦視為完成兩步驟驗證。':
     'Once you add a passkey, the console asks for it (fingerprint, Face ID or security key) as two-step verification; it counts for 12 hours per sign-in. When this site requires two-step verification, signing in with Google, Apple or your school account counts too; a password alone does not.',
   '名稱（例如：我的 MacBook）': 'Name (e.g. my MacBook)',
   新增通行密鑰: 'Add passkey',
@@ -320,7 +319,7 @@ export const EN = {
   從未使用: 'Never used',
   建立於: 'Created',
   上次使用: 'Last used',
-  '通行密鑰存放在你的 CycleUni 帳號。用通行密鑰、Google、Apple 或學校帳號登入，就算完成後台的兩步驟驗證，每次登入有效 12 小時；只用密碼不算。':
+  '通行密鑰存放於你的 CycleUni 帳號。以通行密鑰、Google、Apple 或學校帳號登入，即完成後台的兩步驟驗證，每次登入有效 12 小時。':
     'Your passkeys are kept in your CycleUni account. Signing in with a passkey, Google, Apple or your school account counts as two-step verification for the console, for 12 hours per sign-in; a password alone does not.',
   '此瀏覽器無法在這裡使用 CycleUni 的通行密鑰，請到 CycleUni 帳號頁面新增與使用。': 'This browser cannot use CycleUni passkeys here. Add and use them on the CycleUni account page.',
   '前往 CycleUni 管理通行密鑰': 'Manage passkeys on CycleUni',
@@ -338,19 +337,19 @@ export const EN = {
   '此帳號沒有密碼（以 Google 登入建立），請改用 Google 登入。':
     'This account has no password (it was created with Google). Sign in with Google instead.',
   '請到 CycleUni 帳號中心進行這項操作。': 'Do this in the CycleUni account center.',
-  '用 CycleUni 帳號登入': 'Sign in with CycleUni',
-  '需要兩步驟驗證（每次有效 12 小時）：請按「用 CycleUni 帳號登入」，以通行密鑰、Google、Apple 或學校帳號登入，不能只用密碼。':
+  '使用 CycleUni 帳號登入': 'Sign in with CycleUni',
+  '需要兩步驟驗證（每次有效 12 小時）。請點選「使用 CycleUni 帳號登入」，並以通行密鑰、Google、Apple 或學校帳號登入。':
     'Two-step verification is required (it counts for 12 hours): choose “Sign in with CycleUni” and use a passkey, Google, Apple or your school account. A password alone is not enough.',
-  '開課教師已刪除帳號，課程已封存（學生仍可查看自己的成績）。指派新的開課教師後才能取消封存。': 'The teacher deleted their account, so the course is archived (students can still see their grades). Assign a new teacher before unarchiving it.',
+  '主授教師已刪除帳號，課程已封存（學生仍可查看自己的成績）。指派新的主授教師後才能取消封存。': 'The teacher deleted their account, so the course is archived (students can still see their grades). Assign a new teacher before unarchiving it.',
   '新教師的 Email': 'New teacher’s email',
-  '指派開課教師': 'Assign teacher',
-  '請聯絡平台管理員指派新的開課教師。': 'Ask a platform admin to assign a new teacher.',
-  '把「{title}」的開課教師指派為 {email}？': 'Make {email} the teacher of “{title}”?',
-  '已指派開課教師': 'Teacher assigned',
-  '請先到信箱收 CycleUni 的確認信完成 Email 驗證。': 'Confirm your email first, using the message CycleUni sent you.',
+  '指派主授教師': 'Assign teacher',
+  '請聯絡平台管理員指派新的主授教師。': 'Ask a platform admin to assign a new teacher.',
+  '確定要將「{title}」的主授教師指派為 {email} 嗎？': 'Make {email} the teacher of “{title}”?',
+  '已指派主授教師': 'Teacher assigned',
+  '請先開啟 CycleUni 寄送的確認信，完成 Email 驗證。': 'Confirm your email first, using the message CycleUni sent you.',
   '這次登入已失效，請重新登入。': 'That sign-in has expired. Please sign in again.',
-  '開課教師已刪除帳號，請先指派新的開課教師。': 'The teacher deleted their account. Assign a new teacher first.',
-  '這門課程的開課教師仍在，不需要指派。': 'This course still has its teacher.',
+  '主授教師已刪除帳號，請先指派新的主授教師。': 'The teacher deleted their account. Assign a new teacher first.',
+  '這門課程的主授教師仍在，不需要指派。': 'This course still has its teacher.',
   '此網站來源未被 API 允許（請檢查 APP_ORIGINS）。': 'The API does not allow this site’s origin (check APP_ORIGINS).',
   '請先登入。': 'Please sign in first.',
   '你沒有權限執行此操作。': 'You do not have permission to do this.',
@@ -364,11 +363,11 @@ export const EN = {
   '課程已封存。': 'The course is archived.',
   '時間格式須為 HH:MM。': 'Times must be HH:MM.',
   '節次名稱不可空白。': 'Period names cannot be empty.',
-  '節次名稱太長（最多 8 字）。': 'A period name is too long (8 characters at most).',
+  '節次名稱最多 8 字。': 'A period name is too long (8 characters at most).',
   '節次名稱不可重複。': 'Period names must be unique.',
   '結束時間必須晚於開始時間。': 'The end time must be after the start time.',
   '節次時間不可重疊。': 'Periods cannot overlap.',
-  '節次太多（最多 20 節）。': 'Too many periods (20 at most).',
+  '最多 20 節。': 'Too many periods (20 at most).',
   '至少需要一個節次。': 'At least one period is required.',
   '有課程的上課時段超出新的節次表範圍。': 'Some courses meet outside the new period table.',
   // settings / school integration (SDD §22.20)
@@ -379,7 +378,7 @@ export const EN = {
   '讓師生用學校帳號登入，並依學校的選課資料自動建立課程、帶入授課教師與修課學生。':
     'Let teachers and students sign in with their school account, and create courses with their teachers and enrolled students from the school’s enrolment data.',
   校務帳號登入: 'School account sign-in',
-  '學校的單一登入（OAuth 2.0／OpenID Connect）。請把下面的回呼網址登記在學校的登入系統。':
+  '學校的單一登入（OAuth 2.0／OpenID Connect）。請在學校的登入系統登記下列回呼網址。':
     'The school’s single sign-on (OAuth 2.0 / OpenID Connect). Register the callback URL below with the school’s sign-in service.',
   '只有平台管理員可以修改登入設定。': 'Only platform admins can change the sign-in settings.',
   'OpenID 設定網址（選填）': 'OpenID configuration URL (optional)',
@@ -400,7 +399,7 @@ export const EN = {
   啟用校務帳號登入: 'Enable school account sign-in',
   移除設定: 'Remove settings',
   上傳選課資料: 'Upload enrolment data',
-  '從校務系統匯出選課名單（CSV，UTF-8 或 Big5），一列一人一門課。同一學期再次上傳會補上新加選的學生，並移出已退選的學生；用加課碼或老師手動加入的學生不受影響。':
+  '從校務系統匯出選課名單（CSV，UTF-8 或 Big5），每列為一人一門課。同一學期再次上傳時，將新增加選的學生，並移出退選的學生；以加課碼或由教師手動加入的學生不受影響。':
     'Export the enrolment list from the school system (CSV, UTF-8 or Big5), one row per person per course. Uploading the same term again adds newly enrolled students and removes those who dropped; students who joined by code or were added by the teacher are left alone.',
   學期代碼: 'Term code',
   選課檔: 'Enrolment file',
@@ -416,14 +415,14 @@ export const EN = {
   同步紀錄: 'Sync history',
   來源: 'Source',
   結果: 'Result',
-  還沒有同步紀錄: 'No syncs yet',
+  尚無同步紀錄: 'No syncs yet',
   校務系統帳號: 'School account',
   '留空＝不變更': 'Leave blank to keep',
   已帶入: 'Filled in',
   '移除這間學校的校務帳號登入設定？已連結的帳號仍可用其他方式登入。':
     'Remove this school’s sign-in settings? Linked accounts can still sign in other ways.',
   已移除: 'Removed',
-  '讀到 {courses} 門課、{rows} 列；{bad} 列有問題，不會送出。': 'Read. Courses: {courses}, rows: {rows}. Rows with problems, which will not be sent: {bad}.',
+  '已讀取 {courses} 門課、{rows} 列；其中 {bad} 列有問題，將不會送出。': 'Read. Courses: {courses}, rows: {rows}. Rows with problems, which will not be sent: {bad}.',
   '第 {line} 列': 'Row {line}',
   '同步中… {done}／{total} 批': 'Syncing… batch {done} of {total}',
   '「{name}」完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。':
@@ -435,7 +434,7 @@ export const EN = {
   '上次完成：{when}': 'Last completed: {when}',
   尚未同步: 'Not synced yet',
   同步完成: 'Sync complete',
-  '已同步一部分，其餘會在下一個整點繼續。': 'Partly synced; the rest continues at the top of the next hour.',
+  '已完成部分同步，其餘將於下一個整點繼續。': 'Partly synced; the rest continues at the top of the next hour.',
   '{courses} 門課，加入 {added}、移出 {removed}，{errors} 個問題': 'Courses: {courses} · added {added}, removed {removed} · problems: {errors}',
   '校務 API': 'School API',
   上傳: 'Upload',
@@ -443,12 +442,12 @@ export const EN = {
   缺少課號或課名: 'Missing course code or title',
   '身分必須是教師、助教或學生': 'Role must be teacher, TA or student',
   'Email 格式不正確': 'Invalid email',
-  '讀不到這個網址的 OpenID 設定，請確認網址是 https 且可公開存取。':
+  '無法讀取此網址的 OpenID 設定，請確認網址為 https 且可公開存取。':
     'Couldn’t read the OpenID configuration at this URL. Check that it is https and publicly reachable.',
   '選課檔格式有誤，請對照範本欄位。': 'The enrolment data is malformed; compare it with the template’s columns.',
-  '連不上學校的選課資料服務，請確認網址與權杖。': 'Couldn’t reach the school’s enrolment service. Check the URL and token.',
+  '無法連線至學校的選課資料服務，請確認網址與權杖。': 'Couldn’t reach the school’s enrolment service. Check the URL and token.',
   '網址必須是 https。': 'The URL must be https.',
-  '換成另一個主機時，請重新輸入權杖或密鑰。': 'Enter the token or secret again when you change to another host.',
+  '變更主機時，請重新輸入權杖或密鑰。': 'Enter the token or secret again when you change to another host.',
   '學期代碼只能用英數字、底線與連字號（最多 20 字），例如 1151。':
     'A term code may use letters, digits, underscores and hyphens (20 at most), e.g. 1151.',
   '選課檔沒有任何資料列。': 'The enrolment file has no rows.',
@@ -459,7 +458,7 @@ export const EN = {
   '同一門課裡 Email 重複。': 'Duplicate email in the same course.',
   '同一門課裡學號重複。': 'Duplicate student ID in the same course.',
   '學號格式不正確（最多 20 字）。': 'Invalid student ID (20 characters at most).',
-  '姓名太長（最多 50 字）。': 'Name too long (50 characters at most).',
+  '姓名最多 50 字。': 'Name too long (50 characters at most).',
   '此人已是這門課的教師或助教。': 'This person is already a teacher or TA of this course.',
   '此 Email 是教師、助教或管理員帳號，不能加入為學生。': 'This email belongs to a teacher, TA or admin account and can’t be added as a student.',
   '此帳號不能擔任助教（學生帳號，或已是這門課的學生）。': 'This account can’t be a TA (a student account, or already a student of this course).',
@@ -500,7 +499,7 @@ export const EN = {
 
   // teacher review (SDD §22.33)
   '教師審核': 'Teacher review',
-  '學生在 App 申請教師帳號，由申請時選的學校的校方或平台管理員審核；學校不在清單中的申請只有平台管理員審核。核准後對方立即可以開課，退回時對方會在 App 看到理由並可修改後重新申請。': 'Students apply for a teacher account in the App. The school they name reviews it (its school admins, or platform admins); applications naming no school are reviewed by platform admins only. An approved applicant can create courses right away; a rejected one sees the reason in the App and may edit and apply again.',
+  '教師申請由所選學校的校方或平台管理員審核；學校不在清單中時，僅由平台管理員審核。核准後，申請人可立即開課；退回時，申請人可在 App 查看理由並重新申請。': 'Students apply for a teacher account in the App. The school they name reviews it (its school admins, or platform admins); applications naming no school are reviewed by platform admins only. An approved applicant can create courses right away; a rejected one sees the reason in the App and may edit and apply again.',
   '待審': 'Pending',
   '已核准': 'Approved',
   '已退回': 'Rejected',
@@ -521,12 +520,12 @@ export const EN = {
   '帳號未設學校': 'No school on the account',
   '{name}・{time}': '{name} · {time}',
   '理由：{reason}': 'Reason: {reason}',
-  '核准「{name}」的教師申請？核准後對方立即成為教師、可以開課。': "Approve {name}'s teacher application? They become a teacher and can create courses right away.",
+  '確定要核准「{name}」的教師申請嗎？核准後，對方將立即成為教師並可開課。': "Approve {name}'s teacher application? They become a teacher and can create courses right away.",
   '核准': 'Approve',
   '已核准，對方已成為教師': 'Approved; the account is now a teacher',
-  '已核准（對方原本就是教師）': 'Approved (the account was already a teacher)',
+  '已核准（對方已是教師）': 'Approved (the account was already a teacher)',
   '例如：無法確認任教身分': 'e.g. We could not confirm that you teach there',
-  '退回理由（申請人會在 App 看到）': 'Reason (the applicant sees it in the App)',
+  '退回理由（申請人可在 App 查看）': 'Reason (the applicant sees it in the App)',
   '退回': 'Reject',
   '請填寫退回理由': 'Enter a reason',
   '退回理由最多 {n} 字': 'The reason can be at most {n} characters',
@@ -552,7 +551,7 @@ export const EN = {
   '學校信箱': 'School address',
   '「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請確認對方的任教身分。':
     '“School address” means the applicant’s e-mail is on the chosen school’s domain, which helps you approve quickly. Students may use the same domain, so confirm that they teach there first.',
-  '學校清單由 CycleUni 的學校主檔自動同步；節次表、名單串接與下面的教師規則是 UniCou 自己的設定，同步不會覆蓋。主檔沒有的學校仍可手動新增。':
+  '學校清單由 CycleUni 學校主檔自動同步。節次表、名單串接與教師規則為 UniCou 的設定，不會被同步覆蓋。主檔未收錄的學校可手動新增。':
     'Schools are synced from the CycleUni school registry. Class periods, roster integration and the teacher rules are UniCou’s own settings and a sync never overwrites them. You can still add a school the registry does not have.',
   '立即從 CycleUni 同步': 'Sync from CycleUni now',
   '主檔與教師規則': 'Registry and teacher rules',
@@ -563,12 +562,12 @@ export const EN = {
   '校園帳號登入的身分別是教師時，自動成為教師': 'Make someone a teacher when the school sign-in says they teach',
   '代表教師的身分值（以逗號分隔，留空＝預設值）': 'Affiliation values that mean teacher (comma-separated; empty = defaults)',
   '教職員信箱網域的教師申請自動核准': 'Approve teacher applications from a staff mail domain automatically',
-  '只在學生確實拿不到這些網域的信箱時開啟（學生網域：{domain}）。': 'Turn this on only if students really cannot get a mailbox on these domains (student domain: {domain}).',
-  '主檔沒有這間學校的學生專用網域，無法只憑信箱分辨師生。': 'The registry has no separate student domain for this school, so an address cannot tell staff from students.',
+  '僅在學生無法取得這些網域的信箱時開啟（學生網域：{domain}）。': 'Turn this on only if students really cannot get a mailbox on these domains (student domain: {domain}).',
+  '主檔未設定此學校的學生專用網域，無法僅依信箱區分教師與學生。': 'The registry has no separate student domain for this school, so an address cannot tell staff from students.',
   '同步完成：新增 {created}、對應 {linked}、更新 {updated}': 'Synced: {created} added, {linked} linked, {updated} updated',
-  '這個站台使用 CycleUni 共用帳號，學校的單一登入在 CycleUni 設定，不在這裡。已向學校登記過 UniCou 回呼網址的，請學校改登記下面這個網址。':
+  '本站使用 CycleUni 共用帳號，學校的單一登入須在 CycleUni 設定。若先前已向學校登記 UniCou 回呼網址，請學校改為登記下列網址。':
     'This site uses shared CycleUni accounts, so school single sign-on is set up in CycleUni, not here. If a school registered UniCou’s callback address, ask it to register this one instead.',
-  '學校主檔沒有學生專用網域，無法只憑信箱分辨師生。': 'The school registry has no separate student domain, so an address cannot tell staff from students.',
+  '學校主檔未設定學生專用網域，無法僅依信箱區分教師與學生。': 'The school registry has no separate student domain, so an address cannot tell staff from students.',
   '學校代碼格式不正確，例如 TW-NTU。': 'Enter a school code such as TW-NTU.',
   // site notice
   '全站公告': 'Site notice',
@@ -599,7 +598,7 @@ export const EN = {
   '{n} 筆未處理': '{n} open',
   '未處理': 'Open',
   '已處理#檢舉': 'Handled',
-  '檢舉人只在單筆檢舉中顯示，每次打開都會寫入稽核紀錄。': 'Who reported is shown only when you open a report. Each opening goes in the audit log.',
+  '檢舉人僅於單筆檢舉中顯示，每次開啟都會寫入稽核紀錄。': 'Who reported is shown only when you open a report. Each opening goes in the audit log.',
   '被檢舉的內容': 'Reported content',
   '理由': 'Reason',
   '檢舉時間': 'Reported',
@@ -607,7 +606,7 @@ export const EN = {
   '查看': 'View',
   '無法載入檢舉。': 'Could not load the reports.',
   '討論留言': 'Discussion reply',
-  '課堂問答提問': 'Class Q&A question',
+  '提問牆提問': 'Class Q&A question',
   '個人': 'Person',
   '分享的題目集': 'Shared question set',
   '垃圾訊息或廣告': 'Spam or ads',
@@ -615,7 +614,7 @@ export const EN = {
   '不當內容': 'Inappropriate content',
   '其他': 'Other',
   '內容已不存在': 'The content no longer exists',
-  '問答牆是匿名的，這裡看不到提問內容與提問者。課程的教師與助教可以在 App 的問答牆查看並隱藏提問。': 'The Q&A wall is anonymous, so neither the question nor who asked it is available here. The course\'s teachers and TAs can see and hide it on the wall in the App.',
+  '提問牆為匿名，此處不顯示提問內容與提問者。課程的教師與助教可在 App 的提問牆查看並隱藏提問。': 'The Q&A wall is anonymous, so neither the question nor who asked it is available here. The course\'s teachers and TAs can see and hide it on the wall in the App.',
   '匿名提問（內容不在後台顯示）': 'Anonymous question (not shown in the console)',
   '← 回檢舉列表': '← Back to reports',
   '檢舉人': 'Reported by',
@@ -640,10 +639,10 @@ export const EN = {
   '迷思概念：{text}': 'Misconception: {text}',
   '無標題': 'Untitled',
   '標記為已處理': 'Mark as handled',
-  '標記為已處理？同一內容的其他未處理檢舉也會一起標記。這不會刪除內容。': 'Mark as handled? Every other open report of the same content is marked too. This does not remove the content.',
+  '確定要標記為已處理嗎？同一內容的其他未處理檢舉也會一併標記，內容不會刪除。': 'Mark as handled? Every other open report of the same content is marked too. This does not remove the content.',
   '已標記為已處理': 'Marked as handled',
   '關閉分享連結': 'Turn off the share link',
-  '關閉這份題目集的分享連結？連結會立即失效。別人已存的副本會保留，擁有者也可以再次分享（會是新的連結）。': 'Turn off this question set\'s share link? It stops working at once. Copies people already saved stay, and the owner can share again (with a new link).',
+  '確定要關閉此題目集的分享連結嗎？連結將立即失效。其他人已儲存的副本會保留，擁有者可再次分享並產生新連結。': 'Turn off this question set\'s share link? It stops working at once. Copies people already saved stay, and the owner can share again (with a new link).',
   '已關閉分享連結': 'Share link turned off',
   '載入中…': 'Loading…',
   '此留言已刪除': 'This reply was deleted',
@@ -654,7 +653,7 @@ export const EN = {
   '被移出的學生會失去課程存取權，原有紀錄會保留。': 'Removed students lose access to the course; their existing records are kept.',
   '{code}：移出 {n} 人': '{code}: remove {n}',
   '另有 {n} 門課': 'and {n} more courses',
-  '讀到 {courses} 門課、{rows} 列，沒有問題。': 'Read {courses} courses, {rows} rows, no problems.',
+  '已讀取 {courses} 門課、{rows} 列，未發現問題。': 'Read {courses} courses, {rows} rows, no problems.',
   '校務帳號登入（由平台管理員設定）': 'School account sign-in (configured by platform admins)',
   '若學校提供選課資料 API，UniCou 每天自動同步一次。介面格式請洽平台管理員。':
     'If the school provides an enrolment API, UniCou syncs from it once a day. Ask a platform admin for the API format.',
@@ -701,7 +700,7 @@ export const EN = {
   更新使用者權限或狀態: 'Update user role or status',
   下載資料審查包: 'Download review pack',
   查看檢舉內容: 'View report',
-  取消題庫共用: 'Unshare question set',
+  停止分享題目集: 'Unshare question set',
   指派課程教師: 'Assign course teacher',
   '透過 Google 註冊': 'Register with Google',
   '透過 Apple 註冊': 'Register with Apple',
@@ -763,9 +762,9 @@ export const EN = {
   匯入修課名單: 'Import roster',
   調整座號順序: 'Reorder roster',
   同步移除修課成員: 'Remove roster member by sync',
-  鎖定修課名單: 'Freeze roster',
-  解除鎖定修課名單: 'Unfreeze roster',
-  變更旁聽生狀態: 'Change auditing status',
+  凍結正式名單: 'Freeze roster',
+  解除凍結正式名單: 'Unfreeze roster',
+  變更試聽生狀態: 'Change auditing status',
   重新發送課程邀請: 'Renew course invitation',
   依學號配對匯入成員: 'Match and import by student ID',
   復原課程成員: 'Restore roster member',
@@ -829,7 +828,7 @@ export const EN = {
   '學校#audit-target': 'School',
   '使用者#audit-target': 'User',
   '檢舉#audit-target': 'Report',
-  '題庫#audit-target': 'Question set',
+  '題目集#audit-target': 'Question set',
   '教師申請#audit-target': 'Teacher application',
   '系統設定#audit-target': 'Setting',
   '登入工作階段#audit-target': 'Session family',

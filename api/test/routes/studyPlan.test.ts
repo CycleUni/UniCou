@@ -122,6 +122,6 @@ describe('study plan', () => {
     await set(true);
     const sent = await run();
     expect(sent).toHaveLength(1);
-    expect(pushContent(sent[0] as DeliverItem).body).toContain('「普物期中」還有 7 天');
+    expect(pushContent(sent[0] as DeliverItem).body).toContain('「普物期中」剩餘 7 天');
   });
 });

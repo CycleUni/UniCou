@@ -506,7 +506,7 @@ void main() {
     await connectLive(tester, api);
     await tapKey(tester, 'draw-open');
     await tapKey(tester, 'draw-go');
-    expect(find.text('沒有可以抽的學生'), findsOneWidget);
+    expect(find.text('沒有可抽籤的學生'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

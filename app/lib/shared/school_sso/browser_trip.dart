@@ -107,6 +107,6 @@ class LoopbackTrip {
       '<!doctype html><html lang="${chinese ? 'zh-Hant-TW' : 'en'}"><head><meta charset="utf-8"><title>UniCou</title>'
       '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"></head>'
       '<body style="font-family:system-ui,sans-serif;text-align:center;padding:20vh 24px 0">'
-      '<p style="font-size:20px">${chinese ? '請回到 UniCou App，這個頁面可以關閉了。' : 'Return to the UniCou app. You can close this page.'}</p>'
+      '<p style="font-size:20px">${chinese ? '請返回 UniCou App。你可以關閉此頁面。' : 'Return to the UniCou app. You can close this page.'}</p>'
       '</body></html>';
 }

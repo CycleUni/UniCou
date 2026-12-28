@@ -94,7 +94,7 @@ void main() {
     final c = await bootApp(tester, await signedInApi({...activityRoutes()}), location: '/courses/c1/activities/import');
     expect(c.read(desktopShellProvider), isNull);
     expect(_key('file-drop-area'), findsNothing);
-    expect(find.text('也可以把檔案拖曳到這個視窗'), findsNothing);
+    expect(find.text('也可將檔案拖曳至此視窗'), findsNothing);
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
   testWidgets('menu commands move between the main pages, and not out of a form or an open dialog', (tester) async {
@@ -158,7 +158,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/activities/import');
     expect(native.map((c) => (c.method, c.arguments)), contains(('acceptDrops', true)));
-    expect(find.text('也可以把檔案拖曳到這個視窗'), findsOneWidget);
+    expect(find.text('也可將檔案拖曳至此視窗'), findsOneWidget);
 
     await send(tester, 'drop', ['${dir.path}/a.docx']);
     expect(find.textContaining('.xlsx .zip'), findsOneWidget);
@@ -300,7 +300,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_key('pick-clipboard'));
     await tester.pumpAndSettle();
-    expect(find.text('剪貼簿裡沒有圖片'), findsOneWidget);
+    expect(find.text('剪貼簿中沒有圖片'), findsOneWidget);
     expect(picked, isNull);
 
     clipboard = Uint8List.fromList([1, 2, 3]);

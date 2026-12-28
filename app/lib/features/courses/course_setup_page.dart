@@ -70,7 +70,7 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
                   children: [
                     Text(l10n.courseSetupIntro, style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 20),
-                    _Step(number: 1, title: l10n.courseSetupStepTimes, hint: l10n.courseSetupStepTimesHint),
+                    _Step(number: 1, title: l10n.courseSetupStepTimes),
                     MeetingTimesCard(key: _times, course: c),
                     const SizedBox(height: 8),
                     UExpander(
@@ -103,10 +103,10 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
 }
 
 class _Step extends StatelessWidget {
-  const _Step({required this.number, required this.title, required this.hint});
+  const _Step({required this.number, required this.title, this.hint});
   final int number;
   final String title;
-  final String hint;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +115,7 @@ class _Step extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: hint == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
           CircleAvatar(
             radius: 14,
@@ -131,7 +131,7 @@ class _Step extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                Text(hint, style: theme.textTheme.bodyMedium),
+                if (hint != null) Text(hint!, style: theme.textTheme.bodyMedium),
               ],
             ),
           ),

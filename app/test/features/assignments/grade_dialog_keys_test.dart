@@ -108,7 +108,7 @@ void main() {
       _expectReady(tester, _score, '7');
       await tester.tap(find.byKey(const ValueKey('hw-grade-save-next')));
       await tester.pumpAndSettle();
-      expect(find.text('這份作業沒有附檔案或連結'), findsOneWidget);
+      expect(find.text('此作業沒有附加檔案或連結'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -154,7 +154,7 @@ void main() {
     await tester.enterText(find.byKey(_score), '8');
     await _enter(tester);
     expect(grades, hasLength(1));
-    expect(find.text('學生尚未繳交，無法批改。'), findsOneWidget);
+    expect(find.text('學生尚未繳交，無法批改'), findsOneWidget);
     expect(find.byKey(const ValueKey('hw-grade-open-f1')), findsOneWidget);
     _expectReady(tester, _score, '8');
   });
@@ -211,7 +211,7 @@ void main() {
     await _open(tester, grades: [], reply: (_) async => FakeResponse.error(409, 'hw.errNotSubmitted'));
     await tester.enterText(find.byKey(_feedback), '一');
     await _ctrlS(tester);
-    expect(find.text('學生尚未繳交，無法批改。'), findsOneWidget);
+    expect(find.text('學生尚未繳交，無法批改'), findsOneWidget);
     expect(_editable(tester, _feedback).focusNode.hasFocus, isTrue);
   });
 

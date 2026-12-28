@@ -241,7 +241,6 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                       NotificationReadFilter.unread => l10n.notificationsEmptyUnread,
                       NotificationReadFilter.read => l10n.notificationsEmptyRead,
                     },
-                    hint: _read == NotificationReadFilter.all && _courseId == null ? l10n.notificationsEmptyHint : null,
                   ),
                   itemBuilder: (context, item) => _NotificationRow(item: item, onTap: () => _open(item)),
                 ),

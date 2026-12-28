@@ -88,7 +88,7 @@ void main() {
       });
       await bootApp(tester, api, location: '/courses/c1/discussions');
       expect(key('disc-new'), findsNothing); // staff only
-      expect(find.textContaining('1 則回覆'), findsOneWidget);
+      expect(find.textContaining('1 則留言'), findsOneWidget);
 
       await tester.tap(key('disc-d1'));
       await tester.pumpAndSettle();
@@ -106,7 +106,7 @@ void main() {
 
       await tester.tap(find.byType(UBackButton).last);
       await tester.pumpAndSettle();
-      expect(find.textContaining('2 則回覆'), findsOneWidget);
+      expect(find.textContaining('2 則留言'), findsOneWidget);
     });
 
     testWidgets('a closed topic has no reply box for students', (tester) async {

@@ -88,7 +88,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('只有 2 則理由；少於 3 則時不顯示，以免認出是誰寫的'), findsOneWidget);
+    expect(find.text('目前僅 2 則理由。為避免識別作答者，至少須有 3 則才會顯示。'), findsOneWidget);
     expect(find.byKey(const ValueKey('open-reasons')), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('ask-reason')));
     await tester.tap(find.byKey(const ValueKey('ask-reason')));

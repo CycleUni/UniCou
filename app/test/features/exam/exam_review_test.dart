@@ -607,7 +607,7 @@ void main() {
       expect(find.descendant(of: card, matching: keyed('exam-early-score')), findsOneWidget);
       expect(find.text('10 / 25 分'), findsOneWidget);
       expect(find.descendant(of: card, matching: keyed('exam-early-pending')), findsOneWidget);
-      expect(find.text('還有 2 題等待教師批改，得分可能會改變。'), findsOneWidget);
+      expect(find.text('仍有 2 題等待教師批改，得分可能變動。'), findsOneWidget);
       expect(tester.getTopLeft(find.text('10:05:00')).dy, lessThan(tester.getTopLeft(keyed('exam-early-score')).dy));
       expect(tester.getTopLeft(keyed('exam-early-score')).dy, lessThan(tester.getTopLeft(find.text('教師公布後可查看得分與詳解。')).dy));
       await leaveRoom(tester);

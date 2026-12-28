@@ -337,7 +337,6 @@ class _SummaryViewState extends ConsumerState<_SummaryView>
         icon: AppIcons.table,
         kind: EmptyKind.ended,
         message: l10n.statsEmpty,
-        hint: l10n.emptyStatsHint,
         action: _statsEmptyAction(context, l10n, widget.courseId),
       ),
       data: (context, c) => ListView(
@@ -448,7 +447,6 @@ class _StudentsViewState extends ConsumerState<_StudentsView>
               icon: AppIcons.fileQuestionMark,
               kind: EmptyKind.ended,
               message: _folder == null ? l10n.statsEmpty : l10n.statsFolderEmpty,
-              hint: l10n.emptyStatsHint,
               action: _statsEmptyAction(context, l10n, widget.courseId),
             ),
             data: (context, c) => ListView(
@@ -523,7 +521,6 @@ class _FoldersViewState extends ConsumerState<_FoldersView>
         icon: AppIcons.folder,
         kind: EmptyKind.ended,
         message: l10n.statsEmpty,
-        hint: l10n.emptyStatsHint,
         action: _statsEmptyAction(context, l10n, widget.courseId),
       ),
       data: (context, c) => ListView(

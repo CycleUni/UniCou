@@ -198,7 +198,7 @@ void main() {
       }
       // What stays: the time, the reason and the way in.
       expect(find.byKey(const ValueKey('exam-time')), findsOneWidget);
-      expect(find.text('這份考試在全螢幕作答，進入全螢幕後才會顯示題目'), findsOneWidget);
+      expect(find.text('本次考試須以全螢幕作答，進入全螢幕後才會顯示題目'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('exam-fullscreen-enter')));
       await tester.pump();

@@ -67,7 +67,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('add-group')));
     await tester.pumpAndSettle();
-    expect(find.text('留白會自動命名'), findsOneWidget);
+    expect(find.text('留空將自動命名'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('group-name-save')));
     await tester.pumpAndSettle();
     expect(posted.single, isEmpty);

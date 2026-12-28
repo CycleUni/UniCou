@@ -169,7 +169,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/roster');
     await tester.tap(find.byKey(const ValueKey('duplicate-self')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('請學生改用 school@school.edu.tw 登入認領'), findsOneWidget);
+    expect(find.textContaining('請學生以 school@school.edu.tw 登入認領'), findsOneWidget);
     expect(find.textContaining('學號相同'), findsOneWidget);
     // No account center configured: no entry to it.
     expect(find.byKey(const ValueKey('copy-account-center')), findsNothing);
@@ -199,9 +199,9 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/roster', config: centerConfig);
     await tester.tap(find.byKey(const ValueKey('duplicate-1')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('請學生本人合併兩個帳號'), findsOneWidget);
-    expect(find.textContaining('以學校信箱帳號的為準'), findsOneWidget);
-    expect(find.textContaining('也可能只是同名的兩個人'), findsOneWidget);
+    expect(find.textContaining('請學生自行合併帳號'), findsOneWidget);
+    expect(find.textContaining('保留學校信箱帳號的紀錄'), findsOneWidget);
+    expect(find.textContaining('也可能為同名的不同人'), findsOneWidget);
     expect(find.byKey(const ValueKey('duplicate-remove')), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('copy-account-center')));
     await tester.tap(find.byKey(const ValueKey('copy-account-center')));
@@ -219,9 +219,9 @@ void main() {
       ]),
     );
     await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(390, 1500));
-    expect(find.textContaining('一個帳號是教師或助教'), findsOneWidget);
-    expect(find.textContaining('結束後再試一次'), findsOneWidget);
-    expect(find.textContaining('系統沒有接受這次合併'), findsOneWidget);
+    expect(find.textContaining('分別為教師或助教與學生'), findsOneWidget);
+    expect(find.textContaining('結束後重新合併'), findsOneWidget);
+    expect(find.textContaining('系統未接受此次合併'), findsOneWidget);
     // Course staff are not told that an account is banned.
     expect(find.textContaining('請學生聯絡 UniCou 管理員'), findsOneWidget);
     expect(find.textContaining('停權'), findsNothing);

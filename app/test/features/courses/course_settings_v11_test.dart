@@ -72,7 +72,7 @@ void main() {
     final c = await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
     await tester.tap(find.byKey(const ValueKey('delete-course')));
     await tester.pumpAndSettle();
-    expect(find.text('確定刪除「微積分」？'), findsOneWidget);
+    expect(find.text('確定要刪除「微積分」嗎？'), findsOneWidget);
     final confirmButton = find.byKey(const ValueKey('delete-course-confirm'));
     expect(tester.widget<UButton>(confirmButton).onPressed, isNull);
 

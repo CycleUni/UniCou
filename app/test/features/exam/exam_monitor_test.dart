@@ -621,7 +621,7 @@ void main() {
   testWidgets('proctored paper: the notice comes first; accepting shows the paper and starts reporting (T-EXAM-11)', (tester) async {
     final bodies = await bootStudent(tester, monitor: true);
     expect(find.byKey(const ValueKey('exam-monitor-gate')), findsOneWidget);
-    expect(find.textContaining('裝置類型：只記平台與瀏覽器種類'), findsOneWidget);
+    expect(find.textContaining('裝置類型：僅記錄平台與瀏覽器種類'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submit')), findsNothing); // the paper is not shown yet
     expect(bodies, isEmpty); // nothing reported before accepting
 
@@ -638,7 +638,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-protection-dialog')), findsOneWidget);
     expect(find.text('考試防護：標準'), findsOneWidget);
-    expect(find.textContaining('裝置類型：只記平台與瀏覽器種類'), findsOneWidget);
+    expect(find.textContaining('裝置類型：僅記錄平台與瀏覽器種類'), findsOneWidget);
     await tester.tap(find.text('關閉'));
     await tester.pumpAndSettle();
     expect(bodies, isNotEmpty);

@@ -114,7 +114,6 @@ class HomeAllClear extends ConsumerWidget {
     final canCreate = me is SignedIn && me.canCreateCourses;
     final canJoin = me is SignedIn && me.canJoinCourses;
     final theme = Theme.of(context);
-    final c = context.appColors;
     final l10n = AppLocalizations.of(context);
     return Padding(
       key: const ValueKey('home-all-clear'),
@@ -126,11 +125,6 @@ class HomeAllClear extends ConsumerWidget {
         children: [
           // No rule of its own: the header's rule right above already closes the top (two would stack).
           Text(l10n.homeAllClearTitle, style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Text(l10n.homeAllClearBody, style: theme.textTheme.bodyLarge?.copyWith(color: c.inkSoft)),
-          ),
           const SizedBox(height: 20),
           Wrap(
             spacing: 8,

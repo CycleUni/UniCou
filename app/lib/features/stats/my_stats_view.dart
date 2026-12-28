@@ -54,7 +54,6 @@ class MyStatsView extends ConsumerWidget {
                   icon: AppIcons.chartColumn,
                   kind: EmptyKind.ended,
                   message: l10n.myStatsEmpty,
-                  hint: l10n.emptyStatsHint,
                 ),
               )
             : _Body(stats: s, courseId: courseId, heading: heading),

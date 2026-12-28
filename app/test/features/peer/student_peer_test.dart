@@ -104,7 +104,7 @@ void main() {
       livePeerJson(student: true, targets: [peerTarget('g1', '第一組')]),
     ]);
     expect(find.text('第一組（本組）'), findsOneWidget);
-    expect(find.text('正在報告的是你的組別，不能為自己的組評分'), findsOneWidget);
+    expect(find.text('你的組別正在報告，無法為本組評分'), findsOneWidget);
 
     api.live.last.push(
       'peer.targets',

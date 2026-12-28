@@ -137,7 +137,7 @@ void main() {
     });
 
     testWidgets('two parts in a row with the same heading are not saved, also when the one between is deleted', (tester) async {
-      const same = '和前一個部分的標題相同，兩個部分會合在一起。請改用不同的標題';
+      const same = '標題與前一部分相同，兩個部分將會合併。請使用不同的標題。';
       final (_, sent) = await open(tester, [_q('a', _one), _q('b', _two), _q('c', _one)]);
       expect(find.text(same), findsNothing);
       await tapKey(tester, 'item-del-1');

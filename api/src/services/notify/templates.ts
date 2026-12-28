@@ -83,7 +83,7 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
       };
     case 'student_no_conflict_join':
       return {
-        title: en ? 'Student ID conflict: a student joined with a student ID already in use' : '學號衝突待裁決：有學生以已被使用的學號加入',
+        title: en ? 'Student ID conflict: a student joined with a student ID already in use' : '學號衝突待確認：有學生以已被使用的學號加入',
         body: null,
       };
     case 'join_pending':
@@ -95,7 +95,7 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
       return {
         title: en
           ? `Student ID conflicts to resolve (${text.count} ${text.count === 1 ? 'student' : 'students'})`
-          : `學號衝突待裁決（${text.count} 人）`,
+          : `學號衝突待確認（${text.count} 人）`,
         body: null,
       };
     case 'question_set_expiring': {
@@ -111,7 +111,7 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
         };
       return {
         title: one ? `題目集將在 ${text.days} 天後清除：${text.title}` : `${text.count} 份題目集將在 ${text.days} 天後清除`,
-        body: one ? '已經一年沒有人使用。想保留的話，打開一次就可以。' : '已經一年沒有人使用。想保留的題目集，打開一次就可以。',
+        body: one ? '已超過一年未使用。如需保留，請開啟題目集一次。' : '已超過一年未使用。如需保留，請分別開啟題目集一次。',
       };
     }
     case 'site_notice':

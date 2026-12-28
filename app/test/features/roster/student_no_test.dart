@@ -53,7 +53,7 @@ void main() {
       expect(find.byKey(ValueKey('no-conflict-u$n')), findsNothing);
       expect(find.byKey(ValueKey('member-menu-u$n')), findsNothing);
     }
-    expect(find.text('1 位學生的學號衝突，請確認學號是誰的。'), findsOneWidget);
+    expect(find.text('1 位學生的學號衝突，請確認學號歸屬。'), findsOneWidget);
   });
 
   testWidgets('the notice narrows the list to conflicts and back', (tester) async {

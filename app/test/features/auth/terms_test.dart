@@ -189,7 +189,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('consent-accept')));
     await tester.pumpAndSettle();
     expect(currentPath(c), startsWith('/consent'));
-    expect(find.text('條款已更新，請閱讀最新條款後再同意。'), findsOneWidget);
+    expect(find.text('條款已更新，請閱讀最新條款後再同意'), findsOneWidget);
     expect((c.read(authStateProvider) as SignedIn).termsVersion, '2027-01-01');
     await tester.tap(find.byKey(const ValueKey('consent-accept')));
     await tester.pumpAndSettle();

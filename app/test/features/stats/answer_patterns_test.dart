@@ -45,7 +45,7 @@ void main() {
     expect(find.text('座號 3 · 王小明'), findsOneWidget);
     expect(find.textContaining('平均每題 2 秒，全班中位數是 38.5 秒'), findsOneWidget);
     expect(find.textContaining('連續 12 題單選題都選畫面上的第 3 個選項'), findsOneWidget);
-    expect(find.textContaining('答對率較低的 10 題中卻答對 8 題'), findsOneWidget);
+    expect(find.textContaining('答對率較低的 10 題中答對 8 題'), findsOneWidget);
     await expectAccessible(tester);
   });
 

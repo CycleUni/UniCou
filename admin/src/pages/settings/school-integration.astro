@@ -17,13 +17,13 @@ import Layout from '../../layouts/Layout.astro';
 
     <section id="sso-shared" class="card section" hidden>
       <h2>校務帳號登入</h2>
-      <p class="muted">這個站台使用 CycleUni 共用帳號，學校的單一登入在 CycleUni 設定，不在這裡。已向學校登記過 UniCou 回呼網址的，請學校改登記下面這個網址。</p>
+      <p class="muted">本站使用 CycleUni 共用帳號，學校的單一登入須在 CycleUni 設定。若先前已向學校登記 UniCou 回呼網址，請學校改為登記下列網址。</p>
       <p><code id="shared-callback"></code></p>
     </section>
 
     <section id="sso-local" class="card section">
       <h2>校務帳號登入</h2>
-      <p class="muted">學校的單一登入（OAuth 2.0／OpenID Connect）。請把下面的回呼網址登記在學校的登入系統。</p>
+      <p class="muted">學校的單一登入（OAuth 2.0／OpenID Connect）。請在學校的登入系統登記下列回呼網址。</p>
       <p><code id="callback"></code></p>
       <p id="sso-readonly" class="muted" hidden>只有平台管理員可以修改登入設定。</p>
       <form id="sso" class="stack pairs" novalidate>
@@ -65,7 +65,7 @@ import Layout from '../../layouts/Layout.astro';
 
     <section id="upload-section" class="card section">
       <h2>上傳選課資料</h2>
-      <p class="muted">從校務系統匯出選課名單（CSV，UTF-8 或 Big5），一列一人一門課。同一學期再次上傳會補上新加選的學生，並移出已退選的學生；用加課碼或老師手動加入的學生不受影響。</p>
+      <p class="muted">從校務系統匯出選課名單（CSV，UTF-8 或 Big5），每列為一人一門課。同一學期再次上傳時，將新增加選的學生，並移出退選的學生；以加課碼或由教師手動加入的學生不受影響。</p>
       <div class="row">
         <label class="f">學期代碼<input id="term" maxlength="20" placeholder="1151" /></label>
         <label class="f grow">選課檔<input id="file" type="file" accept=".csv,text/csv" /></label>
@@ -107,7 +107,7 @@ import Layout from '../../layouts/Layout.astro';
           <thead><tr><th scope="col">時間</th><th scope="col">來源</th><th scope="col">學期</th><th scope="col">結果</th></tr></thead>
           <tbody id="history"></tbody>
         </table>
-        <div id="history-empty" class="empty" hidden>還沒有同步紀錄</div>
+        <div id="history-empty" class="empty" hidden>尚無同步紀錄</div>
       </div>
     </section>
   </div>
@@ -308,11 +308,11 @@ import Layout from '../../layouts/Layout.astro';
     if (parsed === null) return;
     $('#parsed').textContent =
       parsed.problems.length === 0
-        ? t('讀到 {courses} 門課、{rows} 列，沒有問題。', {
+        ? t('已讀取 {courses} 門課、{rows} 列，未發現問題。', {
             courses: String(parsed.courses),
             rows: String(parsed.rows.length),
           })
-        : t('讀到 {courses} 門課、{rows} 列；{bad} 列有問題，不會送出。', {
+        : t('已讀取 {courses} 門課、{rows} 列；其中 {bad} 列有問題，將不會送出。', {
             courses: String(parsed.courses),
             rows: String(parsed.rows.length),
             bad: String(parsed.problems.length),
@@ -384,7 +384,7 @@ import Layout from '../../layouts/Layout.astro';
       const id = source.shown;
       if (id === null) return;
       const r = await api<{ pages: number; done: boolean }>('POST', `/admin/schools/${id}/roster-source/run`);
-      toast(r.done ? t('同步完成') : t('已同步一部分，其餘會在下一個整點繼續。'));
+      toast(r.done ? t('同步完成') : t('已完成部分同步，其餘將於下一個整點繼續。'));
       // The picker may have moved on while this ran.
       if (school === id) await Promise.all([source.load(id), runs.load(id)]);
     }).then(() => source.sync()),

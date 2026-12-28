@@ -969,9 +969,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseSetupStepTimes => 'Pick class times';
 
   @override
-  String get courseSetupStepTimesHint => 'Weekdays and periods of each class';
-
-  @override
   String get courseSetupPeriodsOptional => 'Different period times? Customize this course\'s table (optional)';
 
   @override
@@ -3074,7 +3071,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gpsMapHint =>
-      'North is up; the center is the teacher\'s position when the sheet opened. Tap a dot, or use the list below (the way in for a keyboard or screen reader), to see the student.';
+      'North is up; the center is the teacher\'s position when the sheet opened. Tap a dot or use the list below to see the student.';
 
   @override
   String get gpsMapNoPins => 'No attendance records with location yet';
@@ -5309,9 +5306,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeAllClearTitle => 'Nothing pending';
 
   @override
-  String get homeAllClearBody => 'No classes, to-dos or new announcements today.';
-
-  @override
   String get homeRelJustNow => 'Just now';
 
   @override
@@ -6795,7 +6789,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou\'s own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -6853,7 +6847,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebMonitorHelp =>
-      'The standard level is UniCou\'s own proctoring, on the Web and in the apps, and the same switch as the exam\'s Proctoring setting. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus but no screenshots. Recorded only: nothing happens automatically.';
+      'Same switch as the exam\'s Proctoring setting. Recorded for teacher reference only; nothing happens automatically.';
 
   @override
   String get sebMonitorLocked =>
@@ -7113,8 +7107,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reminderSwitch => 'Remind me before class';
 
   @override
-  String get reminderHelp =>
-      'Sends a notification before each class in your timetable, including manually added classes. This setting is stored only on this device and applies only to the signed-in account.';
+  String get reminderHelp => 'Includes manually added classes. Stored only on this device and applies only to the signed-in account.';
 
   @override
   String reminderLead(int minutes) {
@@ -7209,7 +7202,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarFeedUrlHidden =>
-      'For security, the subscription link is shown only once, when it is created or reset. Select \"Reset link\" to create a new one; existing calendar subscriptions will continue to work.';
+      'For security, the subscription link is shown only once, when it is created or reset; existing calendar subscriptions continue to work. To get a link again, select \"Reset link\"; resetting invalidates the old link and requires resubscribing.';
 
   @override
   String get calendarFeedReset => 'Reset link';
@@ -10133,7 +10126,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get studyReminder => 'Daily review reminder';
 
   @override
-  String get studyReminderHint => 'One notification when questions are due, at most one a day. Off means none at all.';
+  String get studyReminderHint => 'One notification when questions are due, at most one a day.';
 
   @override
   String get studyReminderHour => 'Reminder time (Taiwan time)';
@@ -11010,9 +11003,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_qimport_errTooLarge => 'The package is too big once unpacked (or holds too many files or pictures); split it';
 
   @override
-  String get err_qimport_errQtiVersion => 'This is QTI 1.x; only QTI 2.x and 3.0 are supported';
-
-  @override
   String get err_qimport_errExportTooLarge => 'The question bank is too big for one file; pick a chapter and export it';
 
   @override
@@ -11601,20 +11591,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyClearFilters => 'Clear search and filters';
 
   @override
-  String get emptyStudentAnnHint => 'Announcements from the teacher will appear here.';
-
-  @override
-  String get emptyStudentHwHint => 'Assignments from the teacher will appear here. Note the submission deadline.';
-
-  @override
-  String get emptyStudentDiscHint => 'Discussion topics from the teacher will appear here.';
-
-  @override
-  String get emptyStudentActHint => 'Questions opened by the teacher will appear here.';
-
-  @override
-  String get emptyStudentExamHint =>
-      'Exams opened by the teacher will appear here. Before an exam starts, confirm that you have joined the correct course.';
+  String get emptyStudentExamHint => 'Before an exam starts, confirm that you have joined the correct course.';
 
   @override
   String get emptyNoPermissionHint => 'Contact the course teacher if you need access to this page.';
@@ -11623,25 +11600,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyHiddenHint => 'This content can be viewed once it is made public.';
 
   @override
-  String get emptyArchivedHint => 'Courses will appear here after they are archived.';
-
-  @override
   String get emptyGoRoster => 'Go to roster';
 
   @override
   String get emptyRosterHint => 'Go to Roster to import a roster or add students.';
 
   @override
-  String get emptyStatsHint => 'Statistics will appear here after a question or attendance session ends.';
-
-  @override
   String get emptyEndedHint => 'This session has ended. Results can be viewed in the course once they are released.';
 
   @override
   String get emptyNotFoundHint => 'Check that the link is correct, or go back to the previous page.';
-
-  @override
-  String get emptyMsgStaffHint => 'Messages from students will appear here.';
 
   @override
   String get emptyTimetableStudentHint => 'Class times will appear here after you join a course.';
@@ -11769,9 +11737,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsEmptyRead => 'There are no read notifications.';
-
-  @override
-  String get notificationsEmptyHint => 'Course announcements, assignments, and exam notifications will appear here.';
 
   @override
   String get notifyPushEnabled => 'Push notifications';

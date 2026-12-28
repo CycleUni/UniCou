@@ -5,7 +5,7 @@ import Layout from '../../layouts/Layout.astro';
 <Layout title="檢舉">
   <div id="deny" class="alert bad" hidden>檢舉僅限平台管理員查看。</div>
   <div id="wrap" hidden>
-    <p class="muted">檢舉人只在單筆檢舉中顯示，每次打開都會寫入稽核紀錄。</p>
+    <p class="muted">檢舉人僅於單筆檢舉中顯示，每次開啟都會寫入稽核紀錄。</p>
     <form id="filters" class="filters">
       <label class="f">狀態
         <select name="status">
@@ -17,7 +17,7 @@ import Layout from '../../layouts/Layout.astro';
         <select name="kind">
           <option value="">全部</option>
           <option value="reply">討論留言</option>
-          <option value="question">課堂問答提問</option>
+          <option value="question">提問牆提問</option>
           <option value="user">個人</option>
           <option value="question_set">分享的題目集</option>
         </select>

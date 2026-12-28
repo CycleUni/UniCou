@@ -97,7 +97,7 @@ void main() {
     final sw = find.byKey(const ValueKey('show-on-home'));
     expect(tester.widget<USwitchRow>(sw).value, isTrue);
     expect(find.text('顯示在學生首頁'), findsOneWidget);
-    expect(find.text('關閉後，學生需點開課程才會看到這次點名'), findsOneWidget);
+    expect(find.text('關閉後，學生需進入課程才能看到本次點名'), findsOneWidget);
     await tester.tap(find.text('人工點名'));
     await tester.pumpAndSettle();
     expect(sw, findsNothing);
