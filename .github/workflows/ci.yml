@@ -1,12 +1,15 @@
 # UniCou CI: checks only, like UniBooks. Deploys run locally with `npm run deploy` in api/.
-#   api      lint, typecheck, format, tests, error codes, workflow lint
-#   app      format, analyze, tests, error-code translations, l10n and API contract checks (golden images in a job of their own)
+#   api      lint, typecheck, format, error codes, workflow lint
+#   api-tests    the API's tests, split over four runners
+#   app      format, analyze, error-code translations, l10n and API contract checks (golden images in a job of their own)
+#   app-tests    the App's tests, split over three runners
 #   integration  flutter integration_test against a local API (not required yet)
 #   admin    astro check + vitest + build
 #   site     the status page: astro check + build + vitest
 #   mcp      the MCP server (part of the API's Worker): lint, typecheck, format, tests
 #   secrets  gitleaks over the full git history (no secrets needed)
 #   bundle   builds the whole site (Flutter + Astro) and checks the Worker deploys (dry run)
+#   ci       passes when every required job above did
 name: ci
 
 on:
@@ -27,8 +30,36 @@ env:
 jobs:
   api:
     runs-on: ubuntu-latest
-    # The suite runs on a real Postgres (test/setup-db.mjs: dev/dev on 5432); the full run takes ~20 minutes.
-    timeout-minutes: 60
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run check:static
+      - run: npm run error-codes:check
+      # Known vulnerabilities in what ships (dev tools excluded); high and above fail the build.
+      - run: npm audit --omit=dev --audit-level=high
+      - name: actionlint
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+        with:
+          args: -color
+
+  # One database serves one file at a time, so the suite is split over runners, each with a Postgres of its own
+  # (test/setup-db.mjs: dev/dev on 5432). With `check:static` above this is what `npm run check` runs.
+  api-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:18
@@ -53,14 +84,7 @@ jobs:
           cache: npm
           cache-dependency-path: api/package-lock.json
       - run: npm ci
-      - run: npm run check
-      - run: npm run error-codes:check
-      # Known vulnerabilities in what ships (dev tools excluded); high and above fail the build.
-      - run: npm audit --omit=dev --audit-level=high
-      - name: actionlint
-        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
-        with:
-          args: -color
+      - run: npm test -- --shard=${{ matrix.shard }}/4
 
   # Leaked credentials in any commit fail the build. .gitleaks.toml allowlists the api unit-test fixtures and one public link in deleted research notes.
   secrets:
@@ -92,7 +116,6 @@ jobs:
       - run: flutter pub get
       - run: dart format --set-exit-if-changed lib test tool
       - run: flutter analyze
-      - run: flutter test --exclude-tags golden
       # The backend's committed error-codes.json is the contract; every code must have a translation.
       - run: dart run tool/check_error_codes.dart --codes ../api/error-codes.json
       # Every UI string is really translated: no key missing, no copy of the Chinese text, no Chinese left, same placeholders.
@@ -104,6 +127,26 @@ jobs:
           node-version: 24
       - run: node ../api/scripts/export-contract-fixtures.mjs --check
       - run: flutter test test/contract
+
+  # `flutter test --exclude-tags golden`, split by file: Flutter's own sharding makes every runner load every file.
+  app-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: find test -name '*_test.dart' | LC_ALL=C sort | awk 'NR % 3 == ${{ matrix.shard }}' | xargs flutter test --exclude-tags golden
 
   # integration_test drives the App's own client stack (ApiClient, the live socket, the repositories) against a real local
   # API on the Dart VM (`-d flutter-tester`): Flutter refuses web devices for integration tests, and a browser run cannot
@@ -254,3 +297,17 @@ jobs:
         working-directory: api
       - run: npx wrangler deploy --dry-run --outdir dist
         working-directory: api
+
+  # One result for the whole run. `integration` is left out: it is not required to pass yet.
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [api, api-tests, secrets, app, app-tests, goldens, admin, site, mcp, bundle]
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

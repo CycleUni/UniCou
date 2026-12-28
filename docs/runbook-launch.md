@@ -1,6 +1,6 @@
 # MVP 上線前檢查（M4-B07）
 
-可用程式驗證的項目已寫成測試（`test/security/`、`test/authz/matrix.test.ts`），CI 每次都跑。以下是**需要實際 Cloudflare 帳號**、無法在本機自動驗證的步驟。全部打勾後才能上線。
+可用程式驗證的項目已寫成測試（`test/security/`、`test/authz/`），CI 每次都跑。以下是**需要實際 Cloudflare 帳號**、無法在本機自動驗證的步驟。全部打勾後才能上線。
 
 ## 1. 佔位值與資源（A-08）
 

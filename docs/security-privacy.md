@@ -92,8 +92,8 @@
 
 | 控制 | 程式 | 測試 |
 |---|---|---|
-| 每條路由 × 每種身分的權限 | `middleware/auth.ts`、`middleware/courseRole.ts` | `test/authz/matrix.test.ts` |
-| 同學的 email 與學號不出現在任何 GET；非公開回應不可被共用快取 | 各服務、`middleware/cacheControl.ts` | 同檔「student personal data sweep」 |
+| 每條路由 × 每種身分的權限 | `middleware/auth.ts`、`middleware/courseRole.ts` | `test/authz/` |
+| 同學的 email 與學號不出現在任何 GET；非公開回應不可被共用快取 | 各服務、`middleware/cacheControl.ts` | `test/authz/matrix.test.ts`「student personal data sweep」 |
 | 學校管理員限本校 | `routes/admin.ts` | `test/routes/admin.isolation.test.ts` |
 | 後台 email 只給主動要求的超級管理員，查詢留紀錄（不記搜尋字） | `services/admin/users.ts` | `test/routes/admin.test.ts` |
 | 查詢失敗的錯誤訊息不含參數值 | `db/index.ts` | `test/db/queryErrors.test.ts` |
