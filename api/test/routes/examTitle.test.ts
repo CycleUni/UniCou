@@ -1,7 +1,7 @@
 import { d1 } from '../pg';
 /** Exam titles must not quote the paper (SDD §22.48): new exams need a title, old automatic ones are hidden from students. */
 import { describe, expect, it } from 'vitest';
-import { HIDDEN_EXAM_TITLE, isAutoTitle } from '../../src/services/activities/titles';
+import { HIDDEN_EXAM_TITLE, isAutoTitle, titleFromPrompt, viewerTitle } from '../../src/services/activities/titles';
 import { call } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import { connect, createQuestion, hello, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
@@ -22,6 +22,19 @@ describe('isAutoTitle', () => {
     expect(isAutoTitle(`${'a'.repeat(49)}�`, [emoji])).toBe(true);
     expect(isAutoTitle('Midterm', [PROMPT, ''])).toBe(false);
     expect(isAutoTitle('SECRET', [PROMPT])).toBe(false);
+    // A numeric question: named without its placeholders now, with them before, and hidden after the cut when saved again.
+    const numeric = `A product costs {{c}} dollars and {{ d }} more: ${'what is the price? '.repeat(3)}`;
+    for (const title of [titleFromPrompt(numeric), numeric.slice(0, 50), numeric.slice(0, 50).replaceAll(/\{\{\s*\w\s*\}\}/g, '?')])
+      expect(isAutoTitle(title, [numeric])).toBe(true);
+  });
+});
+
+describe('titles from a numeric question', () => {
+  it('nobody reads a placeholder, also not in a title stored with one', () => {
+    expect(titleFromPrompt('  A product costs {{c}} dollars.  ')).toBe('A product costs ? dollars.');
+    expect(Array.from(titleFromPrompt(`${'{{c}} '.repeat(5)}${'😀'.repeat(60)}`))).toHaveLength(50);
+    for (const view of ['staff', 'student'] as const)
+      expect(viewerTitle(view, { kind: 'question', title: 'Costs {{c}}' }, [])).toBe('Costs ?');
   });
 });
 

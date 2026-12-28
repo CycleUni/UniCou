@@ -47,7 +47,14 @@ class ActivityOption {
 
 /// `single` / `multi` / `text` / `image` (T-QST-02～04, T-QST-08).
 /// Whether [title] says nothing [prompt] does not: the server names an untitled question after the start of its prompt.
-bool titleRepeatsPrompt(String title, String prompt) => title.trim().isNotEmpty && prompt.trim().startsWith(title.trim());
+/// In the name of a numeric question a "?" stands for each value (`{{c}}`, or the number this student got).
+bool titleRepeatsPrompt(String title, String prompt) {
+  final t = title.trim();
+  if (t.isEmpty) return false;
+  if (prompt.trim().startsWith(t)) return true;
+  return t.contains('?') &&
+      RegExp(t.split('?').map(RegExp.escape).join(r'(?:\?|\{\{\s*\w+\s*\}\}|-?\d+(?:\.\d+)?)')).matchAsPrefix(prompt.trim()) != null;
+}
 
 class ActivityItem {
   const ActivityItem({

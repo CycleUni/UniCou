@@ -29,6 +29,7 @@ import { isUniqueViolation } from '../roster/members';
 import { bankMatches, checkImport, type ImportCheck } from './importChecks';
 import { readQti, type ImportNote, type QtiImage, type QtiQuestion } from './qti/read';
 import { readBundle } from './sheetBundle';
+import { titleFromPrompt } from './titles';
 
 export type ImportFormat = 'sheet' | 'qti' | 'bundle';
 
@@ -710,7 +711,7 @@ export function questionInserts(
     acts.push({
       id: aid,
       f: q.folderId,
-      title: Array.from(q.prompt).slice(0, 50).join(''),
+      title: titleFromPrompt(q.prompt),
       tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
     });
     items.push({ id: iid, a: aid, type: q.type, prompt: q.prompt, other: q.allow_other ? 1 : 0, m: q.mediaId });

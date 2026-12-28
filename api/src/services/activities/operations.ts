@@ -18,6 +18,7 @@ import { AppError } from '../../lib/errors';
 import { renderDisplayName } from '../../lib/defaultNames';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { titleFromPrompt } from './titles';
 import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schemas/activities';
 import { noteHandIn } from '../exams/monitorData';
 import { assertNoPendingWindows } from '../exams/windows';
@@ -124,7 +125,7 @@ export async function createQuick(
       {
         kind: 'quick',
         // No title and no prompt: the marked default below, rendered per viewer locale (0012).
-        title: input.title ?? (input.prompt.trim() === '' ? undefined : input.prompt.trim().slice(0, 50)),
+        title: input.title ?? (input.prompt.trim() === '' ? undefined : titleFromPrompt(input.prompt)),
         folder_id: input.folder_id,
         status: 'ready',
         answer_mode: input.answer_mode,

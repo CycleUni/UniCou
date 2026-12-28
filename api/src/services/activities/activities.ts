@@ -36,7 +36,7 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { defaultTitleText, renderActivityTitle, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
+import { defaultTitleText, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
 import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
@@ -58,7 +58,7 @@ import {
   type UpdateActivityInput,
 } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { promptCols, studentTitles, viewerTitle, withStudentTitles } from './titles';
+import { promptCols, studentTitles, titleFromPrompt, viewerTitle, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
 import {
@@ -850,7 +850,7 @@ function defaultTitle(kind: string, items: readonly ItemInput[]): { title: strin
   const p = items[0]?.prompt.trim() ?? '';
   return p === ''
     ? { title: defaultTitleText('untitled', null, 'zh-TW'), titleKind: 'untitled' }
-    : { title: p.slice(0, 50), titleKind: null };
+    : { title: titleFromPrompt(p), titleKind: null };
 }
 
 // ── create (T-QST-01～05) ───────────────────────────────
@@ -1080,7 +1080,7 @@ export async function listActivities(
   const viewerLocale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
   return toPage(
     view.staff
-      ? results.map((r) => ({ ...r, title: renderActivityTitle(r.title, r.title_kind, r.title_arg, viewerLocale) }))
+      ? results.map((r) => ({ ...r, title: viewerTitle('staff', r, [], viewerLocale) }))
       : await withStudentTitles(db, results, viewerLocale),
     q.limit,
     (r) => r.created_at,
@@ -1450,7 +1450,7 @@ export async function deletedActivity(env: Env, id: string, locale: UiLocale): P
     .where(and(eq(a.id, id), restorable(a.deletedAt)))
     .limit(1);
   if (row === undefined) throw new AppError('common.errNotFound');
-  return { title: renderActivityTitle(row.title, row.kind, row.arg, locale) };
+  return { title: viewerTitle('staff', { kind: '', title: row.title, title_kind: row.kind, title_arg: row.arg }, [], locale) };
 }
 
 /**

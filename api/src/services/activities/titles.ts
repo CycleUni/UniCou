@@ -22,20 +22,26 @@ const AUTO_TITLE_CHARS = 50;
 // A cut through a surrogate pair is stored as U+FFFD: compare both sides the way the database keeps them.
 const stored = (s: string) => new TextDecoder().decode(new TextEncoder().encode(s));
 
+/** The title taken from a question: its start, without the placeholders of a numeric one ({{c}}), which nobody is to read. */
+export const titleFromPrompt = (prompt: string): string => Array.from(maskPlaceholders(prompt.trim())).slice(0, AUTO_TITLE_CHARS).join('');
+
 /** Whether `title` is what an untitled activity would have been given from one of `prompts`. */
 export function isAutoTitle(title: string, prompts: readonly string[]): boolean {
   const t = stored(title).trim();
   return prompts.some((prompt) => {
     const p = prompt.trim();
     if (p === '') return false;
-    // The editor cuts by UTF-16 units, the question import by characters.
-    return [p.slice(0, AUTO_TITLE_CHARS), Array.from(p).slice(0, AUTO_TITLE_CHARS).join('')].some((cut) => stored(cut).trim() === t);
+    // The editor cuts by UTF-16 units, the question import by characters. Older titles still have the placeholders of a
+    // numeric question, or had them hidden after the cut.
+    return [p, maskPlaceholders(p)]
+      .flatMap((s) => [s.slice(0, AUTO_TITLE_CHARS), Array.from(s).slice(0, AUTO_TITLE_CHARS).join('')])
+      .some((cut) => stored(cut).trim() === t || stored(maskPlaceholders(cut)).trim() === t);
   });
 }
 
 /**
  * The title a viewer reads: a marked default (0012) in their locale; otherwise a student's exam title
- * never quotes a question and staff see the stored title.
+ * never quotes a question and staff see the stored title, without placeholders ({{c}}) in an older one.
  */
 export function viewerTitle(
   view: 'staff' | 'student',
@@ -44,7 +50,7 @@ export function viewerTitle(
   locale: UiLocale = 'zh-TW',
 ): string {
   if (row.title_kind) return renderActivityTitle(row.title, row.title_kind, row.title_arg, locale);
-  return view === 'student' ? studentTitle(row.kind, row.title, prompts, locale) : row.title;
+  return view === 'student' ? studentTitle(row.kind, row.title, prompts, locale) : maskPlaceholders(row.title);
 }
 
 /** The title a student may see: an exam's never quotes a question. */
