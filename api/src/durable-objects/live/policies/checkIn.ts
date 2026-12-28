@@ -23,6 +23,10 @@ export interface AttendanceConfig {
   roster_count: number;
 }
 
+/** The end of "on time" as the App counts down to it. A sheet that records nobody as late is on time to its very end. */
+export const onTimeEnd = (onTimeUntil: number, closesAt: number | null, recordLate: boolean): number =>
+  recordLate || closesAt === null ? onTimeUntil : closesAt;
+
 export interface Geo {
   lat: number;
   lng: number;

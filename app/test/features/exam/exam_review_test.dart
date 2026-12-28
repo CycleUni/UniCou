@@ -253,6 +253,23 @@ void main() {
       await leaveRoom(tester);
     });
 
+    testWidgets('pressed: the button says it is being sent, never "send again", until the server answers', (tester) async {
+      final answer = Completer<FakeResponse>();
+      final api = await studentApi({'POST $_submit': (o) => answer.future}, exam: roomExam());
+      await openRoom(tester, api);
+      await _toReview(tester);
+      await tester.ensureVisible(keyed('exam-hand-in'));
+      await tester.tap(keyed('exam-hand-in'));
+      await pumpFrames(tester);
+      Finder label(String text) => find.descendant(of: keyed('exam-hand-in'), matching: find.text(text));
+      expect(label('送出中…'), findsOneWidget);
+      expect(label('立即重送'), findsNothing);
+      answer.complete(json(receipt()));
+      await tester.pumpAndSettle();
+      expect(keyed('exam-submitted'), findsOneWidget);
+      await leaveRoom(tester);
+    });
+
     testWidgets('offline: it says what will happen, and a hand-in that waits never reads as handed in', (tester) async {
       var down = true;
       var arrived = false;

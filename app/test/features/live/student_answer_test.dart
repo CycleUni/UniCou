@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
@@ -32,6 +34,8 @@ Future<void> open(WidgetTester tester, FakeApi api, [List<Object> activities = c
 
 UButton submitButton(WidgetTester tester) =>
     tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton)));
+
+Finder submitLabel(String text) => find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.text(text));
 
 void main() {
   testWidgets('a SEB-locked push carries no questions: they are read over REST', (tester) async {
@@ -151,6 +155,22 @@ void main() {
       'item_id': 'i1',
       'answer': {'text': '很有收穫'},
     });
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pressed: the button says it is being sent, never "send again", until the server answers', (tester) async {
+    final answer = Completer<FakeResponse>();
+    final api = await studentApi({'POST /activities/q1/responses': (o) => answer.future});
+    await open(tester, api, [liveActivity()]);
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await pumpFrames(tester);
+    expect(submitLabel('送出中…'), findsOneWidget);
+    expect(submitLabel('立即重送'), findsNothing);
+    answer.complete(json(receipt()));
+    await tester.pumpAndSettle();
+    expect(find.text('已作答 10:00:05'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

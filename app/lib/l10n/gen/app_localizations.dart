@@ -2831,6 +2831,18 @@ abstract class AppLocalizations {
   /// **'距離點名結束'**
   String get attTimeLeft;
 
+  /// No description provided for @attOnTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時簽到剩餘時間'**
+  String get attOnTimeLeft;
+
+  /// No description provided for @attLateTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'遲到簽到剩餘時間'**
+  String get attLateTimeLeft;
+
   /// No description provided for @attCodeEnterHint.
   ///
   /// In zh, this message translates to:
@@ -23717,17 +23729,17 @@ abstract class AppLocalizations {
   /// **'新增考卷'**
   String get actNewExam;
 
-  /// No description provided for @examShowKey.
+  /// No description provided for @liveShowKey.
   ///
   /// In zh, this message translates to:
   /// **'顯示正解'**
-  String get examShowKey;
+  String get liveShowKey;
 
-  /// No description provided for @examHideKey.
+  /// No description provided for @liveHideKey.
   ///
   /// In zh, this message translates to:
   /// **'隱藏正解'**
-  String get examHideKey;
+  String get liveHideKey;
 
   /// No description provided for @qsetOptionsSingleHint.
   ///

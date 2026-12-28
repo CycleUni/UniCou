@@ -30,6 +30,8 @@ String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.curren
 
 List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UContents>(find.byType(UContents)).destinations) d.label];
 
+String? _courseTitle(WidgetTester tester) => tester.widget<Text>(find.byKey(const ValueKey('course-title')).first).data;
+
 void main() {
   testWidgets('student phone: seven slots (exams among them) ending in records, hub lists the four entries', (tester) async {
     await boot(tester, 'student', '/courses/c1/hub');
@@ -63,6 +65,60 @@ void main() {
       expect(find.byType(CourseHubPage), findsOneWidget);
     });
   }
+
+  for (final (p, title) in [('activities', '題目與考卷'), ('stats', '統計'), ('roster', '名單'), ('settings', '設定')]) {
+    testWidgets('staff phone on $p: named after the entry; back returns to manage, then to the courses', (tester) async {
+      final c = await boot(tester, 'owner', '/courses/c1/hub');
+      await tester.tap(find.byKey(ValueKey('hub-$p')));
+      await pumpFrames(tester);
+      expect(path(c), '/courses/c1/$p');
+      expect(_courseTitle(tester), title);
+      await tester.tap(find.byKey(const ValueKey('back-to-courses')));
+      await pumpFrames(tester);
+      expect(path(c), '/courses/c1/hub');
+      expect(find.byType(CourseHubPage), findsOneWidget);
+      expect(_courseTitle(tester), '微積分');
+      await tester.tap(find.byKey(const ValueKey('back-to-courses')));
+      await pumpFrames(tester);
+      expect(path(c), '/courses');
+    });
+
+    testWidgets('staff phone on $p: the system back returns to manage too', (tester) async {
+      final c = await boot(tester, 'owner', '/courses/c1/$p');
+      await tester.binding.handlePopRoute();
+      await pumpFrames(tester);
+      expect(path(c), '/courses/c1/hub');
+      expect(find.byType(CourseHubPage), findsOneWidget);
+    });
+  }
+
+  testWidgets('staff phone: learning alerts open over manage, and back returns there', (tester) async {
+    final c = await boot(tester, 'owner', '/courses/c1/hub');
+    await tester.tap(find.byKey(const ValueKey('hub-alerts')));
+    await pumpFrames(tester);
+    expect(path(c), '/courses/c1/stats/alerts');
+    await tester.tap(find.byType(UBackButton).last);
+    await pumpFrames(tester);
+    expect(path(c), '/courses/c1/hub');
+    expect(find.byType(CourseHubPage), findsOneWidget);
+  });
+
+  testWidgets('student phone: back from the course settings returns to records', (tester) async {
+    final c = await boot(tester, 'student', '/courses/c1/hub');
+    await tester.tap(find.byKey(const ValueKey('hub-settings')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('back-to-courses')));
+    await pumpFrames(tester);
+    expect(path(c), '/courses/c1/hub');
+  });
+
+  testWidgets('wide window: every tab is in sight, so back leaves the course as before', (tester) async {
+    final c = await boot(tester, 'owner', '/courses/c1/roster', size: const Size(1280, 900));
+    expect(_courseTitle(tester), '微積分');
+    await tester.tap(find.byKey(const ValueKey('back-to-courses')));
+    await pumpFrames(tester);
+    expect(path(c), '/courses');
+  });
 
   testWidgets('student on stats: hub slot selected', (tester) async {
     await boot(tester, 'student', '/courses/c1/stats');

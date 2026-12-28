@@ -41,7 +41,7 @@ final staffHubEntries = [
   HubEntry('activities', 'activities', (l) => l.hubQuestionBank),
   HubEntry('roster', 'roster', (l) => l.hubRoster),
   HubEntry('stats', 'stats', (l) => l.hubStats),
-  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts),
+  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts, standalone: true),
   HubEntry('settings', 'settings', (l) => l.hubSettings),
 ];
 

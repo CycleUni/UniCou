@@ -46,7 +46,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | a page's row of buttons | `ActionBar(primary:, secondary:, more:)` or `ActionBar.of(primary:, actions: [PageAction(…)])` | `shared/widgets/action_bar.dart`: one primary by state, about two beside it, the rest in the "more" menu; `ActionGroup(label:, children:)` where nothing may be hidden (live console) |
 | a page's `Center` + `ConstrainedBox` | `PageColumn(child:)` (`maxWidth:` `list`, `wide` or `form`) | `shared/widgets/page_column.dart`: navigation, buttons and content share one column's edges on a wide window |
 | `CircularProgressIndicator` | `USpinner()` / `ULoading()` (centred) | |
-| `LinearProgressIndicator` | `UProgressBar(value:)` | |
+| `LinearProgressIndicator` | `UProgressBar(value:)` | `mark:` puts a notch where what it counts changes its meaning |
 | `RefreshIndicator` | `URefresh(onRefresh:, child:)` | the line is drawn right under the title of the nearest `UPage` head, above its `headerBottom` (at the top of the list without one); pages do not position it |
 | `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
 | `Badge` | `UBadge(count:, dot:)` | |

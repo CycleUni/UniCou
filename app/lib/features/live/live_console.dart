@@ -565,8 +565,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   /// Sets and exams: the item shown alone, `null` = every item (SDD §22.25).
   int? _itemIndex;
 
-  /// Presentation-only toggle while an exam is open: hides correct marks/key by default (mirrored screen).
-  bool _showExamKey = false;
+  /// On this screen only: the key, who is right and how many, asked for while answering is open. Hidden otherwise until it
+  /// ends or the key is published, as the screen may be mirrored to the class.
+  bool _showKey = false;
 
   /// Signals the compact "more" sheet to rebuild when local console state changes.
   final _sheetTick = ValueNotifier<int>(0);
@@ -607,7 +608,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   void didUpdateWidget(ActivityConsole oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.activityId != widget.activityId) {
-      _showExamKey = false;
+      _showKey = false;
       _closeSheet();
     }
   }
@@ -649,7 +650,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       final next = results[0] as Activity?;
       final reopened =
           next != null &&
-          next.isExam &&
           next.status == 'open' &&
           (_activity?.id != next.id || _activity?.status != 'open' || _activity?.runNo != next.runNo);
       _update(() {
@@ -657,7 +657,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _stats = results[1] as ActivityStats?;
         _anonymous = _activity!.anonymous;
         _loadError = null;
-        if (reopened) _showExamKey = false;
+        if (reopened) _showKey = false;
       });
       // Opened or reset while this was being read: read the new run.
       final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
@@ -732,7 +732,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             runNo: next.runNo,
           );
         }
-        if (reopening) _showExamKey = false;
+        if (reopening) _showKey = false;
       });
     }
     if (prev != null && prev.phase != next.phase) {
@@ -768,7 +768,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       if (!mounted || a == null) return;
       final nextStatus = s['phase'] as String? ?? s['status'] as String?;
       _update(() {
-        if (a.isExam && nextStatus == 'open' && a.status != 'open') _showExamKey = false;
+        if (nextStatus == 'open' && a.status != 'open') _showKey = false;
         _activity = a.copyWith(
           status: nextStatus,
           revealed: s['revealed'] as bool?,
@@ -1393,6 +1393,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     await _act(() => _repo.patchLive(_aid, showNames: on), action: 'show-names');
   }
 
+  /// While answering is open the class must not read the key here, unless it is published to them (an exam's never is by then).
+  static bool _hidesKey(Activity a, {required bool open}) => open && (a.isExam || !a.revealed);
+
   ({List<Widget> answering, List<Widget> display}) _toggles(
     AppLocalizations l10n,
     Activity a, {
@@ -1416,14 +1419,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           ),
       ],
       display: [
-        // While an exam is open, hide correct marks and the answer key by default (the screen may be mirrored).
-        if (a.isExam && open)
+        if (_hidesKey(a, open: open) && (a.isExam || a.items.any((i) => i.keyed)))
           UChip(
-            key: const ValueKey('live-toggle-exam-key'),
-            label: _showExamKey ? l10n.examHideKey : l10n.examShowKey,
-            icon: _showExamKey ? AppIcons.eyeOff : AppIcons.eye,
-            selected: _showExamKey,
-            onSelected: (v) => _update(() => _showExamKey = v),
+            key: const ValueKey('live-toggle-key'),
+            label: _showKey ? l10n.liveHideKey : l10n.liveShowKey,
+            icon: _showKey ? AppIcons.eyeOff : AppIcons.eye,
+            selected: _showKey,
+            onSelected: (v) => _update(() => _showKey = v),
           ),
         // Exams: revealing also publishes scores and explanations (S-EXAM-02).
         if (canReveal || a.isExam)
@@ -1509,7 +1511,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
     final item = a.item;
     final open = phase == 'open';
-    final showCorrect = !(a.isExam && open) || _showExamKey;
+    final showCorrect = _showKey || !_hidesKey(a, open: open);
     final settling = settlingStatuses.contains(phase);
     final canReveal = a.items.any((i) => i.canReveal);
     final quickChoice = a.isQuick && (item?.isChoice ?? false);
@@ -1633,6 +1635,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             offsetMs: liveState.offsetMs,
             revision: (phase, a.revealed, liveAct?.discussionEndsAt, liveAct?.confidence),
             answers: (stats?.answeredCount, identityHashCode(liveAct?.stats)),
+            showCorrect: showCorrect,
           ),
       ],
     );

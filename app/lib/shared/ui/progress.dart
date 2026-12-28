@@ -81,9 +81,12 @@ class _ArcPainter extends CustomPainter {
 
 /// A 4px ruled bar. [value] null = still working (a short segment sweeps across; still with reduce-motion).
 class UProgressBar extends StatefulWidget {
-  const UProgressBar({super.key, this.value, this.color, this.height = 4, this.semanticLabel});
+  const UProgressBar({super.key, this.value, this.mark, this.color, this.height = 4, this.semanticLabel});
 
   final double? value;
+
+  /// A notch at this share of the bar, where what it counts changes its meaning.
+  final double? mark;
   final Color? color;
   final double height;
   final String? semanticLabel;
@@ -152,6 +155,14 @@ class _UProgressBarState extends State<UProgressBar> with SingleTickerProviderSt
                         width: width,
                         child: ColoredBox(color: fill),
                       ),
+                      if (widget.mark case final mark?)
+                        PositionedDirectional(
+                          start: w * mark.clamp(0.0, 1.0) - 1,
+                          top: 0,
+                          bottom: 0,
+                          width: 2,
+                          child: ColoredBox(key: const ValueKey('progress-mark'), color: c.ink),
+                        ),
                     ],
                   );
                 },
