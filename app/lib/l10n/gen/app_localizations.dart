@@ -3599,6 +3599,12 @@ abstract class AppLocalizations {
   /// **'更多'**
   String get actMore;
 
+  /// No description provided for @helpLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'收合'**
+  String get helpLess;
+
   /// No description provided for @actDelete.
   ///
   /// In zh, this message translates to:

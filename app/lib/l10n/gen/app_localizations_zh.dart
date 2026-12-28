@@ -1839,6 +1839,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actMore => '更多';
 
   @override
+  String get helpLess => '收合';
+
+  @override
   String get actDelete => '刪除題目';
 
   @override

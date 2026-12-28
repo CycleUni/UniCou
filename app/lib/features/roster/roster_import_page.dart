@@ -308,7 +308,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     final theme = Theme.of(context);
     final mono = theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace');
     return [
-      Text(_converts ? l10n.importIntro : l10n.importIntroCsv),
+      UHelpText(_converts ? l10n.importIntro : l10n.importIntroCsv),
       const SizedBox(height: 8),
       UObjectCard(
         key: const ValueKey('import-sample'),

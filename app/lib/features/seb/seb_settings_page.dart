@@ -673,12 +673,13 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         ],
       ),
       const SizedBox(height: 8),
-      Text(switch (_level) {
-        _Level.off => l10n.secLevelOffHelp,
-        _Level.standard => l10n.secLevelStandardHelp,
-        _Level.full => l10n.secLevelFullHelp,
-        _Level.strict => l10n.secLevelStrictHelp,
-      }, style: theme.textTheme.bodyMedium),
+      switch (_level) {
+        _Level.off => Text(l10n.secLevelOffHelp, style: theme.textTheme.bodyMedium),
+        _Level.standard => UHelpText(l10n.secLevelStandardHelp),
+        // In full: it says what the level cannot prevent.
+        _Level.full => Text(l10n.secLevelFullHelp, style: theme.textTheme.bodyMedium),
+        _Level.strict => UHelpText(l10n.secLevelStrictHelp),
+      },
       if (_method != _Method.none) ...[
         const SizedBox(height: 16),
         Text(l10n.secTitle, style: theme.textTheme.labelMedium),

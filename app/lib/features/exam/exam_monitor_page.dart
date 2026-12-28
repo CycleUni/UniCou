@@ -487,7 +487,11 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
               if (missing)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(l10n.examMonitorDataHelp, key: const ValueKey('exam-monitor-data-help'), style: theme.textTheme.bodyMedium),
+                  child: UHelpText(
+                    l10n.examMonitorDataHelp,
+                    key: const ValueKey('exam-monitor-data-help'),
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ),
               const SizedBox(height: 16),
               if (shown.isEmpty)

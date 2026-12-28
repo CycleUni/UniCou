@@ -211,7 +211,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
+        UHelpText(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
         const SizedBox(height: 8),
         Text(
           _own
@@ -220,9 +220,13 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           style: theme.textTheme.bodyMedium,
         ),
         const SizedBox(height: 4),
-        Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
+        UHelpText(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 4),
-        Text(_own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint, key: const ValueKey('qimp-qti-hint'), style: theme.textTheme.bodyMedium),
+        UHelpText(
+          _own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint,
+          key: const ValueKey('qimp-qti-hint'),
+          style: theme.textTheme.bodyMedium,
+        ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -266,7 +270,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         const FileDropHint(textAlign: TextAlign.start),
         // Below the button, so that it stays on screen on a phone.
         const SizedBox(height: 16),
-        Text(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
+        UHelpText(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
       ],
     );
   }

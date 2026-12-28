@@ -164,7 +164,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(l10n.gbIntro),
+              UHelpText(l10n.gbIntro),
               const SizedBox(height: 12),
               Align(
                 alignment: AlignmentDirectional.centerStart,

@@ -345,7 +345,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
               key: const ValueKey('cluster-summary'),
             ),
             const SizedBox(height: 4),
-            Text(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
+            UHelpText(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
             if (board.skipped > 0) Text(l10n.clusterSkipped(board.skipped), style: theme.textTheme.bodyMedium),
             const SizedBox(height: 24),
             ErrorBanner(error: _refreshError),

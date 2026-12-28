@@ -1880,6 +1880,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actMore => 'More';
 
   @override
+  String get helpLess => 'Show less';
+
+  @override
   String get actDelete => 'Delete question';
 
   @override
