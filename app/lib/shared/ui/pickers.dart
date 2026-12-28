@@ -334,9 +334,9 @@ class UDateField extends StatelessWidget {
             ? null
             : Text(
                 text,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.fade,
+                // A time with the course's own time after it takes a second line on a phone.
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
               ),
       ),

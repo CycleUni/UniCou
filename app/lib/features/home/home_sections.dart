@@ -581,6 +581,13 @@ class _TodoRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium,
                   ),
+                  // Not in the tag, which would shrink until nobody could read it.
+                  if (t.dueAt case final due? when due > now.millisecondsSinceEpoch && zone.differs(due))
+                    Text(
+                      l10n.zoneCourseTime(zone.courseTime(l10n, due)),
+                      key: ValueKey('home-todo-course-time-${t.assignmentId}'),
+                      style: theme.textTheme.bodySmall,
+                    ),
                   if (t.isReview) ...[
                     const SizedBox(height: 8),
                     Row(
