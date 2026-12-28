@@ -8,7 +8,7 @@ import '../../helpers/fake_api.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('the review card on Home is open at first, folds to one line, and stays folded on this device', (tester) async {
+  testWidgets('the review card on Home is open at first, folds to an arrow, and stays folded on this device', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(),
       'GET /me/home': (o) async => json({
@@ -27,8 +27,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-study-fold')));
     await tester.pumpAndSettle();
     expect(card, findsNothing);
-    expect(tester.getSize(line).height, 44);
-    expect(find.text('錯題複習（2）'), findsOneWidget);
+    // On the title's own line: folded, it takes no room of its own.
+    expect(tester.getCenter(line).dy, closeTo(tester.getCenter(find.text('今天')).dy, 6));
+    // The arrow has no words of its own: a screen reader gets them from here.
+    expect(tester.getSemantics(line).getSemanticsData().tooltip, '錯題複習（2）');
     expect(currentPath(c), '/home', reason: 'folding does not open the review page');
 
     await tester.pumpWidget(const SizedBox());

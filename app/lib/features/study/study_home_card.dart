@@ -34,48 +34,57 @@ class StudyCardFolded extends AsyncNotifier<bool> {
   }
 }
 
-/// Home's door to the review page: the nearest countdown and what is due. It folds to one quiet line. Nothing at all until
-/// there is something to show (or while it cannot be read).
+/// What the card shows; null when there is nothing to show, while it cannot be read, and until the device has told whether
+/// the card is folded (a frame or two: better nothing until then than a card that folds by itself).
+({HomeStudy study, bool folded})? _watchCard(WidgetRef ref) {
+  // Both come with `GET /me/home` (assignments are already in its to-do list: the countdown here is for exams).
+  final study = ref.watch(homeProvider.select((h) => h.value?.study)) ?? const HomeStudy();
+  final folded = ref.watch(studyCardFoldedProvider).value;
+  if (folded == null || (!study.hasReviews && study.examTitle == null)) return null;
+  return (study: study, folded: folded);
+}
+
+/// What is left of a folded [StudyHomeCard]: an arrow at the end of Home's title line that opens it again.
+class StudyUnfoldButton extends ConsumerWidget {
+  const StudyUnfoldButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final card = _watchCard(ref);
+    if (card == null || !card.folded) return const SizedBox.shrink();
+    final due = card.study.due;
+    // In line with the arrow of the open card.
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 4),
+      child: MergeSemantics(
+        child: Semantics(
+          expanded: false,
+          child: UIconButton(
+            key: const ValueKey('home-study-unfold'),
+            tooltip: due > 0 ? l10n.studyFolded(due) : l10n.studyTitle,
+            size: AppIconSize.md,
+            onPressed: () => ref.read(studyCardFoldedProvider.notifier).set(false),
+            icon: AppIcons.chevronDown,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Home's door to the review page: the nearest countdown and what is due. Folded, only [StudyUnfoldButton] is left of it.
 class StudyHomeCard extends ConsumerWidget {
   const StudyHomeCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    // Both come with `GET /me/home` (assignments are already in its to-do list: the countdown here is for exams).
-    final study = ref.watch(homeProvider.select((h) => h.value?.study)) ?? const HomeStudy();
-    final folded = ref.watch(studyCardFoldedProvider).value;
+    final card = _watchCard(ref);
+    if (card == null || card.folded) return const SizedBox.shrink();
+    final study = card.study;
     final hasReviews = study.hasReviews;
     final examTitle = study.examTitle;
-    // Read from the device within a frame or two: better nothing until then than a card that folds by itself.
-    if (folded == null || (!hasReviews && examTitle == null)) return const SizedBox.shrink();
-    void fold(bool value) => ref.read(studyCardFoldedProvider.notifier).set(value);
-    if (folded) {
-      final c = context.appColors;
-      final text = study.due > 0 ? l10n.studyFolded(study.due) : l10n.studyTitle;
-      // The arrow stays on the side where the card has its own, so that the same place opens it again.
-      return MergeSemantics(
-        child: Semantics(
-          expanded: false,
-          child: UTappable(
-            key: const ValueKey('home-study-unfold'),
-            onTap: () => fold(false),
-            semanticLabel: text,
-            excludeChildSemantics: true,
-            builder: (context, _) => ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(
-                children: [
-                  Expanded(child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
-                  Icon(AppIcons.chevronDown, size: AppIconSize.md, color: c.muted),
-                  const SizedBox(width: 20),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: UObjectCard(
@@ -105,7 +114,7 @@ class StudyHomeCard extends ConsumerWidget {
               key: const ValueKey('home-study-fold'),
               tooltip: l10n.studyFold,
               size: AppIconSize.md,
-              onPressed: () => fold(true),
+              onPressed: () => ref.read(studyCardFoldedProvider.notifier).set(true),
               icon: AppIcons.chevronUp,
             ),
           ],
