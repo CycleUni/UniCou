@@ -15,7 +15,7 @@
 ## 2. 需要專案擁有者決定
 
 1. `TEACHER_REVIEW="0"`：任何人都能自稱老師，並用 Email 查到姓名。給學校用之前建議開啟審核。另外，被退回的人重新申請會立刻成為教師。
-2. `ADMIN_PASSKEY_REQUIRED="0"`：管理員都有通行密鑰、Google、Apple 或學校登入之一後改為 `"1"`。
+2. （已決定，2026-12-28）`ADMIN_PASSKEY_REQUIRED="1"`：管理後台不接受只用密碼的登入。
 3. 含管理權限的 MCP 連線在上一項為 `"1"` 時只收通行密鑰，比後台嚴格；要不要放寬。
 4. Workers Free 的每日額度由上課與 MCP 共用；大量開放前要不要升級（`11-mcp-server.md` §6、`database.md`）。
 5. 隱私權政策（UniCou-About `docs/privacy.md`）與 Play 資料安全表單：補上圖片保存一年（老師可延長到兩年）、教師可把學生資料送到自己的 AI 工具、Cloudflare Web Analytics 會收到頁面路徑（包含 `/@username`）；其他不符之處見 `security-privacy.md`。

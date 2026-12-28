@@ -88,7 +88,7 @@ npx wrangler secret put SECRET_KEY
 
 本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同：`"1"`＝管理後台需要兩步驟驗證，以通行密鑰、Google、Apple 或學校帳號登入都算，只用密碼不算（判斷只在 `api/src/middleware/secondFactor.ts`，SDD §22.16）。
 
-`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 目前是 `"0"`（正式環境），管理員都準備好後再改為 `"1"`；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），開啟後的行為由 `passkeys.test.ts` 與 `uniauthCutover.test.ts` 測試。
+`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 是 `"1"`（正式環境，2026-12-28 起）；新增管理員前先確認對方有密碼以外的登入方式；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），開啟後的行為由 `passkeys.test.ts` 與 `uniauthCutover.test.ts` 測試。
 
 - [ ] 用 Google、Apple 或學校帳號登入的管理員不必另外設定。只用密碼的第一位管理員：先登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時，沒有連結 Google／Apple 的管理員刪不掉最後一把，但裝置遺失仍會鎖死；連結 Google 或 Apple 就多一條路
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `對 Neon 資料庫執行 `DELETE FROM user_passkeys WHERE user_id = '<id>'`（`psql` 直連字串）` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
