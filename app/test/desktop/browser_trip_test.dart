@@ -10,11 +10,12 @@ import 'package:unicou_app/core/errors/app_error.dart';
 import 'package:unicou_app/shared/school_sso/browser_trip.dart';
 import 'package:unicou_app/shared/school_sso/school_sso_native.dart';
 
-Future<(int, String)> _get(int port, String path, {String method = 'GET', String? fetchMode}) async {
+Future<(int, String)> _get(int port, String path, {String method = 'GET', String? fetchMode, String? language}) async {
   final client = HttpClient();
   try {
     final request = await client.open(method, '127.0.0.1', port, path);
     if (fetchMode != null) request.headers.set('Sec-Fetch-Mode', fetchMode);
+    if (language != null) request.headers.set('Accept-Language', language);
     final response = await request.close();
     return (response.statusCode, await response.transform(utf8.decoder).join());
   } finally {
@@ -33,9 +34,16 @@ void main() {
     final trip = await LoopbackTrip.listen();
     final (status, page) = await _get(trip.port, '/sso?code=abc');
     expect(status, 200);
-    expect(page, allOf(contains('請返回 UniCou App'), contains('Return to the UniCou app')));
+    expect(page, allOf(contains('請返回 UniCou App'), isNot(contains('Return to'))));
     expect(await trip.answer, {'code': 'abc'});
     await expectLater(_get(trip.port, '/sso?code=again'), throwsA(isA<SocketException>()), reason: 'closed once answered');
+  });
+
+  test('the page is in the language of the browser', () async {
+    final trip = await LoopbackTrip.listen();
+    final (_, page) = await _get(trip.port, '/sso?code=abc', language: 'en-US,en;q=0.9,zh-TW;q=0.8');
+    expect(page, allOf(contains('Return to the UniCou app'), isNot(contains('請回到'))));
+    await trip.answer;
   });
 
   test('an error is an answer too; anything else asked of the port is not', () async {

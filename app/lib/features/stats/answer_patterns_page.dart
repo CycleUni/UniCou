@@ -10,6 +10,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activity_page_nav.dart';
 
 /// `GET /activities/{aid}/answer-patterns` (SDD §22.55): papers of a finished exam worth a second look.
@@ -84,7 +85,7 @@ class AnswerPatternsPage extends ConsumerWidget {
           ? ErrorView(error: value.error!, describe: ErrorCodeMapper.describe, onRetry: reload)
           : Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 840),
+                constraints: const BoxConstraints(maxWidth: PageColumn.wide),
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [

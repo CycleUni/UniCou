@@ -286,7 +286,7 @@ class UDateField extends StatelessWidget {
     final text = value == null ? null : (valueText ?? ml.formatMediumDate(value!));
     return UTappable(
       onTap: enabled ? (onTap ?? () => _pick(context)) : null,
-      semanticLabel: [?label, ?text].join(', '),
+      semanticLabel: [?label, ?text, if (onClear == null && error == null) ?helper].join(', '),
       excludeChildSemantics: onClear == null,
       builder: (context, s) => InputDecorator(
         isFocused: s.contains(WidgetState.focused),
@@ -334,9 +334,9 @@ class UDateField extends StatelessWidget {
             ? null
             : Text(
                 text,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.fade,
+                // Large text on a phone.
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
               ),
       ),

@@ -323,7 +323,8 @@ class ExamLatestEndField extends StatelessWidget {
           label: l10n.examSetLatestEnd,
           hint: l10n.examSetLatestEndNone,
           value: wall,
-          valueText: v == null ? null : zone.text(l10n, v),
+          valueText: v == null ? null : zone.dateTime(v),
+          helper: v == null ? null : zone.note(l10n, v),
           // A stored end that is over must still be inside the picker's range.
           firstDate: wall != null && wall.isBefore(today) ? wall : today,
           lastDate: DateTime(today.year + 1, today.month, today.day),

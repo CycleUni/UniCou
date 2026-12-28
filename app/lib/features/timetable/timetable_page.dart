@@ -28,6 +28,7 @@ import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import '../courses/meetings_editor.dart' show meetingLabel;
 import '../periods/period_models.dart';
+import 'block_title.dart';
 import 'course_colors.dart';
 import 'friends.dart';
 import 'own_week.dart';
@@ -1128,9 +1129,18 @@ class _Block extends StatelessWidget {
                     final showRoom = hasRoom && tall;
                     // Lines of title that fit above the room tag; short cells keep at least one.
                     final avail = box.maxHeight - (showRoom ? 21 : 0);
-                    // The instructor line (11px) is dropped when the cell is too short to keep a title line above it.
-                    final showOwner = owner != null && tall && avail >= 16 + 14;
-                    final lines = math.max(1, ((avail - (showOwner ? 14 : 0)) / 16).floor());
+                    final style = titleStyle ?? const TextStyle();
+                    final scaler = MediaQuery.textScalerOf(context);
+                    final title = fitBlockTitle(entry.course.title, style: style, scaler: scaler, width: box.maxWidth);
+                    int linesIn(double height) => math.max(1, (height / 16).floor());
+                    // The instructor line (11px) is dropped when the cell is too short to keep the whole title above it: the
+                    // details name the instructor, and half a title may be any course.
+                    final showOwner =
+                        owner != null &&
+                        tall &&
+                        avail >= 16 + 14 &&
+                        (dates != null || title.fits(style, scaler, width: box.maxWidth, lines: linesIn(avail - 14)));
+                    final lines = linesIn(avail - (showOwner ? 14 : 0));
                     return Stack(
                       children: [
                         Positioned(
@@ -1140,7 +1150,12 @@ class _Block extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(entry.course.title, maxLines: lines, overflow: TextOverflow.ellipsis, style: titleStyle),
+                              Text(
+                                title.text,
+                                maxLines: lines,
+                                overflow: TextOverflow.ellipsis,
+                                style: style.copyWith(fontSize: title.fontSize),
+                              ),
                               if (showOwner)
                                 Text(
                                   owner,

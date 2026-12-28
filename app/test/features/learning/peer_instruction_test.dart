@@ -166,7 +166,15 @@ void main() {
     expect(sent.last, {'action': 'discuss', 'discussion_sec': 120});
     expect(find.byKey(const ValueKey('verdict-understood_after_discussion')), findsOneWidget);
     expect(find.byKey(const ValueKey('rounds-chart')), findsOneWidget);
+    // Between the votes the question is still open: how they moved shows, not which one is right nor how many were.
+    expect(find.text('A 40% → 90%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('transitions')), findsNothing);
+    expect(find.byKey(const ValueKey('quadrants')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('live-toggle-key')));
+    await tester.tap(find.byKey(const ValueKey('live-toggle-key')));
+    await settle(tester);
     expect(find.text('A ✓ 40% → 90%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('transitions')), findsOneWidget);
     expect(find.byKey(const ValueKey('quadrants')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

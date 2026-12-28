@@ -119,6 +119,10 @@ void main() {
     expect(find.text('已作答 3 / 30'), findsOneWidget);
     expect(find.text('2 票 · 67%'), findsOneWidget);
     expect(find.text('1 票 · 33%'), findsOneWidget);
+    // How many are right would point at the key: not while it is hidden.
+    expect(find.text('答對 2 人（67%）'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('live-toggle-key')));
+    await tester.pumpAndSettle();
     expect(find.text('答對 2 人（67%）'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3)); // the list follows within ReloadGate's gap
     await tester.pumpAndSettle();
@@ -285,6 +289,94 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  group('an open question on the control screen (it may be mirrored to the class)', () {
+    Finder marks(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byIcon(AppIcons.circleCheck));
+    Finder wrong(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byIcon(AppIcons.circleX));
+    final toggle = find.byKey(const ValueKey('live-toggle-key'));
+
+    Future<FakeApi> openConsole(WidgetTester tester, {Size size = large, bool revealed = false, bool withKey = true}) async {
+      final api = await staffApi(
+        {
+          'GET /activities/q1/stats': (o) async => json({'source': 'live', 'phase': 'open', 'stats': staffStats(o1: 1, o2: 1, correct: 1)}),
+        },
+        activity: activityJson(status: 'open', withKey: withKey, revealed: revealed),
+        responses: [
+          responseJson('r1', correct: withKey ? true : null),
+          responseJson('r2', user: 's2', name: '學生乙', options: ['o2'], correct: withKey ? false : null),
+        ],
+      );
+      await bootApp(tester, api, location: '/courses/c1/live/q1', size: size, settle: false);
+      await connectLive(
+        tester,
+        api,
+        activities: [liveActivity(withKey: withKey, revealed: revealed)],
+      );
+      await settle(tester);
+      return api;
+    }
+
+    void expectHidden() {
+      expect(marks('vote-bars'), findsNothing);
+      expect(find.byKey(const ValueKey('correct-rate')), findsNothing);
+      expect(marks('resp-r1'), findsNothing);
+      expect(wrong('resp-r2'), findsNothing);
+    }
+
+    void expectShown() {
+      expect(marks('vote-bars'), findsOneWidget);
+      expect(marks('resp-r1'), findsOneWidget);
+      expect(wrong('resp-r2'), findsOneWidget);
+    }
+
+    testWidgets('neither the key nor who is wrong shows until asked for; a new run hides them again', (tester) async {
+      final api = await openConsole(tester);
+      expectHidden();
+      expect(find.text('顯示正確答案'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expectShown();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expectHidden();
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      api.live.last.push('activity.opened', seq: 2, data: liveActivity(withKey: true, runNo: 2));
+      await settle(tester);
+      expect(marks('vote-bars'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the phone hides them too', (tester) async {
+      await openConsole(tester, size: const Size(390, 844));
+      expectHidden();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('answering ended: they show by themselves, and the switch is gone', (tester) async {
+      final api = await openConsole(tester);
+      expectHidden();
+      api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'run_no': 1});
+      await settle(tester);
+      expectShown();
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the key is published while it is open: the class has it, so it shows here', (tester) async {
+      await openConsole(tester, revealed: true);
+      expectShown();
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a question without a key has nothing to show', (tester) async {
+      await openConsole(tester, withKey: false);
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   testWidgets('open exam hides correct marks by default behind Show answer key toggle and resets on reopen', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(
@@ -326,7 +418,7 @@ void main() {
     await connectLive(tester, api, activities: [openExamLive]);
     await settle(tester);
 
-    final toggle = find.byKey(const ValueKey('live-toggle-exam-key'));
+    final toggle = find.byKey(const ValueKey('live-toggle-key'));
     expect(toggle, findsOneWidget);
     expect(find.text('顯示正確答案'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsNothing);
@@ -387,7 +479,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live/q1', size: large, settle: false);
     await connectLive(tester, api);
     await settle(tester);
-    expect(find.byKey(const ValueKey('live-toggle-exam-key')), findsNothing);
+    expect(find.byKey(const ValueKey('live-toggle-key')), findsNothing);
     expect(find.descendant(of: find.byKey(const ValueKey('vote-bars')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);
     expect(find.byKey(const ValueKey('correct-rate')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.byIcon(AppIcons.circleCheck)), findsOneWidget);

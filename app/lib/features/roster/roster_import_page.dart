@@ -286,7 +286,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       maxLines: 14,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
       label: l10n.importPasteLabel,
-      hint: 'B11200001\t王小明\t第 01 組',
+      hint: l10n.rosterSamplePasted,
       boxed: true,
       error: ErrorCodeMapper.fieldError(l10n, _error, 'paste'),
       onChanged: (_) => setState(() {}),
@@ -308,7 +308,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     final theme = Theme.of(context);
     final mono = theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace');
     return [
-      Text(_converts ? l10n.importIntro : l10n.importIntroCsv),
+      UHelpText(_converts ? l10n.importIntro : l10n.importIntroCsv),
       const SizedBox(height: 8),
       UObjectCard(
         key: const ValueKey('import-sample'),
@@ -319,7 +319,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
           children: [
             Text(l10n.importTemplateFullTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
-            USelectableText('student_no,name,email,group\nB11200001,王小明,ming@example.edu,第 1 組', style: mono),
+            USelectableText('student_no,name,email,group\n${l10n.rosterSampleRow}', style: mono),
             const SizedBox(height: 12),
             Text(l10n.importTemplateNumbersTitle, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
@@ -344,11 +344,12 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
         ),
       const SizedBox(height: 16),
       Align(
+        alignment: AlignmentDirectional.centerStart,
         child: _busy
             ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
             : UButton(key: const ValueKey('pick-roster'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
       ),
-      const FileDropHint(),
+      const FileDropHint(textAlign: TextAlign.start),
       const SizedBox(height: 16),
       // Below the button, so that it stays on a small screen.
       _templatesCard(l10n),

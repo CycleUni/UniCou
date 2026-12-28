@@ -10,6 +10,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'alert_settings_dialog.dart';
 import 'early_warning.dart';
@@ -97,34 +98,33 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
     return UPage(
       title: Text(l10n.ewTitle),
       onRefresh: () => ref.refresh(earlyWarningProvider(widget.courseId).future),
-      body: AsyncView(
-        value: draft,
-        loading: const SkeletonList(count: 4, itemHeight: 96),
-        onRetry: () => ref.invalidate(earlyWarningProvider(widget.courseId)),
-        describeError: ErrorCodeMapper.describe,
-        data: (d) {
-          List<WarningStudent> of(String? decision) => [
-            for (final s in d.students)
-              if (s.decision == decision) s,
-          ];
-          final shown = of(_tab);
-          final confirmed = of('confirmed').length;
-          return ListView(
-            key: const ValueKey('ew-list'),
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(l10n.ewIntro, style: muted),
-              const SizedBox(height: 4),
-              Text(switch (d.week) {
-                null => l10n.ewNoData,
-                < 4 => l10n.ewWeekEarly(d.week!),
-                _ => l10n.ewWeek(d.week!),
-              }, style: muted),
-              if (!d.enabled) ...[const SizedBox(height: 4), Text(l10n.alertsDisabled, key: const ValueKey('ew-disabled'))],
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: USegmented<String?>(
+      body: PageColumn(
+        child: AsyncView(
+          value: draft,
+          loading: const SkeletonList(count: 4, itemHeight: 96),
+          onRetry: () => ref.invalidate(earlyWarningProvider(widget.courseId)),
+          describeError: ErrorCodeMapper.describe,
+          data: (d) {
+            List<WarningStudent> of(String? decision) => [
+              for (final s in d.students)
+                if (s.decision == decision) s,
+            ];
+            final shown = of(_tab);
+            final confirmed = of('confirmed').length;
+            return ListView(
+              key: const ValueKey('ew-list'),
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(l10n.ewIntro, style: muted),
+                const SizedBox(height: 4),
+                Text(switch (d.week) {
+                  null => l10n.ewNoData,
+                  < 4 => l10n.ewWeekEarly(d.week!),
+                  _ => l10n.ewWeek(d.week!),
+                }, style: muted),
+                if (!d.enabled) ...[const SizedBox(height: 4), Text(l10n.alertsDisabled, key: const ValueKey('ew-disabled'))],
+                const SizedBox(height: 24),
+                USegmented<String?>(
                   showIcons: false,
                   selected: _tab,
                   onChanged: (v) => setState(() => _tab = v),
@@ -134,45 +134,45 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
                     USegment(key: const ValueKey('ew-tab-excluded'), value: 'excluded', label: l10n.ewTabExcluded(of('excluded').length)),
                   ],
                 ),
-              ),
-              if (_tab == 'confirmed' && confirmed > 0) ...[
-                const SizedBox(height: 12),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: UButton(
-                    key: const ValueKey('ew-export'),
-                    icon: AppIcons.download,
-                    label: Text(l10n.ewExport),
-                    busy: _busy == '',
-                    onPressed: _busy == null ? _export : null,
+                if (_tab == 'confirmed' && confirmed > 0) ...[
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: UButton(
+                      key: const ValueKey('ew-export'),
+                      icon: AppIcons.download,
+                      label: Text(l10n.ewExport),
+                      busy: _busy == '',
+                      onPressed: _busy == null ? _export : null,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(l10n.ewExportHint, style: muted),
+                  const SizedBox(height: 4),
+                  Text(l10n.ewExportHint, style: muted),
+                ],
+                const SizedBox(height: 12),
+                if (shown.isEmpty)
+                  EmptyView(
+                    key: const ValueKey('ew-empty'),
+                    icon: AppIcons.circleCheck,
+                    kind: EmptyKind.ended,
+                    message: switch (_tab) {
+                      'confirmed' => l10n.ewEmptyConfirmed,
+                      'excluded' => l10n.ewEmptyExcluded,
+                      _ => l10n.ewEmptyPending,
+                    },
+                  ),
+                for (final s in shown)
+                  _StudentCard(
+                    key: ValueKey('ew-${s.userId}'),
+                    student: s,
+                    busy: _busy != null,
+                    onDecide: (decision) => _decide(s, decision),
+                    onNote: () => _note(s),
+                  ),
               ],
-              const SizedBox(height: 12),
-              if (shown.isEmpty)
-                EmptyView(
-                  key: const ValueKey('ew-empty'),
-                  icon: AppIcons.circleCheck,
-                  kind: EmptyKind.ended,
-                  message: switch (_tab) {
-                    'confirmed' => l10n.ewEmptyConfirmed,
-                    'excluded' => l10n.ewEmptyExcluded,
-                    _ => l10n.ewEmptyPending,
-                  },
-                ),
-              for (final s in shown)
-                _StudentCard(
-                  key: ValueKey('ew-${s.userId}'),
-                  student: s,
-                  busy: _busy != null,
-                  onDecide: (decision) => _decide(s, decision),
-                  onNote: () => _note(s),
-                ),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -211,7 +211,7 @@ class _StudentCard extends StatelessWidget {
                 if (s.note != null) Text(s.note!),
                 if (s.newRules.isNotEmpty)
                   Text(
-                    l10n.ewNewRules(s.newRules.map((r) => _ruleLabel(l10n, r)).join(l10n.ewListSeparator)),
+                    l10n.ewNewRules(s.newRules.map((r) => _ruleLabel(l10n, r)).join(l10n.listSeparator)),
                     style: theme.textTheme.bodyMedium?.copyWith(color: c.danger),
                   ),
               ],

@@ -114,6 +114,9 @@
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/01a28bef-33bb-759e-929c-4b9f9fd7b804/review",
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/01a28bef-33bb-759e-929c-4b9f9fd7b804/seb",
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/01a28bef-33bb-759e-929c-4b9f9fd7b804/windows",
+    "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/demo-exam-fullscreen/seb",
+    "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/demo-exam-tat/seb",
+    "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/demo-exam-seb/seb",
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/01a28be0-0d01-7482-8f78-40a1af27c1b7/review",
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/activities/01a28bf4-4c8b-76a9-a179-6738a0a72988/review",
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/announcements/new",
@@ -153,6 +156,9 @@
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/attendance/check-in",
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/exams",
     "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/exam/01a28bef-33bb-759e-929c-4b9f9fd7b804",
+    "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/exam/demo-exam-fullscreen",
+    "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/exam/demo-exam-tat",
+    "/courses/01a28bda-6bdf-7366-b486-75cb911f5b38/exam/demo-exam-seb",
     "/courses/join"
   ]
 }

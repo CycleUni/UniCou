@@ -103,6 +103,8 @@ void main() {
     expect(find.text('將於 2030-01-02 09:30 自動開放作答'), findsOneWidget);
     expect(find.byKey(const ValueKey('act-schedule')), findsNothing);
 
+    await tester.tap(find.byKey(const ValueKey('act-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('act-unschedule')));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/activities/q1/schedule'), hasLength(1));

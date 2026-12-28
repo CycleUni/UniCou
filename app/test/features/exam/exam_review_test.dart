@@ -253,6 +253,23 @@ void main() {
       await leaveRoom(tester);
     });
 
+    testWidgets('pressed: the button says it is being sent, never "send again", until the server answers', (tester) async {
+      final answer = Completer<FakeResponse>();
+      final api = await studentApi({'POST $_submit': (o) => answer.future}, exam: roomExam());
+      await openRoom(tester, api);
+      await _toReview(tester);
+      await tester.ensureVisible(keyed('exam-hand-in'));
+      await tester.tap(keyed('exam-hand-in'));
+      await pumpFrames(tester);
+      Finder label(String text) => find.descendant(of: keyed('exam-hand-in'), matching: find.text(text));
+      expect(label('送出中…'), findsOneWidget);
+      expect(label('立即重送'), findsNothing);
+      answer.complete(json(receipt()));
+      await tester.pumpAndSettle();
+      expect(keyed('exam-submitted'), findsOneWidget);
+      await leaveRoom(tester);
+    });
+
     testWidgets('offline: it says what will happen, and a hand-in that waits never reads as handed in', (tester) async {
       var down = true;
       var arrived = false;
@@ -314,10 +331,10 @@ void main() {
     });
 
     testWidgets('time up and a press before the next frame, the answer still on its way', (tester) async {
-      final endsAt = _now + 2500;
+      // The end is far off and the countdown is told by hand: on the real clock a slow machine would get there first.
       final answer = Completer<FakeResponse>();
-      final api = await studentApi({'POST $_submit': (o) => answer.future}, exam: roomExam(pageSize: null, endsAt: endsAt));
-      await openRoom(tester, api, live: roomLive(endsAt: endsAt));
+      final api = await studentApi({'POST $_submit': (o) => answer.future}, exam: roomExam(pageSize: null));
+      await openRoom(tester, api);
       await tapKey(tester, 'exam-submit');
       final countdown = tester.widget<Countdown>(find.byType(Countdown));
       final press = _press(tester);
@@ -676,7 +693,11 @@ void main() {
         focus: focus,
         heading: '已交卷',
         examTitle: '期中評量與綜合測驗（甲班）',
-        rows: const [(label: '交卷時間', value: '10:05:00'), (label: '已作答', value: '20 / 40'), (label: '總分', value: '100 分')],
+        rows: const [
+          (label: '交卷時間', value: '10:05:00', note: '課程時間 11:05（東京）'),
+          (label: '已作答', value: '20 / 40', note: null),
+          (label: '總分', value: '100 分', note: null),
+        ],
         earlyLabel: '目前得分',
         earlyScore: '60 / 100 分',
         earlyPending: '還有 5 題等待教師批改，得分可能會改變。',

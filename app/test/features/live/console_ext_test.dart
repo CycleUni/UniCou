@@ -312,12 +312,9 @@ void main() {
     await connectLive(tester, api);
     await tapKey(tester, 'live-more');
     expect(find.byKey(const ValueKey('live-review')), findsOneWidget);
-    // Not beside review / export: a red text button of its own.
-    expect(find.byKey(const ValueKey('live-export')), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('live-reset'))).dy,
-      greaterThan(tester.getBottomLeft(find.byKey(const ValueKey('live-export'))).dy),
-    );
+    // Below review / export and apart from them: it cannot be undone.
+    final export = tester.getRect(find.byKey(const ValueKey('live-export')));
+    expect(tester.getRect(find.byKey(const ValueKey('live-reset'))).top, greaterThanOrEqualTo(export.bottom + 12));
     await tapKey(tester, 'live-reset');
     expect(find.text('清除後，此題可再次啟用作答；先前紀錄仍可於檢討頁面查看。確定要清除紀錄嗎？'), findsOneWidget);
     await tester.tap(find.text('清除紀錄').last);

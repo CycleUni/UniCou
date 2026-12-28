@@ -1,0 +1,257 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:dio/dio.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/demo/demo_backend.dart';
+import 'package:unicou_app/demo/demo_exams.dart';
+import 'package:unicou_app/features/courses/course_copy.dart';
+import 'package:unicou_app/features/exam/exam_monitor.dart' show MonitorView;
+import 'package:unicou_app/features/exam/monitor_device.dart';
+import 'package:unicou_app/features/seb/seb_repository.dart';
+import 'package:unicou_app/l10n/gen/app_localizations_en.dart';
+
+void main() {
+  final base = Uri.parse('https://unicou.app/demo/');
+
+  Future<(int, Object?)> ask(DemoBackend b, String method, String path, [String query = '', Object? data]) =>
+      b.handle(method, path, query, data);
+  Map<String, dynamic> mapOf(Object? body) => Map<String, dynamic>.from(body! as Map);
+  String? codeOf(Object? body) => ((body as Map?)?['error'] as Map?)?['code'] as String?;
+
+  test('each exam has its own address in the demo course', () {
+    expect([for (final e in DemoExam.values) e.id], ['demo-exam-fullscreen', 'demo-exam-tat', 'demo-exam-seb']);
+    expect(DemoExam.seb.path, '/courses/$demoCourseId/exam/demo-exam-seb');
+    expect(DemoExam.byId('demo-exam-tat'), DemoExam.tat);
+    expect(DemoExam.byId('tat'), isNull);
+    expect((DemoExam.seb.param(english: false), DemoExam.seb.param(english: true)), ('seb', 'seb-en'));
+  });
+
+  test('the exam and language come from one parameter', () {
+    expect(demoExamOf({'exam': 'tat-en'}), (exam: DemoExam.tat, english: true));
+    expect(demoExamOf({'exam': 'seb'}), (exam: DemoExam.seb, english: false));
+    for (final bad in ['', 'x', 'SEB', 'seb-fr', '-en', 'seb-en-en']) {
+      expect(demoExamOf({'exam': bad}), isNull, reason: bad);
+    }
+    expect(demoExamOf({}), isNull);
+  });
+
+  test('starts on the exam unless the address already has a page', () {
+    expect(demoStartPath(Uri.parse('$base?exam=tat')), DemoExam.tat.path);
+    expect(demoStartPath(Uri.parse('$base?exam=tat#enforceLockdown')), DemoExam.tat.path);
+    expect(demoStartPath(Uri.parse('$base?exam=tat#/home')), isNull);
+    expect(demoStartPath(Uri.parse('$base?quit=seb')), '/seb/quit');
+    expect(demoStartPath(Uri.parse('$base?quit=seb-en')), '/seb/quit');
+    expect(demoStartPath(Uri.parse('$base?quit=seb#/home')), isNull);
+    expect(demoStartPath(Uri.parse('$base?quit=x')), isNull);
+    expect(demoStartPath(Uri.parse('$base?exam=nope')), isNull);
+    expect(demoStartPath(base), isNull);
+  });
+
+  test('the quit address says the language', () {
+    expect((demoSebQuit(english: false), demoSebQuit(english: true)), ('?quit=seb', '?quit=seb-en'));
+  });
+
+  test('links open the real programs', () {
+    expect(demoSebFile(english: false), 'seb/exam-zh.seb');
+    expect('${demoSebLink(base, english: false)}', 'sebs://unicou.app/demo/seb/exam-zh.seb');
+    expect('${demoSebLink(Uri.parse('http://localhost:8787/demo/'), english: true)}', 'seb://localhost:8787/demo/seb/exam-en.seb');
+    expect(demoTatLink(base, english: true), 'ms-edu-secureassessment:https://unicou.app/demo/?exam=tat-en#enforceLockdown');
+  });
+
+  test('links drop the query and fragment of the page they are made on', () {
+    final page = Uri.parse('$base?exam=seb#/courses/$demoCourseId');
+    expect('${demoSebLink(page, english: false)}', 'sebs://unicou.app/demo/seb/exam-zh.seb');
+    expect(demoTatLink(page, english: false), 'ms-edu-secureassessment:https://unicou.app/demo/?exam=tat#enforceLockdown');
+  });
+
+  test('a student may start each exam; a teacher finds them ready', () async {
+    final student = DemoBackend(student: true);
+    final teacher = DemoBackend();
+    for (final e in DemoExam.values) {
+      final entry = mapOf((await ask(student, 'GET', '/activities/${e.id}/exam-entry')).$2);
+      expect((entry['state'], entry['question_count']), ('ready', 3), reason: e.name);
+      expect((entry['monitor'], entry['monitor_fullscreen']), (true, e == DemoExam.fullscreen), reason: e.name);
+      for (final (b, status) in [(student, 'open'), (teacher, 'ready')]) {
+        final a = mapOf((await ask(b, 'GET', '/activities/${e.id}')).$2);
+        expect(a['status'], status, reason: e.name);
+        expect((a['exam'] as Map)['monitor_fullscreen'], e == DemoExam.fullscreen, reason: e.name);
+      }
+      final items = mapOf((await ask(teacher, 'GET', '/activities/${e.id}')).$2)['items'] as List;
+      expect([for (final i in items) (i as Map)['type']], ['single', 'multi', 'single']);
+      expect([for (final i in items) (i as Map)['points']], [10, 10, 10]);
+      for (final i in items) {
+        expect(((i as Map)['options'] as List).where((o) => (o as Map)['is_correct'] == true), isNotEmpty);
+      }
+    }
+  });
+
+  test('the Take a Test exam says how to leave it', () async {
+    for (final (english, title) in [
+      (false, 'Take a Test 考試（按 Ctrl+Alt+Delete 離開）'),
+      (true, 'Take a Test exam (Ctrl+Alt+Delete to leave)'),
+    ]) {
+      final b = DemoBackend(student: true, english: english);
+      expect(mapOf((await ask(b, 'GET', '/activities/${DemoExam.tat.id}/exam-entry')).$2)['title'], title);
+    }
+  });
+
+  test('only its own browser opens a locked exam', () async {
+    for (final (inSeb, inTakeATest) in [(false, false), (true, false), (false, true)]) {
+      final b = DemoBackend(student: true, inSeb: inSeb, inTakeATest: inTakeATest);
+      for (final e in DemoExam.values) {
+        final s = SebStatus.fromJson(mapOf((await ask(b, 'GET', '/activities/${e.id}/seb/status')).$2));
+        final reason = '$e $inSeb $inTakeATest';
+        final locked = e != DemoExam.fullscreen;
+        expect(s.satisfied, switch (e) {
+          DemoExam.fullscreen => true,
+          DemoExam.seb => inSeb,
+          DemoExam.tat => inTakeATest,
+        }, reason: reason);
+        expect((s.mode, s.required), (locked ? SebMode.required : SebMode.off, locked), reason: reason);
+        if (locked) expect((s.sebAvailable, s.tatAvailable), (e == DemoExam.seb, e == DemoExam.tat), reason: reason);
+        expect(s.reason, isNull, reason: reason);
+      }
+    }
+  });
+
+  test('the buttons get links to the real programs', () async {
+    for (final english in [false, true]) {
+      final b = DemoBackend(student: true, english: english);
+      final lang = english ? 'en' : 'zh';
+      final seb = SebLaunch.fromJson(mapOf((await ask(b, 'POST', '/activities/${DemoExam.seb.id}/seb/launch')).$2));
+      expect(seb.launchUrl, 'sebs://demo.invalid/demo/seb/exam-$lang.seb');
+      expect(seb.downloadUrl, 'https://demo.invalid/seb/exam-$lang.seb');
+      final tat = mapOf((await ask(b, 'POST', '/activities/${DemoExam.tat.id}/take-a-test/launch')).$2);
+      expect(tat['launch_url'], demoTatLink(Uri.parse('https://demo.invalid/demo/'), english: english));
+    }
+    final here = DemoBackend(page: Uri.parse('http://localhost:8787/demo/?exam=seb#/x'));
+    final seb = SebLaunch.fromJson(mapOf((await ask(here, 'POST', '/activities/${DemoExam.seb.id}/seb/launch')).$2));
+    expect(seb.launchUrl, 'seb://localhost:8787/demo/seb/exam-zh.seb');
+    for (final path in ['seb/launch', 'take-a-test/launch']) {
+      final (status, body) = await ask(here, 'POST', '/activities/${DemoBackend.examId}/$path');
+      expect((status, codeOf(body)), (403, 'client.errDemoReadOnly'), reason: path);
+    }
+  });
+
+  test('the teacher\'s security page matches', () async {
+    final b = DemoBackend();
+    Future<SebSettings> settings(DemoExam e) async =>
+        SebSettings.fromJson(mapOf((await ask(b, 'GET', '/activities/${e.id}/seb/settings')).$2));
+    final seb = await settings(DemoExam.seb);
+    expect((seb.mode, seb.tat.mode), (SebMode.required, SebMode.off));
+    final tat = await settings(DemoExam.tat);
+    expect((tat.mode, tat.tat.mode), (SebMode.off, SebMode.required));
+    expect(tat.tatUrl, demoTatLink(Uri.parse('https://demo.invalid/demo/'), english: false));
+    final full = await settings(DemoExam.fullscreen);
+    expect((full.mode, full.tat.mode, full.monitor.enabled, full.monitor.fullscreen), (SebMode.off, SebMode.off, true, true));
+    expect((seb.monitor.fullscreen, tat.monitor.fullscreen), (false, false));
+    expect(seb.startUrl, endsWith('/exam/${DemoExam.seb.id}'));
+    expect(seb.configKey, matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect((tat.configKey, full.configKey), ('', ''));
+  });
+
+  test('the security page\'s monitor is the exam\'s own, fixed once it is played', () async {
+    final b = DemoBackend();
+    final path = '/activities/${DemoExam.fullscreen.id}';
+    Future<(bool, bool, bool)> monitor() async {
+      final m = SebSettings.fromJson(mapOf((await ask(b, 'GET', '$path/seb/settings')).$2)).monitor;
+      return (m.enabled, m.fullscreen, m.locked);
+    }
+
+    expect(await monitor(), (true, true, false));
+    for (final (exam, expected) in [
+      ({'monitor_fullscreen': false}, (true, false, false)),
+      ({'monitor': false, 'monitor_fullscreen': true}, (false, false, false)),
+      ({'monitor': true, 'monitor_fullscreen': true}, (true, true, false)),
+    ]) {
+      expect((await ask(b, 'PUT', path, '', {'exam': exam})).$1, 200);
+      expect(await monitor(), expected, reason: '$exam');
+    }
+    await ask(b, 'POST', '$path/open');
+    expect(await monitor(), (true, true, true));
+    await ask(b, 'POST', '$path/close');
+    expect(await monitor(), (true, true, true));
+  });
+
+  test('the SEB exam\'s settings file is the demo\'s own; no other activity has one', () async {
+    for (final (english, file) in [(false, 'seb/exam-zh.seb'), (true, 'seb/exam-en.seb')]) {
+      final asked = <String>[];
+      final api = Dio(BaseOptions(baseUrl: 'https://demo.invalid/api/v1', validateStatus: (_) => true))
+        ..httpClientAdapter = DemoAdapter(
+          DemoBackend(english: english),
+          staticFile: (path) async {
+            asked.add(path);
+            return [1, 2];
+          },
+        );
+      final res = await api.get<List<int>>('/activities/${DemoExam.seb.id}/seb/config', options: Options(responseType: ResponseType.bytes));
+      expect(res.statusCode, 200);
+      expect(res.data, [1, 2]);
+      for (final id in [DemoExam.tat.id, DemoExam.fullscreen.id, DemoBackend.examId]) {
+        final refused = await api.get<Object?>('/activities/$id/seb/config');
+        expect((refused.statusCode, codeOf(refused.data)), (403, 'client.errDemoReadOnly'), reason: id);
+      }
+      expect(asked, [file]);
+    }
+  });
+
+  test('a course copy counts the exams whose security has to be set up again', () async {
+    final b = DemoBackend();
+    Future<CourseCopyResult> copy(String cid) async =>
+        CourseCopyStep.fromJson(mapOf((await ask(b, 'POST', '/courses/$cid/copy', '', {'title': 'Copy'})).$2)).result!;
+    final first = await copy(demoCourseId);
+    expect(first.sebNotCopied, 2);
+    expect((await copy(first.courseId)).sebNotCopied, 0, reason: 'the copies have none');
+    await ask(b, 'DELETE', '/activities/${DemoExam.seb.id}');
+    expect((await copy(demoCourseId)).sebNotCopied, 1);
+  });
+
+  test('the live monitor shows a device Take a Test runs on', () {
+    fakeAsync((async) {
+      final b = DemoBackend(random: Random(7));
+      final path = '/activities/${DemoExam.tat.id}';
+      unawaited(ask(b, 'POST', '$path/open', '', const <String, dynamic>{}));
+      async.elapse(const Duration(seconds: 15));
+      late (int, Object?) res;
+      unawaited(ask(b, 'GET', '$path/monitor').then((r) => res = r));
+      async.flushMicrotasks();
+      final entered = MonitorView.fromJson(mapOf(res.$2)).students.where((s) => s.devices.isNotEmpty);
+      expect(entered, isNotEmpty);
+      const ua =
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0';
+      final l10n = AppLocalizationsEn();
+      final seen = monitorDeviceLabel(l10n, client: 'web', os: monitorOsOf(ua), browser: monitorBrowserOf(ua));
+      expect(seen, 'Web · Windows · Edge');
+      expect({for (final s in entered) s.deviceLabel(l10n)}, {seen});
+      unawaited(ask(b, 'POST', '$path/close'));
+      async.elapse(const Duration(seconds: 5));
+    });
+  });
+
+  test('a paper is handed in and scored', () async {
+    final b = DemoBackend(student: true);
+    for (final e in DemoExam.values) {
+      final path = '/activities/${e.id}';
+      final opened = await ask(b, 'GET', path);
+      final items = mapOf(opened.$2)['items'] as List;
+      final (status, receipt) = await ask(b, 'POST', '$path/submission', '', {
+        'answers': [
+          for (final i in items.cast<Map<String, dynamic>>())
+            {
+              'item_id': i['id'],
+              'answer': {
+                'options': [((i['options'] as List).first as Map)['id']],
+              },
+            },
+        ],
+      });
+      expect(status, anyOf(200, 201), reason: e.name);
+      final score = mapOf(receipt)['early_score'] as Map;
+      // The first option answers only the last question in full.
+      expect((score['score'], score['max']), (10, 30), reason: e.name);
+      expect(mapOf((await ask(b, 'GET', '$path/exam-entry')).$2)['state'], 'submitted', reason: e.name);
+    }
+  });
+}

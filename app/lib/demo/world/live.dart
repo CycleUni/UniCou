@@ -379,7 +379,8 @@ class LiveDesk {
       'scheduled_open_at': null,
       'schedule_id': null,
       'opened_at': (manual || openNow) ? t : null,
-      'on_time_until': openNow ? t + onTime * DemoWorld._min : null,
+      // Nobody late: on time to the end, as the server says it.
+      'on_time_until': openNow ? t + (body['record_late'] == false ? onTime + late : onTime) * DemoWorld._min : null,
       'closes_at': openNow ? t + (onTime + late) * DemoWorld._min : null,
       'closed_at': manual ? t : null,
       'close_reason': null,
@@ -500,7 +501,7 @@ class LiveDesk {
     s.data
       ..['status'] = 'open'
       ..['opened_at'] = t
-      ..['on_time_until'] = t + onTime * DemoWorld._min
+      ..['on_time_until'] = t + (s.data['record_late'] == false ? onTime + late : onTime) * DemoWorld._min
       ..['closes_at'] = t + (onTime + late) * DemoWorld._min
       ..['radius_m'] = _asInt(body['radius_m']) ?? s.data['radius_m']
       ..['center'] = center;
@@ -674,7 +675,7 @@ class LiveDesk {
     }
     final onTimeUntil = _asInt(s.data['on_time_until']) ?? t;
     final onTime = t <= onTimeUntil;
-    final nextStatus = onTime ? 'on_time' : (s.data['record_late'] == false ? 'absent' : 'late');
+    final nextStatus = onTime ? 'on_time' : 'late';
     var gpsFlag = 'none';
     DemoJson? gps;
     if (lat != null && lng != null) {
@@ -3223,7 +3224,11 @@ class LiveDesk {
         'devices': state == 'not_entered'
             ? <Object>[]
             : [
-                {'client': 'web', 'os': 'macOS', 'browser': 'Chrome'},
+                // Take a Test is a Windows program, built on Edge.
+                if (id == DemoExam.tat.id)
+                  {'client': 'web', 'os': 'windows', 'browser': 'edge'}
+                else
+                  {'client': 'web', 'os': 'macOS', 'browser': 'Chrome'},
               ],
         'leave_count': leaves.length,
         'suspicious_count': susp,

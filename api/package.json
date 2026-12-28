@@ -24,7 +24,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm run format:check && npm run migrations:lint && npm test",
+    "check:static": "npm run lint && npm run typecheck && npm run format:check && npm run migrations:lint",
+    "check": "npm run check:static && npm test",
     "error-codes": "node scripts/export-error-codes.ts",
     "error-codes:check": "node scripts/export-error-codes.ts --check",
     "actionlint": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"

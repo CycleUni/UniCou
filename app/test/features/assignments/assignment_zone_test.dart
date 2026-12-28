@@ -47,7 +47,9 @@ void main() {
       list: [hwJson('h1', due: due, rev: 3)],
     );
     await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
-    expect(find.text('2030-01-16 04:30 · 課程時間 01-15 15:30（紐約）'), findsOneWidget);
+    // The course's time is under the field, not in it.
+    expect(find.text('2030-01-16 04:30'), findsOneWidget);
+    expect(find.text('課程時間 01-15 15:30（紐約）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('hw-save')));
     await tester.pumpAndSettle();
     expect(patched, containsPair('due_at', due));
@@ -78,7 +80,8 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('hw-title')), 'Picked due');
     tester.widget<UDateTimeField>(find.byType(UDateTimeField)).onChanged!(DateTime(2030, 7, 15, 23, 59));
     await tester.pumpAndSettle();
-    expect(find.text('2030-07-15 23:59 · 課程時間 11:59（紐約）'), findsOneWidget);
+    expect(find.text('2030-07-15 23:59'), findsOneWidget);
+    expect(find.text('課程時間 11:59（紐約）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('hw-save-publish')));
     await tester.pumpAndSettle();
     expect(created.last['due_at'], DateTime.utc(2030, 7, 15, 15, 59).millisecondsSinceEpoch);

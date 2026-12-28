@@ -32,7 +32,9 @@ if [[ "${SKIP_DEMO:-}" != 1 ]]; then
   else
     ORIGINS=(--origin http://localhost:8787 --origin http://127.0.0.1:8787)
   fi
-  (cd "$ROOT/app" && tool/build_demo.sh --base-href /demo/ && dart run tool/gen_headers.dart --demo --out build/demo_headers "${ORIGINS[@]}")
+  # The SEB settings files hold the site's address too (the first origin).
+  (cd "$ROOT/app" && tool/build_demo.sh --base-href /demo/ && dart run tool/gen_demo_seb.dart --out build/demo "${ORIGINS[@]}" \
+    && dart run tool/gen_headers.dart --demo --out build/demo_headers "${ORIGINS[@]}")
 fi
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
@@ -46,7 +48,12 @@ cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
 cp -R "$ROOT/site/dist/status" "$OUT/status"
-[[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
+if [[ "${SKIP_DEMO:-}" != 1 ]]; then
+  cp -R "$ROOT/app/build/demo" "$OUT/demo"
+  for lang in zh en; do
+    [ -s "$OUT/demo/seb/exam-$lang.seb" ] || { echo "demo SEB settings file ($lang) was not built" >&2; exit 1; }
+  done
+fi
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"
 # iOS reads this to open links in the App (app/tool/gen_headers.dart sends it as JSON).

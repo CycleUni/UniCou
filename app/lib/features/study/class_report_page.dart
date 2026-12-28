@@ -249,7 +249,7 @@ class _ReportState extends ConsumerState<_Report> {
           key: const ValueKey('report-summary'),
           style: text.titleMedium,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
         Text(l10n.reportTimeline, style: text.titleSmall),
         for (final (i, t) in r.timeline.indexed)
           UObjectCard(
@@ -268,7 +268,7 @@ class _ReportState extends ConsumerState<_Report> {
             ),
           ),
         if (r.misconceptions.isNotEmpty) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           Text(l10n.reportMisconceptions, style: text.titleSmall),
           for (final (i, (label, picks)) in r.misconceptions.indexed)
             Padding(
@@ -277,7 +277,7 @@ class _ReportState extends ConsumerState<_Report> {
             ),
         ],
         if (r.timeline.length > 1) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           Text(l10n.reportGainTitle, style: text.titleSmall),
           const SizedBox(height: 8),
           USelect<String>(

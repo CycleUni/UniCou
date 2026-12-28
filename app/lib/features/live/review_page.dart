@@ -9,6 +9,7 @@ import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -106,7 +107,7 @@ class _ReviewBody extends StatelessWidget {
     final groupNames = {for (final g in r.groups ?? const <ReviewGroup>[]) g.id: g.name};
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 840),
+        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -132,7 +133,7 @@ class _ReviewBody extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 24),
             Text(
               group ? l10n.liveAnsweredGroupsOf(r.respondentCount, roster) : l10n.liveAnsweredOf(r.respondentCount, roster),
               key: const ValueKey('review-respondents'),
@@ -190,7 +191,7 @@ class _ReviewBody extends StatelessWidget {
                 activityId: r.runNo == r.currentRunNo ? a.id : null,
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 24),
             if (r.students == null)
               Text(l10n.reviewAnonymous, key: const ValueKey('review-anonymous'))
             else if (group && r.groups != null) ...[

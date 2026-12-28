@@ -8,6 +8,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import 'fit_row.dart';
 import 'surfaces.dart';
 import 'tappable.dart';
 
@@ -24,9 +25,9 @@ class USegment<T> {
 
 /// A row of joined choices, one selected (accent-soft ground, accent text). Segments share the
 /// width equally whenever the parent stretches the row to a tight width (a form column, a dialog)
-/// or [expand] is set; in a loose parent (a toolbar) the row keeps its intrinsic width. Without
-/// this, a stretched row left the segments at intrinsic width on the left and blank space inside
-/// the frame on the right.
+/// or [expand] is set; in a loose parent (a toolbar) the row keeps its intrinsic width. A label always
+/// stays on one line: where equal shares are too narrow the segments take what they need, and where the row
+/// itself is too long it slides sideways ([UFitRow]), the chosen segment in view.
 class USegmented<T> extends StatelessWidget {
   const USegmented({
     super.key,
@@ -43,7 +44,7 @@ class USegmented<T> extends StatelessWidget {
 
   /// Null (default): fill when the parent stretches the row to a tight width, shrink-wrap
   /// otherwise. True: always fill the available width. False: always shrink-wrap, even in a
-  /// stretched parent. Either way every segment is the same width.
+  /// stretched parent.
   final bool? expand;
   final bool showIcons;
 
@@ -55,52 +56,30 @@ class USegmented<T> extends StatelessWidget {
       final fill = expand ?? constraints.hasTightWidth;
       final c = context.appColors;
       final lw = context.ui.lineWidth;
-      var text = Theme.of(context).textTheme.labelLarge!;
-      // Shrink-wrapped segments still share one width (the widest label, check slot included),
-      // so segments never differ in width and selection never shifts the row. The width is
-      // capped by the available space so a narrow parent squeezes labels instead of overflowing.
-      double? cellWidth;
-      // Equal narrow cells (four English labels on a phone): without its icon a word stays whole instead of breaking.
-      var icons = true;
-      var longestWord = 0.0;
-      final room = (constraints.maxWidth - lw * (segments.length - 1)) / math.max(1, segments.length) - (fill ? 16 : 24);
-      if (segments.isNotEmpty && constraints.maxWidth.isFinite) {
-        for (final word in {for (final s in segments) ...s.label.split(' ')}) {
-          final painter = TextPainter(
-            text: TextSpan(text: word, style: text),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-          )..layout();
-          // CJK breaks between any two characters, so only a word of another script can be cut.
-          if (RegExp(r'^[\x21-\u024F]+$').hasMatch(word)) longestWord = math.max(longestWord, painter.width);
-          painter.dispose();
-        }
-        if (longestWord + AppIconSize.sm + AppSpacing.sm > room) icons = false;
-        // Still a few pixels too wide without the icon: slightly smaller letters, not "Standar-d".
-        if (longestWord >= room && room > 0) text = text.copyWith(fontSize: text.fontSize! * math.max(0.8, (room - 1) / longestWord));
+      final text = Theme.of(context).textTheme.labelLarge!;
+      var widest = 0.0;
+      for (final seg in segments) {
+        final painter = TextPainter(
+          text: TextSpan(text: seg.label, style: text),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        widest = math.max(widest, painter.width.ceilToDouble());
+        painter.dispose();
       }
-      if (!fill && segments.isNotEmpty) {
-        var widest = 0.0;
-        for (final seg in segments) {
-          final painter = TextPainter(
-            text: TextSpan(text: seg.label, style: text),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            maxLines: 1,
-          )..layout();
-          final w = painter.width + AppIconSize.sm + AppSpacing.sm + 24;
-          painter.dispose();
-          if (w > widest) widest = w;
-        }
-        final cap = constraints.maxWidth.isFinite ? (constraints.maxWidth - lw * (segments.length - 1)) / segments.length : double.infinity;
-        final floor = cap < context.ui.minTarget ? cap : context.ui.minTarget;
-        cellWidth = widest.clamp(floor, cap);
-      }
+      const iconSlot = AppIconSize.sm + AppSpacing.sm;
+      final share = (constraints.maxWidth - lw * (segments.length - 1)) / math.max(1, segments.length);
+      // Narrow: the icons go before the row has to slide.
+      final icons = widest + iconSlot + (fill ? 16 : 24) <= share;
+      // Shrink-wrapped segments share one width (the widest label, check slot included), so selection never shifts the row.
+      final cellWidth = math.max(context.ui.minTarget, widest + iconSlot + 24);
+      final wrap = !fill && cellWidth <= share;
       final row = <Widget>[];
       for (var i = 0; i < segments.length; i++) {
         final seg = segments[i];
         final on = seg.value == selected;
-        if (i > 0) row.add(Container(width: lw, color: c.lineStrong));
+        if (wrap && i > 0) row.add(Container(width: lw, color: c.lineStrong));
         final cell = UTappable(
           key: seg.key,
           onTap: onChanged == null || !seg.enabled ? null : () => onChanged!(seg.value),
@@ -133,10 +112,9 @@ class USegmented<T> extends StatelessWidget {
                         const SizedBox(width: AppSpacing.sm),
                       ],
                       Flexible(
-                        // Three lines before an ellipsis: a long label beside two others on a phone stays whole.
                         child: Text(
                           seg.label,
-                          maxLines: 3,
+                          maxLines: 1,
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
                           style: text.tinted(fg),
@@ -152,28 +130,30 @@ class USegmented<T> extends StatelessWidget {
             return SelectionContainer.disabled(child: body);
           },
         );
-        row.add(fill ? Expanded(child: cell) : SizedBox(width: cellWidth, child: cell));
+        row.add(wrap ? SizedBox(width: cellWidth, child: cell) : UInView(when: on, child: cell));
       }
-      final framed = DecoratedBox(
+      Widget frame(Widget row) => DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.button),
           border: Border.all(color: c.lineStrong, width: lw),
         ),
+        // The ground shows between the segments of a [UFitRow]: the lines that part them.
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.button),
-          child: IntrinsicHeight(
-            child: Row(
-              mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: row,
-            ),
-          ),
+          child: ColoredBox(color: c.lineStrong, child: row),
         ),
       );
+      final framed = wrap
+          ? frame(
+              IntrinsicHeight(
+                child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: row),
+              ),
+            )
+          : UFitRow(spacing: lw, frame: frame, children: row);
       // Explicit shrink-wrap inside a stretched parent: loosen the tight width so the frame
       // hugs the segments instead of leaving blank space inside it on the right.
-      if (!fill && constraints.hasTightWidth) {
+      if (wrap && constraints.hasTightWidth) {
         return Align(alignment: AlignmentDirectional.centerStart, heightFactor: 1, child: framed);
       }
       return framed;

@@ -203,6 +203,9 @@ class OutboxEntry {
   final Object? receipt;
 
   bool get pending => state == SendState.waiting || state == SendState.sending;
+
+  /// Pending and out at this moment: the page's own first tries, or a resend. Otherwise it waits to be sent again.
+  bool get onItsWay => state == SendState.sending || (state == SendState.waiting && !queued);
 }
 
 /// Entries kept over a reload or a killed app (Web `localStorage`), one per activity / sheet / peer target.

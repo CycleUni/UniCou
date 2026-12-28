@@ -147,7 +147,9 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
                     children: [
                       if (phase == 'open' && !r.isIntra)
                         Text(
-                          presenting.isEmpty ? l10n.peerNoTargets : l10n.peerPresentingNow(presenting.map((t) => t.groupName).join('、')),
+                          presenting.isEmpty
+                              ? l10n.peerNoTargets
+                              : l10n.peerPresentingNow(presenting.map((t) => t.groupName).join(l10n.listSeparator)),
                           key: const ValueKey('projector-presenting'),
                           style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
                         ),

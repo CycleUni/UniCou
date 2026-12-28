@@ -44,6 +44,8 @@ html[data-lang-pending] body { visibility: hidden; }
 a { color: var(--accent); text-underline-offset: 2px; }
 a:hover { color: var(--accent-ink); }
 h2.section { font-size: 17px; margin: 0 0 16px; }
+/* a section after content starts further away from it than from its own */
+* + h2.section { margin-top: 28px; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.35; margin: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--muted); }
@@ -119,7 +121,7 @@ nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bott
 .btn.primary:disabled { background: var(--line); border-color: var(--line); }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .btn.danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
-.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
 .btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; }
 
 /* fields: underline-only by default (app InputDecorationTheme: 1px lineStrong, focus 2px accent); boxed inside dialogs and
@@ -135,16 +137,26 @@ label:has(> input[type='checkbox']) { min-height: 44px; cursor: pointer; }
 label.f { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; }
+/* what undoes the form stays at the other end from what saves it */
+.row .apart-start { margin-right: auto; }
+.row .apart-end { margin-left: auto; }
+.row > input[type='text'], .row > input[type='email'] { flex: 0 1 280px; }
 .filters { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 16px; }
+.filters select { min-width: 120px; }
+.filters input[type='search'] { width: 260px; }
+/* actions on what the filters show (exports), away from the filters themselves */
+.filters .tools { display: flex; gap: 8px; margin-left: auto; }
 
 /* tables: ruled rows on a card */
 .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); }
 table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:has(details[open]) td { vertical-align: top; }
 th { font-size: 12px; color: var(--muted); font-weight: 700; white-space: nowrap; border-bottom-color: var(--line-strong); }
 tbody tr:hover { background: var(--accent-soft); }
 tr:last-child td { border-bottom: 0; }
 td.actions { white-space: nowrap; text-align: right; }
+td.actions .btn + .btn { margin-left: 8px; }
 
 /* PaperTag: small square label, 1px frame, radius 2 */
 .badge, .tag { display: inline-block; padding: 1px 6px; margin-right: 4px; border: 1px solid var(--ink); border-radius: var(--r-tag); font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; background: var(--paper); color: var(--ink); }
@@ -195,7 +207,11 @@ dl.kv dd { margin: 0; }
   tbody tr:hover { background: var(--card); }
   /* period editor: each period is a small card (name + delete on top, start / end below) */
   .filters label.f { flex: 1 1 140px; }
-  .filters label.f input { width: 100%; }
+  .filters .tools { width: 100%; }
+  .filters .tools .btn { flex: 1; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  td.actions .btn + .btn { margin-left: 0; }
+  .filters label.f input, .filters label.f select { width: 100%; }
   .periods thead { display: none; }
   .periods, .periods tbody { display: block; }
   .periods tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: 'name del' 'start end'; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
@@ -208,7 +224,8 @@ dl.kv dd { margin: 0; }
   .periods td:nth-child(2)::before, .periods td:nth-child(3)::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
   .periods input { width: 100%; }
   th, td { padding: 8px; }
-  dl.kv { grid-template-columns: 1fr; }
+  dl.kv { grid-template-columns: 88px minmax(0, 1fr); }
+  dl.kv dd { overflow-wrap: anywhere; }
   .brand { margin-right: 0; }
 }
 

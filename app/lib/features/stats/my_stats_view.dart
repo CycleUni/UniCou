@@ -121,7 +121,7 @@ class _Body extends StatelessWidget {
           },
         ),
         if (s.folders.isNotEmpty) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           Text(l10n.myStatsByFolder, style: theme.textTheme.titleMedium),
           const SizedBox(height: 12),
           for (final f in s.folders)

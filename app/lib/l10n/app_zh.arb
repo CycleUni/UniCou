@@ -4,6 +4,24 @@
   "@mediaImageLabel": {
     "description": "Alternative text for an uploaded image without a more specific label"
   },
+  "mediaZoom": "放大圖片",
+  "@mediaZoom": {
+    "description": "Opens a picture over the whole window"
+  },
+  "mediaZoomIn": "放大",
+  "mediaZoomOut": "縮小",
+  "groupAnswering": "作答",
+  "groupAnalysis": "分析",
+  "groupManage": "管理",
+  "groupDisplay": "顯示",
+  "groupTools": "工具",
+  "groupExam": "考試",
+  "groupFile": "檔案",
+  "exportMenu": "匯出",
+  "mediaReload": "重新載入圖片",
+  "@mediaReload": {
+    "description": "Button in place of a picture that did not load"
+  },
   "retry": "重試",
   "loading": "載入中…",
   "empty": "目前沒有資料",
@@ -238,6 +256,7 @@
   "signInAgain": "重新登入",
   "logout": "登出",
   "demoStartOver": "清除示範資料並重新開始",
+  "examTryAsStudent": "以學生身分試考",
   "logoutAll": "登出所有裝置",
   "@retryInSeconds": {
     "placeholders": {
@@ -248,6 +267,8 @@
   },
   "cancel": "取消",
   "confirm": "確定",
+  "labelColon": "{label}：{value}",
+  "@labelColon": { "placeholders": { "label": { "type": "String" }, "value": { "type": "String" } } },
   "labelWithNote": "{label}（{note}）",
   "@labelWithNote": {
     "placeholders": {
@@ -590,6 +611,8 @@
   "attCheckIn": "簽到",
   "attLiveTag": "點名中",
   "attTimeLeft": "距離點名結束",
+  "attOnTimeLeft": "準時簽到剩餘時間",
+  "attLateTimeLeft": "遲到簽到剩餘時間",
   "attCodeEnterHint": "輸入教師投影的 {n} 位數字",
   "attStampChar": "到",
   "attCheckedInAt": "簽到時間 {time}",
@@ -819,6 +842,7 @@
   "actOpenConsole": "即時控制台",
   "actDuplicate": "複製",
   "actMore": "更多",
+  "helpLess": "收合",
   "actDelete": "刪除題目",
   "actDeleteConfirm": "刪除後，此題與作答紀錄將不再列入統計。確定要刪除嗎？",
   "liveNothingPlaying": "目前沒有作答中的題目",
@@ -3980,7 +4004,11 @@
       }
     }
   },
-  "qimpListSeparator": "、",
+  "listSeparator": "、",
+  "quoted": "「{text}」",
+  "@quoted": { "placeholders": { "text": { "type": "String" } } },
+  "rosterSampleRow": "B11200001,王小明,ming@example.edu,第 1 組",
+  "rosterSamplePasted": "B11200001\t王小明\t第 01 組",
   "qimpSaveAs": "匯入為",
   "qimpStatusReady": "可開放作答",
   "qimpStatusDraft": "草稿",
@@ -6237,6 +6265,14 @@
   "joinLinkCopy": "複製邀請連結",
   "joinLinkCopied": "已複製邀請連結。學生開啟連結即可加入課程。",
   "studyTitle": "錯題複習",
+  "studyFolded": "錯題複習（{count}）",
+  "@studyFolded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "studyEmpty": "目前沒有需要複習的題目。答案公布後，答錯或把握度低的題目將顯示於此。",
   "studyDueCount": "今天有 {count} 題要複習",
   "@studyDueCount": {
@@ -7143,7 +7179,6 @@
   "ewRecordAttendance": "點名",
   "ewRecordActivity": "題目",
   "ewRecordAssignment": "作業",
-  "ewListSeparator": "、",
   "ewDecidedBy": "{name} 於 {date} 決定",
   "@ewDecidedBy": {
     "placeholders": {
@@ -7390,7 +7425,7 @@
       }
     }
   },
-  "actNavGrade": "批改",
+  "actNavGrade": "檢討與批改",
   "actNavMonitor": "監控",
   "actNavStats": "統計",
   "actNavLabel": "題目頁面",
@@ -8695,7 +8730,7 @@
   "liveProjectorNewWindow": "在新視窗投影",
   "liveProjectorNewWindowBlocked": "瀏覽器已封鎖新視窗。請允許本站開啟彈出式視窗，再試一次。",
   "actNewExam": "新增考卷",
-  "examShowKey": "顯示正確答案",
-  "examHideKey": "隱藏正確答案",
+  "liveShowKey": "顯示正確答案",
+  "liveHideKey": "隱藏正確答案",
   "qsetOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）"
 }

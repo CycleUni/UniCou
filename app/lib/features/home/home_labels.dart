@@ -30,8 +30,8 @@ IconData homeLiveIcon(HomeLive item) {
   };
 }
 
-/// Due time relative to [now] on the device's clock: today / tomorrow / Friday 23:59, or a date further out,
-/// with the course's time beside it when that differs.
+/// Due time relative to [now] on the device's clock: today / tomorrow / Friday 23:59, or a date further out. The course's
+/// time, where that differs, is for the caller to show ([CourseZone.courseTime]).
 String relativeDue(AppLocalizations l, int dueAt, DateTime now, CourseZone zone) {
   final nowMs = now.millisecondsSinceEpoch;
   if (dueAt <= nowMs) return l.homeDuePassed;
@@ -39,18 +39,16 @@ String relativeDue(AppLocalizations l, int dueAt, DateTime now, CourseZone zone)
   final nowWall = zone.wall(nowMs);
   final time = zone.clock(dueAt);
   final days = zone.daysBetween(nowMs, dueAt);
-  final String sentence;
   if (days == 0) {
-    sentence = l.homeDueToday(time);
+    return l.homeDueToday(time);
   } else if (days == 1) {
-    sentence = l.homeDueTomorrow(time);
+    return l.homeDueTomorrow(time);
   } else if (days < 7) {
-    sentence = l.homeDueWeekday(l.weekdayFull(weekdayLabel(l, due.weekday % 7)), time);
+    return l.homeDueWeekday(l.weekdayFull(weekdayLabel(l, due.weekday % 7)), time);
   } else {
     final date = due.year == nowWall.year ? '${due.month}/${due.day}' : '${due.year}/${due.month}/${due.day}';
-    sentence = l.homeDueDate(date, time);
+    return l.homeDueDate(date, time);
   }
-  return zone.withCourse(l, dueAt, sentence);
 }
 
 /// Morning / afternoon / evening greeting by the hour of [own] (a time on the device's clock).

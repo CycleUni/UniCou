@@ -13,6 +13,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaImageLabel => 'Image';
 
   @override
+  String get mediaZoom => 'Enlarge picture';
+
+  @override
+  String get mediaZoomIn => 'Zoom in';
+
+  @override
+  String get mediaZoomOut => 'Zoom out';
+
+  @override
+  String get groupAnswering => 'Answers';
+
+  @override
+  String get groupAnalysis => 'Analysis';
+
+  @override
+  String get groupManage => 'Manage';
+
+  @override
+  String get groupDisplay => 'Display';
+
+  @override
+  String get groupTools => 'Tools';
+
+  @override
+  String get groupExam => 'Exam';
+
+  @override
+  String get groupFile => 'Files';
+
+  @override
+  String get exportMenu => 'Export';
+
+  @override
+  String get mediaReload => 'Reload picture';
+
+  @override
   String get retry => 'Retry';
 
   @override
@@ -709,6 +745,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get demoStartOver => 'Clear demo data and start over';
 
   @override
+  String get examTryAsStudent => 'Try as a student';
+
+  @override
   String get logoutAll => 'Sign out of all devices';
 
   @override
@@ -716,6 +755,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get confirm => 'OK';
+
+  @override
+  String labelColon(String label, String value) {
+    return '$label: $value';
+  }
 
   @override
   String labelWithNote(String label, String note) {
@@ -1084,7 +1128,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntro =>
-      'Choose an Excel or CSV file, or a roster exported from your school system. An ordinary table needs a student_no (or 學號) or email column, or a single column of student IDs.';
+      'Choose an Excel or CSV file, or a roster exported from your school system. An ordinary table needs a student_no or email column, or a single column of student IDs.';
 
   @override
   String get importTemplatesTitle => 'Templates';
@@ -1411,6 +1455,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attTimeLeft => 'until check-in closes';
+
+  @override
+  String get attOnTimeLeft => 'left to check in on time';
+
+  @override
+  String get attLateTimeLeft => 'left to check in late';
 
   @override
   String attCodeEnterHint(int n) {
@@ -1827,6 +1877,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actMore => 'More';
+
+  @override
+  String get helpLess => 'Show less';
 
   @override
   String get actDelete => 'Delete question';
@@ -3122,7 +3175,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseDeleted => 'Course deleted';
 
   @override
-  String get copyActivities => 'Copy questions from another course';
+  String get copyActivities => 'Copy from another course';
 
   @override
   String get copyActivitiesHint => 'Copies become drafts; responses are not copied';
@@ -3190,7 +3243,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importPastePreview => 'Preview';
 
   @override
-  String get importGroupNote => 'Add a group (組別) column to put students into groups as they are imported.';
+  String get importGroupNote => 'Add a group column to put students into groups as they are imported.';
 
   @override
   String get importGroupsTitle => 'Groups';
@@ -4075,7 +4128,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examExplanation => 'Explanation';
 
   @override
-  String get examExplanationAdd => 'Upload explanation (image or PDF)';
+  String get examExplanationAdd => 'Explanation (image or PDF)';
 
   @override
   String get examExplanationRemove => 'Remove explanation';
@@ -5066,7 +5119,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get coursePeriodsHint => 'Meeting times are stored as periods; after changing the table every meeting shows the new period times.';
 
   @override
-  String get coursePeriodsCustomize => 'Customize this course\'s periods';
+  String get coursePeriodsCustomize => 'Customize course periods';
 
   @override
   String get coursePeriodsEditTitle => 'This course\'s periods';
@@ -5782,7 +5835,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedbackOk => 'Got it';
 
   @override
-  String get feedbackLost => 'I do not understand';
+  String get feedbackLost => 'Not clear';
 
   @override
   String get feedbackFast => 'Too fast';
@@ -6406,7 +6459,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
 
   @override
   String qimpLimits(int max) {
@@ -6424,7 +6477,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpTemplateCsv => 'Download CSV template';
 
   @override
-  String get qimpPick => 'Choose a file (.xlsx / .csv / QTI)';
+  String get qimpPick => 'Choose .xlsx, .csv or QTI';
 
   @override
   String get qimpParsing => 'Checking the file…';
@@ -6475,7 +6528,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get qimpListSeparator => ', ';
+  String get listSeparator => ', ';
+
+  @override
+  String quoted(String text) {
+    return '“$text”';
+  }
+
+  @override
+  String get rosterSampleRow => 'B11200001,Alex Chen,alex@example.edu,Group 1';
+
+  @override
+  String get rosterSamplePasted => 'B11200001\tAlex Chen\tGroup 01';
 
   @override
   String get qimpSaveAs => 'Import as';
@@ -6533,7 +6597,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpZuvioHint =>
-      'Moving from Zuvio: on each question choose 更多 (More) → 下載數據 (Download data), then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
+      'Moving from Zuvio: on each question choose More → Download data, then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
 
   @override
   String qimpFilesPicked(int n) {
@@ -6834,10 +6898,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMonitorStatNotEntered => 'Not started';
 
   @override
-  String get examMonitorStatEntered => 'Opened the paper';
+  String get examMonitorStatEntered => 'Opened';
 
   @override
-  String get examMonitorStatSuspicious => 'Suspicious events';
+  String get examMonitorStatSuspicious => 'Suspicious';
 
   @override
   String get examMonitorStatSubmitted => 'Submitted';
@@ -7213,7 +7277,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_exam_validation_titleRequired => 'Enter a title for the exam';
 
   @override
-  String get pickTitle => 'Add questions from another course';
+  String get pickTitle => 'Add from another course';
 
   @override
   String get pickSourceHint => 'Only same-school courses where you are a teacher or TA are listed, including archived courses';
@@ -8327,7 +8391,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveAttendanceRunning => 'Attendance is open';
 
   @override
-  String get liveGoAttendance => 'Go to attendance';
+  String get liveGoAttendance => 'View';
 
   @override
   String get projectorTimeUp => 'Time\'s up';
@@ -9819,7 +9883,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteTitle => 'Projector remote';
 
   @override
-  String get remoteEntry => 'Phone remote';
+  String get remoteEntry => 'Remote';
 
   @override
   String get remoteScreenOn => 'Projector connected';
@@ -9828,7 +9892,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteScreenOff => 'No projector found. Open the projector on the classroom computer with this same account.';
 
   @override
-  String get remoteOpen => 'Open for responses';
+  String get remoteOpen => 'Open';
 
   @override
   String get remoteReopen => 'Reopen';
@@ -9998,6 +10062,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get studyTitle => 'Review';
+
+  @override
+  String studyFolded(int count) {
+    return 'Review ($count)';
+  }
 
   @override
   String get studyEmpty => 'Nothing to review yet. Questions you missed or were unsure about show up here once the answer is revealed.';
@@ -10230,7 +10299,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportGainTooFew => 'Fewer than 5 students answered both';
 
   @override
-  String get patternsTitle => 'Responses recommended for review';
+  String get patternsTitle => 'Suggested for review';
 
   @override
   String get patternsNotice =>
@@ -11117,9 +11186,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ewRecordAssignment => 'Assignment';
 
   @override
-  String get ewListSeparator => ', ';
-
-  @override
   String ewDecidedBy(String name, String date) {
     return 'Decided by $name on $date';
   }
@@ -11428,7 +11494,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get actNavGrade => 'Grading';
+  String get actNavGrade => 'Review & grading';
 
   @override
   String get actNavMonitor => 'Monitoring';
@@ -11646,7 +11712,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationsUnreadLabel => 'Notifications, with unread notifications';
 
   @override
-  String get notificationsMarkAllRead => 'Mark all as read';
+  String get notificationsMarkAllRead => 'Mark all read';
 
   @override
   String get notificationsAllRead => 'All notifications have been marked as read.';
@@ -12704,7 +12770,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importReportHint =>
-      'Chihlee teachers: export a roll-call sheet (點名表) from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio\'s attendance file works too. Classes and absences are not imported.';
+      'Chihlee teachers: export a roll-call sheet from the course system as Excel, Word, RTF or CSV. PDF is not supported, and the seating chart has no students in it. Zuvio\'s attendance file works too. Classes and absences are not imported.';
 
   @override
   String get importFromChihlee => 'Student IDs and names were read from the school report; classes and absences are not imported.';
@@ -12838,7 +12904,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIntroCsv =>
-      'Choose a CSV file (UTF-8). The row of column names needs student_no (or 學號) or email, or a single column of student IDs.';
+      'Choose a CSV file (UTF-8). The row of column names needs student_no or email, or a single column of student IDs.';
 
   @override
   String get importWebHint => 'To import Excel, Word or RTF files, or files from Chihlee or Zuvio, open UniCou in a web browser.';
@@ -13449,10 +13515,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actNewExam => 'New exam';
 
   @override
-  String get examShowKey => 'Show answer key';
+  String get liveShowKey => 'Show answer key';
 
   @override
-  String get examHideKey => 'Hide answer key';
+  String get liveHideKey => 'Hide answer key';
 
   @override
   String get qsetOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';

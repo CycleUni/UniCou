@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +22,7 @@ import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
@@ -299,6 +299,62 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     }
   }
 
+  /// Published and open: closing it and releasing the scores side by side. Closed: releasing the scores is what is left to do.
+  Widget _actionBar(AppLocalizations l10n, Assignment a, String stored) {
+    final draft = stored == 'draft';
+    final open = a.status == 'published';
+    final releasing = _busy.contains('release');
+    final release = a.scoresReleased
+        ? PageAction(
+            key: const ValueKey('hw-unrelease'),
+            section: l10n.groupManage,
+            onPressed: releasing ? null : () => _setReleased(false),
+            icon: AppIcons.eyeOff,
+            label: l10n.hwUnrelease,
+          )
+        : PageAction(
+            key: const ValueKey('hw-release'),
+            section: l10n.groupManage,
+            onPressed: releasing ? null : () => _setReleased(true),
+            icon: AppIcons.eye,
+            label: l10n.hwRelease,
+          );
+    final releaseFirst = !draft && !open && !a.scoresReleased;
+    return ActionBar.of(
+      padding: EdgeInsets.zero,
+      moreKey: const ValueKey('hw-more'),
+      primary: draft
+          ? UButton(
+              key: const ValueKey('hw-publish'),
+              onPressed: _busy.contains('status') ? null : () => _setStatus('published'),
+              icon: AppIcons.send,
+              label: Text(l10n.hwPublish),
+            )
+          : releaseFirst
+          ? UButton(key: release.key, onPressed: release.onPressed, icon: release.icon, label: Text(release.label))
+          : null,
+      actions: [
+        if (open)
+          PageAction(
+            key: const ValueKey('hw-close'),
+            onPressed: _busy.contains('status') ? null : () => _setStatus('closed'),
+            icon: AppIcons.lock,
+            label: l10n.hwClose,
+          ),
+        if (!draft && !releaseFirst) release,
+        if (!draft && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
+          PageAction(
+            key: const ValueKey('hw-feedback-first'),
+            onPressed: () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
+            icon: AppIcons.messageSquareText,
+            label: a.feedbackFirst != null ? l10n.hwFfOnLabel : l10n.hwFfTitle,
+          ),
+        if (!draft && a.filesExpireAt != null && !a.filesExpired)
+          PageAction(key: const ValueKey('hw-keep-files'), onPressed: _keepFiles, icon: AppIcons.archive, label: l10n.hwKeepFiles),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -345,64 +401,10 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _Brief(courseId: widget.courseId, assignment: a, maxBodyLines: 4),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          if (stored == 'draft')
-                            UButton(
-                              key: const ValueKey('hw-publish'),
-                              onPressed: _busy.contains('status') ? null : () => _setStatus('published'),
-                              icon: AppIcons.send,
-                              label: Text(l10n.hwPublish),
-                            ),
-                          if (a.status == 'published')
-                            UButton.secondary(
-                              key: const ValueKey('hw-close'),
-                              onPressed: _busy.contains('status') ? null : () => _setStatus('closed'),
-                              icon: AppIcons.lock,
-                              label: Text(l10n.hwClose),
-                            ),
-                          if (stored != 'draft')
-                            a.scoresReleased
-                                ? UButton.secondary(
-                                    key: const ValueKey('hw-unrelease'),
-                                    onPressed: _busy.contains('release') ? null : () => _setReleased(false),
-                                    icon: AppIcons.eyeOff,
-                                    label: Text(l10n.hwUnrelease),
-                                  )
-                                : UButton.secondary(
-                                    key: const ValueKey('hw-release'),
-                                    onPressed: _busy.contains('release') ? null : () => _setReleased(true),
-                                    icon: AppIcons.eye,
-                                    label: Text(l10n.hwRelease),
-                                  ),
-                          if (stored != 'draft' && a.filesExpireAt != null && !a.filesExpired)
-                            UMenuButton<String>(
-                              key: const ValueKey('hw-more'),
-                              tooltip: l10n.hwMoreOptions,
-                              items: [
-                                UMenuItem(
-                                  key: const ValueKey('hw-keep-files'),
-                                  value: 'keep',
-                                  label: l10n.hwKeepFiles,
-                                  icon: AppIcons.archive,
-                                ),
-                              ],
-                              onSelected: (_) => unawaited(_keepFiles()),
-                            ),
-                          if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
-                            UButton.secondary(
-                              key: const ValueKey('hw-feedback-first'),
-                              onPressed: () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
-                              icon: AppIcons.messageSquareText,
-                              label: Text(a.feedbackFirst != null ? l10n.hwFfOnLabel : l10n.hwFfTitle),
-                            ),
-                        ],
-                      ),
+                      const SizedBox(height: 24),
+                      _actionBar(l10n, a, stored),
                       if (stored != 'draft') ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 8),
                         Text(
                           a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
                           key: const ValueKey('hw-release-state'),
@@ -410,7 +412,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                         ),
                       ],
                       if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
-                      SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 16, bottom: 8)),
+                      SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 32, bottom: 12)),
                       ListenableBuilder(
                         listenable: _rows,
                         builder: (context, _) => Semantics(
@@ -872,7 +874,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                       ),
                     ),
                   if (mine != null && (a.scored || mine.grade != null)) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
                     Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),
                     if (a.feedbackFirst != null && !a.scoresReleased && mine.grade == null && (mine.feedbackFirst?.graded ?? false))

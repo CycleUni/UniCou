@@ -19,6 +19,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -251,57 +252,59 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
         if (!archived)
           UButton.quiet(key: const ValueKey('new-schedule'), onPressed: _create, icon: AppIcons.plus, label: Text(l10n.attScheduleNew)),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(l10n.attSchedulesHint, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          if (_error != null)
+      body: PageColumn(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ErrorBanner(error: _error),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(l10n.attSchedulesHint, style: Theme.of(context).textTheme.bodyMedium),
             ),
-          Expanded(
-            child: URefresh(
-              onRefresh: () => Future.wait([ref.refresh(attendanceSchedulesProvider(widget.courseId).future), _upcoming.reload()]),
-              child: AsyncView<List<AttendanceSchedule>>(
-                value: schedules,
-                onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
-                describeError: ErrorCodeMapper.describe,
-                isEmpty: (list) => list.isEmpty,
-                // D22: the first schedule is created from the empty state (an archived course offers none).
-                empty: EmptyView(
-                  key: const ValueKey('schedules-empty'),
-                  icon: AppIcons.calendarSync,
-                  message: l10n.attSchedulesEmpty,
-                  action: archived
-                      ? null
-                      : UButton(
-                          key: const ValueKey('schedules-empty-new'),
-                          onPressed: _create,
-                          icon: AppIcons.plus,
-                          label: Text(l10n.attScheduleNew),
-                        ),
-                ),
-                data: (list) => ListView.builder(
-                  key: const ValueKey('schedules'),
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                  itemCount: list.length + 1,
-                  itemBuilder: (context, i) => i == list.length
-                      ? _upcomingSection()
-                      : _ScheduleCard(
-                          zone: ref.watch(courseZoneProvider(widget.courseId)),
-                          schedule: list[i],
-                          onDelete: () => _delete(list[i]),
-                          onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
-                        ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ErrorBanner(error: _error),
+              ),
+            Expanded(
+              child: URefresh(
+                onRefresh: () => Future.wait([ref.refresh(attendanceSchedulesProvider(widget.courseId).future), _upcoming.reload()]),
+                child: AsyncView<List<AttendanceSchedule>>(
+                  value: schedules,
+                  onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
+                  describeError: ErrorCodeMapper.describe,
+                  isEmpty: (list) => list.isEmpty,
+                  // D22: the first schedule is created from the empty state (an archived course offers none).
+                  empty: EmptyView(
+                    key: const ValueKey('schedules-empty'),
+                    icon: AppIcons.calendarSync,
+                    message: l10n.attSchedulesEmpty,
+                    action: archived
+                        ? null
+                        : UButton(
+                            key: const ValueKey('schedules-empty-new'),
+                            onPressed: _create,
+                            icon: AppIcons.plus,
+                            label: Text(l10n.attScheduleNew),
+                          ),
+                  ),
+                  data: (list) => ListView.builder(
+                    key: const ValueKey('schedules'),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    itemCount: list.length + 1,
+                    itemBuilder: (context, i) => i == list.length
+                        ? _upcomingSection()
+                        : _ScheduleCard(
+                            zone: ref.watch(courseZoneProvider(widget.courseId)),
+                            schedule: list[i],
+                            onDelete: () => _delete(list[i]),
+                            onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
+                          ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -330,15 +333,16 @@ class _ScheduleCard extends StatelessWidget {
     return UObjectCard(
       key: ValueKey('schedule-${s.id}'),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      padding: const EdgeInsets.fromLTRB(16, 0, 4, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
+          Padding(padding: const EdgeInsets.only(top: 12, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const SizedBox(height: 12),
                 Text(
                   '${l10n.attScheduleWeekdays}${l10n.localeName.startsWith('zh') ? '' : ' '}$days $time',
                   style: theme.textTheme.titleMedium,

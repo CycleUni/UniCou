@@ -21,6 +21,8 @@ void main() {
     deviceUtcOffset = (_) => const Duration(hours: 9);
     expect(CourseZone.of('tw').text(zh, _utc(2030, 1, 2, 2)), '2030-01-02 11:00 · 課程時間 10:00（台北）');
     expect(CourseZone.of('tw').shortText(AppLocalizationsEn(), _utc(2030, 1, 2, 15, 30)), '01-03 00:30 · course time 01-02 23:30 (Taipei)');
+    expect(CourseZone.of('tw').note(zh, _utc(2030, 1, 2, 2)), '課程時間 10:00（台北）');
+    expect(CourseZone.of('jp').note(zh, _utc(2030, 1, 2, 2)), isNull);
     deviceUtcOffset = (_) => const Duration(hours: -5);
     expect(CourseZone.of('tw').text(zh, _utc(2030, 1, 2, 2)), '2030-01-01 21:00 · 課程時間 01-02 10:00（台北）');
   });

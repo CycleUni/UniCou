@@ -13,6 +13,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaImageLabel => '圖片';
 
   @override
+  String get mediaZoom => '放大圖片';
+
+  @override
+  String get mediaZoomIn => '放大';
+
+  @override
+  String get mediaZoomOut => '縮小';
+
+  @override
+  String get groupAnswering => '作答';
+
+  @override
+  String get groupAnalysis => '分析';
+
+  @override
+  String get groupManage => '管理';
+
+  @override
+  String get groupDisplay => '顯示';
+
+  @override
+  String get groupTools => '工具';
+
+  @override
+  String get groupExam => '考試';
+
+  @override
+  String get groupFile => '檔案';
+
+  @override
+  String get exportMenu => '匯出';
+
+  @override
+  String get mediaReload => '重新載入圖片';
+
+  @override
   String get retry => '重試';
 
   @override
@@ -698,6 +734,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get demoStartOver => '清除示範資料並重新開始';
 
   @override
+  String get examTryAsStudent => '以學生身分試考';
+
+  @override
   String get logoutAll => '登出所有裝置';
 
   @override
@@ -705,6 +744,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get confirm => '確定';
+
+  @override
+  String labelColon(String label, String value) {
+    return '$label：$value';
+  }
 
   @override
   String labelWithNote(String label, String note) {
@@ -1386,6 +1430,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attTimeLeft => '距離點名結束';
 
   @override
+  String get attOnTimeLeft => '準時簽到剩餘時間';
+
+  @override
+  String get attLateTimeLeft => '遲到簽到剩餘時間';
+
+  @override
   String attCodeEnterHint(int n) {
     return '輸入教師投影的 $n 位數字';
   }
@@ -1786,6 +1836,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get actMore => '更多';
+
+  @override
+  String get helpLess => '收合';
 
   @override
   String get actDelete => '刪除題目';
@@ -6307,7 +6360,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get qimpListSeparator => '、';
+  String get listSeparator => '、';
+
+  @override
+  String quoted(String text) {
+    return '「$text」';
+  }
+
+  @override
+  String get rosterSampleRow => 'B11200001,王小明,ming@example.edu,第 1 組';
+
+  @override
+  String get rosterSamplePasted => 'B11200001\t王小明\t第 01 組';
 
   @override
   String get qimpSaveAs => '匯入為';
@@ -9679,6 +9743,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studyTitle => '錯題複習';
 
   @override
+  String studyFolded(int count) {
+    return '錯題複習（$count）';
+  }
+
+  @override
   String get studyEmpty => '目前沒有需要複習的題目。答案公布後，答錯或把握度低的題目將顯示於此。';
 
   @override
@@ -10743,9 +10812,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ewRecordAssignment => '作業';
 
   @override
-  String get ewListSeparator => '、';
-
-  @override
   String ewDecidedBy(String name, String date) {
     return '$name 於 $date 決定';
   }
@@ -11049,7 +11115,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get actNavGrade => '批改';
+  String get actNavGrade => '檢討與批改';
 
   @override
   String get actNavMonitor => '監控';
@@ -12979,10 +13045,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actNewExam => '新增考卷';
 
   @override
-  String get examShowKey => '顯示正確答案';
+  String get liveShowKey => '顯示正確答案';
 
   @override
-  String get examHideKey => '隱藏正確答案';
+  String get liveHideKey => '隱藏正確答案';
 
   @override
   String get qsetOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';

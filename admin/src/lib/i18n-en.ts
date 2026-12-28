@@ -372,6 +372,9 @@ export const EN = {
   '有課程的上課時段超出新的節次表範圍。': 'Some courses meet outside the new period table.',
   // settings / school integration (SDD §22.20)
   校務系統串接: 'School system',
+  學校登入系統: "The school's sign-in system",
+  'UniCou 在學校登記的身分': 'How the school knows UniCou',
+  登入畫面: 'Sign-in screen',
   '讓師生用學校帳號登入，並依學校的選課資料自動建立課程、帶入授課教師與修課學生。':
     'Let teachers and students sign in with their school account, and create courses with their teachers and enrolled students from the school’s enrolment data.',
   校務帳號登入: 'School account sign-in',

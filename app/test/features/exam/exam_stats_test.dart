@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/realtime/live_socket.dart';
@@ -86,7 +87,12 @@ void main() {
     final api = await staffApi(const {});
     await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 1600));
     expect(find.byKey(const ValueKey('exam-grading')), findsOneWidget);
+    await tapKey(tester, 'act-export-menu');
+    expect(find.byKey(const ValueKey('act-export')), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-export')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'act-more');
     await tapKey(tester, 'exam-stats');
     expect(find.text('考試統計 · 期中考'), findsOneWidget);
   });

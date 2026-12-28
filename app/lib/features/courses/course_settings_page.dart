@@ -56,9 +56,9 @@ class CourseSettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             children: [
               _CourseInfoCard(course: c, editable: false),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               LeaveCourseCard(course: c),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               const DataBadge(),
             ],
           );
@@ -77,18 +77,18 @@ class CourseSettingsPage extends ConsumerWidget {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (restore != null) ...[restore, const SizedBox(height: 12)],
+            if (restore != null) ...[restore, const SizedBox(height: 16)],
             // Wide windows: details on the left, what the course does and the dangerous ones on the right.
             TwoColumns(
               key: ValueKey('settings-columns-${c.id}'),
               name: 'settings',
               two: WindowSize.of(context).showsTwoPanes,
               gap: 16,
-              stackedGap: 12,
+              stackedGap: 16,
               first: _Stack(details),
               second: _Stack(manage),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             const DataBadge(),
           ],
         );
@@ -97,7 +97,7 @@ class CourseSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Cards one under the other with the page's 12 px gap.
+/// Cards one under the other with the page's 16 px gap.
 class _Stack extends StatelessWidget {
   const _Stack(this.children);
   final List<Widget> children;
@@ -106,7 +106,7 @@ class _Stack extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 12), children[i]],
+      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 16), children[i]],
     ],
   );
 }
@@ -120,34 +120,31 @@ class _CourseInfoCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return UCard(
-      padding: const EdgeInsets.all(16),
+    return UHeadedCard(
+      title: l10n.courseInfo,
+      actions: [
+        if (editable)
+          UButton.quiet(
+            key: const ValueKey('edit-course'),
+            icon: AppIcons.pencil,
+            label: Text(l10n.courseEdit),
+            onPressed: () async {
+              final container = ProviderScope.containerOf(context, listen: false);
+              final api = container.read(apiClientProvider);
+              final writes = api.writes;
+              await showCourseFormDialog(context, existing: course);
+              // Cancelled: nothing was sent, nothing to read.
+              if (api.writes == writes) return;
+              // Saved or conflicted: either way show the server's current version.
+              container
+                ..invalidate(courseProvider(course.id))
+                ..invalidate(coursesProvider);
+            },
+          ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(l10n.courseInfo, style: theme.textTheme.titleMedium)),
-              if (editable)
-                UButton.quiet(
-                  key: const ValueKey('edit-course'),
-                  icon: AppIcons.pencil,
-                  label: Text(l10n.courseEdit),
-                  onPressed: () async {
-                    final container = ProviderScope.containerOf(context, listen: false);
-                    final api = container.read(apiClientProvider);
-                    final writes = api.writes;
-                    await showCourseFormDialog(context, existing: course);
-                    // Cancelled: nothing was sent, nothing to read.
-                    if (api.writes == writes) return;
-                    // Saved or conflicted: either way show the server's current version.
-                    container
-                      ..invalidate(courseProvider(course.id))
-                      ..invalidate(coursesProvider);
-                  },
-                ),
-            ],
-          ),
           Text(course.title, style: theme.textTheme.titleLarge),
           if (course.dates.text(l10n) case final dates?)
             Text(dates, key: const ValueKey('course-dates'), style: theme.textTheme.bodyMedium),

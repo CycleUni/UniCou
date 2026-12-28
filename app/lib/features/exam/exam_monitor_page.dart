@@ -16,6 +16,8 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
+import '../../shared/widgets/stat_tiles.dart';
 import '../activities/activity_page_nav.dart';
 import '../courses/courses_repository.dart' show courseZoneProvider;
 import 'exam_monitor.dart';
@@ -397,7 +399,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     final compact = WindowSize.of(context).isCompact;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1100),
+        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           key: const ValueKey('exam-monitor-panel'),
           padding: const EdgeInsets.all(16),
@@ -422,8 +424,8 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                 style: theme.textTheme.bodyMedium,
               ),
             ],
-            const SizedBox(height: 12),
-            _Stats(summary: v.summary, compact: compact),
+            const SizedBox(height: 24),
+            _Stats(summary: v.summary),
             if (open && awayNow.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(
@@ -440,7 +442,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                 ],
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             USegmented<_Tab>(
               key: const ValueKey('exam-monitor-tabs'),
               expand: compact,
@@ -491,9 +493,13 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
               if (missing)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(l10n.examMonitorDataHelp, key: const ValueKey('exam-monitor-data-help'), style: theme.textTheme.bodyMedium),
+                  child: UHelpText(
+                    l10n.examMonitorDataHelp,
+                    key: const ValueKey('exam-monitor-data-help'),
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               if (shown.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
@@ -628,36 +634,30 @@ String _name(MonitorStudent s) => [if (s.seatNo != null) '${s.seatNo}', s.displa
 
 /// The five counts: roster, not entered, entered, suspicious, submitted.
 class _Stats extends StatelessWidget {
-  const _Stats({required this.summary, required this.compact});
+  const _Stats({required this.summary});
   final MonitorSummary summary;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = context.appColors;
-    Widget tile(String key, String label, int n, {bool danger = false}) => SizedBox(
-      width: compact ? 104 : 150,
-      child: UObjectCard(
-        key: ValueKey('exam-monitor-stat-$key'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              '$n',
-              key: ValueKey('exam-monitor-stat-$key-n'),
-              style: theme.textTheme.headlineSmall?.numerals.copyWith(color: danger && n > 0 ? c.danger : null),
-            ),
-          ],
-        ),
+    Widget tile(String key, String label, int n, {bool danger = false}) => UObjectCard(
+      key: ValueKey('exam-monitor-stat-$key'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            '$n',
+            key: ValueKey('exam-monitor-stat-$key-n'),
+            style: theme.textTheme.headlineSmall?.numerals.copyWith(color: danger && n > 0 ? c.danger : null),
+          ),
+        ],
       ),
     );
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return StatTiles(
       children: [
         tile('roster', l10n.examMonitorStatRoster, summary.roster),
         tile('not-entered', l10n.examMonitorStatNotEntered, summary.notEntered),

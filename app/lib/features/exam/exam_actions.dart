@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../live/activity_actions.dart';
 import '../seb/seb_settings_button.dart';
 import 'exam_monitor_page.dart';
@@ -26,71 +27,8 @@ Future<void> showExamScoresExport(BuildContext context, WidgetRef ref, {required
   );
 }
 
-/// Staff buttons of a settled exam: grading (T-EXAM-05), statistics (T-EXAM-06), the proctoring log
-/// (T-EXAM-09; only when proctoring is on, T-EXAM-11) and the score export.
-List<Widget> examStaffActions(
-  BuildContext context,
-  WidgetRef ref, {
-  required String courseId,
-  required String activityId,
-  bool monitor = false,
-  bool includeGrading = true,
-  VoidCallback? onBeforeNavigate,
-}) {
-  final l10n = AppLocalizations.of(context);
-  Future<Object?> go(String location) {
-    onBeforeNavigate?.call();
-    return context.push(location);
-  }
-
-  return [
-    if (includeGrading)
-      UButton(
-        key: const ValueKey('exam-grading'),
-        onPressed: () => go('/courses/$courseId/activities/$activityId/grading'),
-        icon: AppIcons.messageSquareQuote,
-        label: Text(l10n.gradingTitle),
-      ),
-    UButton.secondary(
-      key: const ValueKey('exam-stats'),
-      onPressed: () => go('/courses/$courseId/activities/$activityId/exam-stats'),
-      icon: AppIcons.trophy,
-      label: Text(l10n.examStatsTitle),
-    ),
-    if (monitor)
-      UButton.secondary(
-        key: const ValueKey('exam-monitor'),
-        onPressed: () => go('/courses/$courseId/activities/$activityId/monitor'),
-        icon: AppIcons.eye,
-        label: Text(l10n.examMonitorTitle),
-      ),
-    examWindowsButton(context, courseId: courseId, activityId: activityId, onBeforeNavigate: onBeforeNavigate),
-    UButton.secondary(
-      key: const ValueKey('exam-export'),
-      onPressed: () {
-        onBeforeNavigate?.call();
-        return showExamScoresExport(context, ref, courseId: courseId, activityId: activityId);
-      },
-      icon: AppIcons.download,
-      label: Text(l10n.examExportScores),
-    ),
-  ];
-}
-
-/// T-EXAM-14 individual windows: the windows page of an exam.
-Widget examWindowsButton(BuildContext context, {required String courseId, required String activityId, VoidCallback? onBeforeNavigate}) =>
-    UButton.secondary(
-      key: const ValueKey('exam-windows'),
-      onPressed: () {
-        onBeforeNavigate?.call();
-        unawaited(context.push('/courses/$courseId/activities/$activityId/windows'));
-      },
-      icon: AppIcons.timer,
-      label: Text(AppLocalizations.of(context).examWindowsTitle),
-    );
-
-/// Console line of a played exam: papers handed in (`exam.submitted`), the proctoring summary while it is
-/// being written (T-EXAM-09; only when on, T-EXAM-11) and, once settled, the staff actions.
+/// An exam in the console: papers handed in (`exam.submitted`), the proctoring summary while it is being written
+/// (T-EXAM-09; only when on, T-EXAM-11), and the group of exam pages (grading and statistics once it is settled).
 class ExamConsoleBar extends ConsumerWidget {
   const ExamConsoleBar({
     super.key,
@@ -125,36 +63,70 @@ class ExamConsoleBar extends ConsumerWidget {
     final n = submittedCount;
     // T-EXAM-11: the proctoring entry points only when it is on for this exam.
     final monitor = ref.watch(examMonitorProvider((courseId: courseId, activityId: activityId))).value?.enabled ?? false;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (showSubmittedCount && n != null)
-            Text(
-              rosterCount == null ? l10n.examSubmittedCount(n) : l10n.examSubmittedOf(n, rosterCount!),
-              key: const ValueKey('exam-submitted-count'),
-              style: Theme.of(context).textTheme.titleMedium,
+    final page = '/courses/$courseId/activities/$activityId';
+    final closed = phase == 'closed';
+    void go(String location) {
+      onBeforeNavigate?.call();
+      unawaited(context.push(location));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (showSubmittedCount && n != null)
+              Text(
+                rosterCount == null ? l10n.examSubmittedCount(n) : l10n.examSubmittedOf(n, rosterCount!),
+                key: const ValueKey('exam-submitted-count'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            if (phase == 'open' && monitor) ExamMonitorSummary(courseId: courseId, activityId: activityId),
+            ExamWindowsConsoleSummary(courseId: courseId, activityId: activityId),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ActionGroup(
+          label: l10n.groupExam,
+          children: [
+            if (closed) ...[
+              // T-EXAM-05, T-EXAM-06.
+              if (showGrading)
+                UButton(
+                  key: const ValueKey('exam-grading'),
+                  onPressed: () => go('$page/grading'),
+                  icon: AppIcons.messageSquareQuote,
+                  label: Text(l10n.gradingTitle),
+                ),
+              UButton.secondary(
+                key: const ValueKey('exam-stats'),
+                onPressed: () => go('$page/exam-stats'),
+                icon: AppIcons.trophy,
+                label: Text(l10n.examStatsTitle),
+              ),
+              // T-EXAM-09; only when proctoring is on (T-EXAM-11).
+              if (monitor)
+                UButton.secondary(
+                  key: const ValueKey('exam-monitor'),
+                  onPressed: () => go('$page/monitor'),
+                  icon: AppIcons.eye,
+                  label: Text(l10n.examMonitorTitle),
+                ),
+            ],
+            // T-EXAM-14: individual time in any phase (set before, extend during, make-ups after).
+            UButton.secondary(
+              key: const ValueKey('exam-windows'),
+              onPressed: () => go('$page/windows'),
+              icon: AppIcons.timer,
+              label: Text(l10n.examWindowsTitle),
             ),
-          SebSettingsButton(courseId: courseId, activityId: activityId),
-          if (phase == 'closed')
-            ...examStaffActions(
-              context,
-              ref,
-              courseId: courseId,
-              activityId: activityId,
-              monitor: monitor,
-              includeGrading: showGrading,
-              onBeforeNavigate: onBeforeNavigate,
-            ),
-          if (phase == 'open' && monitor) ExamMonitorSummary(courseId: courseId, activityId: activityId),
-          // T-EXAM-14: individual time in any phase (set before, extend during, make-ups after).
-          if (phase != 'closed') examWindowsButton(context, courseId: courseId, activityId: activityId, onBeforeNavigate: onBeforeNavigate),
-          ExamWindowsConsoleSummary(courseId: courseId, activityId: activityId),
-        ],
-      ),
+            SebSettingsButton(courseId: courseId, activityId: activityId),
+          ],
+        ),
+      ],
     );
   }
 }

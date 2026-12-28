@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 
 import '../core/realtime/live_connection.dart';
 import 'demo_english.dart';
+import 'demo_exams.dart';
 import 'demo_fixtures.dart';
 import 'demo_world.dart';
 
@@ -14,9 +15,16 @@ import 'demo_world.dart';
 /// people, demo_fixtures.dart; in English through demo_english.dart), fills in the rest of the App (demo_world.dart)
 /// and delegates live class state to [DemoWorld.liveDesk]. Nothing leaves the page; a reload starts over.
 class DemoBackend {
-  DemoBackend({Random? random, DateTime Function()? clock, this.english = false, this.student = false})
-    : _random = random ?? Random(),
-      _clock = clock ?? DateTime.now {
+  DemoBackend({
+    Random? random,
+    DateTime Function()? clock,
+    this.english = false,
+    this.student = false,
+    Uri? page,
+    bool inSeb = false,
+    bool inTakeATest = false,
+  }) : _random = random ?? Random(),
+       _clock = clock ?? DateTime.now {
     final data = jsonDecode(demoFixturesJson) as Map<String, dynamic>;
     _shift = _now() - (data['recorded_at'] as num).toInt();
     _routes = (data['routes'] as Map<String, dynamic>).map((k, v) => MapEntry(k, _shifted(v)));
@@ -24,7 +32,17 @@ class DemoBackend {
       for (final r in _list(_route('GET /attendance/$recordedSheetId/records?limit=100')?['results']))
         {'user_id': r['user_id'], 'display_name': r['display_name'], 'student_no': r['student_no'], 'seat_no': r['seat_no']},
     ];
-    world = DemoWorld(en: english, student: student, now: _now, recorded: _recorded, roster: _roster, random: _random)..push = _pushTo;
+    world = DemoWorld(
+      en: english,
+      student: student,
+      page: page ?? Uri.parse('https://demo.invalid/demo/'),
+      inSeb: inSeb,
+      inTakeATest: inTakeATest,
+      now: _now,
+      recorded: _recorded,
+      roster: _roster,
+      random: _random,
+    )..push = _pushTo;
     world.liveDesk.projectorScreens = _projectorScreens;
   }
 
@@ -38,7 +56,7 @@ class DemoBackend {
   /// Reads nobody planned for: the App shows them as "not in the demo", and the tests fail on them.
   final unhandled = <String>[];
 
-  static const courseId = '01a28bda-6bdf-7366-b486-75cb911f5b38';
+  static const courseId = demoCourseId;
   static const questionId = '01a28c36-3d6a-709e-9665-37141b9f390f';
   static const examId = '01a28bef-33bb-759e-929c-4b9f9fd7b804';
   static const recordedSheetId = '01a28c35-8dc1-722f-9838-e0fcba46aaa4';
@@ -187,9 +205,10 @@ class DemoAdapter implements HttpClientAdapter {
             'content_type': options.contentType,
           }
         : options.data;
-    final (status, body) = at < 0 && path.startsWith('/templates/')
-        ? await _static(path)
+    var (status, body) = at < 0 && (path.startsWith('/templates/') || path.startsWith('/seb/'))
+        ? await _static(path.substring(1))
         : await backend.handle(options.method, path, options.uri.query, data);
+    if (body is DemoFile) (status, body) = await _static(body.path);
     if (body is Uint8List || body is List<int>) return ResponseBody.fromBytes(body! as List<int>, status);
     return ResponseBody.fromString(
       body is String ? body : jsonEncode(body),
@@ -200,9 +219,10 @@ class DemoAdapter implements HttpClientAdapter {
     );
   }
 
-  /// The site's question templates, which the demo carries as its own static files (tool/build_demo.sh).
+  /// The site's question templates and the SEB settings files, which the demo carries as its own static files
+  /// (tool/build_demo.sh, tool/gen_demo_seb.dart).
   Future<(int, Object?)> _static(String path) async {
-    final bytes = await staticFile?.call(path.substring(1));
+    final bytes = await staticFile?.call(path);
     return bytes == null ? (404, DemoBackend._error('client.errDemoNoData')) : (200, bytes);
   }
 
