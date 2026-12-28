@@ -172,13 +172,13 @@ void main() {
       await tester.pumpAndSettle();
       await tapKey(tester, 'media-p1');
       expect(find.byType(InteractiveViewer), findsOneWidget);
-      await tester.tapAt(const Offset(5, 5));
+      await tapKey(tester, 'media-viewer-close');
       await tester.pumpAndSettle();
       // A tap on an option's picture enlarges it without ticking the option, before and after answering.
       Future<void> enlarge() async {
         await tapKey(tester, 'media-p2');
         expect(find.byType(InteractiveViewer), findsOneWidget);
-        await tester.tapAt(const Offset(5, 5));
+        await tapKey(tester, 'media-viewer-close');
         await tester.pumpAndSettle();
       }
 

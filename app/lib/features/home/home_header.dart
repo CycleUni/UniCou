@@ -11,15 +11,15 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../notifications/notification_bell.dart';
 import '../scan/scan_page.dart';
+import '../study/study_home_card.dart';
 import 'home_labels.dart';
 import 'home_models.dart';
 
-/// Top of the home page, two lines (D20): the logo, the date and the time-of-day greeting share
-/// the small first line on the left, with the notification bell, the scan button and the account button pinned to the
-/// right end on phone and desktop alike — and the big "Today" title carries the one-line summary of the day
-/// beside it (left out when there is nothing to count), so what is open now reaches the first
-/// screen on a phone. Announced as the page title
-/// for screen readers.
+/// Top of the home page, two lines (D20): the logo, the date and the time-of-day greeting share the small first line on the
+/// left, with the notification bell, the scan button and the account button pinned to the right end on phone and desktop
+/// alike — and the big "Today" title carries the one-line summary of the day beside it (left out when there is nothing to
+/// count) and the arrow of the review card at its end, so what is open now reaches the first screen on a phone. Announced as
+/// the page title for screen readers.
 class HomeHeader extends ConsumerWidget {
   const HomeHeader({super.key, required this.summary});
   final HomeSummary summary;
@@ -107,18 +107,25 @@ class HomeHeader extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 2),
-          Wrap(
-            spacing: 12,
-            runSpacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
             children: [
-              Text(l10n.homeHeadline, style: theme.textTheme.displaySmall),
-              if (homeSummaryLine(l10n, summary) case final line when line.isNotEmpty)
-                Text(
-                  line,
-                  key: const ValueKey('home-summary'),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(l10n.homeHeadline, style: theme.textTheme.displaySmall),
+                    if (homeSummaryLine(l10n, summary) case final line when line.isNotEmpty)
+                      Text(
+                        line,
+                        key: const ValueKey('home-summary'),
+                        style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+                      ),
+                  ],
                 ),
+              ),
+              const StudyFoldButton(),
             ],
           ),
           const SizedBox(height: 10),

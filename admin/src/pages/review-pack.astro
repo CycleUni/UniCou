@@ -10,10 +10,8 @@ import Layout from '../layouts/Layout.astro';
     <li>個資委託處理條款範本（待法務審閱）、30 分鐘 POC 驗收清單</li>
   </ul>
   <p class="muted">這份文件不是認證、稽核報告或法律意見；標示「待填」的欄位請在交給學校前補齊。</p>
-  <div class="filters">
-    <label class="f" id="audit-field" hidden><input type="checkbox" id="include-audit" /> 附上稽核紀錄（CSV，不含 IP）</label>
-    <button class="btn primary" type="button" id="download">下載審查包</button>
-  </div>
+  <label class="row" id="audit-field" hidden><input type="checkbox" id="include-audit" /> 附上稽核紀錄（CSV，不含 IP）</label>
+  <button class="btn primary mt-12" type="button" id="download">下載審查包</button>
 </Layout>
 
 <script>

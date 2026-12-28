@@ -47,7 +47,14 @@ class ActivityOption {
 
 /// `single` / `multi` / `text` / `image` (T-QST-02～04, T-QST-08).
 /// Whether [title] says nothing [prompt] does not: the server names an untitled question after the start of its prompt.
-bool titleRepeatsPrompt(String title, String prompt) => title.trim().isNotEmpty && prompt.trim().startsWith(title.trim());
+/// In the name of a numeric question a "?" stands for each value (`{{c}}`, or the number this student got).
+bool titleRepeatsPrompt(String title, String prompt) {
+  final t = title.trim();
+  if (t.isEmpty) return false;
+  if (prompt.trim().startsWith(t)) return true;
+  return t.contains('?') &&
+      RegExp(t.split('?').map(RegExp.escape).join(r'(?:\?|\{\{\s*\w+\s*\}\}|-?\d+(?:\.\d+)?)')).matchAsPrefix(prompt.trim()) != null;
+}
 
 class ActivityItem {
   const ActivityItem({
@@ -163,6 +170,9 @@ class ActivityItem {
   /// Has a right answer to show to the class (choices, a spot, a number, an order).
   bool get canReveal => isChoice || isHotspot || isNumeric || isOrdering;
   bool get hasKey => options.any((o) => o.isCorrect == true);
+
+  /// Has a key that a results screen marks before answering ends (an ordering's is read afterwards).
+  bool get keyed => hasKey || isNumeric || (hotspot?.regions.isNotEmpty ?? false);
 
   /// Answered with `{file_id, note?}`.
   bool get isImage => type == 'image' || (type == 'text' && requireImage);

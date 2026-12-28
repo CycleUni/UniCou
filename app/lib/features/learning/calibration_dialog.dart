@@ -87,7 +87,7 @@ class CalibrationView extends StatelessWidget {
                 child: UObjectRow(
                   key: ValueKey('overconfident-$i'),
                   threeLine: true,
-                  title: Text(o.concepts.isEmpty ? o.title : o.concepts.join('、')),
+                  title: Text(o.concepts.isEmpty ? o.title : o.concepts.join(l10n.listSeparator)),
                   subtitle: Text('${l10n.learnSureWrongShare((o.share * 100).round())} · ${o.prompt.isEmpty ? o.title : o.prompt}'),
                 ),
               ),

@@ -93,7 +93,7 @@ class LoopbackTrip {
       ..contentType = ContentType.html;
     response.persistentConnection = false;
     response.statusCode = ours ? HttpStatus.ok : HttpStatus.notFound;
-    if (ours) response.add(utf8.encode(_page));
+    if (ours) response.add(utf8.encode(_page(chinese: (request.headers.value('accept-language') ?? 'zh').toLowerCase().startsWith('zh'))));
     try {
       await response.close();
     } on Object {
@@ -102,10 +102,11 @@ class LoopbackTrip {
     if (ours) _finish(query);
   }
 
-  static const _page =
-      '<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>UniCou</title>'
+  /// In the browser's own language: this page is outside the app and does not know the app's.
+  static String _page({required bool chinese}) =>
+      '<!doctype html><html lang="${chinese ? 'zh-Hant-TW' : 'en'}"><head><meta charset="utf-8"><title>UniCou</title>'
       '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"></head>'
       '<body style="font-family:system-ui,sans-serif;text-align:center;padding:20vh 24px 0">'
-      '<p style="font-size:20px">請回到 UniCou App，這個頁面可以關閉了。</p>'
-      '<p lang="en">Return to the UniCou app. You can close this page.</p></body></html>';
+      '<p style="font-size:20px">${chinese ? '請回到 UniCou App，這個頁面可以關閉了。' : 'Return to the UniCou app. You can close this page.'}</p>'
+      '</body></html>';
 }

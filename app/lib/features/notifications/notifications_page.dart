@@ -155,7 +155,6 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         UButton.quiet(
           key: const ValueKey('notifications-mark-all-read'),
           compact: true,
-          icon: AppIcons.checkCheck,
           label: Text(l10n.notificationsMarkAllRead),
           onPressed: _markingAll || !(hasUnread || anyUnreadLoaded) ? null : _markAllRead,
         ),

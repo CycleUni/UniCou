@@ -140,36 +140,30 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (zone.differs(_openMs))
-              Text(
-                l10n.zoneCourseTime(zone.courseTime(l10n, _openMs)),
-                key: const ValueKey('course-zone-note'),
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
             const SizedBox(height: 8),
-            Row(
+            UFitRow(
               children: [
-                Expanded(
-                  child: UButton.secondary(
-                    key: const ValueKey('schedule-date'),
-                    expand: true,
-                    onPressed: _busy ? null : _pickDate,
-                    icon: AppIcons.calendar,
-                    label: Text(zone.date(_openMs)),
-                  ),
+                UButton.secondary(
+                  key: const ValueKey('schedule-date'),
+                  expand: true,
+                  onPressed: _busy ? null : _pickDate,
+                  icon: AppIcons.calendar,
+                  label: Text(zone.date(_openMs)),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: UButton.secondary(
-                    key: const ValueKey('schedule-time'),
-                    expand: true,
-                    onPressed: _busy ? null : _pickTime,
-                    icon: AppIcons.clock,
-                    label: Text(zone.clock(_openMs)),
-                  ),
+                UButton.secondary(
+                  key: const ValueKey('schedule-time'),
+                  expand: true,
+                  onPressed: _busy ? null : _pickTime,
+                  icon: AppIcons.clock,
+                  label: Text(zone.clock(_openMs)),
                 ),
               ],
             ),
+            if (zone.note(l10n, _openMs) case final note?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(note, key: const ValueKey('course-zone-note'), style: Theme.of(context).textTheme.bodySmall),
+              ),
             const SizedBox(height: 16),
             DurationField(
               id: 'schedule-duration',

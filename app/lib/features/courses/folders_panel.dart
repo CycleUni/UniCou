@@ -62,97 +62,96 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
     }
   });
 
+  Future<void> _rename(AppLocalizations l10n, Folder folder) async {
+    final name = await _askName(l10n.rename, initial: folder.name);
+    if (name == null || name.isEmpty || name == folder.name) return;
+    await _run(() => _repo.updateFolder(folder.id, name: name));
+  }
+
+  Future<void> _delete(AppLocalizations l10n, Folder folder) async {
+    if (!await confirm(
+      context,
+      title: l10n.folderDelete,
+      message: l10n.folderDeleteConfirm(folder.name),
+      confirmLabel: l10n.delete,
+      destructive: true,
+    )) {
+      return;
+    }
+    await _run(() => _repo.deleteFolder(folder.id));
+  }
+
+  /// Order, name and removal of a chapter: a button each, one menu in a narrow card (four buttons left the name no room).
+  Widget _actions(AppLocalizations l10n, List<Folder> all, int i, {required bool narrow}) {
+    final actions = <(String, IconData, VoidCallback?)>[
+      (l10n.moveUp, AppIcons.arrowUp, i == 0 ? null : () => _move(all, i, i - 1)),
+      (l10n.moveDown, AppIcons.arrowDown, i == all.length - 1 ? null : () => _move(all, i, i + 1)),
+      (l10n.rename, AppIcons.pencil, () => _rename(l10n, all[i])),
+      (l10n.delete, AppIcons.trash2, () => _delete(l10n, all[i])),
+    ];
+    if (narrow) {
+      return UMenuButton<int>(
+        key: ValueKey('folder-menu-${all[i].id}'),
+        items: [
+          for (final (n, (label, icon, run)) in actions.indexed)
+            UMenuItem(value: n, label: label, icon: icon, enabled: !_busy && run != null, destructive: n == 3),
+        ],
+        onSelected: (n) => actions[n].$3?.call(),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [for (final (label, icon, run) in actions) UIconButton(tooltip: label, icon: icon, onPressed: _busy ? null : run)],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final folders = ref.watch(foldersProvider(widget.courseId));
-    return UCard(
+    return UHeadedCard(
       key: const ValueKey('folders-panel'),
-      padding: const EdgeInsets.all(16),
+      title: l10n.foldersTitle,
+      actions: [
+        UButton.quiet(
+          key: const ValueKey('add-folder'),
+          icon: AppIcons.folderPlus,
+          label: Text(l10n.folderAdd),
+          onPressed: _busy
+              ? null
+              : () async {
+                  final name = await _askName(l10n.folderAdd);
+                  if (name == null || name.isEmpty) return;
+                  final count = folders.value?.length ?? 0;
+                  await _run(() async {
+                    await _repo.createFolder(widget.courseId, name: name, sort: count * 10, idempotencyKey: _createKey.value);
+                    _createKey.rotate();
+                  });
+                },
+        ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(l10n.foldersTitle, style: Theme.of(context).textTheme.titleMedium)),
-              UButton.quiet(
-                key: const ValueKey('add-folder'),
-                icon: AppIcons.folderPlus,
-                label: Text(l10n.folderAdd),
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        final name = await _askName(l10n.folderAdd);
-                        if (name == null || name.isEmpty) return;
-                        final count = folders.value?.length ?? 0;
-                        await _run(() async {
-                          await _repo.createFolder(widget.courseId, name: name, sort: count * 10, idempotencyKey: _createKey.value);
-                          _createKey.rotate();
-                        });
-                      },
-              ),
-            ],
-          ),
           // Keep showing the previous list while a refresh after an edit is in flight.
           switch ((folders.value, folders.error)) {
             (final List<Folder> value, _) when value.isEmpty => Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(l10n.foldersEmpty, key: const ValueKey('folders-empty'), textAlign: TextAlign.center),
             ),
-            (final List<Folder> value, _) => Column(
-              children: [
-                for (var i = 0; i < value.length; i++)
-                  URow(
-                    key: ValueKey('folder-${value[i].id}'),
-                    padding: EdgeInsets.zero,
-                    leading: const Icon(AppIcons.folder),
-                    title: Text(value[i].name),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        UIconButton(
-                          tooltip: l10n.moveUp,
-                          icon: AppIcons.arrowUp,
-                          onPressed: _busy || i == 0 ? null : () => _move(value, i, i - 1),
-                        ),
-                        UIconButton(
-                          tooltip: l10n.moveDown,
-                          icon: AppIcons.arrowDown,
-                          onPressed: _busy || i == value.length - 1 ? null : () => _move(value, i, i + 1),
-                        ),
-                        UIconButton(
-                          tooltip: l10n.rename,
-                          icon: AppIcons.pencil,
-                          onPressed: _busy
-                              ? null
-                              : () async {
-                                  final name = await _askName(l10n.rename, initial: value[i].name);
-                                  if (name == null || name.isEmpty || name == value[i].name) return;
-                                  await _run(() => _repo.updateFolder(value[i].id, name: name));
-                                },
-                        ),
-                        UIconButton(
-                          tooltip: l10n.delete,
-                          icon: AppIcons.trash2,
-                          onPressed: _busy
-                              ? null
-                              : () async {
-                                  if (!await confirm(
-                                    context,
-                                    title: l10n.folderDelete,
-                                    message: l10n.folderDeleteConfirm(value[i].name),
-                                    confirmLabel: l10n.delete,
-                                    destructive: true,
-                                  )) {
-                                    return;
-                                  }
-                                  await _run(() => _repo.deleteFolder(value[i].id));
-                                },
-                        ),
-                      ],
+            (final List<Folder> value, _) => LayoutBuilder(
+              builder: (context, box) => Column(
+                children: [
+                  for (var i = 0; i < value.length; i++)
+                    URow(
+                      key: ValueKey('folder-${value[i].id}'),
+                      padding: EdgeInsets.zero,
+                      leading: const Icon(AppIcons.folder),
+                      title: Text(value[i].name),
+                      trailing: _actions(l10n, value, i, narrow: box.maxWidth < 440),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
             (_, final Object error) => ErrorView(
               error: error,

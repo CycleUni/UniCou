@@ -7,8 +7,7 @@
 //   - a key is missing, or present without a key in the template;
 //   - the value is identical to the Chinese one (the usual way a string is "translated" by copying it), unless the key
 //     is in [sameAsTemplate] (brand names, formats and placeholders-only strings that are the same in every language);
-//   - the value still contains Chinese characters, unless the key is in [mayQuoteChinese] (strings that show a Chinese
-//     example or a language's own name on purpose);
+//   - the value still contains Chinese characters, unless the key is in [mayQuoteChinese] (a language's own name);
 //   - it uses other placeholders than the template ({name} and plural / select arguments at the top level).
 import 'dart:convert';
 import 'dart:io';
@@ -47,16 +46,8 @@ const sameAsTemplate = {
   'homeDueDate',
 };
 
-/// May quote Chinese in another language: the language's own name, or an example of what to type.
-const mayQuoteChinese = {
-  'languageZhTw',
-  'importIntro',
-  'importIntroCsv',
-  'importReportHint',
-  'qimpIntro',
-  'importGroupNote',
-  'qimpZuvioHint',
-};
+/// May contain Chinese in another language: only the language's own name.
+const mayQuoteChinese = {'languageZhTw'};
 
 final _cjk = RegExp(r'[\u3400-\u4dbf\u4e00-\u9fff]');
 

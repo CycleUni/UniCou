@@ -497,17 +497,25 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                     child: UTappable(
                       key: const ValueKey('feedback-expand'),
                       onTap: () => setState(() => _expanded = !_expanded),
-                      builder: (context, _) => Row(
-                        children: [
-                          Expanded(child: FeedbackShareBar(feedback: f)),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.feedbackResponders(f.responders),
-                            key: const ValueKey('feedback-responders'),
-                            style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                          ),
-                        ],
-                      ),
+                      builder: (context, _) {
+                        final count = Text(
+                          l10n.feedbackResponders(f.responders),
+                          key: const ValueKey('feedback-responders'),
+                          style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                        );
+                        return LayoutBuilder(
+                          // A phone has little room: the count alone, or neither (the shares below say the same).
+                          builder: (context, box) => box.maxWidth < 64
+                              ? _IfFits(child: count)
+                              : Row(
+                                  children: [
+                                    Expanded(child: FeedbackShareBar(feedback: f)),
+                                    const SizedBox(width: 8),
+                                    count,
+                                  ],
+                                ),
+                        );
+                      },
                     ),
                   ),
                 ] else
@@ -676,4 +684,25 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
       ),
     );
   }
+}
+
+/// Its child at full size, or nothing where that is too wide.
+class _IfFits extends StatelessWidget {
+  const _IfFits({required this.child});
+
+  final Text child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final painter = TextPainter(
+        text: TextSpan(text: child.data, style: DefaultTextStyle.of(context).style.merge(child.style)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final fits = painter.width <= box.maxWidth;
+      painter.dispose();
+      return fits ? child : const SizedBox.shrink();
+    },
+  );
 }

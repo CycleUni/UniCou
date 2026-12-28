@@ -1028,6 +1028,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final askReason = (live?.reason ?? false) && !isSet && !group && items.first.isChoice;
     final online = ref.watch(onlineProvider).value ?? true;
     final pending = ref.watch(outboxProvider.select((m) => m[_aid]?.pending ?? false));
+    final sending = ref.watch(outboxProvider.select((m) => m[_aid]?.onItsWay ?? false)) || _busy;
     final statsMap = live?.stats;
     final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
     final ready = isSet
@@ -1220,15 +1221,17 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   alignment: Alignment.center,
                   child: SubmitButton(
                     key: const ValueKey('submit-answer'),
-                    // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
-                    label: pending
+                    // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+                    label: sending
+                        ? l10n.outboxSending
+                        : pending
                         ? l10n.outboxRetryNow
                         : revote
                         ? l10n.learnSubmitSecond
                         : _editing
                         ? l10n.liveSubmitRevision
                         : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
-                    busy: _busy,
+                    busy: sending,
                     // Offline still presses (D1): the answer goes into the outbox and out when the connection returns.
                     onPressed: pending
                         ? () => unawaited(_outbox.flush())

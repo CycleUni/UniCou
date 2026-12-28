@@ -164,7 +164,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(l10n.gbIntro),
+              UHelpText(l10n.gbIntro),
               const SizedBox(height: 12),
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -191,7 +191,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
   }
 
   List<Widget> _mappingInputs(AppLocalizations l10n, GradebookLook look) {
-    final columns = [for (final c in look.columns) USelectOption(c, look.columnLabel(c, _header))];
+    final columns = [for (final c in look.columns) USelectOption(c, look.columnLabel(l10n, c, _header))];
     return [
       const SizedBox(height: 16),
       if (look.sheets.length > 1)
@@ -220,7 +220,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
         value: _idColumn,
         onChanged: _busy ? null : (v) => _change(() => _idColumn = v),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 24),
       Text(l10n.gbFills, style: Theme.of(context).textTheme.titleMedium),
       for (var i = 0; i < _fills.length; i++)
         Row(
@@ -275,7 +275,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
     final theme = Theme.of(context);
     String who(String? no, String? name) => [?no, ?name].join(' · ');
     return [
-      const SizedBox(height: 20),
+      const SizedBox(height: 24),
       Text(l10n.gbReport, style: theme.textTheme.titleMedium),
       Text(l10n.gbSummary(r.studentsInFile, r.changes.length, r.issues.length), key: const ValueKey('gb-summary')),
       for (final type in _issueOrder)
@@ -295,7 +295,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
                       [
                         if (i.row != null) i.column == null ? l10n.gbRow(i.row!) : l10n.gbCellAt('${i.column}${i.row}'),
                         if (i.value != null) '${i.value}',
-                        if (i.items.isNotEmpty) i.items.join('、'),
+                        if (i.items.isNotEmpty) i.items.join(l10n.listSeparator),
                       ].join(' · '),
                     ),
                   ),
@@ -313,7 +313,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
                 URow(
                   dense: true,
                   title: Text(who(c.studentNo, c.name)),
-                  subtitle: Text('${c.column}${c.row}：${c.before.isEmpty ? l10n.gbEmptyCell : c.before} → ${c.after}'),
+                  subtitle: Text(l10n.labelColon('${c.column}${c.row}', '${c.before.isEmpty ? l10n.gbEmptyCell : c.before} → ${c.after}')),
                 ),
             ],
           ),

@@ -24,6 +24,7 @@ import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -103,7 +104,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     final attendanceOpen = live.openAttendance?.isOpen ?? false;
     final archived = ref.watch(courseArchivedProvider(courseId));
     // The strips above the console. Start-attendance and the projector remote share one
-    // right-aligned row (a Wrap, so narrow widths and large text wrap instead of overflowing);
+    // row (a Wrap, so narrow widths and large text wrap instead of overflowing);
     // a running attendance sheet is a full-width banner and keeps its own row above the remote.
     final stripRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
@@ -114,7 +115,6 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: Wrap(
-            alignment: WrapAlignment.end,
             spacing: 8,
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -432,27 +432,24 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                           ),
                         ),
                         if (!archived)
-                          UIconButton(
+                          UButton.quiet(
                             key: const ValueKey('draw-open'),
-                            tooltip: l10n.drawTitle,
                             onPressed: () => showDrawDialog(context, ref, widget.courseId),
                             icon: AppIcons.dices,
+                            label: Text(l10n.drawTitle),
                           ),
                       ],
                     ),
                   ),
                   if (!archived)
-                    Padding(
+                    ActionBar(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                       // D21: the one primary action while nothing is playing; ready questions keep their row play buttons.
-                      child: UWidePrimary(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: UButton(
-                          key: const ValueKey('quick-question'),
-                          onPressed: _busy == 'quick' ? null : _quick,
-                          icon: AppIcons.zap,
-                          label: Text(l10n.liveQuickTitle),
-                        ),
+                      primary: UButton(
+                        key: const ValueKey('quick-question'),
+                        onPressed: _busy == 'quick' ? null : _quick,
+                        icon: AppIcons.zap,
+                        label: Text(l10n.liveQuickTitle),
                       ),
                     ),
                   if (_error != null)
@@ -568,8 +565,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   /// Sets and exams: the item shown alone, `null` = every item (SDD §22.25).
   int? _itemIndex;
 
-  /// Presentation-only toggle while an exam is open: hides correct marks/key by default (mirrored screen).
-  bool _showExamKey = false;
+  /// On this screen only: the key, who is right and how many, asked for while answering is open. Hidden otherwise until it
+  /// ends or the key is published, as the screen may be mirrored to the class.
+  bool _showKey = false;
 
   /// Signals the compact "more" sheet to rebuild when local console state changes.
   final _sheetTick = ValueNotifier<int>(0);
@@ -610,7 +608,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   void didUpdateWidget(ActivityConsole oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.activityId != widget.activityId) {
-      _showExamKey = false;
+      _showKey = false;
       _closeSheet();
     }
   }
@@ -652,7 +650,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       final next = results[0] as Activity?;
       final reopened =
           next != null &&
-          next.isExam &&
           next.status == 'open' &&
           (_activity?.id != next.id || _activity?.status != 'open' || _activity?.runNo != next.runNo);
       _update(() {
@@ -660,7 +657,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _stats = results[1] as ActivityStats?;
         _anonymous = _activity!.anonymous;
         _loadError = null;
-        if (reopened) _showExamKey = false;
+        if (reopened) _showKey = false;
       });
       // Opened or reset while this was being read: read the new run.
       final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
@@ -735,7 +732,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             runNo: next.runNo,
           );
         }
-        if (reopening) _showExamKey = false;
+        if (reopening) _showKey = false;
       });
     }
     if (prev != null && prev.phase != next.phase) {
@@ -771,7 +768,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       if (!mounted || a == null) return;
       final nextStatus = s['phase'] as String? ?? s['status'] as String?;
       _update(() {
-        if (a.isExam && nextStatus == 'open' && a.status != 'open') _showExamKey = false;
+        if (nextStatus == 'open' && a.status != 'open') _showKey = false;
         _activity = a.copyWith(
           status: nextStatus,
           revealed: s['revealed'] as bool?,
@@ -934,157 +931,204 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   /// An exam whose time counts from each student's own start.
   bool get _personal => (_activity?.isExam ?? false) && (_activity!.exam?.isPersonal ?? false);
 
-  Widget _actions(
+  List<Widget> _controls(
     AppLocalizations l10n,
     Activity a, {
     required String phase,
     required bool open,
     required bool timed,
     required bool settling,
-    bool compactSheet = false,
-    VoidCallback? onDismissSheet,
+    required bool canReveal,
+    required bool quickChoice,
+    required ActivityItem? item,
+    required int? submitted,
+    required int? roster,
+    VoidCallback? closeSheet,
   }) {
+    final inSheet = closeSheet != null;
+    VoidCallback leaving(VoidCallback run) => () {
+      closeSheet?.call();
+      run();
+    };
     // Sets and exams: the projector starts on the item shown here.
     final projector = '/courses/${widget.courseId}/live/$_aid/projector${a.isMultiItem && _itemIndex != null ? '?item=$_itemIndex' : ''}';
-    final reopenInSheet = !compactSheet || (phase == 'closed' && a.isExam);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (open) ...[
-          if (!compactSheet)
-            UButton.danger(
-              key: const ValueKey('live-stop'),
-              // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
-              onPressed: _busy.contains('stop') ? null : () => _stop(a),
-              icon: AppIcons.square,
-              label: Text(l10n.liveStop),
+    final toggles = _toggles(l10n, a, open: open, settling: settling, canReveal: canReveal, quickChoice: quickChoice, item: item);
+    final export = leaving(() => showActivityExport(context, courseId: widget.courseId, activityId: _aid));
+    // What is used in class stays in view, by what it is for: answering, what the class sees, the exam's pages, the rest.
+    return [
+      if (settling && !inSheet)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            USpinner(size: AppIconSize.sm, semanticLabel: l10n.actStatusSettling),
+            const SizedBox(width: 8),
+            Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
+          ],
+        ),
+      ActionGroup(
+        key: const ValueKey('live-group-answering'),
+        label: l10n.groupAnswering,
+        children: [
+          if (open) ...[
+            if (!inSheet)
+              UButton.danger(
+                key: const ValueKey('live-stop'),
+                // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
+                onPressed: _busy.contains('stop') ? null : () => _stop(a),
+                icon: AppIcons.square,
+                label: Text(l10n.liveStop),
+              ),
+            // Extending only makes sense with a countdown: on an untimed question it would start one instead.
+            if (timed) ...[
+              UButton.secondary(
+                key: const ValueKey('live-extend-30'),
+                onPressed: _busy.contains('extend') ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 30), action: 'extend'),
+                label: Text(_personal ? l10n.examTeachExtend(30) : l10n.liveExtend(30)),
+              ),
+              UButton.secondary(
+                key: const ValueKey('live-extend-60'),
+                onPressed: _busy.contains('extend') ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 60), action: 'extend'),
+                label: Text(_personal ? l10n.examTeachExtend(60) : l10n.liveExtend(60)),
+              ),
+            ],
+          ],
+          if ((phase == 'closed' || phase == 'ready') && (!inSheet || a.isExam && phase == 'closed'))
+            UButton(
+              key: const ValueKey('live-reopen'),
+              // D21: a settled exam's primary action is grading (ExamConsoleBar); reopening it is the exception.
+              variant: phase == 'closed' && a.isExam ? UButtonVariant.secondary : UButtonVariant.primary,
+              onPressed: _busy.contains('reopen')
+                  ? null
+                  : leaving(
+                      () => _act(() async {
+                        final r = await openActivityAsking(context, ref, a);
+                        // Cancelled: nothing changed.
+                        return r == null ? const {} : {...r, 'status': r['phase']};
+                      }, action: 'reopen'),
+                    ),
+              icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
+              label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
             ),
-          // Extending only makes sense with a countdown: on an untimed question it would start one instead.
-          if (timed) ...[
+          if (phase == 'closed' && widget.onDone != null)
             UButton.secondary(
-              key: const ValueKey('live-extend-30'),
-              onPressed: _busy.contains('extend') ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 30), action: 'extend'),
-              label: Text(_personal ? l10n.examTeachExtend(30) : l10n.liveExtend(30)),
+              key: const ValueKey('console-done'),
+              onPressed: leaving(widget.onDone!),
+              icon: AppIcons.check,
+              label: Text(l10n.liveDone),
             ),
+          ...toggles.answering,
+        ],
+      ),
+      ActionGroup(
+        key: const ValueKey('live-group-display'),
+        label: l10n.groupDisplay,
+        children: [
+          UButton.secondary(
+            key: const ValueKey('live-projector'),
+            onPressed: leaving(() => context.push(projector)),
+            icon: AppIcons.presentation,
+            label: Text(l10n.liveProjector),
+          ),
+          if (ref.watch(projectorWindowAvailableProvider))
+            ProjectorWindowButton(key: const ValueKey('live-projector-window'), location: projector),
+          ...toggles.display,
+        ],
+      ),
+      if (a.isExam)
+        ExamConsoleBar(
+          courseId: widget.courseId,
+          activityId: _aid,
+          phase: phase,
+          submittedCount: submitted,
+          rosterCount: roster,
+          showGrading: !inSheet,
+          showSubmittedCount: !inSheet,
+          onBeforeNavigate: closeSheet,
+        ),
+      ActionGroup(
+        key: const ValueKey('live-group-tools'),
+        label: l10n.groupTools,
+        children: [
+          UButton.secondary(
+            key: const ValueKey('live-draw'),
+            onPressed: leaving(
+              () => showDrawDialog(
+                context,
+                ref,
+                widget.courseId,
+                activityId: _aid,
+                options: a.anonymous
+                    ? const []
+                    : [
+                        for (final i in a.items)
+                          if (i.isChoice) ...i.options,
+                      ],
+                otherItems: a.anonymous
+                    ? const []
+                    : [
+                        for (final i in a.items)
+                          if (i.allowOther) i,
+                      ],
+              ),
+            ),
+            icon: AppIcons.dices,
+            label: Text(l10n.drawTitle),
+          ),
+          if (phase == 'closed' && !a.isExam && ref.watch(appConfigProvider).orderingEnabled && a.items.any((i) => i.isOrdering))
             UButton.secondary(
-              key: const ValueKey('live-extend-60'),
-              onPressed: _busy.contains('extend') ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 60), action: 'extend'),
-              label: Text(_personal ? l10n.examTeachExtend(60) : l10n.liveExtend(60)),
+              key: const ValueKey('live-rerun-order'),
+              onPressed: _busy.contains('rerun') ? null : leaving(_rerun),
+              icon: AppIcons.rotateCcw,
+              label: Text(l10n.orderingRerun),
             ),
+          if (phase == 'closed') ...[
+            UButton.secondary(
+              key: const ValueKey('live-review'),
+              onPressed: leaving(() => context.push('/courses/${widget.courseId}/activities/$_aid/review')),
+              icon: AppIcons.trendingUp,
+              label: Text(l10n.liveReview),
+            ),
+            if (a.isExam)
+              UButtonMenu<VoidCallback>(
+                key: const ValueKey('live-export-menu'),
+                icon: AppIcons.download,
+                label: l10n.exportMenu,
+                onSelected: (run) => run(),
+                items: [
+                  UMenuItem(key: const ValueKey('live-export'), value: export, icon: AppIcons.list, label: l10n.liveExport),
+                  UMenuItem(
+                    key: const ValueKey('exam-export'),
+                    value: leaving(() => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: _aid)),
+                    icon: AppIcons.trophy,
+                    label: l10n.examExportScores,
+                  ),
+                ],
+              )
+            else
+              UButton.secondary(
+                key: const ValueKey('live-export'),
+                onPressed: export,
+                icon: AppIcons.download,
+                label: Text(l10n.liveExport),
+              ),
+            // Clearing the records is the one thing here that cannot be taken back: a tap away from the rest.
+            if (!inSheet)
+              MoreMenu(
+                key: const ValueKey('live-more'),
+                actions: [
+                  PageAction(
+                    key: const ValueKey('live-reset'),
+                    destructive: true,
+                    onPressed: _busy.contains('reset') ? null : _reset,
+                    icon: AppIcons.rotateCcw,
+                    label: l10n.liveReset,
+                  ),
+                ],
+              ),
           ],
         ],
-        if ((phase == 'closed' || phase == 'ready') && reopenInSheet)
-          UButton(
-            key: const ValueKey('live-reopen'),
-            // D21: a settled exam's primary action is grading (ExamConsoleBar); reopening it is the exception.
-            variant: phase == 'closed' && a.isExam ? UButtonVariant.secondary : UButtonVariant.primary,
-            onPressed: _busy.contains('reopen')
-                ? null
-                : () {
-                    onDismissSheet?.call();
-                    return _act(() async {
-                      final r = await openActivityAsking(context, ref, a);
-                      // Cancelled: nothing changed.
-                      return r == null ? const {} : {...r, 'status': r['phase']};
-                    }, action: 'reopen');
-                  },
-            icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
-            label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
-          ),
-        if (phase == 'closed' && !a.isExam && ref.watch(appConfigProvider).orderingEnabled && a.items.any((i) => i.isOrdering))
-          UButton.quiet(
-            key: const ValueKey('live-rerun-order'),
-            onPressed: _busy.contains('rerun')
-                ? null
-                : () {
-                    onDismissSheet?.call();
-                    return _rerun();
-                  },
-            icon: AppIcons.rotateCcw,
-            label: Text(l10n.orderingRerun),
-          ),
-        if (phase == 'closed') ...[
-          UButton.secondary(
-            key: const ValueKey('live-review'),
-            onPressed: () {
-              onDismissSheet?.call();
-              unawaited(context.push('/courses/${widget.courseId}/activities/$_aid/review'));
-            },
-            icon: AppIcons.trendingUp,
-            label: Text(l10n.liveReview),
-          ),
-          UButton.quiet(
-            key: const ValueKey('live-export'),
-            onPressed: () {
-              onDismissSheet?.call();
-              return showActivityExport(context, courseId: widget.courseId, activityId: _aid);
-            },
-            icon: AppIcons.download,
-            label: Text(l10n.liveExport),
-          ),
-        ],
-        if (phase == 'closed' && widget.onDone != null)
-          UButton.quiet(
-            key: const ValueKey('console-done'),
-            onPressed: () {
-              onDismissSheet?.call();
-              widget.onDone!();
-            },
-            icon: AppIcons.check,
-            label: Text(l10n.liveDone),
-          ),
-        if (settling && !compactSheet)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              USpinner(size: AppIconSize.sm, semanticLabel: l10n.actStatusSettling),
-              const SizedBox(width: 8),
-              Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
-            ],
-          ),
-        // D21: depth actions (draw, and the projector once answering has ended) sit quiet beside the main flow.
-        UButton.quiet(
-          key: const ValueKey('live-draw'),
-          onPressed: () {
-            onDismissSheet?.call();
-            return showDrawDialog(
-              context,
-              ref,
-              widget.courseId,
-              activityId: _aid,
-              options: a.anonymous
-                  ? const []
-                  : [
-                      for (final i in a.items)
-                        if (i.isChoice) ...i.options,
-                    ],
-              otherItems: a.anonymous
-                  ? const []
-                  : [
-                      for (final i in a.items)
-                        if (i.allowOther) i,
-                    ],
-            );
-          },
-          icon: AppIcons.dices,
-          label: Text(l10n.drawTitle),
-        ),
-        UButton(
-          key: const ValueKey('live-projector'),
-          variant: open ? UButtonVariant.secondary : UButtonVariant.quiet,
-          onPressed: () {
-            onDismissSheet?.call();
-            unawaited(context.push(projector));
-          },
-          icon: AppIcons.presentation,
-          label: Text(l10n.liveProjector),
-        ),
-        if (ref.watch(projectorWindowAvailableProvider))
-          ProjectorWindowButton(key: const ValueKey('live-projector-window'), location: projector),
-      ],
-    );
+      ),
+    ];
   }
 
   /// Primary control for the compact bottom bar: stop while open, grading for a closed exam, otherwise play / replay.
@@ -1224,24 +1268,19 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   if (sheetCtx.mounted && (ModalRoute.of(sheetCtx)?.isCurrent ?? false)) Navigator.of(sheetCtx).pop();
                 }
 
-                final sheetActions = _actions(
+                final groups = _controls(
                   l10n,
                   a,
                   phase: phase,
                   open: open,
                   timed: timed,
                   settling: settling,
-                  compactSheet: true,
-                  onDismissSheet: closeSheet,
-                );
-                final toggles = _toggles(
-                  l10n,
-                  a,
-                  open: open,
-                  settling: settling,
                   canReveal: canReveal,
                   quickChoice: quickChoice,
                   item: item,
+                  submitted: liveAct?.submittedCount,
+                  roster: stats?.rosterCount,
+                  closeSheet: closeSheet,
                 );
                 return SingleChildScrollView(
                   key: const ValueKey('live-more-sheet'),
@@ -1257,7 +1296,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      sheetActions,
+                      for (final (i, group) in groups.indexed) ...[if (i > 0) const SizedBox(height: 16), group],
                       if (open && personal && !makeup && durationSec != null) ...[
                         const SizedBox(height: 8),
                         Text(
@@ -1274,27 +1313,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                           style: Theme.of(sheetCtx).textTheme.bodyMedium,
                         ),
                       ],
-                      if (toggles.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          key: const ValueKey('live-toggles'),
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: toggles,
-                        ),
-                      ],
-                      if (a.isExam)
-                        ExamConsoleBar(
-                          courseId: widget.courseId,
-                          activityId: _aid,
-                          phase: phase,
-                          submittedCount: liveAct?.submittedCount,
-                          rosterCount: stats?.rosterCount,
-                          showGrading: false,
-                          showSubmittedCount: false,
-                          onBeforeNavigate: closeSheet,
-                        ),
                       if (phase == 'closed') ...[
                         const SizedBox(height: 12),
                         Align(
@@ -1375,7 +1393,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     await _act(() => _repo.patchLive(_aid, showNames: on), action: 'show-names');
   }
 
-  List<Widget> _toggles(
+  /// While answering is open the class must not read the key here, unless it is published to them (an exam's never is by then).
+  static bool _hidesKey(Activity a, {required bool open}) => open && (a.isExam || !a.revealed);
+
+  ({List<Widget> answering, List<Widget> display}) _toggles(
     AppLocalizations l10n,
     Activity a, {
     required bool open,
@@ -1384,61 +1405,63 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     required bool quickChoice,
     required ActivityItem? item,
   }) {
-    // The on/off settings in their own row, apart from the one-off actions above.
-    return <Widget>[
-      // While an exam is open, hide correct marks and the answer key by default (the screen may be mirrored).
-      if (a.isExam && open)
-        UChip(
-          key: const ValueKey('live-toggle-exam-key'),
-          label: _showExamKey ? l10n.examHideKey : l10n.examShowKey,
-          icon: _showExamKey ? AppIcons.eyeOff : AppIcons.eye,
-          selected: _showExamKey,
-          onSelected: (v) => _update(() => _showExamKey = v),
-        ),
-      // Exams: revealing also publishes scores and explanations (S-EXAM-02).
-      if (canReveal || a.isExam)
-        UChip(
-          key: const ValueKey('live-reveal'),
-          label: l10n.liveReveal,
-          icon: AppIcons.keyRound,
-          danger: true,
-          selected: a.revealed,
-          onSelected: _busy.contains('reveal') || settling
-              ? null
-              // A quick question asks for its key only when it has none yet; otherwise this is a plain on/off
-              // (the key is changed with the change-key action).
-              : (v) => v && quickChoice && !(item?.hasKey ?? false)
-                    ? _setKey(reveal: true)
-                    : _act(() => _repo.patchLive(_aid, revealed: v), action: 'reveal'),
-        ),
-      // A quick question's key can be set or changed at any time (the answers are re-marked).
-      if (quickChoice && a.revealed)
-        UButton.quiet(
-          key: const ValueKey('live-change-key'),
-          onPressed: _busy.contains('reveal') || settling ? null : () => _setKey(reveal: false),
-          icon: AppIcons.pencil,
-          label: Text(l10n.liveChangeKey),
-        ),
-      // An exam's hand-in is final.
-      if (open && !a.isExam)
-        UChip(
-          key: const ValueKey('live-allow-revise'),
-          label: l10n.actAllowRevise,
-          selected: a.allowRevise,
-          onSelected: _busy.contains('allow-revise')
-              ? null
-              : (v) => _act(() => _repo.patchLive(_aid, allowRevise: v), action: 'allow-revise'),
-        ),
-      if (!a.anonymous)
-        UChip(
-          key: const ValueKey('live-show-names'),
-          label: l10n.liveShowNames,
-          icon: AppIcons.eye,
-          danger: true,
-          selected: a.showNames,
-          onSelected: _busy.contains('show-names') || settling ? null : _setShowNames,
-        ),
-    ];
+    return (
+      answering: [
+        // An exam's hand-in is final.
+        if (open && !a.isExam)
+          UChip(
+            key: const ValueKey('live-allow-revise'),
+            label: l10n.actAllowRevise,
+            selected: a.allowRevise,
+            onSelected: _busy.contains('allow-revise')
+                ? null
+                : (v) => _act(() => _repo.patchLive(_aid, allowRevise: v), action: 'allow-revise'),
+          ),
+      ],
+      display: [
+        if (_hidesKey(a, open: open) && (a.isExam || a.items.any((i) => i.keyed)))
+          UChip(
+            key: const ValueKey('live-toggle-key'),
+            label: _showKey ? l10n.liveHideKey : l10n.liveShowKey,
+            icon: _showKey ? AppIcons.eyeOff : AppIcons.eye,
+            selected: _showKey,
+            onSelected: (v) => _update(() => _showKey = v),
+          ),
+        // Exams: revealing also publishes scores and explanations (S-EXAM-02).
+        if (canReveal || a.isExam)
+          UChip(
+            key: const ValueKey('live-reveal'),
+            label: l10n.liveReveal,
+            icon: AppIcons.keyRound,
+            danger: true,
+            selected: a.revealed,
+            onSelected: _busy.contains('reveal') || settling
+                ? null
+                // A quick question asks for its key only when it has none yet; otherwise this is a plain on/off
+                // (the key is changed with the change-key action).
+                : (v) => v && quickChoice && !(item?.hasKey ?? false)
+                      ? _setKey(reveal: true)
+                      : _act(() => _repo.patchLive(_aid, revealed: v), action: 'reveal'),
+          ),
+        // A quick question's key can be set or changed at any time (the answers are re-marked).
+        if (quickChoice && a.revealed)
+          UButton.quiet(
+            key: const ValueKey('live-change-key'),
+            onPressed: _busy.contains('reveal') || settling ? null : () => _setKey(reveal: false),
+            icon: AppIcons.pencil,
+            label: Text(l10n.liveChangeKey),
+          ),
+        if (!a.anonymous)
+          UChip(
+            key: const ValueKey('live-show-names'),
+            label: l10n.liveShowNames,
+            icon: AppIcons.eye,
+            danger: true,
+            selected: a.showNames,
+            onSelected: _busy.contains('show-names') || settling ? null : _setShowNames,
+          ),
+      ],
+    );
   }
 
   @override
@@ -1488,7 +1511,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
     final item = a.item;
     final open = phase == 'open';
-    final showCorrect = !(a.isExam && open) || _showExamKey;
+    final showCorrect = _showKey || !_hidesKey(a, open: open);
     final settling = settlingStatuses.contains(phase);
     final canReveal = a.items.any((i) => i.canReveal);
     final quickChoice = a.isQuick && (item?.isChoice ?? false);
@@ -1514,13 +1537,22 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       roster: stats?.rosterCount,
       group: a.isGroup,
     );
-    final actions = _actions(l10n, a, phase: phase, open: open, timed: timed, settling: settling);
-    // The on/off settings in their own row, apart from the one-off actions above.
-    final toggles = _toggles(l10n, a, open: open, settling: settling, canReveal: canReveal, quickChoice: quickChoice, item: item);
     final controls = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        actions,
+        for (final (i, group) in _controls(
+          l10n,
+          a,
+          phase: phase,
+          open: open,
+          timed: timed,
+          settling: settling,
+          canReveal: canReveal,
+          quickChoice: quickChoice,
+          item: item,
+          submitted: liveAct?.submittedCount,
+          roster: stats?.rosterCount,
+        ).indexed) ...[if (i > 0) const SizedBox(height: 8), group],
         if (open && personal && !makeup && durationSec != null) ...[
           const SizedBox(height: 8),
           Text(l10n.examTeachOwnTimeNote, key: const ValueKey('live-own-time-note'), style: Theme.of(context).textTheme.bodyMedium),
@@ -1528,27 +1560,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         if (open && personal && timed) ...[
           const SizedBox(height: 4),
           Text(l10n.examTeachExtendNote, key: const ValueKey('live-extend-note'), style: Theme.of(context).textTheme.bodyMedium),
-        ],
-        if (toggles.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            key: const ValueKey('live-toggles'),
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: toggles,
-          ),
-        ],
-        // Clearing the records is the one thing here that cannot be taken back: apart, in red.
-        if (phase == 'closed') ...[
-          const SizedBox(height: 12),
-          UButton(
-            key: const ValueKey('live-reset'),
-            variant: UButtonVariant.dangerQuiet,
-            onPressed: _busy.contains('reset') ? null : _reset,
-            icon: AppIcons.rotateCcw,
-            label: Text(l10n.liveReset),
-          ),
         ],
       ],
     );
@@ -1624,6 +1635,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             offsetMs: liveState.offsetMs,
             revision: (phase, a.revealed, liveAct?.discussionEndsAt, liveAct?.confidence),
             answers: (stats?.answeredCount, identityHashCode(liveAct?.stats)),
+            showCorrect: showCorrect,
           ),
       ],
     );
@@ -1708,14 +1720,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           header,
           const SizedBox(height: 8),
           controls,
-          if (a.isExam)
-            ExamConsoleBar(
-              courseId: widget.courseId,
-              activityId: _aid,
-              phase: phase,
-              submittedCount: liveAct?.submittedCount,
-              rosterCount: stats?.rosterCount,
-            ),
           ErrorBanner(error: _error),
         ],
       ),
@@ -2235,20 +2239,15 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        Expanded(
-          child: responses.isEmpty
-              ? empty
-              : ListView.builder(
-                  key: const ValueKey('responses'),
-                  itemCount: responses.length,
-                  itemBuilder: (context, i) => _tile(context, responses[i]),
-                ),
-        ),
-      ],
+    // The heading scrolls with the answers: under a tall head (large text, a half-open foldable) little height is left.
+    return ListView.builder(
+      key: const ValueKey('responses'),
+      itemCount: 1 + math.max(1, responses.length),
+      itemBuilder: (context, i) => i == 0
+          ? header
+          : responses.isEmpty
+          ? empty
+          : _tile(context, responses[i - 1]),
     );
   }
 }

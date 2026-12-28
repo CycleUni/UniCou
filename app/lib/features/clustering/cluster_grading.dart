@@ -180,7 +180,7 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
                 ),
             ],
           ),
-          Text(_board.representative(g).text, style: theme.textTheme.titleMedium),
+          Text(_board.representative(g).text, style: theme.textTheme.bodyLarge),
           if (_board.isMixed(g))
             Text(
               l10n.clusterMixed,
@@ -236,7 +236,7 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.clusterGradeNote, style: theme.textTheme.bodyMedium),
-        Text(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
+        UHelpText(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
         const SizedBox(height: 8),
         Row(
           children: [

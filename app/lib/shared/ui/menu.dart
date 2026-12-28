@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import '../paper/rule_divider.dart';
+import 'button.dart';
 import 'inset_ground.dart';
 import 'overlay_depth.dart';
 import 'tappable.dart';
@@ -22,6 +24,7 @@ class UMenuItem<T> {
     this.enabled = true,
     this.selected = false,
     this.destructive = false,
+    this.section,
     this.key,
   });
 
@@ -33,6 +36,9 @@ class UMenuItem<T> {
   /// Ticked (the current choice of a select).
   final bool selected;
   final bool destructive;
+
+  /// Heading above the first of the entries that share it: a long menu reads as groups. The callers keep a group together.
+  final String? section;
   final Key? key;
 }
 
@@ -99,6 +105,7 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
                                 // Inset like the row grounds, so the rule spans the same width it did
                                 // when the menu padded all four sides by 4.
                                 const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
+                              if (items[n].section case final name? when n == 0 || items[n - 1].section != name) _MenuHeading(name),
                               items[n].selected ? _ShowOnOpen(child: row(n)) : row(n),
                             ],
                           ],
@@ -287,6 +294,21 @@ class _ShowOnOpenState extends State<_ShowOnOpen> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// Names a group of entries. Not an entry itself: the keys pass over it.
+class _MenuHeading extends StatelessWidget {
+  const _MenuHeading(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: Padding(
+      // In line with the entries' icons (see _MenuRow).
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Semantics(header: true, child: Text(name, style: Theme.of(context).textTheme.labelMedium!.tinted(context.appColors.inkSoft))),
+    ),
+  );
+}
+
 class _MenuRow<T> extends StatelessWidget {
   const _MenuRow({required this.item, required this.focusNode, required this.autofocus, required this.onChoose});
   final UMenuItem<T> item;
@@ -378,6 +400,37 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_MenuLayout old) => old.anchor != anchor || old.padding != padding || old.matchWidth != matchWidth;
+}
+
+/// A secondary button with a name that opens a menu of [items]: two or more actions of one kind (the exports of an exam).
+class UButtonMenu<T> extends StatelessWidget {
+  const UButtonMenu({super.key, required this.items, required this.onSelected, required this.label, this.icon});
+
+  final List<UMenuItem<T>> items;
+  final ValueChanged<T> onSelected;
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => UButton.secondary(
+    icon: icon,
+    // Not awaited by the button: it does not spin while its menu is open.
+    onPressed: items.isEmpty ? null : () => unawaited(_open(context)),
+    label: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: Text(label)),
+        const SizedBox(width: 4),
+        const Icon(AppIcons.chevronDown),
+      ],
+    ),
+  );
+
+  Future<void> _open(BuildContext context) async {
+    final box = context.findRenderObject()! as RenderBox;
+    final picked = await showUMenuAt<T>(context, anchor: box.localToGlobal(Offset.zero) & box.size, items: items);
+    if (picked != null) onSelected(picked.value);
+  }
 }
 
 /// A button (by default the "more" dots) that opens a menu of [items].

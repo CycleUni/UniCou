@@ -46,23 +46,42 @@ void main() {
     expect(find.byType(Icon), findsWidgets);
   });
 
-  testWidgets('a word a little too long for its segment gets smaller letters, not a break', (tester) async {
-    await show(
-      tester,
-      SizedBox(
-        width: 290,
-        child: USegmented<int>(
-          expand: true,
-          segments: [
-            for (final (i, l) in ['Off', 'Standard', 'Full', 'Strict'].indexed) USegment(value: i, label: l),
-          ],
-          selected: 0,
-          onChanged: (_) {},
-        ),
+  testWidgets('segments keep their labels on one line: equal, then as needed, then sliding to the chosen one', (tester) async {
+    int? picked;
+    Widget row(List<String> labels, int selected) => SizedBox(
+      width: 290,
+      child: USegmented<int>(
+        expand: true,
+        segments: [for (final (i, l) in labels.indexed) USegment(key: ValueKey(i), value: i, label: l)],
+        selected: selected,
+        onChanged: (v) => picked = v,
       ),
     );
-    final p = tester.renderObject<RenderParagraph>(find.text('Standard'));
-    expect(p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 8)), hasLength(1));
+    double width(int i) => tester.getSize(find.byKey(ValueKey(i))).width;
+    void oneLine(String label) {
+      final p = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(p.size.height, lessThan(30), reason: label);
+      expect(p.didExceedMaxLines, isFalse, reason: label);
+    }
+
+    await show(tester, row(['是', '否'], 0));
+    expect(width(0), width(1));
+
+    await show(tester, row(['單題', '考卷', '同儕互評題組'], 0));
+    expect(width(2), greaterThan(width(0)));
+    expect(tester.getTopRight(find.byKey(const ValueKey(2))).dx, moreOrLessEquals(290, epsilon: 1));
+    oneLine('同儕互評題組');
+
+    const long = ['單選題與多選題', '組間同儕互評', '組內同儕互評', '最後一個選項'];
+    await show(tester, row(long, 3));
+    await tester.pumpAndSettle();
+    long.forEach(oneLine);
+    expect(tester.getTopRight(find.byKey(const ValueKey(3))).dx, lessThanOrEqualTo(291));
+    await tester.drag(find.byType(USegmented<int>), const Offset(400, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey(0)));
+    expect(picked, 0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the projected feedback labels keep their words whole', (tester) async {
@@ -76,8 +95,8 @@ void main() {
       size: const Size(1440, 900),
     );
     await tester.pumpAndSettle();
-    final p = tester.renderObject<RenderParagraph>(find.text('I do not understand'));
-    expect(p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 19)), hasLength(1));
+    final p = tester.renderObject<RenderParagraph>(find.text('Not clear'));
+    expect(p.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 9)), hasLength(1));
   });
 
   testWidgets('four secondary actions go two to a row on a phone', (tester) async {

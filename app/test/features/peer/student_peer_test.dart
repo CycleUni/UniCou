@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/shared/forms/form_card.dart';
@@ -161,6 +163,26 @@ void main() {
     expect((bodies.last['scores'] as List<dynamic>)[1], {'criterion_id': 'c2', 'score': 8, 'comment': null});
     final keys = api.calls('POST', '/activities/p1/peer-reviews').map((r) => r.headers['Idempotency-Key']).toSet();
     expect(keys, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pressed: the button says it is being sent, never "send again", until the server answers', (tester) async {
+    final answer = Completer<FakeResponse>();
+    final api = await studentApi({'POST /activities/p1/peer-reviews': (o) => answer.future});
+    await openLive(tester, api, [
+      livePeerJson(student: true, targets: [peerTarget('g2', '第二組')]),
+    ]);
+    await slide(tester, 0, 5);
+    await slide(tester, 1, 10);
+    await tester.ensureVisible(find.byKey(const ValueKey('peer-submit')));
+    await tester.tap(find.byKey(const ValueKey('peer-submit')));
+    await pumpFrames(tester);
+    Finder label(String text) => find.descendant(of: find.byKey(const ValueKey('peer-submit')), matching: find.text(text));
+    expect(label('送出中…'), findsOneWidget);
+    expect(label('立即重送'), findsNothing);
+    answer.complete(json(receipt(group: 'g2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('peer-submitted')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

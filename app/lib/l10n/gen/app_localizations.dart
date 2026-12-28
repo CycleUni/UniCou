@@ -95,6 +95,72 @@ abstract class AppLocalizations {
   /// **'圖片'**
   String get mediaImageLabel;
 
+  /// Opens a picture over the whole window
+  ///
+  /// In zh, this message translates to:
+  /// **'放大圖片'**
+  String get mediaZoom;
+
+  /// No description provided for @mediaZoomIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'放大'**
+  String get mediaZoomIn;
+
+  /// No description provided for @mediaZoomOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'縮小'**
+  String get mediaZoomOut;
+
+  /// No description provided for @groupAnswering.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答'**
+  String get groupAnswering;
+
+  /// No description provided for @groupAnalysis.
+  ///
+  /// In zh, this message translates to:
+  /// **'分析'**
+  String get groupAnalysis;
+
+  /// No description provided for @groupManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理'**
+  String get groupManage;
+
+  /// No description provided for @groupDisplay.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示'**
+  String get groupDisplay;
+
+  /// No description provided for @groupTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具'**
+  String get groupTools;
+
+  /// No description provided for @groupExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試'**
+  String get groupExam;
+
+  /// No description provided for @groupFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案'**
+  String get groupFile;
+
+  /// No description provided for @exportMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出'**
+  String get exportMenu;
+
   /// Button in place of a picture that did not load
   ///
   /// In zh, this message translates to:
@@ -1487,6 +1553,12 @@ abstract class AppLocalizations {
   /// **'確定'**
   String get confirm;
 
+  /// No description provided for @labelColon.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}：{value}'**
+  String labelColon(String label, String value);
+
   /// No description provided for @labelWithNote.
   ///
   /// In zh, this message translates to:
@@ -2771,6 +2843,18 @@ abstract class AppLocalizations {
   /// **'距離點名結束'**
   String get attTimeLeft;
 
+  /// No description provided for @attOnTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時簽到剩餘時間'**
+  String get attOnTimeLeft;
+
+  /// No description provided for @attLateTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'遲到簽到剩餘時間'**
+  String get attLateTimeLeft;
+
   /// No description provided for @attCodeEnterHint.
   ///
   /// In zh, this message translates to:
@@ -3514,6 +3598,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'更多'**
   String get actMore;
+
+  /// No description provided for @helpLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'收合'**
+  String get helpLess;
 
   /// No description provided for @actDelete.
   ///
@@ -11615,11 +11705,29 @@ abstract class AppLocalizations {
   /// **'{field}：{message}'**
   String qimpFieldError(String field, String message);
 
-  /// No description provided for @qimpListSeparator.
+  /// No description provided for @listSeparator.
   ///
   /// In zh, this message translates to:
   /// **'、'**
-  String get qimpListSeparator;
+  String get listSeparator;
+
+  /// No description provided for @quoted.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{text}」'**
+  String quoted(String text);
+
+  /// No description provided for @rosterSampleRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'B11200001,王小明,ming@example.edu,第 1 組'**
+  String get rosterSampleRow;
+
+  /// No description provided for @rosterSamplePasted.
+  ///
+  /// In zh, this message translates to:
+  /// **'B11200001\t王小明\t第 01 組'**
+  String get rosterSamplePasted;
 
   /// No description provided for @qimpSaveAs.
   ///
@@ -17729,6 +17837,12 @@ abstract class AppLocalizations {
   /// **'錯題複習'**
   String get studyTitle;
 
+  /// No description provided for @studyFolded.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題複習（{count}）'**
+  String studyFolded(int count);
+
   /// No description provided for @studyEmpty.
   ///
   /// In zh, this message translates to:
@@ -19577,12 +19691,6 @@ abstract class AppLocalizations {
   /// **'作業'**
   String get ewRecordAssignment;
 
-  /// No description provided for @ewListSeparator.
-  ///
-  /// In zh, this message translates to:
-  /// **'、'**
-  String get ewListSeparator;
-
   /// No description provided for @ewDecidedBy.
   ///
   /// In zh, this message translates to:
@@ -20108,7 +20216,7 @@ abstract class AppLocalizations {
   /// No description provided for @actNavGrade.
   ///
   /// In zh, this message translates to:
-  /// **'批改'**
+  /// **'檢討與批改'**
   String get actNavGrade;
 
   /// No description provided for @actNavMonitor.
@@ -23633,17 +23741,17 @@ abstract class AppLocalizations {
   /// **'新增考卷'**
   String get actNewExam;
 
-  /// No description provided for @examShowKey.
+  /// No description provided for @liveShowKey.
   ///
   /// In zh, this message translates to:
   /// **'顯示正解'**
-  String get examShowKey;
+  String get liveShowKey;
 
-  /// No description provided for @examHideKey.
+  /// No description provided for @liveHideKey.
   ///
   /// In zh, this message translates to:
   /// **'隱藏正解'**
-  String get examHideKey;
+  String get liveHideKey;
 
   /// No description provided for @qsetOptionsSingleHint.
   ///

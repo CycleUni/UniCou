@@ -170,7 +170,8 @@ class _SidewaysState extends State<_Sideways> {
   }
 
   bool _onMetrics(ScrollMetricsNotification n) {
-    final cutOff = n.depth == 0 && n.metrics.maxScrollExtent > 0;
+    // Not for a fraction of a pixel that dividing the width among the columns leaves over.
+    final cutOff = n.depth == 0 && n.metrics.maxScrollExtent > 1;
     if (n.depth == 0 && cutOff != _cutOff) setState(() => _cutOff = cutOff);
     return false;
   }
@@ -181,7 +182,17 @@ class _SidewaysState extends State<_Sideways> {
       TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => true,
       _ => false,
     };
-    final view = SingleChildScrollView(controller: _scroll, scrollDirection: Axis.horizontal, child: widget.child);
+    // A table narrower than its frame shares the room out between the columns.
+    final view = LayoutBuilder(
+      builder: (_, box) => SingleChildScrollView(
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: box.hasBoundedWidth ? box.maxWidth : 0),
+          child: widget.child,
+        ),
+      ),
+    );
     if (!mouse) return view;
     return Stack(
       children: [

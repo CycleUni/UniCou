@@ -220,7 +220,7 @@ void main() {
   testWidgets('Save stands under the column on a wide window; a phone keeps it at its edge', (tester) async {
     await _open(tester, 2, size: const Size(1920, 1080));
     final row = tester.getRect(_byKey('grade-row-r0'));
-    expect(row.width, 840 - 32);
+    expect(row.width, 960 - 32); // the column of one exam's pages (PageColumn.wide)
     expect(tester.getRect(_byKey('grading-save')).right, row.right);
     tester.view.physicalSize = const Size(390, 844) * tester.view.devicePixelRatio;
     await tester.pumpAndSettle();

@@ -286,6 +286,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ann-view-n1')), findsOneWidget);
       expect(api.calls('PUT', '/announcements/n1/read'), isEmpty); // already read
+      await tester.tap(find.byKey(const ValueKey('ann-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('ann-delete')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('confirm-ok')));
@@ -310,6 +312,8 @@ void main() {
         ),
         overrides: api.overrides(),
       );
+      await tester.tap(find.byKey(const ValueKey('ann-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('ann-delete')));
       await tester.pumpAndSettle();
       shown.value = false;

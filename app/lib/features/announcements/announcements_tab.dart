@@ -14,6 +14,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/new_content_chip.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
@@ -207,24 +208,19 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (staff && !archived)
-                UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew)),
-              if (unread > 0)
-                UButton.quiet(
-                  key: const ValueKey('ann-read-all'),
-                  onPressed: _markingAll ? null : _markAllRead,
-                  icon: AppIcons.checkCheck,
-                  label: Text(l10n.annMarkAllRead(unread)),
-                ),
-            ],
-          ),
+        ActionBar(
+          primary: staff && !archived
+              ? UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew))
+              : null,
+          secondary: [
+            if (unread > 0)
+              UButton.quiet(
+                key: const ValueKey('ann-read-all'),
+                onPressed: _markingAll ? null : _markAllRead,
+                icon: AppIcons.checkCheck,
+                label: Text(l10n.annMarkAllRead(unread)),
+              ),
+          ],
         ),
         if (news > 0) NewContentChip(label: l10n.liveNewAnnouncements(news), onTap: _showIncoming),
         Expanded(

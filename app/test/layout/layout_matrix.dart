@@ -6,13 +6,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
-import 'package:unicou_app/core/theme/typography.dart';
 import 'package:unicou_app/core/theme/web_fonts.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/features/timetable/timetable_page.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../helpers/ai_changes_fixtures.dart';
 import '../helpers/fake_api.dart';
@@ -56,6 +58,37 @@ String _brief(FlutterErrorDetails d) {
   final all = d.toString();
   final where = RegExp(r'\S+:file:///\S*?/(lib/\S+)').firstMatch(all) ?? RegExp(r'(lib/[\w/]+\.dart:\d+)').firstMatch(all);
   return '${d.exceptionAsString().split('\n').first} [${where?.group(1) ?? 'unknown place'}]';
+}
+
+/// Labels of buttons and segments that take a second line or are cut: at the usual text size a control says its name on one.
+Iterable<String> _brokenLabels() sync* {
+  final texts = find.descendant(of: find.byWidgetPredicate((w) => w is UButton || w is USegmented), matching: find.byType(RichText));
+  for (final e in texts.evaluate()) {
+    final p = e.renderObject;
+    if (p is! RenderParagraph || !p.hasSize) continue;
+    final text = p.text.toPlainText();
+    final lines = p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length)).map((b) => b.top.round()).toSet();
+    if (lines.length > 1 || p.didExceedMaxLines) yield text;
+  }
+}
+
+/// Words cut in two at the end of a line ("Notificatio-ns").
+Iterable<String> _brokenWords() sync* {
+  for (final e in find.byType(RichText).evaluate()) {
+    final p = e.renderObject;
+    if (p is! RenderParagraph || !p.hasSize) continue;
+    final text = p.text.toPlainText();
+    // An address has no place to break; a timetable cell is as narrow as a day.
+    if (text.contains('@') ||
+        text.contains('/') ||
+        find.ancestor(of: find.byWidget(e.widget), matching: find.byType(TimetablePage)).evaluate().isNotEmpty) {
+      continue;
+    }
+    for (final m in RegExp('[A-Za-z]{4,}').allMatches(text)) {
+      final boxes = p.getBoxesForSelection(TextSelection(baseOffset: m.start, extentOffset: m.end));
+      if (boxes.map((b) => b.top.round()).toSet().length > 1) yield '${m[0]} in "${text.length > 40 ? text.substring(0, 40) : text}"';
+    }
+  }
 }
 
 void layoutMatrix(String lang, String role) {
@@ -120,6 +153,12 @@ void layoutMatrix(String lang, String role) {
           tester.platformDispatcher.textScaleFactorTestValue = scale;
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
+          final backs = find.byType(UBackButton).hitTestable().evaluate().length;
+          if (backs > 1) found.add('$at: $backs back buttons on one screen');
+          if (scale == 1) {
+            found.addAll([for (final l in _brokenLabels()) '$at: the label "$l" is broken over two lines']);
+            found.addAll([for (final w in _brokenWords()) '$at: a word is cut in two: $w']);
+          }
         }
 
         for (final size in _sizes) {

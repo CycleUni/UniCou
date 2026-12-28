@@ -119,7 +119,7 @@ class ExamReview extends StatelessWidget {
 }
 
 /// One label/value line on [ExamReceipt].
-typedef ExamReceiptRow = ({String label, String value});
+typedef ExamReceiptRow = ({String label, String value, String? note});
 
 /// The first thing on a paper that is handed in. Only for one the server has: a hand-in still on this device is told by
 /// its outbox notice.
@@ -198,7 +198,13 @@ class ExamReceipt extends StatelessWidget {
                         runSpacing: AppSpacing.xs,
                         children: [
                           Text(row.label, style: text.bodyMedium?.copyWith(color: c.muted)),
-                          Text(row.value, style: text.titleSmall),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(row.value, style: text.titleSmall),
+                              if (row.note != null) Text(row.note!, style: text.bodySmall),
+                            ],
+                          ),
                         ],
                       ),
                   ],

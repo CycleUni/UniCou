@@ -16,13 +16,15 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
-import '../../shared/paging/paged.dart';
 import '../../shared/paging/paged.dart' as paged show Page;
+import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
@@ -274,9 +276,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final zone = ref.watch(courseZoneProvider(widget.courseId));
     // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.
     final filtering = _search.text.trim().isNotEmpty || _kind != null || _folder != null;
-    // Toolbar controls, built once and arranged by the available width below. The master column is at most
-    // 360 wide, so a single row of folder select + three icon buttons + the new-question button left the
-    // select only its chevron; narrow columns stack instead (see the LayoutBuilder).
+    // Toolbar controls, built once and arranged by the available width below (the master column is at most 360 wide).
     final folderSelect = USelect<String?>(
       key: const ValueKey('folder-filter'),
       dense: true,
@@ -287,33 +287,45 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         _list.setFetcher(_fetch);
       },
     );
-    final exportButton = UIconButton(
-      key: const ValueKey('export-qti'),
-      tooltip: l10n.qexpQti,
-      icon: AppIcons.download,
-      onPressed: _exporting ? null : _exportQti,
-    );
-    // D15: new chapter folder from the bank itself.
-    final addFolderButton = UIconButton(
-      key: const ValueKey('bank-add-folder'),
-      tooltip: l10n.folderAdd,
-      icon: AppIcons.folderPlus,
-      onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
-    );
-    // T-QST-14: import questions from an .xlsx / .csv file.
-    final importButton = UIconButton(
-      key: const ValueKey('import-questions'),
-      tooltip: l10n.qimpTitle,
-      icon: AppIcons.fileUp,
-      onPressed: () async {
-        final away = _leaving();
-        await context.push<bool>('/courses/${widget.courseId}/activities/import');
-        // Reload however the wizard was left (its back button, a system back or swipe after importing).
-        if (mounted && away.mayHaveChanged) {
-          ref.invalidate(foldersProvider(widget.courseId));
-          await _list.reload();
-        }
-      },
+    Future<void> importFile() async {
+      final away = _leaving();
+      await context.push<bool>('/courses/${widget.courseId}/activities/import');
+      // Reload however the wizard was left (its back button, a system back or swipe after importing).
+      if (mounted && away.mayHaveChanged) {
+        ref.invalidate(foldersProvider(widget.courseId));
+        await _list.reload();
+      }
+    }
+
+    final more = MoreMenu(
+      key: const ValueKey('bank-more'),
+      actions: [
+        if (!archived) ...[
+          // D15: new chapter folder from the bank itself.
+          PageAction(
+            key: const ValueKey('bank-add-folder'),
+            section: l10n.groupManage,
+            label: l10n.folderAdd,
+            icon: AppIcons.folderPlus,
+            onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
+          ),
+          // T-QST-14: import questions from an .xlsx / .csv file.
+          PageAction(
+            key: const ValueKey('import-questions'),
+            section: l10n.groupFile,
+            label: l10n.qimpTitle,
+            icon: AppIcons.fileUp,
+            onPressed: importFile,
+          ),
+        ],
+        PageAction(
+          key: const ValueKey('export-qti'),
+          section: l10n.groupFile,
+          label: l10n.qexpQti,
+          icon: AppIcons.download,
+          onPressed: _exporting ? null : _exportQti,
+        ),
+      ],
     );
     final newExamButton = UButton.secondary(
       key: const ValueKey('new-exam'),
@@ -327,7 +339,6 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       icon: AppIcons.plus,
       label: Text(l10n.actNew),
     );
-    final newButtons = Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [newExamButton, newButton]);
     // D15: keyword search and kind filter, so an exam can be found without scrolling the whole bank.
     final searchField = KeyedSubtree(
       key: _searchKey,
@@ -358,95 +369,45 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         if (_search.text.trim().isNotEmpty) _list.loadAll();
       },
     );
+    // Looking for a question first (search, then the two filters), then what can be done: the same order as the roster.
     final toolbar = LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        final actions = Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [exportButton, if (!archived) addFolderButton, if (!archived) importButton],
-        );
-        // Large text (or a very narrow column): every field takes its own full-width row, so no label is
-        // squeezed; the icon actions and the new-question button share a wrapping row under them.
-        if (textScale > 1.6 || width < 300) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                folderSelect,
-                const SizedBox(height: 8),
-                searchField,
-                const SizedBox(height: 8),
-                kindSelect,
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [actions, if (!archived) newExamButton, if (!archived) newButton],
-                ),
-              ],
-            ),
-          );
-        }
-        // Narrow column (the master pane, phones): the folder select keeps the width the icon buttons
-        // leave it, search and kind split the next row evenly, and the new-question button gets its own
-        // row instead of crushing the select to its chevron.
-        if (width < 560 || textScale > 1.3) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: folderSelect),
-                    const SizedBox(width: 8),
-                    actions,
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(child: searchField),
-                    const SizedBox(width: 12),
-                    Expanded(child: kindSelect),
-                  ],
-                ),
-                if (!archived) ...[const SizedBox(height: 8), Align(alignment: Alignment.centerRight, child: newButtons)],
-              ],
-            ),
-          );
-        }
-        // Wide single column: everything fits on the original two rows.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Row(
+        // Large text (or a very narrow column): every field takes its own full-width row, so no label is squeezed.
+        final stacked = textScale > 1.6 || width < 300;
+        final wide = width >= 560 && textScale <= 1.3;
+        final filters = stacked
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [folderSelect, const SizedBox(height: 8), kindSelect])
+            : Row(
                 children: [
                   Expanded(child: folderSelect),
                   const SizedBox(width: 12),
-                  actions,
-                  if (!archived) ...[const SizedBox(width: 4), newButtons],
+                  Expanded(child: kindSelect),
                 ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Row(
+              );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The menu ends the first row, so that the buttons have the whole width below.
+              Row(
                 children: [
-                  Expanded(flex: 3, child: searchField),
+                  Expanded(child: searchField),
                   const SizedBox(width: 12),
-                  Expanded(flex: 2, child: kindSelect),
+                  if (wide && !archived) ...[newExamButton, const SizedBox(width: 8), newButton, const SizedBox(width: 4)],
+                  more,
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              filters,
+              if (!wide && !archived) ...[
+                const SizedBox(height: 8),
+                UFitRow(children: [newExamButton, newButton]),
+              ],
+            ],
+          ),
         );
       },
     );
@@ -761,6 +722,169 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     });
   }
 
+  /// One main action by the question's state, the results or the schedule beside it, everything else by kind in "more".
+  Widget _actionBar(AppLocalizations l10n, Activity a) {
+    final page = '/courses/${widget.courseId}/activities/${a.id}';
+    final closed = a.status == 'closed';
+    final results = closed || a.runNo > 1;
+    final gradable = a.isExam && closed;
+    final play = PageAction(
+      key: const ValueKey('act-play'),
+      section: l10n.groupAnswering,
+      onPressed: _busy || !a.playable ? null : () => _play(a),
+      icon: AppIcons.play,
+      label: closed ? l10n.actReplay : l10n.actPlay,
+    );
+    final schedule = [
+      if (a.status == 'ready')
+        PageAction(
+          key: const ValueKey('act-schedule'),
+          section: l10n.groupAnswering,
+          onPressed: _busy ? null : () => _schedule(a),
+          icon: AppIcons.calendarClock,
+          label: l10n.actSchedule,
+        ),
+      if (a.isScheduled)
+        PageAction(
+          key: const ValueKey('act-schedule-edit'),
+          section: l10n.groupAnswering,
+          onPressed: _busy ? null : () => _schedule(a),
+          icon: AppIcons.calendarCog,
+          label: l10n.actScheduleEdit,
+        ),
+    ];
+    // T-EXAM-14: individual time is usually set before the exam.
+    final windows = [
+      if (a.isExam)
+        PageAction(
+          key: const ValueKey('exam-windows'),
+          section: l10n.groupAnswering,
+          onPressed: () => context.push('$page/windows'),
+          icon: AppIcons.timer,
+          label: l10n.examWindowsTitle,
+        ),
+    ];
+    final beside = results ? const <PageAction>[] : [...schedule, ...windows];
+    void export() => showActivityExport(context, courseId: widget.courseId, activityId: a.id);
+    return ActionBar(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      primary: a.isLive
+          ? UButton(
+              key: const ValueKey('act-console'),
+              onPressed: () => _console(a.id),
+              icon: AppIcons.zap,
+              label: Text(l10n.actOpenConsole),
+            )
+          : gradable
+          ? UButton(
+              key: const ValueKey('exam-grading'),
+              onPressed: () => context.push('$page/grading'),
+              icon: AppIcons.messageSquareQuote,
+              label: Text(l10n.gradingTitle),
+            )
+          : UButton(key: play.key, onPressed: play.onPressed, icon: play.icon, label: Text(play.label)),
+      secondary: [
+        if (results) ...[
+          UButton.secondary(
+            key: const ValueKey('act-review'),
+            // M5-F05: peer results live in the peer console (ranking, averages, comments).
+            onPressed: () => a.isPeer ? context.go('/courses/${widget.courseId}/live/${a.id}') : context.push('$page/review'),
+            icon: AppIcons.trendingUp,
+            label: Text(l10n.liveReview),
+          ),
+          // Export is a first-level button next to the results on every width (the console and the review
+          // page have the same one); an exam has two kinds of it behind the one button.
+          if (gradable)
+            UButtonMenu<VoidCallback>(
+              key: const ValueKey('act-export-menu'),
+              icon: AppIcons.download,
+              label: l10n.exportMenu,
+              onSelected: (run) => run(),
+              items: [
+                UMenuItem(key: const ValueKey('act-export'), value: export, icon: AppIcons.list, label: l10n.liveExport),
+                UMenuItem(
+                  key: const ValueKey('exam-export'),
+                  value: () => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: a.id),
+                  icon: AppIcons.trophy,
+                  label: l10n.examExportScores,
+                ),
+              ],
+            )
+          else
+            UButton.secondary(key: const ValueKey('act-export'), onPressed: export, icon: AppIcons.download, label: Text(l10n.liveExport)),
+        ],
+        for (final x in beside) UButton.secondary(key: x.key, onPressed: x.onPressed, icon: x.icon, label: Text(x.label)),
+      ],
+      more: MoreMenu(
+        key: const ValueKey('act-more'),
+        // No items while busy: the button is disabled.
+        actions: _busy
+            ? const []
+            : [
+                if (gradable) play,
+                if (results) ...[...schedule, ...windows],
+                if (a.isScheduled)
+                  PageAction(
+                    key: const ValueKey('act-unschedule'),
+                    section: l10n.groupAnswering,
+                    onPressed: () => _unschedule(a),
+                    icon: AppIcons.calendarX,
+                    label: l10n.actScheduleCancel,
+                  ),
+                if (gradable) ...[
+                  // T-EXAM-09: the proctoring log, only when it is on (T-EXAM-11).
+                  if (a.exam?.monitor ?? false)
+                    PageAction(
+                      key: const ValueKey('exam-monitor'),
+                      section: l10n.groupAnalysis,
+                      onPressed: () => context.push('$page/monitor'),
+                      icon: AppIcons.eye,
+                      label: l10n.examMonitorTitle,
+                    ),
+                  PageAction(
+                    key: const ValueKey('exam-stats'),
+                    section: l10n.groupAnalysis,
+                    onPressed: () => context.push('$page/exam-stats'),
+                    icon: AppIcons.trophy,
+                    label: l10n.examStatsTitle,
+                  ),
+                ],
+                PageAction(
+                  key: const ValueKey('act-duplicate'),
+                  section: l10n.groupManage,
+                  onPressed: () => _duplicate(a),
+                  icon: AppIcons.copy,
+                  label: l10n.actDuplicate,
+                ),
+                if (a.imagesExpireAt != null && !a.imagesExpired)
+                  PageAction(
+                    key: const ValueKey('act-keep-images'),
+                    section: l10n.groupManage,
+                    onPressed: () => _keepImages(a),
+                    icon: AppIcons.archive,
+                    label: l10n.actKeepImages,
+                  ),
+                if (closed)
+                  PageAction(
+                    key: const ValueKey('act-reset'),
+                    destructive: true,
+                    onPressed: () => _reset(a),
+                    icon: AppIcons.rotateCcw,
+                    label: l10n.liveReset,
+                  ),
+                PageAction(
+                  key: const ValueKey('act-delete'),
+                  destructive: true,
+                  // A playing activity cannot be deleted (stop it first).
+                  onPressed: a.isLive ? null : () => _delete(a),
+                  icon: AppIcons.trash2,
+                  label: l10n.delete,
+                ),
+              ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -776,157 +900,58 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
       WidgetsBinding.instance.addPostFrameCallback((_) => report(a));
     }
     return UHeadBody(
-      head: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (a != null && report == null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: ActivityTitle(activity: a, style: Theme.of(context).textTheme.titleLarge),
-            ),
-          if (a != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (a.isLive)
-                    UButton(
-                      key: const ValueKey('act-console'),
-                      onPressed: () => _console(a.id),
-                      icon: AppIcons.zap,
-                      label: Text(l10n.actOpenConsole),
-                    )
-                  else
-                    UButton(
-                      key: const ValueKey('act-play'),
-                      onPressed: _busy || !a.playable ? null : () => _play(a),
-                      icon: AppIcons.play,
-                      label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
-                    ),
-                  // D9: a draft cannot play; say why and where the way out is (the editor's save below),
-                  // instead of a silently disabled play button.
-                  if (a.status == 'draft')
-                    Text(l10n.actDraftPlayHint, key: const ValueKey('act-draft-play-hint'), style: Theme.of(context).textTheme.bodyMedium),
-                  if (a.status == 'ready')
-                    UButton.secondary(
-                      key: const ValueKey('act-schedule'),
-                      onPressed: _busy ? null : () => _schedule(a),
-                      icon: AppIcons.calendarClock,
-                      label: Text(l10n.actSchedule),
-                    ),
-                  if (a.isScheduled) ...[
-                    if (a.scheduledOpenAt != null)
-                      Text(l10n.actScheduledAt(zone.text(l10n, a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
-                    if (examClassEndOf(a) case final end?)
-                      Text(l10n.examTeachLatestEnd(zone.shortText(l10n, end)), key: const ValueKey('act-scheduled-end')),
-                    UButton.secondary(
-                      key: const ValueKey('act-schedule-edit'),
-                      onPressed: _busy ? null : () => _schedule(a),
-                      icon: AppIcons.calendarCog,
-                      label: Text(l10n.actScheduleEdit),
-                    ),
-                    UButton.secondary(
-                      key: const ValueKey('act-unschedule'),
-                      onPressed: _busy ? null : () => _unschedule(a),
-                      icon: AppIcons.calendarX,
-                      label: Text(l10n.actScheduleCancel),
-                    ),
-                  ],
-                  if (a.status == 'closed' || a.runNo > 1) ...[
-                    UButton.secondary(
-                      key: const ValueKey('act-review'),
-                      // M5-F05: peer results live in the peer console (ranking, averages, comments).
-                      onPressed: () => a.isPeer
-                          ? context.go('/courses/${widget.courseId}/live/${a.id}')
-                          : context.push('/courses/${widget.courseId}/activities/${a.id}/review'),
-                      icon: AppIcons.trendingUp,
-                      label: Text(l10n.liveReview),
-                    ),
-                    // Export is a first-level button next to the results on every width (the console and the review
-                    // page have the same one); it opens the same dialog everywhere.
-                    UButton.secondary(
-                      key: const ValueKey('act-export'),
-                      onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                      icon: AppIcons.download,
-                      label: Text(l10n.liveExport),
-                    ),
-                  ],
-                  if (a.isExam && a.status == 'closed')
-                    ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id, monitor: a.exam?.monitor ?? false),
-                  // T-EXAM-14: individual time is usually set before the exam.
-                  if (a.isExam && a.status != 'closed') examWindowsButton(context, courseId: widget.courseId, activityId: a.id),
-                  // Copy, clear records and delete in one "more" menu (the same on every width).
-                  UMenuButton<VoidCallback>(
-                    key: const ValueKey('act-more'),
-                    tooltip: l10n.actMore,
-                    onSelected: (run) => run(),
-                    // No items while busy: the button is disabled.
-                    items: _busy
-                        ? const []
-                        : [
-                            UMenuItem(
-                              key: const ValueKey('act-duplicate'),
-                              value: () => _duplicate(a),
-                              icon: AppIcons.copy,
-                              label: l10n.actDuplicate,
-                            ),
-                            if (a.imagesExpireAt != null && !a.imagesExpired)
-                              UMenuItem(
-                                key: const ValueKey('act-keep-images'),
-                                value: () => _keepImages(a),
-                                icon: AppIcons.archive,
-                                label: l10n.actKeepImages,
-                              ),
-                            if (a.status == 'closed')
-                              UMenuItem(
-                                key: const ValueKey('act-reset'),
-                                value: () => _reset(a),
-                                icon: AppIcons.rotateCcw,
-                                destructive: true,
-                                label: l10n.liveReset,
-                              ),
-                            UMenuItem(
-                              key: const ValueKey('act-delete'),
-                              value: () => _delete(a),
-                              // A playing activity cannot be deleted (stop it first).
-                              enabled: !a.isLive,
-                              destructive: true,
-                              icon: AppIcons.trash2,
-                              label: l10n.delete,
-                            ),
-                          ],
-                  ),
-                ],
+      head: PageColumn(
+        maxWidth: PageColumn.form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (a != null && report == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: ActivityTitle(activity: a, style: Theme.of(context).textTheme.titleLarge),
               ),
-            ),
-          if (a?.imagesExpireAt case final at?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(
-                a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(zone.date(at)),
-                key: const ValueKey('act-images-expiry'),
-                style: Theme.of(context).textTheme.bodyMedium,
+            if (a != null) ...[
+              _actionBar(l10n, a),
+              // D9: a draft cannot play; say why and where the way out is (the editor's save below), instead of a silently
+              // disabled play button. A scheduled one says when it opens.
+              for (final (key, text) in [
+                if (a.status == 'draft') ('act-draft-play-hint', l10n.actDraftPlayHint),
+                if (a.isScheduled && a.scheduledOpenAt != null)
+                  ('act-scheduled-at', l10n.actScheduledAt(zone.text(l10n, a.scheduledOpenAt!))),
+                if (a.isScheduled)
+                  if (examClassEndOf(a) case final end?) ('act-scheduled-end', l10n.examTeachLatestEnd(zone.shortText(l10n, end))),
+              ])
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Text(text, key: ValueKey(key), style: Theme.of(context).textTheme.bodyMedium),
+                ),
+            ],
+            if (a?.imagesExpireAt case final at?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(zone.date(at)),
+                  key: const ValueKey('act-images-expiry'),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ),
-            ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ErrorBanner(error: _error),
-            ),
-          // M5-F05: playing a peer review needs course groups (`fields.peer`).
-          if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                e,
-                key: const ValueKey('play-peer-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ErrorBanner(error: _error),
               ),
-            ),
-        ],
+            // M5-F05: playing a peer review needs course groups (`fields.peer`).
+            if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  e,
+                  key: const ValueKey('play-peer-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
       ),
       body: ActivityEditor(
         key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-$_form'),

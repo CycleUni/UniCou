@@ -211,18 +211,22 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
-        const SizedBox(height: 8),
+        UHelpText(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
+        const SizedBox(height: 12),
         Text(
           _own
               ? l10n.qsetImportLimits(questionImportMaxRows, ref.watch(appConfigProvider.select((c) => c.questionSetItemsMax)))
               : l10n.qimpLimits(questionImportMaxRows),
           style: theme.textTheme.bodyMedium,
         ),
-        const SizedBox(height: 4),
-        Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 4),
-        Text(_own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint, key: const ValueKey('qimp-qti-hint'), style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 12),
+        UHelpText(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 12),
+        UHelpText(
+          _own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint,
+          key: const ValueKey('qimp-qti-hint'),
+          style: theme.textTheme.bodyMedium,
+        ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -258,14 +262,15 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         ErrorBanner(error: _error),
         const SizedBox(height: 16),
         Align(
+          alignment: AlignmentDirectional.centerStart,
           child: _busy
               ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.qimpParsing)])
               : UButton(key: const ValueKey('qimp-pick'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.qimpPick)),
         ),
-        const FileDropHint(),
+        const FileDropHint(textAlign: TextAlign.start),
         // Below the button, so that it stays on screen on a phone.
         const SizedBox(height: 16),
-        Text(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
+        UHelpText(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
       ],
     );
   }
@@ -461,7 +466,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           ),
           if (p.newFolders.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(l10n.qimpNewFolders(p.newFolders.join(l10n.qimpListSeparator)), key: const ValueKey('qimp-new-folders')),
+            Text(l10n.qimpNewFolders(p.newFolders.join(l10n.listSeparator)), key: const ValueKey('qimp-new-folders')),
           ],
           if (p.errorCount > 0) ...[
             const SizedBox(height: 8),

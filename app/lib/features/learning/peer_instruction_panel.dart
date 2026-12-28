@@ -31,6 +31,7 @@ class PeerInstructionPanel extends ConsumerStatefulWidget {
     required this.offsetMs,
     required this.revision,
     required this.answers,
+    this.showCorrect = true,
   });
 
   final String courseId;
@@ -44,6 +45,9 @@ class PeerInstructionPanel extends ConsumerStatefulWidget {
 
   /// Changes whenever the answers did: read again too, at most every few seconds.
   final Object answers;
+
+  /// Off while the screen may not give the key away: the marked option and every count of right and wrong stay out.
+  final bool showCorrect;
 
   @override
   ConsumerState<PeerInstructionPanel> createState() => _PeerInstructionPanelState();
@@ -315,19 +319,19 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
           ],
           if (r.first != null && r.second != null) ...[
             const SizedBox(height: 8),
-            RoundsChart(options: widget.activity.item!.options, first: r.first!, second: r.second!, showCorrect: true),
-            if (r.transitions case final t?)
+            RoundsChart(options: widget.activity.item!.options, first: r.first!, second: r.second!, showCorrect: widget.showCorrect),
+            if (r.transitions case final t? when widget.showCorrect)
               Text(
                 l10n.learnTransitions(t['wrong_right'] ?? 0, t['right_wrong'] ?? 0, t['right_right'] ?? 0, t['wrong_wrong'] ?? 0),
                 key: const ValueKey('transitions'),
               ),
           ],
-          if (r.quadrants case final q?) ...[
+          if (r.quadrants case final q? when widget.showCorrect) ...[
             const SizedBox(height: 12),
             Text(l10n.learnQuadrants(q.sureWrong, q.sureCorrect, q.unsureCorrect, q.unsureWrong), key: const ValueKey('quadrants')),
           ],
           if (r.transferId != null && !r.transferComparable) ...[const SizedBox(height: 8), Text(l10n.learnTransferMixed)],
-          if (r.transfer case final t? when t.matched > 0) ...[
+          if (r.transfer case final t? when widget.showCorrect && t.matched > 0) ...[
             const SizedBox(height: 12),
             Text(
               [

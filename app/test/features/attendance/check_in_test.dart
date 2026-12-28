@@ -63,6 +63,78 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('pressed: the button says it is being sent, never "send again", until the server answers', (tester) async {
+    final answer = Completer<FakeResponse>();
+    final api = await studentApi({'POST /attendance/a1/check-in': (o) => answer.future});
+    await open(tester, api, liveSheet());
+    await tester.tap(find.byKey(const ValueKey('check-in')));
+    await pumpFrames(tester);
+    Finder label(String text) => find.descendant(of: find.byKey(const ValueKey('check-in')), matching: find.text(text));
+    expect(label('送出中…'), findsOneWidget);
+    expect(label('立即重送'), findsNothing);
+    answer.complete(json(result('on_time')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('the large countdown', () {
+    int shown(WidgetTester tester) {
+      final [m, s] = tester.widget<Text>(find.byKey(const ValueKey('countdown'))).data!.split(':').map(int.parse).toList();
+      return m * 60 + s;
+    }
+
+    /// Opened [openedAgo] minutes ago: on time for [onTime] minutes, then late for [late].
+    Future<void> openAt(WidgetTester tester, {required int openedAgo, int onTime = 3, int late = 5}) async {
+      final openedAt = DateTime.now().millisecondsSinceEpoch - openedAgo * 60000;
+      final api = await studentApi();
+      await open(tester, api, {
+        ...liveSheet(),
+        'opened_at': openedAt,
+        'on_time_until': openedAt + onTime * 60000,
+        'closes_at': openedAt + (onTime + late) * 60000,
+      });
+    }
+
+    testWidgets('runs to the end of on time first, and says so', (tester) async {
+      await openAt(tester, openedAgo: 1);
+      expect(shown(tester), inInclusiveRange(100, 120));
+      expect(find.text('準時簽到剩餘時間'), findsOneWidget);
+      expect(find.text('距離點名結束'), findsNothing);
+      // The bar says where "late" begins.
+      expect(find.byKey(const ValueKey('remaining-parts')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('past on time: runs to the end, and says that it is late', (tester) async {
+      await openAt(tester, openedAgo: 4);
+      expect(shown(tester), inInclusiveRange(220, 240));
+      expect(find.text('遲到簽到剩餘時間'), findsOneWidget);
+      expect(find.text('準時簽到剩餘時間'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('changes over by itself while the page is open', (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final api = await studentApi();
+      await open(tester, api, {...liveSheet(), 'opened_at': now - 60000, 'on_time_until': now + 1500, 'closes_at': now + 300000});
+      expect(find.text('準時簽到剩餘時間'), findsOneWidget);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1600)));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('遲到簽到剩餘時間'), findsOneWidget);
+      expect(shown(tester), greaterThan(280));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('nobody is late on this sheet: one countdown to its end, no word of late', (tester) async {
+      await openAt(tester, openedAgo: 1, onTime: 8, late: 0);
+      expect(shown(tester), inInclusiveRange(400, 420));
+      expect(find.text('距離點名結束'), findsOneWidget);
+      expect(find.byKey(const ValueKey('remaining-parts')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   testWidgets('gps: sends the position; out of range says the teacher will check', (tester) async {
     final api = await studentApi({'POST /attendance/a1/check-in': (o) async => json(result('late', 'out_of_range'))});
     await open(tester, api, liveSheet(mode: 'gps'));

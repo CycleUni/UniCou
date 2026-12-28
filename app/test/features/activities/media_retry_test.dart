@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/errors/app_error.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/features/activities/media_image.dart';
+import 'package:unicou_app/features/activities/media_viewer.dart';
 import 'package:unicou_app/features/question_types/hotspot_view.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/uploads/upload_repository.dart';
@@ -149,5 +150,19 @@ void main() {
     expect(find.byKey(_reload), findsNothing);
     expect(find.byType(Image), findsOneWidget);
     expect(taps, 0, reason: 'the reload is no answer');
+  });
+
+  testWidgets('a reloaded picture opens large; the reload itself opens nothing', (tester) async {
+    final repo = _Repo(const AppError.network());
+    await _pump(tester, repo, const MediaImage(fileId: 'f1'));
+    await _outlast(tester);
+    expect(find.byType(ZoomMark), findsNothing);
+    repo.error = null;
+    await tester.tap(find.byKey(_reload));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaViewer), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('media-f1')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaViewer), findsOneWidget);
   });
 }

@@ -17,6 +17,8 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 import 'package:unicou_app/shared/widgets/skeleton.dart';
 
+import '../layout/layout_matrix.dart' show loadLayoutFonts;
+
 /// Fails on anything that opens a real connection (dart:io's WebSocket goes through HttpClient too).
 class NoNetwork extends HttpOverrides {
   final opened = <String>[];
@@ -29,7 +31,7 @@ class NoNetwork extends HttpOverrides {
 
 final ideograph = RegExp('[\u4e00-\u9fff]');
 
-/// Chinese the App itself shows in English (the import pages, which name the columns they accept, are skipped).
+/// Chinese the App itself shows in English.
 const appOwn = ['中文'];
 
 /// Every page of the demo (test/demo/pages.json, shared with tool/check_demo.mjs).
@@ -41,7 +43,32 @@ List<String> pagesFor({required bool student}) {
 /// A closed sheet has no code screen, and the demo's course has no slides.
 const notInDemo = {'/courses/:cid/attendance/:atid/code', '/courses/:cid/live/slides/:sid'};
 
+/// The first lines of cards that a button beside them pushed down: they start where a card's text does (16, at most 20 px).
+Iterable<String> _lowTitles() sync* {
+  double top(Element e) => (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy;
+  double height(Element e) => (e.renderObject! as RenderBox).size.height;
+  for (final card in find.byWidgetPredicate((w) => w is UCard || w is UObjectCard).hitTestable().evaluate()) {
+    // One line and its button: centred on each other.
+    if (height(card) < 88) continue;
+    Finder inside(bool Function(Widget) test) =>
+        find.descendant(of: find.byElementPredicate((e) => e == card), matching: find.byWidgetPredicate(test));
+    final icon = RegExp('^[\ue000-\uf8ff]\$');
+    final lines = inside((w) => w is RichText && !icon.hasMatch(w.text.toPlainText())).evaluate().toList()
+      ..sort((a, b) => top(a).compareTo(top(b)));
+    if (lines.isEmpty) continue;
+    // A table of fields has no title to push.
+    final first = find.byElementPredicate((e) => e == lines.first);
+    if (find.ancestor(of: first, matching: find.byType(UTextField)).evaluate().isNotEmpty) continue;
+    final offset = top(lines.first) - top(card);
+    final beside = inside((w) => w is UButton || w is UIconButton || w is UMenuButton)
+        .evaluate()
+        .any((b) => top(b) - top(card) < offset && top(b) + height(b) > top(lines.first));
+    if (offset > 20 && beside) yield (lines.first.widget as RichText).text.toPlainText();
+  }
+}
+
 void main() {
+  setUpAll(loadLayoutFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<(ProviderContainer, DemoBackend)> boot(WidgetTester tester, Map<String, String> query, {List<Override> extra = const []}) async {
@@ -95,7 +122,22 @@ void main() {
           b.unhandled.clear();
         }
         if (c.read(routerProvider).routerDelegate.currentConfiguration.uri.path == '/login') problems.add('$page: the sign-in page');
-        if (query['lang'] == 'en' && !page.endsWith('/import')) {
+        // One page, one bar: a page inside the course frame with a bar of its own shows two ways back.
+        for (final size in const [Size(390, 844), Size(1280, 1000)]) {
+          tester.view.physicalSize = size;
+          await tester.pump(const Duration(milliseconds: 100));
+          final backs = find.byType(UBackButton).hitTestable().evaluate().length;
+          final bars = find
+              .byWidgetPredicate((w) => w is UTopBar && w.title != null)
+              .evaluate()
+              .where((e) => find.byElementPredicate((x) => x == e).hitTestable().evaluate().isNotEmpty)
+              .length;
+          for (final low in _lowTitles()) {
+            problems.add('$page at ${size.width}: a button pushes "$low" down in its card');
+          }
+          if (backs > 1 || bars > 1) problems.add('$page at ${size.width}: $backs back buttons, $bars titled bars');
+        }
+        if (query['lang'] == 'en') {
           for (final t in find.byType(RichText).hitTestable().evaluate()) {
             final text = (t.widget as RichText).text.toPlainText();
             if (ideograph.hasMatch(text) && !appOwn.any(text.contains)) problems.add('$page: Chinese "$text"');

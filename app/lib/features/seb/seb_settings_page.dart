@@ -15,6 +15,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/disabled_reason.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activity_page_nav.dart';
 import '../roster/roster_repository.dart';
 import 'seb_repository.dart';
@@ -581,7 +582,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     final theme = Theme.of(context);
     return Padding(
       key: key,
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 16),
       child: UObjectCard(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -672,12 +673,13 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         ],
       ),
       const SizedBox(height: 8),
-      Text(switch (_level) {
-        _Level.off => l10n.secLevelOffHelp,
-        _Level.standard => l10n.secLevelStandardHelp,
-        _Level.full => l10n.secLevelFullHelp,
-        _Level.strict => l10n.secLevelStrictHelp,
-      }, style: theme.textTheme.bodyMedium),
+      switch (_level) {
+        _Level.off => Text(l10n.secLevelOffHelp, style: theme.textTheme.bodyMedium),
+        _Level.standard => UHelpText(l10n.secLevelStandardHelp),
+        // In full: it says what the level cannot prevent.
+        _Level.full => Text(l10n.secLevelFullHelp, style: theme.textTheme.bodyMedium),
+        _Level.strict => UHelpText(l10n.secLevelStrictHelp),
+      },
       if (_method != _Method.none) ...[
         const SizedBox(height: 16),
         Text(l10n.secTitle, style: theme.textTheme.labelMedium),
@@ -1059,7 +1061,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             ? const ULoading()
             : Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(maxWidth: PageColumn.wide),
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [

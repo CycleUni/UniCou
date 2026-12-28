@@ -18,6 +18,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
 import '../activities/activity_page_nav.dart';
@@ -162,12 +163,15 @@ String examWindowNowLabel(AppLocalizations l10n, ExamWindow w, CourseZone zone, 
 
 /// A short list of who and why (errors that name students, stopping with extra time, reset with windows to come).
 class ExamWindowNames extends StatelessWidget {
-  const ExamWindowNames({super.key, required this.message, required this.names, this.latestEndAt, this.zone})
+  const ExamWindowNames({super.key, required this.message, required this.names, this.latestEndAt, this.zone, this.note})
     : assert(latestEndAt == null || zone != null);
   final String message;
   final List<String> names;
   final int? latestEndAt;
   final CourseZone? zone;
+
+  /// Small, under the names.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -191,6 +195,7 @@ class ExamWindowNames extends StatelessWidget {
             ),
           ),
         ],
+        if (note != null) ...[const SizedBox(height: 4), Text(note!, style: Theme.of(context).textTheme.bodySmall)],
         if (latestEndAt != null) ...[
           const SizedBox(height: 8),
           Text(
@@ -347,8 +352,11 @@ Future<bool?> decideExamStop(
         message: personal ? l10n.examTeachStopExtended : l10n.examStopExtended,
         names: [
           for (final w in holders)
-            if (endOf(w) case final end?) '${w.name} ${l10n.examWindowEndsAt(zone.shortText(l10n, end))}' else w.name,
+            if (endOf(w) case final end?) '${w.name} ${l10n.examWindowEndsAt(zone.shortDateTime(end))}' else w.name,
         ],
+        note: holders.any((w) => endOf(w) != null) && zone.differs(nowMs ?? DateTime.now().millisecondsSinceEpoch)
+            ? l10n.zoneNote(zone.city(l10n))
+            : null,
       ),
       actions: [
         UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
@@ -472,7 +480,7 @@ class ExamWindowsPanel extends ConsumerWidget {
     final rows = [...view.results]..sort((a, b) => (a.seatNo ?? 1 << 30).compareTo(b.seatNo ?? 1 << 30));
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1000),
+        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           key: const ValueKey('exam-windows-panel'),
           padding: const EdgeInsets.all(16),
@@ -933,36 +941,30 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
                     }),
             ),
             if (_makeup) ...[
-              if (zone.differs(startMs))
-                Text(
-                  l10n.zoneCourseTime(zone.courseTime(l10n, startMs)),
-                  key: const ValueKey('course-zone-note'),
-                  style: theme.textTheme.bodyMedium,
-                ),
               const SizedBox(height: 8),
-              Row(
+              UFitRow(
                 children: [
-                  Expanded(
-                    child: UButton.secondary(
-                      key: const ValueKey('window-makeup-date'),
-                      expand: true,
-                      onPressed: _busy ? null : _pickDate,
-                      icon: AppIcons.calendar,
-                      label: Text(zone.date(startMs)),
-                    ),
+                  UButton.secondary(
+                    key: const ValueKey('window-makeup-date'),
+                    expand: true,
+                    onPressed: _busy ? null : _pickDate,
+                    icon: AppIcons.calendar,
+                    label: Text(zone.date(startMs)),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: UButton.secondary(
-                      key: const ValueKey('window-makeup-time'),
-                      expand: true,
-                      onPressed: _busy ? null : _pickTime,
-                      icon: AppIcons.clock,
-                      label: Text(zone.clock(startMs)),
-                    ),
+                  UButton.secondary(
+                    key: const ValueKey('window-makeup-time'),
+                    expand: true,
+                    onPressed: _busy ? null : _pickTime,
+                    icon: AppIcons.clock,
+                    label: Text(zone.clock(startMs)),
                   ),
                 ],
               ),
+              if (zone.note(l10n, startMs) case final note?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(note, key: const ValueKey('course-zone-note'), style: theme.textTheme.bodySmall),
+                ),
               const SizedBox(height: 8),
               UTextField(
                 key: const ValueKey('window-makeup-length'),

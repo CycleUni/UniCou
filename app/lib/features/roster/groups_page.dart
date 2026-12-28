@@ -14,6 +14,7 @@ import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/page_column.dart';
 import 'groups_repository.dart';
 
 String _memberLabel(GroupMember m) => m.seatNo == null ? m.displayName : '${m.seatNo} ${m.displayName}';
@@ -148,22 +149,25 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (view != null)
-          ActionBar(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            primary: UButton(
-              key: const ValueKey('add-group'),
-              onPressed: _busy ? null : _add,
-              icon: AppIcons.userPlus,
-              label: Text(l10n.groupAdd),
-            ),
-            secondary: [
-              UButton.secondary(
-                key: const ValueKey('auto-group'),
-                onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
-                icon: AppIcons.shuffle,
-                label: Text(l10n.groupAuto),
+          PageColumn(
+            maxWidth: PageColumn.wide,
+            child: ActionBar(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              primary: UButton(
+                key: const ValueKey('add-group'),
+                onPressed: _busy ? null : _add,
+                icon: AppIcons.userPlus,
+                label: Text(l10n.groupAdd),
               ),
-            ],
+              secondary: [
+                UButton.secondary(
+                  key: const ValueKey('auto-group'),
+                  onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
+                  icon: AppIcons.shuffle,
+                  label: Text(l10n.groupAuto),
+                ),
+              ],
+            ),
           ),
         Expanded(
           child: AsyncView<GroupsView>(
@@ -175,7 +179,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
                   children: [
                     if (_busy) const UProgressBar(),
                     // D22: the first group is added from the empty state.
@@ -196,7 +200,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                         key: ValueKey('group-${g.id}'),
                         margin: const EdgeInsets.only(bottom: 12),
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 4, 16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -228,6 +232,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 4),
                               if (g.members.isEmpty)
                                 Text(l10n.groupNoMembers, style: Theme.of(context).textTheme.bodyMedium)
                               else
@@ -349,7 +354,7 @@ class _MembersDialogState extends State<_MembersDialog> {
     final l10n = AppLocalizations.of(context);
     final students = widget.view.allStudents;
     return UDialog(
-      title: Text('${l10n.groupEditMembers}：${widget.group.name}'),
+      title: Text(l10n.labelColon(l10n.groupEditMembers, widget.group.name)),
       content: SizedBox(
         width: 460,
         height: (MediaQuery.sizeOf(context).height * 0.6).clamp(240, 560),
@@ -488,7 +493,7 @@ class _MyGroupDialog extends ConsumerWidget {
     listenCourseChanged(ref, courseId, 'groups', () => ref.invalidate(groupsProvider(courseId)), active: () => ref.context.mounted);
     final mine = groups.value?.groups.firstOrNull;
     return UDialog(
-      title: Text(mine == null ? l10n.myGroup : '${l10n.myGroup}：${mine.name}'),
+      title: Text(mine == null ? l10n.myGroup : l10n.labelColon(l10n.myGroup, mine.name)),
       content: SizedBox(
         width: 360,
         child: AsyncView<GroupsView>(

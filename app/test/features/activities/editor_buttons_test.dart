@@ -24,7 +24,7 @@ void main() {
           addTearDown(tester.platformDispatcher.clearAllTestValues);
           final handle = tester.ensureSemantics();
           final api = (await signedInApi({...courseRoutes(), ...activityRoutes(), ...SetBackend().routes()}))..language = lang;
-          await bootApp(tester, api, location: path, size: Size(width, 3000));
+          await bootApp(tester, api, location: path, size: Size(width, 4000));
           await tester.ensureVisible(find.byKey(ValueKey(buttons.last)));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);

@@ -14,6 +14,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/math/math_text.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/page_column.dart';
+import '../../shared/widgets/stat_tiles.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -149,18 +151,15 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SizedBox(
-      width: 132,
-      child: UObjectCard(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: theme.textTheme.labelMedium),
-            const SizedBox(height: 4),
-            Text(value, key: ValueKey(valueKey), style: theme.textTheme.titleLarge),
-          ],
-        ),
+    return UObjectCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelMedium),
+          const SizedBox(height: 4),
+          Text(value, key: ValueKey(valueKey), style: theme.textTheme.titleLarge),
+        ],
       ),
     );
   }
@@ -189,7 +188,7 @@ class _StatsBody extends StatelessWidget {
     String pct(double? r) => r == null ? '–' : '${(r * 100).round()}%';
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
+        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -215,9 +214,7 @@ class _StatsBody extends StatelessWidget {
                 style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
               ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            StatTiles(
               children: [
                 _Tile(label: l10n.examAverage, value: formatScore(s.average), valueKey: 'exam-stat-average'),
                 _Tile(label: l10n.examMedian, value: formatScore(s.median), valueKey: 'exam-stat-median'),
@@ -321,7 +318,7 @@ class _StatsBody extends StatelessWidget {
                   key: ValueKey('exam-stat-item-$i-avg'),
                 ),
               ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
             Text(l10n.examByStudent, style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             // UTable scrolls sideways itself.

@@ -493,7 +493,8 @@ void main() {
       // 2026-11-23 22:30 Taipei (23:30 Tokyo); due 2026-11-23 23:30 Taipei (2026-11-24 00:30 Tokyo).
       final now = DateTime.utc(2026, 11, 23, 14, 30);
       final due = DateTime.utc(2026, 11, 23, 15, 30).millisecondsSinceEpoch;
-      expect(relativeDue(l, due, now, jp), '今天 23:30 · 課程時間 11-24 00:30（東京）');
+      expect(relativeDue(l, due, now, jp), '今天 23:30');
+      expect(jp.courseTime(l, due), '11-24 00:30（東京）');
     });
   });
 
@@ -674,7 +675,8 @@ void main() {
         },
       );
       await bootApp(tester, api, extra: [clockProvider.overrideWithValue(() => now)]);
-      expect(find.textContaining('今天 18:00 · 課程時間 19:00（東京）'), findsOneWidget);
+      expect(find.text('今天 18:00'), findsOneWidget);
+      expect(find.text('課程時間 19:00（東京）'), findsOneWidget);
       expect(api.calls('GET', '/courses'), isEmpty);
     });
 

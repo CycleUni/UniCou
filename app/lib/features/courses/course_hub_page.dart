@@ -6,6 +6,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/page_column.dart';
 import 'course_badges.dart';
 import 'course_models.dart';
 import 'course_role_gate.dart';
@@ -40,7 +41,7 @@ final staffHubEntries = [
   HubEntry('activities', 'activities', (l) => l.hubQuestionBank),
   HubEntry('roster', 'roster', (l) => l.hubRoster),
   HubEntry('stats', 'stats', (l) => l.hubStats),
-  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts),
+  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts, standalone: true),
   HubEntry('settings', 'settings', (l) => l.hubSettings),
 ];
 
@@ -146,6 +147,6 @@ class HubEntryPage extends StatelessWidget {
     leading: UBackButton(
       onPressed: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : context.go('/courses/$courseId/hub'),
     ),
-    body: child,
+    body: PageColumn(child: child),
   );
 }

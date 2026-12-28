@@ -149,7 +149,7 @@ class _AlertSettingsDialogState extends ConsumerState<_AlertSettingsDialog> {
                       enabled: !_busy && _enabled && _on[r]!,
                       label: _fieldLabel(l10n, r, f),
                       suffixText: f == 'percent' ? '%' : null,
-                      error: _inRange(r, f) ? null : '${alertRuleFields[r]![f]!.$2}～${alertRuleFields[r]![f]!.$3}',
+                      error: _inRange(r, f) ? null : '${alertRuleFields[r]![f]!.$2}–${alertRuleFields[r]![f]!.$3}',
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
                       onChanged: (_) => setState(() {}),
