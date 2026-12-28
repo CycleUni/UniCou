@@ -168,6 +168,6 @@ DO 讀取列數以前沒有列入。2026-12-26 量測 60 人、10 題的一堂�
 
 ## 本機與測試
 
-- 開發：`docker run -d -p 5432:5432 -e POSTGRES_USER=dev -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=unicou_dev postgres:17`，`npm run dev` 會先 `migrate`（`api/.dev.vars` 的 `DATABASE_URL`，預設 `unicou_dev`）。`node --env-file=.dev.vars scripts/seed-local.mjs` 建本機帳號。
+- 開發：`docker run -d -p 5432:5432 -e POSTGRES_USER=dev -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=unicou_dev postgres:18`，`npm run dev` 會先 `migrate`（`api/.dev.vars` 的 `DATABASE_URL`，預設 `unicou_dev`）。`node --env-file=.dev.vars scripts/seed-local.mjs` 建本機帳號。
 - 測試：`npm test` 用本機 Postgres 的 `unicou_test`（`TEST_DATABASE_URL` 可改）。`test/global-setup.ts` 先跑 `test/setup-db.mjs`（重建資料庫、套 migration、做快照），每個測試檔開始前還原快照；Worker 經同一個 Hyperdrive 綁定（Miniflare 的 `hyperdrives`）連到它。
 - 上線：`npm run deploy`（`migrate:remote` 用 `api/.dev.vars.neon` 的 `DATABASE_URL`＝Neon 直連字串，不進版控）。

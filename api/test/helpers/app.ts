@@ -38,6 +38,15 @@ export async function call(method: string, path: string, opts: CallOpts = {}): P
   return res;
 }
 
+/**
+ * Limits count in fixed windows cut on the clock, so a test that spends a whole budget fails when a window ends halfway.
+ * Wait for the next window when less than `needMs` of this one is left.
+ */
+export async function roomInWindow(windowMs: number, needMs = 5000): Promise<void> {
+  const left = windowMs - (Date.now() % windowMs);
+  if (left < needMs) await new Promise((r) => setTimeout(r, left + 50));
+}
+
 export async function errCode(res: Response): Promise<string> {
   return (await res.clone().json<{ error: { code: string } }>()).error.code;
 }

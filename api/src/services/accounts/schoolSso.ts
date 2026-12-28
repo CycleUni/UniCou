@@ -56,9 +56,13 @@ export type SsoClient = 'web' | 'native';
 const enc = new TextEncoder();
 const sameHash = (a: string, b: string) => timingSafeEqual(enc.encode(a), enc.encode(b));
 
-/** A same-origin path to land on after a web sign-in; anything else (absolute, protocol-relative) becomes "/". */
+/**
+ * A same-origin path to land on after a web sign-in; anything else (absolute, protocol-relative) becomes "/". Control characters are
+ * refused: browsers drop tabs and line breaks from an address, so "/<tab>/evil.example" is "//evil.example" to them.
+ */
 export function safeReturnTo(raw: string | undefined): string {
-  if (raw === undefined || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/';
+  // eslint-disable-next-line no-control-regex -- control characters are what is looked for
+  if (raw === undefined || !raw.startsWith('/') || /^\/[/\\]|[\u0000-\u001f\u007f]/.test(raw)) return '/';
   return raw.slice(0, 500);
 }
 
