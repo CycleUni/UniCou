@@ -76,7 +76,7 @@ Future<Widget> demoApp(
           final exam = DemoExam.byId(id);
           if (backend.student || exam == null) return null;
           final strip = showDemoBanner(query) ? '' : '&banner=0';
-          return () => ref.read(openDemoProvider)('?exam=${exam.param(english: backend.english)}$strip');
+          return () => ref.read(openDemoTabProvider)('?exam=${exam.param(english: backend.english)}$strip');
         },
       ),
       // The quit address in the SEB settings file (tool/gen_demo_seb.dart).
@@ -97,6 +97,9 @@ final reloadDemoProvider = Provider<void Function()>((_) => reloadDemo);
 
 /// Loads the demo with another query; replaced in tests.
 final openDemoProvider = Provider<void Function(String query)>((_) => openDemo);
+
+/// Opens the demo with another query in a new tab; replaced in tests.
+final openDemoTabProvider = Provider<void Function(String query)>((_) => openDemoTab);
 
 /// There is nobody to sign out, and the sign-in page needs other sites (CycleUni, Google, Apple): signing out loads
 /// the demo again, which is all it takes to drop what was changed (everything lives in memory, main_demo.dart).

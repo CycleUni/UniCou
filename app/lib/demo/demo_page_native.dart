@@ -2,3 +2,5 @@
 void startAt(String path) {}
 
 void openDemo(String query) {}
+
+void openDemoTab(String query) {}

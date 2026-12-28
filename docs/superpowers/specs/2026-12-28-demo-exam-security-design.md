@@ -19,7 +19,7 @@ The main demo course gets three exams, one per kind of security, with three easy
 
 - **Student** (`?as=student`): the three are open, on the live and exams tabs.
 - **Teacher**: the three are listed as ready, their security page shows the matching settings, and each row has "Try as a
-  student" (以學生身分試考), which loads the demo again on that exam as a student. The browser's Back returns.
+  student" (以學生身分試考), which opens the demo on that exam as a student in a new tab; closing it returns.
 - **Getting in**: the page only looks at whether it runs inside SEB or Take a Test. Front end only: no keys, no server check
   (the user's decision).
 - **Not trapped**: the SEB file has no quit password and allows quitting; "Leave" on the exam page quits SEB. Take a Test is left

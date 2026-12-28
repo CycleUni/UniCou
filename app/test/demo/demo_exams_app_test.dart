@@ -114,7 +114,7 @@ void main() {
   ]) {
     testWidgets('the teacher tries an exam as a student: $name', (tester) async {
       final opened = <String>[];
-      final (c, _) = await boot(tester, query, extra: [openDemoProvider.overrideWithValue(opened.add)]);
+      final (c, _) = await boot(tester, query, extra: [openDemoTabProvider.overrideWithValue(opened.add)]);
       await go(tester, c, _activities);
       for (final e in DemoExam.values) {
         expect(
