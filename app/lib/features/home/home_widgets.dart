@@ -50,10 +50,8 @@ class HomeFrame extends StatelessWidget {
 /// Section title: serif heading with the short accent underline ([SectionHeading]), an optional count
 /// (muted, tabular) and trailing actions on the right.
 class HomeSectionHeader extends StatelessWidget {
-  const HomeSectionHeader({super.key, this.icon, required this.title, this.count, this.trailing = const []});
+  const HomeSectionHeader({super.key, required this.title, this.count, this.trailing = const []});
 
-  /// Kept for call-site compatibility; the paper style has no icon in section titles.
-  final IconData? icon;
   final String title;
   final int? count;
   final List<Widget> trailing;

@@ -58,9 +58,6 @@ export type PeerTargetRow = {
   lseq: number;
 };
 
-export const targetKeyOf = (t: { target_group_id: string | null; target_user_id: string | null }) =>
-  t.target_group_id !== null ? `g:${t.target_group_id}` : `u:${t.target_user_id ?? ''}`;
-
 export function deletePeerData(sql: SqlStorage, activityId: string): void {
   sql.exec(`DELETE FROM live_peer_reviews WHERE activity_id = ?`, activityId);
   sql.exec(`DELETE FROM live_peer_targets WHERE activity_id = ?`, activityId);

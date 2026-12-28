@@ -5415,13 +5415,11 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * A roster write (one call per write, SDD 9.4.4). `batches`: `course.changed` targets, one batch per scope (each batch is one
    * contentEvent; a window is per scope, so scopes never share a batch). `kick`: sockets of members the write removed, closed
-   * after their hint went out. The legacy `roster.changed` (old Apps) goes out only when no `roster` hint window is open, so a
-   * burst of joins costs one stored event, not one per join; it is also sent when `batches` is absent (an old caller).
+   * after their hint went out.
    */
-  rosterChanged(input: { courseId: string; batches?: ContentTarget[][]; kick?: { userIds: string[]; code: 4003 } }): RpcResult<null> {
+  rosterChanged(input: { courseId: string; batches: ContentTarget[][]; kick?: { userIds: string[]; code: 4003 } }): RpcResult<null> {
     this.bindCourse(input.courseId);
-    if (input.batches === undefined || !this.contentWindows.has('changed:roster')) this.push('roster.changed', {}, 'staff');
-    for (const targets of input.batches ?? []) {
+    for (const targets of input.batches) {
       if (targets.length > 0) this.contentEvent({ courseId: input.courseId, type: 'course.changed', targets });
     }
     if (input.kick !== undefined && input.kick.userIds.length > 0) {

@@ -292,7 +292,7 @@ void main() {
 
   testWidgets('a draft of this student and run is restored after a reload', (tester) async {
     SharedPreferences.setMockInitialValues({
-      'uc_exam_draft_q1': jsonEncode({
+      'uc_exam_draft_s1_q1': jsonEncode({
         'user': 's1',
         'run': 1,
         'at': 0,
@@ -315,7 +315,7 @@ void main() {
 
   testWidgets('another account\'s draft is not restored (and is not this account\'s to remove)', (tester) async {
     SharedPreferences.setMockInitialValues({
-      'uc_exam_draft_q1': jsonEncode({
+      'uc_exam_draft_someone-else_q1': jsonEncode({
         'user': 'someone-else',
         'run': 1,
         'answers': {

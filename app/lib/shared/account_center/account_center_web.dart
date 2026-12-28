@@ -59,11 +59,6 @@ String _authorizeUrl(String center, {required String verifier, required String s
 /// Marks the `state` of a sign-in that runs in a window of its own (see [relayAccountCenterReturn]).
 const _windowState = '${_statePrefix}window.';
 
-/// What pages loaded before `/auth/callback` existed still send: their answers come straight to `/login`, to this version of the App.
-/// Both can go when UniAuth drops that address (docs/backlog.md).
-const _oldWindowState = 'window.';
-String get _oldRedirectUri => '${web.window.location.origin}/login';
-
 const _channel = 'unicou-account-center';
 
 /// CycleUni's page in its own window, back to `/login` there; that page hands the code over ([relayAccountCenterReturn]).
@@ -97,7 +92,7 @@ AccountCenterWindow? openAccountCenterWindow(String center, {String? method}) {
 bool relayAccountCenterReturn() {
   final params = Uri.base.queryParameters;
   final state = params['state'];
-  if (state == null || !(state.startsWith(_windowState) || state.startsWith(_oldWindowState))) return false;
+  if (state == null || !state.startsWith(_windowState)) return false;
   web.BroadcastChannel(_channel).postMessage(jsonEncode({'state': state, 'code': params['code']}).toJS);
   // The code leaves the address, and a browser that does not let a page close its window shows what to do.
   web.window.history.replaceState(null, '', Uri.base.path);
@@ -137,8 +132,7 @@ AccountCenterReturn? _read() {
   final m = jsonDecode(saved) as Map<String, dynamic>;
   final state = m['state'] as String;
   if (params['state'] != state) return null;
-  final redirectUri = state.startsWith(_statePrefix) ? _redirectUri : _oldRedirectUri;
-  return AccountCenterReturn(code: code, verifier: m['verifier'] as String, redirectUri: redirectUri);
+  return AccountCenterReturn(code: code, verifier: m['verifier'] as String, redirectUri: _redirectUri);
 }
 
 /// FedCM with `params` (the PKCE challenge travels in them): Chrome and Edge 132 and later. Older ones would drop the

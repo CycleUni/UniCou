@@ -213,7 +213,7 @@ class ExamRepository {
   /// T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed. `details`: this App knows
   /// every kind of event; without it the server leaves out those that older ones do not.
   Future<MonitorView> monitor(String aid) => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/monitor', queryParameters: {'details': 1});
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/monitor');
     return MonitorView.fromJson(res.data!);
   });
 }

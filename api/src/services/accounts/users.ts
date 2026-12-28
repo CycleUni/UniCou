@@ -19,9 +19,6 @@ export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
 export type AdminScope = 'super' | 'platform' | 'school';
 
-/** Reaches every school (super and platform admins), unlike a school admin. */
-export const reachesAllSchools = (scope: AdminScope): boolean => scope !== 'school';
-
 /** Who sees the picture, chosen in the account center; the owner always does. */
 export type AvatarVisibility = (typeof users.$inferSelect)['avatarVisibility'];
 export type TimetableVisibility = 'private' | 'friends' | 'public';

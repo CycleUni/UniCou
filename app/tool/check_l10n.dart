@@ -36,7 +36,6 @@ const sameAsTemplate = {
   'examMonitorDeviceBrowserSafari',
   'examMonitorDeviceBrowserOpera',
   'examMonitorDeviceBrowserSamsung',
-  'appTitle',
   'languageEn',
   'languageZhTw',
   'fieldEmail',

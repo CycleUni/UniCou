@@ -10,10 +10,10 @@ import { noBody, validate } from '../middleware/validate';
 import { acceptTermsBody, teacherApplicationBody, updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
 import { params } from '../schemas/common';
-import { personalEntry, putPersonalTimetableBody } from '../schemas/timetable';
+import { personalEntry } from '../schemas/timetable';
 import { exportMyData } from '../services/accounts/dataExport';
 import { deleteAccount } from '../services/accounts/deletion';
-import { becomeTeacher, mePageRead, updateProfile } from '../services/accounts/profile';
+import { mePageRead, updateProfile } from '../services/accounts/profile';
 import { syncFromAccountCenter } from '../services/accounts/uniauth';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationRead, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
@@ -26,7 +26,6 @@ import {
   deletePersonalEntry,
   editPersonalEntry,
   listTimetableHistory,
-  putPersonalEntries,
   restoreTimetableVersion,
 } from '../services/timetable/personal';
 import { clearWebSession } from '../lib/session';
@@ -123,10 +122,6 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(c.req.query('friends') === '1' ? { ...personal, friends } : personal);
   })
 
-  .put('/timetable', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', putPersonalTimetableBody), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await putPersonalEntries(c.env, getAuth(c).userId, c.req.valid('json').entries));
-  })
   .post('/timetable/entries', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', personalEntry), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await addPersonalEntry(c.env, getAuth(c).userId, c.req.valid('json')), 201);
@@ -188,11 +183,6 @@ export const meRoutes = new Hono<AppEnv>()
   .delete('/teacher-application', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await withdrawTeacherApplication(c.env, getAuth(c), requestMeta(c)));
-  })
-  // Older apps: no longer switches a student (409 users.errTeacherApplicationRequired); a teacher's no-op stays.
-  .post('/become-teacher', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await becomeTeacher(c.env, getAuth(c).userId));
   })
 
   // Download my data (SDD §22.50.1). POST: it writes an audit row, and a link must not trigger it.

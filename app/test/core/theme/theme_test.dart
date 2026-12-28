@@ -148,7 +148,6 @@ void main() {
     );
     expect(seen.danger, AppColors.dark.danger);
     expect(seen.paper, AppTokens.dark.paper);
-    expect(seen.ink2, seen.inkSoft);
   });
 
   test('semantic colours: text on soft >= 4.5, colour on soft and paper >= 3 (icons / borders)', () {
@@ -168,7 +167,6 @@ void main() {
         expect(contrast(v.$3, c.card), greaterThanOrEqualTo(3.0), reason: '$name $k colour on card');
       });
       // Aliases.
-      expect(c.successSoft, c.successContainer);
       expect(c.onDangerSoft, c.onDangerContainer);
     }
   });
@@ -213,8 +211,6 @@ void main() {
       expect(contrast(d.ink, h.tintDark), greaterThanOrEqualTo(4.5));
       expect(h.spineOf(Brightness.light), h.spine);
       expect(h.tintOf(Brightness.dark), h.tintDark);
-      expect(h.solid, h.spine); // compat aliases
-      expect(h.solidDark, h.spineDark);
       // Low chroma: pigments, not neon.
       expect(HSLColor.fromColor(h.spine).saturation, lessThanOrEqualTo(0.65));
     }

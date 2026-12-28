@@ -33,7 +33,7 @@ async function create(lc: LiveCourse, body: Record<string, unknown>): Promise<Hw
 async function submit(lc: LiveCourse, hid: string, i: number): Promise<void> {
   const st = lc.students[i] ?? lc.teacher;
   const f = await uploadFile(lc, st, 'assignment_submission');
-  expect((await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_id: f }, headers: await bearer(st) })).status).toBe(200);
+  expect((await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_ids: [f] }, headers: await bearer(st) })).status).toBe(200);
 }
 
 const grade = (lc: LiveCourse, hid: string, i: number, body: Record<string, unknown>, headers = lc.staffHeaders) =>

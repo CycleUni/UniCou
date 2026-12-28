@@ -106,7 +106,7 @@ const close = async (lc: LiveCourse, q: Question) => {
   await drainAlarms(lc.stub);
 };
 const view = async (lc: LiveCourse, q: Question) =>
-  (await call('GET', `/activities/${q.id}/monitor?details=1`, { headers: await staff(lc) })).json<View>();
+  (await call('GET', `/activities/${q.id}/monitor`, { headers: await staff(lc) })).json<View>();
 const rowOf = async (lc: LiveCourse, q: Question, s: TestUser) => (await view(lc, q)).students.find((r) => r.user_id === s.id);
 const setWindow = async (lc: LiveCourse, q: Question, s: TestUser, body: Record<string, unknown>) => {
   expect(
@@ -537,7 +537,7 @@ describe('what is taken from whom', () => {
     expect(await rows()).toEqual([2, 1, 1]);
   });
 
-  it('the feed names kinds an older staff App does not know, and leaves without a length, only with details=1', async () => {
+  it('the feed has every kind of signal, and leaves without a length', async () => {
     const lc = await liveCourse(1);
     const [s = lc.teacher] = lc.students;
     const q = await openExam(lc);
@@ -554,15 +554,6 @@ describe('what is taken from whom', () => {
     expect(all.events.map((e) => e.kind).sort()).toEqual(['blur', 'leave', 'leave', 'no_fullscreen', 'picker']);
     expect(all.events.find((e) => e.kind === 'picker')).toMatchObject({ duration_ms: 9000, suspicious: false });
     expect(all.students[0]).toMatchObject({ picker_ms: 9000, no_fullscreen_ms: 7000, signal_count: 2, suspicious_count: 0 });
-    const old = await (await call('GET', `/activities/${q.id}/monitor`, { headers: await staff(lc) })).json<View>();
-    expect(old.events.map((e) => [e.kind, e.duration_ms])).toEqual(
-      expect.arrayContaining([
-        ['blur', null],
-        ['leave', 2000],
-      ]),
-    );
-    expect(old.events).toHaveLength(2);
-    expect(old.students).toEqual(all.students);
   });
 });
 

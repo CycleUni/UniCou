@@ -123,7 +123,7 @@ Map<String, Object> _left({
 }) {
   final now = DateTime.now().millisecondsSinceEpoch;
   return {
-    'uc_outbox_q1': jsonEncode({
+    'uc.v1.u.$user.outbox.q1': jsonEncode({
       'send': {
         'kind': 'exam',
         'target': 'q1',
@@ -483,7 +483,7 @@ void main() {
     };
     final server = _Server()..mine = _mine(results: [first]);
     SharedPreferences.setMockInitialValues({
-      'uc_outbox_q1': jsonEncode({
+      'uc.v1.u.s1.outbox.q1': jsonEncode({
         'send': {
           'kind': 'answer',
           'target': 'q1',
@@ -608,7 +608,7 @@ void main() {
 
   testWidgets('a live answer typed but not sent comes back after a reload', (tester) async {
     SharedPreferences.setMockInitialValues({
-      'uc_exam_draft_q1': jsonEncode({
+      'uc_exam_draft_s1_q1': jsonEncode({
         'user': 's1',
         'run': 1,
         'answers': {
@@ -653,7 +653,7 @@ void main() {
   testWidgets('an old attendance code is not resent (it would count as a wrong one)', (tester) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     SharedPreferences.setMockInitialValues({
-      'uc_outbox_a1': jsonEncode({
+      'uc.v1.u.s1.outbox.a1': jsonEncode({
         'send': {'kind': 'checkIn', 'target': 'a1', 'course': 'c1', 'user': 's1', 'key': 'k', 'code': '123456', 'saved_at': now - 60000},
         'state': 'waiting',
       }),
@@ -675,24 +675,22 @@ void main() {
     const s1Send = PendingSend(kind: SendKind.exam, targetId: 'q1', courseId: 'c1', userId: 's1', key: 'k1', pressedAt: 10);
     const s2Send = PendingSend(kind: SendKind.exam, targetId: 'q1', courseId: 'c1', userId: 's2', key: 'k2', pressedAt: 20);
     SharedPreferences.setMockInitialValues({
-      'uc_outbox_q2': jsonEncode({
-        'send': {'kind': 'exam', 'target': 'q2', 'course': 'c1', 'user': 's2', 'key': 'k2-legacy'},
+      'uc.v1.u.s2.outbox.q2': jsonEncode({
+        'send': {'kind': 'exam', 'target': 'q2', 'course': 'c1', 'user': 's2', 'key': 'k2b'},
         'state': 'waiting',
       }),
     });
     await store.save(const OutboxEntry(s1Send, SendState.waiting));
     await store.save(const OutboxEntry(s2Send, SendState.waiting));
 
-    // User s1 only sees s1's entry and cannot claim s2's legacy session entry.
+    // User s1 only sees s1's entry and cannot read s2's.
     final s1List = await store.all(userId: 's1');
     expect(s1List.map((e) => e.send.key), ['k1']);
     expect(await store.load('q2', userId: 's1'), isNull);
 
-    // User s2 sees both s2 entries and migrates q2 out of session scope into s2's user scope.
+    // User s2 sees both s2 entries.
     final s2List = await store.all(userId: 's2');
-    expect(s2List.map((e) => e.send.key).toSet(), {'k2', 'k2-legacy'});
-    expect(await _stored('uc.v1.s.outbox.q2'), isNull);
-    expect(await _stored('uc.v1.u.s2.outbox.q2'), isNotNull);
+    expect(s2List.map((e) => e.send.key).toSet(), {'k2', 'k2b'});
 
     // SendReceipts survives SignedOut (SEB exam-ended page) but resets when a different user signs in.
     final container = ProviderContainer();

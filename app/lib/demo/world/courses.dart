@@ -226,7 +226,7 @@ class _CourseDesk {
         list.add({...s, 'seat_no': list.length + 1, 'joined_via': 'code', 'joined_at': w.now()});
       }
       _syncStudentCount(cid);
-      w.push(cid, 'roster.changed', const {});
+      w.push(cid, 'course.changed', {'course_id': cid, 'scope': 'roster'});
     });
   }
 
@@ -1061,7 +1061,7 @@ class _CourseDesk {
     if (rawRows.isEmpty) return DemoWorld._refusal(400, 'common.errValidation', {'csv': 'roster.validation.csvEmpty'});
 
     final hasEmail = rawRows.any((x) => '${x['account'] ?? ''}'.contains('@'));
-    final isMatch = !hasEmail && (r.body['match'] == true || r.body['saved'] == true || !hasEmail);
+    final isMatch = !hasEmail;
     final t = w.now();
     final importId = w._id('import');
     final students = w.studentsOf(cid);

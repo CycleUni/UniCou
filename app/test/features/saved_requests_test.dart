@@ -296,14 +296,12 @@ void main() {
     });
   });
 
-  testWidgets('the first student joins an empty course: event and hint are one read of the course', (tester) async {
+  testWidgets('the first student joins an empty course: the hint is one read of the course', (tester) async {
     useSpread();
     final api = await signedInApi(courseRoutes(detail: {...courseDetail(), 'student_count': 0}));
     await bootApp(tester, api, location: '/courses/c1/announcements');
     await connectLive(tester, api);
     final before = api.calls('GET', '/courses/c1').length;
-    api.live.last.push('roster.changed', seq: 2);
-    await tester.pump(const Duration(milliseconds: 20));
     hint(api, 'roster');
     await settle(tester);
     expect(api.calls('GET', '/courses/c1'), hasLength(before + 1));

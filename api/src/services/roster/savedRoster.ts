@@ -49,7 +49,7 @@ export async function savedRows(env: Env, cid: string): Promise<FileRow[]> {
 export const savedRosterRead = (db: Database, cid: string) =>
   read([liveStmt(db, cid), activeStudentsStmt(db, cid)], ([[list], students]) => {
     if (!list) return { saved: false as const };
-    const { rows } = compareRows(parseImportSource({ rows: fileRows(list.rows), match: true }).rows, students);
+    const { rows } = compareRows(parseImportSource({ rows: fileRows(list.rows) }).rows, students);
     return {
       saved: true as const,
       rows: rows.length,

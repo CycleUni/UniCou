@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
@@ -40,14 +38,6 @@ void main() {
     expect((await store.load('s2', 'q1'))?.answers['i1']?.text, '別人');
     expect(await store.load('s1', 'q2'), isNull);
     expect(ExamDraftStore.keyOf('s1', 'q1'), isNot(ExamDraftStore.keyOf('s2', 'q1')));
-  });
-
-  test('a draft saved by an earlier version (keyed by activity only) is read for its own user, then moved', () async {
-    SharedPreferences.setMockInitialValues({'uc_exam_draft_q1': jsonEncode(draft().toJson())});
-    expect(await store.load('s2', 'q1'), isNull); // not this user's
-    expect((await store.load('s1', 'q1'))?.answers['i1']?.text, '草稿');
-    await store.save('s1', 'q1', draft());
-    expect((await SharedPreferences.getInstance()).getString('uc_exam_draft_q1'), isNull);
   });
 
   test(

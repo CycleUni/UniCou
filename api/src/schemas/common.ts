@@ -31,9 +31,6 @@ export const params = {
   cidUid: z.object({ cid: uuid, uid: uuid }),
 };
 
-/** For bodyless writes: rejects any JSON body content beyond `{}`. */
-export const emptyBody = z.strictObject({});
-
 /** A username as typed (SDD §22.13): normalized (trim, one leading `@` dropped, lowercase), then checked. */
 export const username = z
   .string('users.validation.usernameFormat')

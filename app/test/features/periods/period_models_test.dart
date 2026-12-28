@@ -50,7 +50,7 @@ void main() {
     expect(periodRangeName(l, 'D', '午休'), 'D–午休');
   });
 
-  test('tables from JSON: source, fallback to the built-in table, current period', () {
+  test('tables from JSON: source, fallback to the built-in table', () {
     final t = PeriodTable.fromJson({
       'periods': [
         {'label': 'A', 'start_time': '08:00', 'end_time': '09:00'},
@@ -58,8 +58,6 @@ void main() {
       'source': 'school',
     });
     expect(t.source, PeriodSource.school);
-    expect(t.indexAt(8 * 60 + 30), 0);
-    expect(t.indexAt(9 * 60), -1);
     expect(PeriodTable.fromJson(null).length, 14);
     expect(PeriodTable.fromJson({'periods': <Object>[], 'source': 'default'}).source, PeriodSource.builtin);
   });

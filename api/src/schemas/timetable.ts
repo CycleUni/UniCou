@@ -36,20 +36,3 @@ export const personalEntry = z
   })
   .refine((m) => m.period_to >= m.period_from, { error: 'courses.validation.meetingPeriodOrder', path: ['period_to'] });
 export type PersonalEntryInput = z.output<typeof personalEntry>;
-
-export const putPersonalTimetableBody = z.object({
-  entries: z
-    .array(personalEntry)
-    .max(POLICY.PERSONAL_ENTRIES_MAX, 'timetable.validation.tooMany')
-    .superRefine((list, ctx) => {
-      for (let i = 0; i < list.length; i++)
-        for (let j = 0; j < i; j++) {
-          const a = list[i];
-          const b = list[j];
-          if (a && b && a.weekday === b.weekday && a.period_from <= b.period_to && b.period_from <= a.period_to) {
-            ctx.addIssue({ code: 'custom', message: 'courses.validation.meetingsOverlap', path: [i] });
-            return;
-          }
-        }
-    }),
-});

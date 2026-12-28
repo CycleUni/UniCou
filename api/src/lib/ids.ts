@@ -46,9 +46,3 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]
 export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
-
-/** Extract the embedded timestamp (ms) from a UUIDv7. */
-export function uuidv7Time(id: string): number {
-  const hex = id.replace(/-/g, '').slice(0, 12);
-  return parseInt(hex, 16);
-}

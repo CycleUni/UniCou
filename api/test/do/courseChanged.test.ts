@@ -55,7 +55,7 @@ async function submitAs(lc: LiveCourse, hid: string, i: number) {
   const st = lc.students[i];
   if (!st) throw new Error('student');
   const f = await uploadFile(lc, st, 'assignment_submission');
-  const res = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_id: f }, headers: await bearer(st) });
+  const res = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_ids: [f] }, headers: await bearer(st) });
   expect(res.status).toBe(200);
 }
 
@@ -213,7 +213,11 @@ describe('submissions over the course socket', () => {
     const before = await state(lc);
     const f = await uploadFile(lc, a, 'assignment_submission');
     const c = counted();
-    const res = await call('PUT', `/assignments/${made.id}/my-submission`, { body: { file_id: f }, headers: await bearer(a), env: c.env });
+    const res = await call('PUT', `/assignments/${made.id}/my-submission`, {
+      body: { file_ids: [f] },
+      headers: await bearer(a),
+      env: c.env,
+    });
     expect(res.status).toBe(200);
     expect(c.n.gets).toBe(1);
     const d = (await staff.next('submission.changed')).data as Data;

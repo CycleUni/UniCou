@@ -8,7 +8,6 @@
 import type { Context } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
-import { POLICY } from './policy';
 
 export const COOKIE_ACCESS = '__Host-uc_at';
 export const COOKIE_REFRESH = '__Secure-uc_rt';
@@ -59,5 +58,3 @@ export function cookieValues(header: string | undefined, name: string): string[]
   }
   return out;
 }
-
-export const ACCESS_TTL_SECONDS = POLICY.ACCESS_TTL / 1000;

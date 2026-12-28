@@ -16,7 +16,6 @@ void main() {
     expect(c.gpsSettingsLink, isFalse);
     expect(c.gps, isTrue);
     expect(c.sebHeaders, isTrue);
-    expect(c.fileSaveViaBrowser, isTrue);
     expect(c.keepsSocketInBackground, isTrue);
     expect(c.localNotifications, isFalse);
     expect(c.isIos, isFalse, reason: 'a browser on an iPhone is still the web client');
@@ -39,7 +38,6 @@ void main() {
       expect(c.isMobileApp, isFalse);
       expect(c.nativePush || c.webPush || c.pushPromptOnSignIn || c.cameraScan || c.localNotifications, isFalse);
       expect(c.keepsSocketInBackground, isTrue);
-      expect(c.nativeTokenStorage, isTrue);
       expect(c.appPlatformName, p == TargetPlatform.macOS ? 'macos' : 'windows');
       expect(c.clientName, 'android');
       expect(c.webView, p == TargetPlatform.macOS);

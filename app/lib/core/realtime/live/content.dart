@@ -99,8 +99,6 @@ class ContentEvent {
 
   /// `submission.changed`: one entry per student (user_id, submitted, submitted_at, version, or the grade); no file names.
   final List<Map<String, dynamic>>? rows;
-
-  bool get hasContent => item != null || (replies?.isNotEmpty ?? false);
 }
 
 /// What folding a [ContentEvent] into a loaded list did: the new [items], a not-yet-shown newcomer to offer ([incoming]:

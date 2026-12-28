@@ -94,7 +94,7 @@ void main() {
   });
 
   testWidgets('with the guide closed, the FAQ still makes the sample course', (tester) async {
-    SharedPreferences.setMockInitialValues({'uc_onboarding_hidden': true});
+    SharedPreferences.setMockInitialValues({'uc.v1.g.onboarding_hidden': true});
     var posted = 0;
     final api = await signedInApi({
       ...courseRoutes(detail: _sample()),

@@ -7,7 +7,6 @@ import { imageRetentionJson } from './imageRetention';
 import { notifyExamRow } from '../exams/liveExams';
 import { isLive, keyHeld, LIVE } from '../../durable-objects/live/policies/keyLock';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
-import { assertItemTypes } from '../exams/itemTypeSupport';
 import { shownCards } from '../../durable-objects/live/policies/ordering';
 import { assertOrderingEnabled } from './ordering';
 import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
@@ -60,7 +59,6 @@ import {
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { promptCols, studentTitles, viewerTitle, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
-import { assertExamApp } from '../exams/appVersion';
 import {
   liveExamTimes,
   makeupToOpen,
@@ -1165,8 +1163,6 @@ export async function getActivityFor(
     staff: boolean;
     studentHistory: boolean;
     userId?: string;
-    app?: string | null | undefined;
-    itemTypes?: string | null | undefined;
     /** The viewer's language when the caller knows it (a guest's); otherwise it is looked up. */
     locale?: UiLocale;
   },
@@ -1182,12 +1178,6 @@ export async function getActivityFor(
     const locale = view.locale ?? (view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId));
     if (a.row.kind === 'exam' && view.userId !== undefined) {
       const due = window !== null && makeupToOpen(a.row, window);
-      // SDD §22.32.5 #4: opening a paper that needs a current App (proctored, drawn, or with a window).
-      if (isLive(a.row.status) || due) {
-        const s = examSettingsOf(a.row.settings_json);
-        assertExamApp(env, view.app, s.monitor || s.draw_groups.length > 0 || window !== null);
-        assertItemTypes(view.itemTypes, a.items);
-      }
       // SDD §22.32.3: the student opening the paper inside their make-up period opens it at once (idempotent with the cron).
       if (due) {
         try {

@@ -35,8 +35,6 @@ export const sebOptions = z.object({
   allow_reload: z.boolean(V).optional(),
   show_taskbar: z.boolean(V).optional(),
   audio_control: z.boolean(V).optional(),
-  /** Ignored: an exam is always in full screen ({@link buildConfig}). Older Apps still send it. */
-  view_mode: z.enum(['window', 'fullscreen'], V).optional(),
   clear_cookies: z.boolean(V).optional(),
   use_template_as_is: z.boolean(V).optional(),
   /** Open-book exam: inside SEB the course's materials (its announcements) can be opened too (App and URL filter). */

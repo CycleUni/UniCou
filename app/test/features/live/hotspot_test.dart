@@ -110,7 +110,6 @@ void main() {
   testWidgets('student taps the picture and submits where', (tester) async {
     final png = (await tester.runAsync(_png))!;
     Map<String, dynamic>? sent;
-    String? header;
     final api = await signedInApi({
       ...activityRoutes(
         role: 'student',
@@ -119,7 +118,6 @@ void main() {
       'GET /activities/q1/my-response': (o) async => json({'source': 'live', 'phase': 'open', 'run_no': 1, 'results': <Object>[]}),
       'POST /activities/q1/responses': (o) async {
         sent = bodyOf(o);
-        header = o.headers['X-UniCou-Item-Types'] as String?;
         return json({'response_id': 'r1', 'rev': 1, 'accepted_at': 1, 'ends_at': null, 'revise_allowed': false});
       },
     }, me: meJson(id: 's1', role: 'student'));
@@ -147,7 +145,6 @@ void main() {
     final point = (sent!['answer'] as Map)['point'] as Map;
     expect(point['x'] as num, closeTo(0.25, 0.01));
     expect(point['y'] as num, closeTo(0.5, 0.01));
-    expect(header, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
 

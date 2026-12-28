@@ -5,7 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../platform/capabilities.dart';
 
 /// `X-UniCou-App` (SDD §22.32.5): the App's platform and version on every request, Web included. The server only uses
-/// it to ask for a newer App on exams that need one (426 `exam.errAppUpdateRequired`); it can be forged.
+/// it to ask for a newer App on exams that need one; it can be forged.
 const appHeaderName = 'X-UniCou-App';
 
 /// `web` / `ios` / `android` / `macos` / `windows` / `linux`.

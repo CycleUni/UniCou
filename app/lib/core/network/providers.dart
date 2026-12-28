@@ -45,22 +45,9 @@ class TermsRequired extends Notifier<int> {
   void signal() => state++;
 }
 
-/// Fires when the API answers 426 `exam.errAppUpdateRequired` (SDD §22.32.5): the App shows the update notice.
-final appUpdateRequiredProvider = NotifierProvider<AppUpdateRequired, AppUpdateSignal?>(AppUpdateRequired.new);
-
-/// The minimum version the server asked for (null when it did not say), with a serial so repeats are seen.
-typedef AppUpdateSignal = ({String? minVersion, int serial});
-
-class AppUpdateRequired extends Notifier<AppUpdateSignal?> {
-  @override
-  AppUpdateSignal? build() => null;
-  void signal(String? minVersion) => state = (minVersion: minVersion, serial: (state?.serial ?? 0) + 1);
-}
-
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(
     appHeader: ref.watch(appHeaderProvider),
-    onAppUpdateRequired: (v) => ref.read(appUpdateRequiredProvider.notifier).signal(v),
     baseUrl: apiBaseUrl(Env.apiBase, Uri.base),
     store: ref.watch(tokenStoreProvider),
     onSessionEnded: () => ref.read(sessionEndedProvider.notifier).signal(),

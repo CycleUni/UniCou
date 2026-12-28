@@ -23,12 +23,9 @@ String renewalMessage(AppLocalizations l10n, InviteRenewal r) {
 
 /// Why UniCou refused a merge the student started, in words. (Not the `err_*` messages: those speak to the student.)
 String mergeRefusalText(AppLocalizations l10n, MergeRefusal r) => l10n.mergeRefused(_date(l10n, r.at), switch (r.reason) {
-  // Recorded before shared courses could be merged (SDD §22.40).
-  'auth.errMergeSharedCourse' => l10n.mergeRefusedSharedCourse,
   'auth.errMergeRoleConflict' => l10n.mergeRefusedRole,
   'auth.errMergeBusy' => l10n.mergeRefusedBusy,
   'auth.errMergeSuspended' => l10n.mergeRefusedSuspended,
-  'auth.errMergeProviderConflict' => l10n.mergeRefusedProvider,
   _ => l10n.mergeRefusedOther,
 });
 

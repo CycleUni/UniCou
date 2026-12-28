@@ -491,12 +491,14 @@ describe('school sign-in goes through CycleUni', () => {
 
   it('lists the schools UniAuth can sign in, under their ids here', async () => {
     const r = record();
-    const res = await call('GET', '/auth/sso/schools', { env: uniauth([r]).env });
-    expect(await res.json()).toEqual({ results: [{ id: await localId(r.id), name: (await schoolRow(r.id))?.name, button_label: null }] });
+    const res = await call('GET', '/status', { env: uniauth([r]).env });
+    expect(await res.json()).toMatchObject({
+      sso_schools: [{ id: await localId(r.id), name: (await schoolRow(r.id))?.name, button_label: null }],
+    });
     // The list is kept for 30 s (it also rides on GET /status): drop that copy to see what UniAuth being down looks like.
     const down = uniauth([], { listSsoSchools: () => Promise.reject(new Error('down')) });
     await bumpVersions(down.env, ['sso-schools']);
-    expect(await (await call('GET', '/auth/sso/schools', { env: down.env })).json()).toEqual({ results: [] });
+    expect(await (await call('GET', '/status', { env: down.env })).json()).toMatchObject({ sso_schools: [] });
   });
 
   it('reads all the listed schools at once, in the order of UniAuth, and fetches one no sync has brought yet', async () => {
@@ -509,9 +511,9 @@ describe('school sign-in goes through CycleUni', () => {
       const sent: string[] = [];
       setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
       try {
-        const res = await call('GET', '/auth/sso/schools', { env: u.env });
-        const { results } = await res.json<{ results: { id: string; name: string }[] }>();
-        return { ids: results.map((r) => r.id), statements: sent.length, rpc: u.rpc };
+        const res = await call('GET', '/status', { env: u.env });
+        const { sso_schools } = await res.json<{ sso_schools: { id: string; name: string }[] }>();
+        return { ids: sso_schools.map((r) => r.id), statements: sent.length, rpc: u.rpc };
       } finally {
         setQueryProbe(undefined);
       }

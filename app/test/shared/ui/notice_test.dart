@@ -69,7 +69,7 @@ void main() {
         home: Builder(
           builder: (context) => Center(
             child: UButton(
-              onPressed: () => showSuccessToast(context, 'Restored', actionLabel: 'Undo', onAction: () => undone = true),
+              onPressed: () => showToast(context, 'Restored', kind: UToastKind.success, actionLabel: 'Undo', onAction: () => undone = true),
               label: const Text('go'),
             ),
           ),

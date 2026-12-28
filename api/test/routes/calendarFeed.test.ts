@@ -8,7 +8,7 @@ import { uuidv7 } from '../../src/lib/ids';
 import { POLICY } from '../../src/lib/policy';
 import { setClock } from '../../src/lib/time';
 import { limiterStub } from '../../src/middleware/rateLimit';
-import { call, errCode, testEnv } from '../helpers/app';
+import { addPersonalEntries, call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 interface Feed {
@@ -46,7 +46,7 @@ async function setup() {
       })
     ).status,
   ).toBe(200);
-  await call('PUT', '/me/timetable', { headers: sh, body: { entries: [{ title: '社團', weekday: 3, period_from: 8, period_to: 8 }] } });
+  await addPersonalEntries(sh, [{ title: '社團', weekday: 3, period_from: 8, period_to: 8 }]);
   return { owner, student, cid, oh, sh };
 }
 

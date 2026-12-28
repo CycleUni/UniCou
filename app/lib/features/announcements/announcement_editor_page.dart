@@ -97,8 +97,6 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
     return StoreKey.user(uid, 'ann_draft.${widget.courseId}.${widget.announcement?.id ?? 'new'}');
   }
 
-  String get _legacyDraftKey => 'uc_ann_draft_${widget.courseId}_${widget.announcement?.id ?? 'new'}';
-
   @override
   void initState() {
     super.initState();
@@ -135,7 +133,6 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
       if (key == null) return;
       final store = ref.read(localStoreProvider);
       await store.setString(key, jsonEncode({'title': _title.text, 'body': _body.text, 'saved_at': DateTime.now().millisecondsSinceEpoch}));
-      await store.dropLegacy(_legacyDraftKey);
       if (!mounted) return;
       // Attachments are not part of a draft: with any changed, leaving still asks.
       if (_filesOf(_snapshot()) == _filesOf(_baseline)) setState(() => _baseline = _snapshot());
@@ -150,7 +147,6 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
       final store = ref.read(localStoreProvider);
       final key = _draftKey();
       if (key != null) await store.remove(key);
-      await store.dropLegacy(_legacyDraftKey);
     } on Object {
       // Nothing to discard if storage is blocked.
     }

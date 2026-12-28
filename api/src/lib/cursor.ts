@@ -71,8 +71,6 @@ export function pageQueryWithDefault(defaultLimit: number) {
 }
 
 export const pageQuery = pageQueryWithDefault(POLICY.PAGE_LIMIT_DEFAULT);
-export type PageQuery = z.output<typeof pageQuery>;
-
 export interface Page<T> {
   results: T[];
   next_cursor: string | null;

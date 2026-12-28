@@ -521,7 +521,7 @@ class SessionService {
           };
       final outbox = _ref.read(outboxStoreProvider);
       if (keepPendingOutbox && uid != null && uid.isNotEmpty) {
-        // Migrate any legacy session entries owned by [uid] to user scope before clearSession(), and prune settled ones.
+        // Pending entries stay in the user's own scope; settled ones are pruned.
         final entries = await outbox.all(userId: uid);
         for (final e in entries) {
           if (!e.pending) await outbox.remove(e.send.targetId, userId: uid);

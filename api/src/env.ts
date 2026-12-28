@@ -78,8 +78,6 @@ export interface Env {
   JOIN_STUDENT_NO_MIN_APP_VERSION?: string;
   /** UniAuth's account center (account settings, merging; sign-up and password reset live under it); only with AUTH_BACKEND=uniauth. */
   ACCOUNT_CENTER_URL?: string;
-  /** SDD §22.32.5: proctored / drawing / windowed exams need at least this App (`X-UniCou-App`). Empty = no check. */
-  EXAM_MIN_APP_VERSION?: string;
   /** SDD §22.51.3: "1" = slides with live questions. Anything else: every slides route is 404 and the App hides it. */
   SLIDES_ENABLED?: string;
   /** SDD §22.59.4: "1" = ordering questions can be written and played. Anything else: refused, and the App hides them. */

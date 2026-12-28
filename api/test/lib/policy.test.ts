@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { POLICY, PUBLIC_POLICY } from '../../src/lib/policy';
 import { DAY, HOUR, MINUTE, SECOND } from '../../src/lib/time';
-import { clampPageLimit } from '../../src/lib/limits';
 
 describe('POLICY (SDD §12.5)', () => {
   it('auth values match the SDD table', () => {
@@ -62,13 +61,5 @@ describe('POLICY (SDD §12.5)', () => {
     for (const [key, value] of Object.entries(PUBLIC_POLICY)) {
       expect((POLICY as Record<string, unknown>)[key], key).toEqual(value);
     }
-  });
-
-  it('clampPageLimit applies default and bounds', () => {
-    expect(clampPageLimit(undefined)).toBe(20);
-    expect(clampPageLimit(Number.NaN)).toBe(20);
-    expect(clampPageLimit(0)).toBe(1);
-    expect(clampPageLimit(500)).toBe(100);
-    expect(clampPageLimit(7.9)).toBe(7);
   });
 });

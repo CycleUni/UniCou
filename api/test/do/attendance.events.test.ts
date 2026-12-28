@@ -53,14 +53,14 @@ describe('attendance events', () => {
     expect(at === null || at > clock() + 2 * POLICY.ATT_CODE_STEP).toBe(true);
   });
 
-  it('roster changes notify staff (roster.changed)', async () => {
+  it('roster changes notify staff (course.changed roster)', async () => {
     const lc = await liveCourse(0);
     const staff = (await connect(lc, lc.teacher)).socket;
     staff?.send('hello', {});
     await staff?.next('snapshot');
     const u = await createUser();
     await call('POST', `/courses/${lc.cid}/members`, { body: { email: u.email }, headers: lc.staffHeaders });
-    await staff?.next('roster.changed');
+    await staff?.next('course.changed');
   });
 
   it('snapshot shows a student their own status', async () => {

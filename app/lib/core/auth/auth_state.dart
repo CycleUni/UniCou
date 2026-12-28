@@ -235,9 +235,6 @@ class SignedIn extends AuthState {
   /// else's course, as a student.
   bool get canJoinCourses => canJoinCoursesAs(role);
 
-  /// A student may apply to be a teacher (`POST /me/teacher-application`) unless an application is waiting.
-  bool get canApplyForTeacher => role == GlobalRole.student && !teacherApplication.isPending;
-
   /// The teacher application section shows for students (apply / pending / turned down), never for teachers.
   bool get showsTeacherApplication => role == GlobalRole.student;
 }

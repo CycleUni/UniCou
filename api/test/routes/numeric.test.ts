@@ -38,14 +38,13 @@ const SPEC: NumericSpec = {
   tolerance: { mode: 'abs', value: 0.01 },
 };
 const PROMPT = 'Mass {{m}} kg, acceleration {{ a }}. Force?';
-const knows = { 'X-UniCou-Item-Types': 'hotspot,numeric' };
 
 type Item = { id: string; type: string; prompt: string; numeric?: NumericSpec; expected?: number; pending_values?: boolean };
 type Activity = Question & { run_no: number; items: Item[] };
 
 const numericQuestion = async (lc: LiveCourse, over: Record<string, unknown> = {}) =>
   (await createQuestion(lc, over, { type: 'numeric', prompt: PROMPT, options: [], numeric: SPEC })) as Activity;
-const get = async (aid: string, u: TestUser) => call('GET', `/activities/${aid}`, { headers: { ...(await bearer(u)), ...knows } });
+const get = async (aid: string, u: TestUser) => call('GET', `/activities/${aid}`, { headers: await bearer(u) });
 const send = (s: TestUser, q: Question, a: unknown) => answer(s, q, a as { text: string });
 const valuesOf = (q: Activity, s: TestUser, runNo = 1) =>
   drawValues(SPEC, itemSeed(valueSeed(q.id, runNo, `u:${s.id}`), q.items[0]?.id ?? ''));
@@ -343,7 +342,7 @@ describe('live', () => {
     }
     socket?.ws.close(1000);
 
-    expect(await errCode(await send(s1, q, { text: '12' }))).toBe('exam.errAppUpdateRequired');
+    expect(await errCode(await send(s1, q, { text: '12' }))).toBe('live.errInvalidAnswer');
     expect(await errCode(await send(s1, q, { options: [crypto.randomUUID()] }))).toBe('live.errInvalidAnswer');
     // A student cannot choose the values they are marked against.
     expect((await send(s1, q, { number: 1, vars: { m: 1, a: 1 } })).status).toBe(400);
@@ -409,8 +408,6 @@ describe('exam', () => {
     const q = await res.json<Activity>();
     await playQuestion(lc, q);
 
-    const old = await call('GET', `/activities/${q.id}`, { headers: await bearer(s1) });
-    expect(await errCode(old)).toBe('exam.errAppUpdateRequired');
     const paper = await (await get(q.id, s1)).json<Activity>();
     expect(paper.items[0]?.prompt).toBe(fillPrompt(PROMPT, SPEC, valuesOf(q, s1)));
 

@@ -318,8 +318,7 @@ void main() {
       () async {
         SharedPreferences.setMockInitialValues({
           'uc.v1.s.outbox.q1': '{}',
-          'uc_outbox_q2': '{}',
-          'uc_exam_monitor_q1': '{}',
+          'uc.v1.g.exam_monitor.q1': '{}',
           'uc.v1.g.exam_monitor_ack.q1': 's1:1',
           'uc.v1.s.other_session_value': 'wiped',
           'uc_exam_draft_u1_q1': '{}',
@@ -344,7 +343,7 @@ void main() {
           'uc_exam_draft_u1_q1',
           'uc.v1.g.device_id',
           'uc.v1.u.u1.class_reminders',
-          'uc_exam_monitor_q1',
+          'uc.v1.g.exam_monitor.q1',
           'uc.v1.g.exam_monitor_ack.q1',
         });
       },
@@ -363,7 +362,7 @@ void main() {
 
     test('logout, logout-all and account deletion wipe the local exam drafts', () async {
       for (final how in ['logout', 'logoutAll', 'deleteAccount']) {
-        SharedPreferences.setMockInitialValues({'uc_exam_draft_a1': '{}', 'uc_exam_draft_a2': '{}', 'other': 'keep'});
+        SharedPreferences.setMockInitialValues({'uc_exam_draft_u1_a1': '{}', 'uc_exam_draft_u1_a2': '{}', 'other': 'keep'});
         final api = FakeApi({
           'POST /auth/logout': (o) async => const FakeResponse(204),
           'POST /auth/logout-all': (o) async => const FakeResponse(204),

@@ -78,7 +78,7 @@ const pushReregisterAfter = Duration(days: 7);
 const pushRetryAfter = Duration(minutes: 1);
 
 /// SharedPreferences key of the last registration: `{"user": …, "token": …, "at": <epoch ms>}`.
-const pushRegistrationKey = StoreKey.global('push_registration', legacy: ['push.registration']);
+const pushRegistrationKey = StoreKey.global('push_registration');
 
 typedef _Registration = ({String user, String token, int at});
 

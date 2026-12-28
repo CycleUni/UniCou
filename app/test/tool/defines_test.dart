@@ -106,7 +106,7 @@ void main() {
   test('a deployed Web App older than a minimum App version is refused', () {
     Map<String, String> build(String key, String min, {bool web = true, bool production = true}) =>
         defines(wranglerVars: {...wranglerVars, key: min}, version: '1.9.0', production: production, web: web);
-    for (final key in ['MIN_APP_VERSION', 'EXAM_MIN_APP_VERSION', 'JOIN_STUDENT_NO_MIN_APP_VERSION']) {
+    for (final key in ['MIN_APP_VERSION', 'JOIN_STUDENT_NO_MIN_APP_VERSION']) {
       expect(() => build(key, '1.10.0'), throwsA(isA<StateError>().having((e) => e.message, 'message', contains(key))));
       for (final ok in ['', '0.0.0', '1.8.9', '1.9.0']) {
         expect(build(key, ok)['APP_VERSION'], '1.9.0');

@@ -39,7 +39,7 @@ void main() {
       },
       'POST /courses/c1/roster-imports': (o) async {
         uploaded = bodyOf(o)['csv'] as String;
-        expect(bodyOf(o)['match'], isTrue);
+        expect(bodyOf(o), isNot(contains('match')));
         return json(preview(), 201);
       },
       'POST /roster-imports/imp1/commit': (o) async => json({'created_accounts': 1, 'added': 2, 'pending_invitations': 1}),
@@ -438,7 +438,6 @@ void main() {
       'rows': [
         {'line': 1, 'name': '王小明', 'student_no': 'B1', 'account': '', 'group': null},
       ],
-      'match': true,
     });
     expect(find.byKey(const ValueKey('match-banner')), findsOneWidget);
   });

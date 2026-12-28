@@ -11,9 +11,6 @@ const peerCriteriaMax = 20;
 const peerCommentMax = 1000;
 const peerCriterionNameMax = 50;
 
-/// `inter` = groups rate the presenting group(s); `intra` = members rate their teammates (T-PEER-01/02).
-const peerModes = ['inter', 'intra'];
-
 /// One rating criterion (T-PEER-02). [descriptions] index 0 describes score 1.
 class PeerCriterion {
   const PeerCriterion({

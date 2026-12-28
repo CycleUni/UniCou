@@ -20,7 +20,7 @@ import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'sample_course.dart';
 
-const onboardingHiddenKey = StoreKey.global('onboarding_hidden', legacy: ['uc_onboarding_hidden']);
+const onboardingHiddenKey = StoreKey.global('onboarding_hidden');
 
 /// The key the account keeps once the guide is closed (PATCH /me `dismiss_hint`).
 const onboardingHintKey = 'onboarding';

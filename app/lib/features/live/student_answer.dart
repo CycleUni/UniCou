@@ -9,7 +9,6 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/lock_screen/lock_screen_questions.dart';
-import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/platform/keep_awake.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -396,10 +395,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         }
       });
       if (a.revealed && !a.isExam) await _fetchStats();
-    } on Object catch (e) {
-      // SDD §22.32.5: only an exam asks for a newer App; its own paper view shows the notice.
-      final update = e is AppError && e.code == appUpdateRequiredCode;
-      if (mounted) setState(() => update ? _isExam = true : _restFailed = true);
+    } on Object {
+      if (mounted) setState(() => _restFailed = true);
     }
   }
 

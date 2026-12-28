@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { parseCsv } from '../../src/lib/csv';
 import { runAlone } from '../../src/lib/jobLock';
-import { API, APP_ORIGIN, call, errCode, testEnv } from '../helpers/app';
-import { app } from '../../src/app';
+import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 type Preview = {
@@ -143,20 +142,6 @@ describe('roster import (T-ROS-02)', () => {
     expect(other.ran).toBe(true);
     expect((await commit()).status).toBe(200);
     expect(await students()).toBe(1);
-  });
-
-  it('accepts a raw text/csv upload', async () => {
-    const { cid, h } = await setup();
-    const res = await app.request(
-      `${API}/api/v1/courses/${cid}/roster-imports`,
-      {
-        method: 'POST',
-        body: `email\nraw-${crypto.randomUUID()}@school.edu`,
-        headers: { ...h, 'Content-Type': 'text/csv', Origin: APP_ORIGIN },
-      },
-      testEnv(),
-    );
-    expect(res.status).toBe(201);
   });
 
   it('rejects files without an email column, empty files and more than ROSTER_MAX rows', async () => {

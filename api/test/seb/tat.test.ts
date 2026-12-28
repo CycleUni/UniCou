@@ -18,9 +18,9 @@ describe('Take a Test link and report', () => {
     );
   });
 
-  it('always locks down, also for an older App or a stored setting that says not to', () => {
+  it('drops a stored setting that says not to lock down', () => {
     const o = tatOptions.parse({ mode: 'record', enforce_lockdown: false });
-    expect(o.enforce_lockdown).toBe(true);
+    expect(o).not.toHaveProperty('enforce_lockdown');
     expect(tatLaunchUrl(start, o)).toBe(`ms-edu-secureassessment:${start}#enforceLockdown`);
   });
 
@@ -50,7 +50,7 @@ const reasonOf = async (res: Response) => JSON.stringify((await res.json<{ error
 describe('the gate with Take a Test', () => {
   it('stores the settings and shows the link', async () => {
     const x = await setup({ mode: 'off', take_a_test: { mode: 'required', printing: true } });
-    expect(x.put.take_a_test).toMatchObject({ mode: 'required', enforce_lockdown: true, printing: true, text_suggestions: false });
+    expect(x.put.take_a_test).toMatchObject({ mode: 'required', printing: true, text_suggestions: false });
     expect(x.put.take_a_test_url).toBe(`ms-edu-secureassessment:${API}/courses/${x.lc.cid}/exam/${x.aid}#enforceLockdown&requirePrinting`);
   });
 

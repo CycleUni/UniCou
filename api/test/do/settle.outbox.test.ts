@@ -1,7 +1,7 @@
 /** SDD §10.3.6: status write-back via outbox — D1 may lag the DO but never runs ahead or backwards. */
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { statusRank } from '../../src/durable-objects/live/units/attendance';
+import { statusRank } from '../../src/durable-objects/live/units/adapter';
 import { call } from '../helpers/app';
 import { checkIn, d1Sheet, drainAlarms, failD1, healD1, liveCourse, openSheet, unitPhase } from '../helpers/live';
 

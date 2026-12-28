@@ -16,9 +16,8 @@ import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schema
 import { AppError } from '../lib/errors';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
-import { monitorEventsBody, monitorQuery } from '../schemas/monitor';
+import { monitorEventsBody } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
-import { APP_HEADER } from '../services/exams/appVersion';
 import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
 import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
@@ -130,8 +129,7 @@ export const examActivityRoutes = new Hono<AppEnv>()
     asStudent,
     platformRateLimit('exam-monitor', '60/min'),
     validate('json', monitorEventsBody),
-    async (c) =>
-      c.json(await recordMonitorEvents(c.env, activityRowOf(c), getAuth(c).userId, c.req.valid('json'), c.req.header(APP_HEADER) ?? null)),
+    async (c) => c.json(await recordMonitorEvents(c.env, activityRowOf(c), getAuth(c).userId, c.req.valid('json'))),
   )
   // SDD §22.70: the App's best-effort server copy of a paper in progress (students; the exam open for them). Not a
   // response: it only becomes a submission if the exam settles without the student's own hand-in. The SEB gate
@@ -196,9 +194,9 @@ export const examActivityRoutes = new Hono<AppEnv>()
     },
   )
   // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
-  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, validate('query', monitorQuery), async (c) => {
+  .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await monitorView(c.env, activityRowOf(c), c.req.valid('query').details === '1'));
+    return c.json(await monitorView(c.env, activityRowOf(c)));
   });
 
 // A bad id reads nothing here and is refused by `validate` right after.

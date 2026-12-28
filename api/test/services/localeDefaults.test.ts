@@ -3,13 +3,11 @@ import { strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { renderActivityTitle, renderDisplayName, renderGroupName, renderSnapshotGroupName } from '../../src/lib/defaultNames';
 import { readQti } from '../../src/services/activities/qti/read';
-import { hiddenExamTitle, studentTitle, untitledTitle, viewerTitle } from '../../src/services/activities/titles';
+import { hiddenExamTitle, studentTitle, viewerTitle } from '../../src/services/activities/titles';
 import { defaultGroupName } from '../../src/services/roster/groups';
 
 describe('localized default titles', () => {
   it('keeps the Chinese defaults and adds English ones', () => {
-    expect(untitledTitle('zh-TW')).toBe('未命名題目');
-    expect(untitledTitle('en')).toBe('Untitled question');
     expect(hiddenExamTitle('zh-TW')).toBe('考試');
     expect(hiddenExamTitle('en')).toBe('Exam');
     expect(defaultGroupName(1)).toBe('第 01 組');

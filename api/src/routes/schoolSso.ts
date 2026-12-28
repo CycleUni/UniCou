@@ -16,7 +16,7 @@ import { cached } from '../lib/cache';
 import { AppError } from '../lib/errors';
 import { getOriginConfig, selfOrigin } from '../lib/origins';
 import { setWebSession } from '../lib/session';
-import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
+import { ipRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import { ssoAccountStartQuery, ssoCallbackQuery, ssoExchangeBody, ssoStartQuery } from '../schemas/schools';
@@ -60,11 +60,6 @@ export async function publicSsoSchools(env: Env): Promise<{ id: string; name: st
 }
 
 export const schoolSsoRoutes = new Hono<AppEnv>()
-  .get('/schools', platformRateLimit('public-read', '120/min'), async (c) => {
-    c.header('Cache-Control', 'public, max-age=60');
-    return c.json({ results: await publicSsoSchools(c.env) });
-  })
-
   .get('/callback', ipRateLimit('login', '6000/min'), validate('query', ssoCallbackQuery), async (c) => {
     noStore(c);
     const q = c.req.valid('query');

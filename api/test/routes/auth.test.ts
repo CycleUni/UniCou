@@ -202,29 +202,6 @@ describe('GET /me', () => {
   });
 });
 
-describe('POST /me/become-teacher', () => {
-  it('no longer switches a student (SDD §22.33: apply instead); a teacher gets its account back unchanged', async () => {
-    const u = await createUser({ role: 'student' });
-    const res = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
-    expect(res.status).toBe(409);
-    expect(await errCode(res)).toBe('users.errTeacherApplicationRequired');
-    const row = await d1.prepare(`SELECT role FROM users WHERE id = ?`).bind(u.id).first<{ role: string }>();
-    expect(row?.role).toBe('student');
-    const t = await createUser({ role: 'teacher' });
-    const ok = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(t)}` } });
-    expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ id: t.id, role: 'teacher' });
-  });
-
-  it('refuses global ta / admin accounts', async () => {
-    for (const role of ['ta', 'admin'] as const) {
-      const u = await createUser({ role });
-      const res = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
-      expect(res.status).toBe(403);
-    }
-  });
-});
-
 describe('campus NAT: many students behind one IP', () => {
   it('a classroom sharing one IP can all log in (no 10/min per-IP cap)', async () => {
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });

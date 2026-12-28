@@ -111,8 +111,6 @@ const studentAccount = {
   otherOwner: 'allow',
   admin: 'allow',
 } as const;
-/** Older apps' switch to teacher (SDD §22.33): students must apply (409), teachers are a no-op, global ta / admin refused. */
-const becomeTeacher = { anon: 401, user: 409, cstudent: 409, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 /** Teacher application: students apply (`user` already has a pending one), teachers 409, global ta / admin refused. */
 const teacherApply = { anon: 401, user: 409, cstudent: 'allow', ta: 403, owner: 409, otherOwner: 409, admin: 403 } as const;
 /** Withdrawing: only `user` has a pending application. */
@@ -147,7 +145,6 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/passkey/options', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/passkey', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
-  { method: 'GET', path: '/api/v1/auth/sso/schools', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/callback', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/sso/exchange', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/account/start', expect: 'pub' },
@@ -157,7 +154,6 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/reauth', expect: authed, body: () => ({ provider: 'sso', password: PW }) },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
-  { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
   // teacher applications (SDD §22.33)
   { method: 'GET', path: '/api/v1/me/teacher-application', expect: authed },
   {
@@ -177,8 +173,6 @@ export const ROUTES: Row[] = [
   // any signed-in persona with their own (possibly empty) data; marking the fixture row read is
   // the owner's alone.
   { method: 'GET', path: '/api/v1/notifications', expect: authed },
-  { method: 'GET', path: '/api/v1/notifications/has-unread', expect: authed },
-  { method: 'GET', path: '/api/v1/notifications/unread-count', expect: authed },
   { method: 'GET', path: '/api/v1/notifications/preferences', expect: authed },
   { method: 'PUT', path: '/api/v1/notifications/preferences', expect: authed, body: () => ({ push_enabled: false }) },
   { method: 'POST', path: '/api/v1/notifications/read-all', expect: authed },
@@ -230,7 +224,6 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/reports', expect: staff },
   // :rid is no report of this course: staff get past the role check and find nothing.
   { method: 'POST', path: '/api/v1/courses/:cid/reports/:rid/resolve', expect: { ...staff, ta: 404, owner: 404 } },
-  { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
   {
     method: 'POST',
     path: '/api/v1/me/timetable/entries',
@@ -867,7 +860,7 @@ export const ROUTES: Row[] = [
     method: 'PUT',
     path: '/api/v1/assignments/:hid/my-submission',
     expect: courseStudentOnly,
-    body: (f) => ({ file_id: f.ids.studentHwFile }),
+    body: (f) => ({ file_ids: [f.ids.studentHwFile] }),
   },
   { method: 'POST', path: '/api/v1/assignments/:hid/keep-files', expect: staff },
   { method: 'POST', path: '/api/v1/activities/:aid/keep-images', expect: { ...staff, ta: 409, owner: 409 } },
@@ -1306,7 +1299,7 @@ async function peerFixture(f: Fixture): Promise<{ peerAid: string; peerGroup: st
 async function matchPreview(f: Fixture): Promise<string> {
   const res = await call('POST', `/courses/${f.ids.cid}/roster-imports`, {
     headers: { Authorization: `Bearer ${await accessToken(f.users.owner)}` },
-    body: { paste: 'B00001\tA', match: true },
+    body: { paste: 'B00001\tA' },
   });
   return (await res.json<{ import_id: string }>()).import_id;
 }
@@ -1403,7 +1396,7 @@ describe('student personal data sweep', () => {
   const gets = ROUTES.filter((r) => r.method === 'GET');
   const NO = 'SENTINEL-4242';
   /** Answers that are the same for everyone, so an intermediary may keep them. */
-  const PUBLIC_CACHE = new Set(['config', 'error-codes', 'periods', 'schools', 'status', 'auth/sso/schools'].map((p) => `/api/v1/${p}`));
+  const PUBLIC_CACHE = new Set(['config', 'error-codes', 'periods', 'schools', 'status'].map((p) => `/api/v1/${p}`));
 
   async function sweep(f: Fixture, headers: Record<string, string>): Promise<{ ok: number; leaks: string[] }> {
     let ok = 0;

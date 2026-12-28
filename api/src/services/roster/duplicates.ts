@@ -84,7 +84,7 @@ function twinsOf(results: readonly Row[]): Map<string, Duplicate[]> {
 }
 
 export interface MergeRefusal {
-  /** The error code the merge was refused with (auth.errMergeSharedCourse, auth.errMergeBusy, …). */
+  /** The error code the merge was refused with (auth.errMergeBusy, …). */
   reason: string;
   at: number;
 }

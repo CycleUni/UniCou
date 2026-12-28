@@ -782,7 +782,7 @@ describe('hotspot and numeric keys', () => {
     await playQuestion(lc, q as unknown as Question);
     const mine = async (s: TestUser) => {
       const res = await call('GET', `/activities/${q.id}`, {
-        headers: { ...(await bearer(s)), 'X-UniCou-Item-Types': 'hotspot,numeric' },
+        headers: await bearer(s),
       });
       return Number(/Twice (\d+)/.exec((await res.json<Exam>()).items[0]?.prompt ?? '')?.[1]);
     };

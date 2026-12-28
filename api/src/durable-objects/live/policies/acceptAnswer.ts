@@ -27,13 +27,7 @@ export type Verdict =
   | { ok: true; answerJson: string; isCorrect: number | null }
   | {
       ok: false;
-      code:
-        | 'live.errClosed'
-        | 'live.errTimeUp'
-        | 'live.errAlreadyAnswered'
-        | 'live.errInvalidAnswer'
-        | 'live.errNoGroup'
-        | 'exam.errAppUpdateRequired';
+      code: 'live.errClosed' | 'live.errTimeUp' | 'live.errAlreadyAnswered' | 'live.errInvalidAnswer' | 'live.errNoGroup';
       field?: string;
       /** i18n key for `field` (default live.validation.invalidAnswer). */
       reason?: string;
@@ -102,8 +96,6 @@ export function acceptAnswer(input: {
   }
   if ('file_id' in input.answer) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
   if (item.type === 'hotspot') {
-    // An App that does not know the type shows a text box: tell its user to update (SDD §22.53.4).
-    if ('text' in input.answer) return { ok: false, code: 'exam.errAppUpdateRequired' };
     if (!('point' in input.answer)) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
     const round = (n: number) => Math.round(n * 10_000) / 10_000;
     const answerJson = JSON.stringify({ point: { x: round(input.answer.point.x), y: round(input.answer.point.y) } });
@@ -111,7 +103,6 @@ export function acceptAnswer(input: {
     return { ok: true, answerJson, isCorrect: ok === null ? null : Number(ok) };
   }
   if (item.type === 'numeric') {
-    if ('text' in input.answer) return { ok: false, code: 'exam.errAppUpdateRequired' };
     if (!('number' in input.answer) || item.numeric == null || input.seed === undefined)
       return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
     // The values they were given travel with the answer (audit, and marking it again).
@@ -120,7 +111,6 @@ export function acceptAnswer(input: {
     return { ok: true, answerJson, isCorrect: Number(markSpecAnswer(item, answerJson)) };
   }
   if (item.type === 'ordering') {
-    if ('text' in input.answer) return { ok: false, code: 'exam.errAppUpdateRequired' };
     const order = 'order' in input.answer && item.ordering != null ? checkOrder(item.ordering, input.answer) : null;
     if (order === null) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
     // Formative only (SDD §22.59): never right or wrong, so it reaches no correct rate, grade book or review.

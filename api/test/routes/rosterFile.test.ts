@@ -7,14 +7,12 @@ import { formatNumericCell } from '../../src/services/roster/convert/xlsx';
 import { call } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
-const DOMAIN = 'school.edu.tw';
-
 interface Preview {
   import_id: string;
   source: string;
   summary: Record<string, number>;
   groups: unknown[];
-  rows: { line: number; email: string; name: string; student_no: string; group: string | null; status: string; name_unclear?: true }[];
+  rows: { line: number; email?: string; name: string; student_no: string; group: string | null; status: string; name_unclear?: true }[];
 }
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\r/g, '_x000d_').replace(/\n/g, '_x000a_');
@@ -32,21 +30,19 @@ function xlsx(rows: string[][], merges: string[] = []): Uint8Array {
 }
 
 /** As the web App does it: convert, then send the rows. */
-async function send(file: Uint8Array | string, opts: { domain?: string | null } = {}) {
+async function send(file: Uint8Array | string) {
   const { source, rows } = convertRoster(typeof file === 'string' ? strToU8(file) : file);
   const t = await createUser({ role: 'teacher' });
   const h = await bearer(t);
   const cid = await createCourse(t);
-  const domain = opts.domain === null ? {} : { email_domain: opts.domain ?? DOMAIN };
-  return { res: await call('POST', `/courses/${cid}/roster-imports`, { headers: h, body: { source, rows, ...domain } }), h };
+  return { res: await call('POST', `/courses/${cid}/roster-imports`, { headers: h, body: { source, rows } }), h };
 }
-async function preview(file: Uint8Array | string, opts: { domain?: string | null } = {}) {
-  const { res } = await send(file, opts);
+async function preview(file: Uint8Array | string) {
+  const { res } = await send(file);
   expect(res.status).toBe(201);
   return res.json<Preview>();
 }
-const people = (p: Preview) => p.rows.map((r) => [r.line, r.student_no, r.name, r.email]);
-const at = (no: string) => `${no.toLowerCase()}@${DOMAIN}`;
+const people = (p: Preview) => p.rows.map((r) => [r.line, r.student_no, r.name]);
 
 describe('Chihlee course system reports', () => {
   it('空白點名表1 xlsx: the name sits under 座號', async () => {
@@ -59,8 +55,8 @@ describe('Chihlee course system reports', () => {
     );
     expect(p.source).toBe('chihlee');
     expect(people(p)).toEqual([
-      [2, '10900001', '王小明', at('10900001')],
-      [3, '1090002X', 'Mary Ann Lee', at('1090002X')],
+      [2, '10900001', '王小明'],
+      [3, '1090002X', 'Mary Ann Lee'],
     ]);
     // The home class is not a UniCou group.
     expect(p.groups).toEqual([]);
@@ -84,7 +80,6 @@ describe('Chihlee course system reports', () => {
         ['班級', '學號', '座號', '姓名', 'Email', '組別'],
         ['資一A', '10900001', '王小明', '', 'ming@example.edu', '第 1 組'],
       ]),
-      { domain: null },
     );
     expect(p.rows).toMatchObject([{ student_no: '10900001', name: '王小明', email: 'ming@example.edu', group: '第 1 組' }]);
   });
@@ -97,9 +92,9 @@ describe('Chihlee course system reports', () => {
     );
     expect(p.source).toBe('chihlee');
     expect(people(p)).toEqual([
-      [1, '10900001', '王小明', at('10900001')],
-      [2, '10900002', '李小華', at('10900002')],
-      [3, '10900003', '', at('10900003')],
+      [1, '10900001', '王小明'],
+      [2, '10900002', '李小華'],
+      [3, '10900003', ''],
     ]);
   });
 
@@ -120,8 +115,8 @@ describe('Chihlee course system reports', () => {
       ),
     );
     expect(people(p)).toEqual([
-      [5, '10900001', '王小明', at('10900001')],
-      [7, '10900002', 'Mary Lee', at('10900002')],
+      [5, '10900001', '王小明'],
+      [7, '10900002', 'Mary Lee'],
     ]);
   });
 
@@ -193,8 +188,8 @@ describe('Chihlee course system reports', () => {
     const no = `T${crypto.randomUUID().replace(/-/g, '').slice(0, 9)}1`;
     const { res, h } = await send(
       xlsx([
-        ['班級', '學號', '座號', '姓名'],
-        ['資一A', no, '', '王小明'],
+        ['班級', '學號', '座號', '姓名', 'Email'],
+        ['資一A', no, '王小明', '', `${no}@school.edu.tw`],
       ]),
     );
     const p = await res.json<Preview>();
@@ -220,8 +215,8 @@ describe('Zuvio attendance download', () => {
     );
     expect(p.source).toBe('zuvio_attendance');
     expect(people(p)).toEqual([
-      [2, '10900001', '王小明', at('10900001')],
-      [3, '1090002X', 'Mary (Ann) Lee', at('1090002X')],
+      [2, '10900001', '王小明'],
+      [3, '1090002X', 'Mary (Ann) Lee'],
     ]);
   });
 
@@ -261,7 +256,7 @@ describe('ordinary files', () => {
       [4, '10900001'],
       [6, '10900002'],
     ]);
-    expect(p.groups).toEqual([{ name: '第 1 組', rows: 2, exists: false }]);
+    expect(p.rows.map((r) => r.group)).toEqual(['第 1 組', '第 1 組']);
   });
 
   it('csv in Big5: common characters read, a school-made character is marked instead of guessed', async () => {
@@ -417,7 +412,7 @@ describe('roster import templates', () => {
 
           const pv = await call('POST', `/courses/${cid}/roster-imports`, {
             headers,
-            body: { source: converted.source, rows: converted.rows, match: true },
+            body: { source: converted.source, rows: converted.rows },
           });
           expect(pv.status).toBe(201);
           const body = await pv.json<{ mode?: string; summary: Record<string, number>; groups: { name: string }[] }>();
@@ -434,7 +429,7 @@ describe('roster import templates', () => {
           if (format === 'csv') {
             const csvPv = await call('POST', `/courses/${cid}/roster-imports`, {
               headers,
-              body: { csv: strFromU8(bytes), match: true },
+              body: { csv: strFromU8(bytes) },
             });
             expect(csvPv.status).toBe(201);
             const csvBody = await csvPv.json<{ mode?: string; summary: Record<string, number> }>();
