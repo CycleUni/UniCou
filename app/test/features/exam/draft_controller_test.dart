@@ -164,9 +164,11 @@ void main() {
     )..startUpload();
     text = 'one';
     c.changed();
-    await tester.pump(const Duration(seconds: 24));
+    await tester.pump(const Duration(seconds: 59));
+    expect(sent, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
     expect(sent, [('one', 5000)]);
-    await tester.pump(const Duration(seconds: 24)); // failed: tried again, with a newer seq
+    await tester.pump(const Duration(seconds: 24)); // failed: tried again sooner, with a newer seq
     expect(sent.last, ('one', 5001));
     fail = false;
     // Failed twice in a row: one interval is left out.
@@ -175,41 +177,93 @@ void main() {
     await tester.pump(const Duration(seconds: 24));
     expect(sent.last, ('one', 5002));
     final count = sent.length;
-    await tester.pump(const Duration(seconds: 48)); // unchanged since: nothing more
+    await tester.pump(const Duration(seconds: 120)); // unchanged since: nothing more
     expect(sent.length, count);
     now = 8000;
     text = 'two';
     c.changed();
-    c.syncRemote(); // within 5s cooldown: coalesced unless forced
+    c.syncRemote(); // less than an interval after the last one: left to the next turn
     await tester.pump();
     expect(sent.length, count);
-    now = 10000;
+    now = 65000;
     text = 'three';
     c.changed();
-    c.syncRemote(); // past 5s cooldown: sends at once
+    c.syncRemote(); // an interval after it: sends at once
     await tester.pump();
-    expect(sent.last, ('three', 10000));
-    now = 11000;
+    expect(sent.last, ('three', 65000));
+    now = 66000;
     text = 'four';
     c.changed();
     c.didChangeAppLifecycleState(AppLifecycleState.paused); // backgrounding forces an immediate upload
     await tester.pump();
-    expect(sent.last, ('four', 11000));
+    expect(sent.last, ('four', 66000));
     c.dispose();
   });
 
-  testWidgets('failed uploads come less and less often, never closer than the interval, and do not end', (tester) async {
+  testWidgets('the next turn is counted from the last upload, whatever sent it', (tester) async {
+    var now = 1000, n = 0;
+    final c = make(_Store(), clock: () => now, upload: (_, _) async => n++)..startUpload();
+    Future<void> pass(int seconds) {
+      now += seconds * 1000;
+      return tester.pump(Duration(seconds: seconds));
+    }
+
+    await pass(50);
+    c
+      ..changed()
+      ..syncRemote();
+    expect(n, 1);
+    await pass(1);
+    c.changed();
+    await pass(58);
+    expect(n, 1);
+    await pass(1);
+    expect(n, 2);
+    c.dispose();
+  });
+
+  testWidgets('a turn with the monitor: sent then and not again by itself; none while uploads fail', (tester) async {
+    var n = 0, fail = false;
+    final c = make(
+      _Store(),
+      upload: (_, _) async {
+        n++;
+        if (fail) throw StateError('offline');
+      },
+    )..startUpload();
+    await tester.pump(const Duration(seconds: 59));
+    for (var minute = 1; minute <= 3; minute++) {
+      c
+        ..changed()
+        ..turn();
+      expect(n, minute);
+      await tester.pump(const Duration(seconds: 1));
+      c.changed();
+      await tester.pump(const Duration(seconds: 58));
+    }
+    fail = true;
+    c.turn();
+    expect(n, 4);
+    await tester.pump();
+    c.turn();
+    expect(n, 4);
+    c.dispose();
+  });
+
+  testWidgets('failed uploads come less and less often, never closer than their interval, and do not end', (tester) async {
     var tries = 0;
     final c = make(_Store(), upload: (d, seq) async => throw StateError('${tries++}'));
     c.startUpload();
     c.changed();
+    await tester.pump(c.uploadEvery);
+    expect(tries, 1);
     final at = <int>[];
-    for (var tick = 1; tick <= 25; tick++) {
+    for (var tick = 2; tick <= 25; tick++) {
       final before = tries;
-      await tester.pump(c.uploadEvery);
+      await tester.pump(c.retryEvery);
       if (tries > before) at.add(tick);
     }
-    expect(at, [1, 2, 4, 7, 11, 16, 21]);
+    expect(at, [2, 4, 7, 11, 16, 21]);
     c.dispose();
   });
 
