@@ -212,16 +212,16 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       padding: const EdgeInsets.all(24),
       children: [
         UHelpText(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Text(
           _own
               ? l10n.qsetImportLimits(questionImportMaxRows, ref.watch(appConfigProvider.select((c) => c.questionSetItemsMax)))
               : l10n.qimpLimits(questionImportMaxRows),
           style: theme.textTheme.bodyMedium,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 12),
         UHelpText(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 4),
+        const SizedBox(height: 12),
         UHelpText(
           _own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint,
           key: const ValueKey('qimp-qti-hint'),
