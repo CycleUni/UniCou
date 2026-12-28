@@ -38,7 +38,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
-import '../courses/courses_repository.dart' show courseArchivedProvider;
+import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_open.dart';
@@ -843,6 +843,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           context,
           ref,
           _aid,
+          courseId: widget.courseId,
           personal: _personal,
           // A percentage is of the length as set, not of what was added since.
           durationSec: a.durationSec,
@@ -920,7 +921,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   }
 
   Future<void> _reset() async {
-    final reset = await confirmResetActivity(context, ref, _aid);
+    final reset = await confirmResetActivity(context, ref, _aid, courseId: widget.courseId);
     if (reset == null || !mounted) return;
     _update(() {
       _activity = reset;
@@ -1443,6 +1444,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
     // While it is live the channel itself says what moved (above).
@@ -1505,7 +1507,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       activity: a,
       endsAt: endsAt,
       makeup: makeup,
-      ownTime: personal && !makeup ? examOwnTimeText(l10n, durationSec: durationSec, latestEndAt: endsAt) : null,
+      ownTime: personal && !makeup ? examOwnTimeText(l10n, zone, durationSec: durationSec, latestEndAt: endsAt) : null,
       phase: phase,
       offsetMs: liveState.offsetMs,
       answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
@@ -1660,7 +1662,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                             activity: a,
                             endsAt: endsAt,
                             makeup: makeup,
-                            ownTime: personal && !makeup ? examOwnTimeText(l10n, durationSec: durationSec, latestEndAt: endsAt) : null,
+                            ownTime: personal && !makeup
+                                ? examOwnTimeText(l10n, zone, durationSec: durationSec, latestEndAt: endsAt)
+                                : null,
                             phase: phase,
                             offsetMs: liveState.offsetMs,
                             answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,

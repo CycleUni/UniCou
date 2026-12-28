@@ -10,15 +10,16 @@ import '../../core/realtime/away_from_list.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_announce.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
-import '../../shared/paging/paged.dart';
 import '../../shared/paging/paged.dart' as paged show Page;
+import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../courses/courses_repository.dart' show courseArchivedProvider;
+import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -291,6 +292,7 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
                   itemBuilder: (context, i) => i == list.length
                       ? _upcomingSection()
                       : _ScheduleCard(
+                          zone: ref.watch(courseZoneProvider(widget.courseId)),
                           schedule: list[i],
                           onDelete: () => _delete(list[i]),
                           onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
@@ -306,7 +308,8 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
 }
 
 class _ScheduleCard extends StatelessWidget {
-  const _ScheduleCard({required this.schedule, required this.onDelete, required this.onAutoOpen});
+  const _ScheduleCard({required this.schedule, required this.zone, required this.onDelete, required this.onAutoOpen});
+  final CourseZone zone;
   final AttendanceSchedule schedule;
   final VoidCallback onDelete;
   final ValueChanged<bool>? onAutoOpen;
@@ -316,6 +319,10 @@ class _ScheduleCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final s = schedule;
+    // The pattern is on the course's clock: say which where the device's is another.
+    final time = zone.differs(s.nextOpenAt ?? DateTime.now().millisecondsSinceEpoch)
+        ? l10n.zoneTimeIn(s.timeOfDay, (CourseZone.named(s.timezone) ?? zone).city(l10n))
+        : s.timeOfDay;
     final days = [
       for (final d in weekdayOrder)
         if (s.weekdays.contains(d)) weekdayLabel(l10n, d),
@@ -333,7 +340,7 @@ class _ScheduleCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${l10n.attScheduleWeekdays}${l10n.localeName.startsWith('zh') ? '' : ' '}$days ${s.timeOfDay}',
+                  '${l10n.attScheduleWeekdays}${l10n.localeName.startsWith('zh') ? '' : ' '}$days $time',
                   style: theme.textTheme.titleMedium,
                 ),
                 Text('${s.startDate} – ${s.endDate} · ${attModeLabel(l10n, s.mode)}'),
@@ -348,7 +355,7 @@ class _ScheduleCard extends StatelessWidget {
                 Text(l10n.attScheduleCounts(s.scheduled, s.started, s.cancelled), style: theme.textTheme.bodySmall),
                 if (s.autoOpen && s.nextOpenAt != null)
                   Text(
-                    l10n.attScheduleNext(taipeiDateTime(s.nextOpenAt!)),
+                    l10n.attScheduleNext(zone.text(l10n, s.nextOpenAt!)),
                     style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
                   ),
                 USwitchRow(

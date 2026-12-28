@@ -10,8 +10,8 @@ import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_models.dart' show formatScore;
-import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
 
@@ -109,6 +109,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     final gate = widget.assignment.feedbackFirst!;
     final v = _view;
     return UCard(
@@ -119,7 +120,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (v == null) ...[
-              Text(l10n.hwFfLocked(dateTime(gate.until)), style: theme.textTheme.bodyMedium),
+              Text(l10n.hwFfLocked(zone.text(l10n, gate.until)), style: theme.textTheme.bodyMedium),
               const SizedBox(height: 12),
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -214,7 +215,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(l10n.hwFfOnce(dateTime(v.until)), style: theme.textTheme.bodyMedium),
+              Text(l10n.hwFfOnce(zone.text(l10n, v.until)), style: theme.textTheme.bodyMedium),
             ],
             if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
           ],

@@ -8,11 +8,12 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/platform/location.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import 'attendance_defaults.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -52,6 +53,7 @@ class _CreateScheduleDialog extends ConsumerStatefulWidget {
 }
 
 class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
+  late final CourseZone _zone = ref.read(courseZoneProvider(widget.courseId));
   String _mode = 'quick';
   late final AppConfig _cfg = ref.read(appConfigProvider);
   late final AttendanceDefaults _defaults = initialAttendanceDefaults(ref);
@@ -75,12 +77,9 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   final _createKey = CreateKey();
 
   /// The wall clock of the class, which the days and the time of a schedule are in (as the pickers give theirs: without a zone).
-  static DateTime _now() {
-    final n = taipeiTime(DateTime.now().millisecondsSinceEpoch);
-    return DateTime(n.year, n.month, n.day, n.hour, n.minute);
-  }
+  DateTime _now() => _zone.courseWall(DateTime.now().millisecondsSinceEpoch);
 
-  static DateTime _today() {
+  DateTime _today() {
     final n = _now();
     return DateTime(n.year, n.month, n.day);
   }
@@ -150,6 +149,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               endDate: isoDate(_end),
               weekdays: _weekdays.toList()..sort(),
               timeOfDay: _timeText,
+              timezone: _zone.name,
               onTimeMin: onTimeMin,
               lateMin: lateMin,
               recordLate: _recordLate,
@@ -251,7 +251,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               ),
               if (err('weekdays') != null) Text(err('weekdays')!, style: TextStyle(color: theme.colorScheme.error)),
               const SizedBox(height: 4),
-              Text(l10n.attScheduleTimezoneNote, style: theme.textTheme.bodyMedium),
+              Text(l10n.attScheduleTimezoneNote(_zone.city(l10n)), style: theme.textTheme.bodyMedium),
               const SizedBox(height: 12),
               Row(
                 children: [

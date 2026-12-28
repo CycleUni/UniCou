@@ -213,6 +213,7 @@ class ScheduleInput {
     required this.endDate,
     required this.weekdays,
     required this.timeOfDay,
+    required this.timezone,
     required this.onTimeMin,
     required this.lateMin,
     this.recordLate = true,
@@ -228,6 +229,9 @@ class ScheduleInput {
   final String endDate;
   final List<int> weekdays;
   final String timeOfDay;
+
+  /// The course's zone (IANA name), which the days and the time are in.
+  final String timezone;
   final int onTimeMin;
   final int lateMin;
   final bool recordLate;
@@ -239,13 +243,13 @@ class ScheduleInput {
   final bool showOnHome;
   final bool autoOpen;
 
-  /// The time zone is left to the backend default (Asia/Taipei, the deployment's only zone).
   Map<String, Object?> toJson() => {
     'mode': mode,
     'start_date': startDate,
     'end_date': endDate,
     'weekdays': weekdays,
     'time_of_day': timeOfDay,
+    'timezone': timezone,
     'on_time_min': onTimeMin,
     'late_min': lateMin,
     'record_late': recordLate,

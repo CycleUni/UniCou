@@ -1786,9 +1786,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actScheduleCancel => '取消排程';
 
   @override
-  String get actScheduleZone => '時間以台北時間（UTC+8）計。';
-
-  @override
   String get actScheduleTitle => '排程開放作答';
 
   @override
@@ -2203,6 +2200,50 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwAdd => '新增';
+
+  @override
+  String get zoneTaipei => '台北';
+
+  @override
+  String get zoneHongKong => '香港';
+
+  @override
+  String get zoneShanghai => '上海';
+
+  @override
+  String get zoneTokyo => '東京';
+
+  @override
+  String get zoneSeoul => '首爾';
+
+  @override
+  String get zoneNewYork => '紐約';
+
+  @override
+  String get zoneSydney => '雪梨';
+
+  @override
+  String get zoneLondon => '倫敦';
+
+  @override
+  String zoneWithCourse(String time, String course) {
+    return '$time · 課程時間 $course';
+  }
+
+  @override
+  String zoneTimeIn(String time, String city) {
+    return '$time（$city）';
+  }
+
+  @override
+  String zoneCourseTime(Object time) {
+    return '課程時間 $time';
+  }
+
+  @override
+  String zoneNote(Object city) {
+    return '以你的時間顯示，課程時間以$city為準';
+  }
 
   @override
   String get hwAddFile => '檔案';
@@ -2856,7 +2897,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attScheduleTime => '開放時間';
 
   @override
-  String get attScheduleTimezoneNote => '時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。';
+  String attScheduleTimezoneNote(Object city) {
+    return '日期和時間是課程所在地（$city）的時間；已經過去的時間不會建立。';
+  }
 
   @override
   String get attScheduleGpsHint => '以你現在的位置作為每一次點名的中心點，請在上課地點建立。';
@@ -7386,9 +7429,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examWindowMakeupLength => '補考長度（分鐘，最多 180）';
-
-  @override
-  String get examWindowZone => '時間以台北時間（UTC+8）計';
 
   @override
   String get examWindowReason => '原因';

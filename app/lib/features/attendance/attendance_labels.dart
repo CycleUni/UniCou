@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
-import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 
@@ -49,12 +49,8 @@ Color statusColor(BuildContext context, String s) {
 
 Color suspiciousColor(BuildContext context) => context.appColors.caution;
 
-/// Times of attendance are those of the class, whatever zone the device is set to: the sheet's title is written in it by the server.
-String taipeiClock(int ms) => _clock(taipeiTime(ms));
-String taipeiDateTime(int ms) => _dateTime(taipeiTime(ms));
-
-String clockTime(int ms) => _clock(DateTime.fromMillisecondsSinceEpoch(ms));
-String dateTime(int ms) => _dateTime(DateTime.fromMillisecondsSinceEpoch(ms));
+String clockTime(int ms) => _clock(deviceTime(ms));
+String dateTime(int ms) => _dateTime(deviceTime(ms));
 
 String _clock(DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');

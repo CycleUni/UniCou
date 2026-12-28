@@ -31,8 +31,10 @@ import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { attendanceDefaultsRead } from '../accounts/prefs';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { localParts } from '../admin/statsTime';
 import { changedTargets, liveStub, notifyContent, notifyCourseChanged, unwrap } from '../live/liveClient';
 import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
+import { DEFAULT_REGION, isRegion, regionZone } from '../courses/terms';
 import { bumpStatsRev } from '../roster/members';
 import { attendanceStmt, toRow, type AttendanceRow } from './row';
 
@@ -130,9 +132,15 @@ function taipeiDate(ms: number): string {
   return new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
 }
 
-function defaultTitle(ms: number): string {
-  return new Date(ms + 8 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
+/** `YYYY-MM-DD HH:mm` on the clock of the course's region: everyone in the class reads the same title. */
+function defaultTitle(ms: number, region: string | null | undefined): string {
+  const p = localParts(ms, regionZone(isRegion(region) ? region : DEFAULT_REGION));
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${p.year}-${two(p.month)}-${two(p.day)} ${two(p.hour)}:${two(p.minute)}`;
 }
+
+const regionStmt = (db: Database, courseId: string) =>
+  db.select({ region: courses.termRegion }).from(courses).where(eq(courses.id, courseId)).limit(1);
 
 /** The open-path reads as statements, so callers can merge them into one round trip (runBatch/mergedSelect). */
 const classSessionFind = (db: Database, courseId: string) =>
@@ -184,13 +192,17 @@ export interface CreateInput {
   show_on_home: boolean;
 }
 
-/** What opening a new sheet needs to know of the course: another live sheet, the current class session, the roster's size. */
+/** What a new sheet needs to know of the course: another live sheet, the current class session, the roster's size, its region. */
 const openStateRead = (db: Database, courseId: string) =>
-  read([liveSessionStmt(db, courseId), classSessionFind(db, courseId), rosterCountStmt(db, courseId)], ([live, session, roster]) => ({
-    live: live.length > 0,
-    classSessionId: session[0]?.id,
-    roster: roster[0]?.n ?? 0,
-  }));
+  read(
+    [liveSessionStmt(db, courseId), classSessionFind(db, courseId), rosterCountStmt(db, courseId), regionStmt(db, courseId)],
+    ([live, session, roster, course]) => ({
+      live: live.length > 0,
+      classSessionId: session[0]?.id,
+      roster: roster[0]?.n ?? 0,
+      region: course[0]?.region,
+    }),
+  );
 type OpenState = ReturnType<ReturnType<typeof openStateRead>['of']>;
 
 /** What POST /courses/{cid}/attendance needs beside the role: the teacher's last choices, and the state of the course. */
@@ -214,12 +226,9 @@ export async function createAttendance(
   // Create+open in as few round trips as the semantics allow: what the open needs comes in one read (the route's own
   // rides the sign-in check), the sheet, its records and a missing class session are written in one, and openAttendance
   // is handed the row as written instead of reading it.
-  let pre: { classSessionId: string | undefined; roster: number } | undefined;
-  if (openNow) {
-    const { live, ...rest } = known ?? (await runRead(db, openStateRead(db, courseId)));
-    if (live) throw new AppError('attendance.errAnotherOpen');
-    pre = rest;
-  }
+  const state = known ?? (openNow || input.title === undefined ? await runRead(db, openStateRead(db, courseId)) : undefined);
+  if (openNow && state?.live) throw new AppError('attendance.errAnotherOpen');
+  const pre = openNow ? state : undefined;
   const audit = auditInsert(db, {
     actorId,
     courseId,
@@ -234,7 +243,7 @@ export async function createAttendance(
     id,
     courseId,
     classSessionId: null,
-    title: input.title ?? defaultTitle(t),
+    title: input.title ?? defaultTitle(t, state?.region),
     mode: input.mode,
     status: manual ? 'closed' : 'scheduled',
     onTimeMin: input.on_time_min,

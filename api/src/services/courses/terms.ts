@@ -22,6 +22,11 @@ export const DEFAULT_REGION: RegionId = 'tw';
 
 export const isRegion = (v: unknown): v is RegionId => typeof v === 'string' && (REGION_IDS as readonly string[]).includes(v);
 
+/** The IANA time zone of [region]. */
+export function regionZone(region: RegionId): string {
+  return REGIONS[region].tz;
+}
+
 /** How a course's dates are set (SDD §22.71). */
 export const DATE_MODES = ['term', 'range', 'open'] as const;
 export type DateMode = (typeof DATE_MODES)[number];

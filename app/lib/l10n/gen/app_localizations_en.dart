@@ -1827,9 +1827,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actScheduleCancel => 'Cancel schedule';
 
   @override
-  String get actScheduleZone => 'Times are Taipei time (UTC+8).';
-
-  @override
   String get actScheduleTitle => 'Schedule opening';
 
   @override
@@ -2248,6 +2245,50 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwAdd => 'Add';
+
+  @override
+  String get zoneTaipei => 'Taipei';
+
+  @override
+  String get zoneHongKong => 'Hong Kong';
+
+  @override
+  String get zoneShanghai => 'Shanghai';
+
+  @override
+  String get zoneTokyo => 'Tokyo';
+
+  @override
+  String get zoneSeoul => 'Seoul';
+
+  @override
+  String get zoneNewYork => 'New York';
+
+  @override
+  String get zoneSydney => 'Sydney';
+
+  @override
+  String get zoneLondon => 'London';
+
+  @override
+  String zoneWithCourse(String time, String course) {
+    return '$time · course time $course';
+  }
+
+  @override
+  String zoneTimeIn(String time, String city) {
+    return '$time ($city)';
+  }
+
+  @override
+  String zoneCourseTime(Object time) {
+    return 'Course time $time';
+  }
+
+  @override
+  String zoneNote(Object city) {
+    return 'Shown in your time; the course runs on $city time';
+  }
 
   @override
   String get hwAddFile => 'File';
@@ -2926,7 +2967,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attScheduleTime => 'Opens at';
 
   @override
-  String get attScheduleTimezoneNote => 'Times are Taiwan time (Asia/Taipei); times already past are skipped.';
+  String attScheduleTimezoneNote(Object city) {
+    return 'Dates and times are those of the course ($city); times already past are skipped.';
+  }
 
   @override
   String get attScheduleGpsHint => 'Your current position becomes the center of every sheet: create it in the classroom.';
@@ -7591,9 +7634,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examWindowMakeupLength => 'Length (minutes, at most 180)';
-
-  @override
-  String get examWindowZone => 'Times are Taipei time (UTC+8)';
 
   @override
   String get examWindowReason => 'Reason';

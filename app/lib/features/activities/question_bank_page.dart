@@ -25,12 +25,11 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
-import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
 import '../exam/exam_actions.dart';
 import '../exam/exam_open.dart';
-import '../exam/exam_windows.dart' show examClassEndOf, examWindowTime;
+import '../exam/exam_windows.dart' show examClassEndOf;
 import '../live/activity_actions.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
@@ -271,6 +270,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     );
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.
     final filtering = _search.text.trim().isNotEmpty || _kind != null || _folder != null;
     // Toolbar controls, built once and arranged by the available width below. The master column is at most
@@ -536,7 +536,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                 actKindLabel(l10n, a),
                 status,
                 if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
-                if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
+                if (a.isScheduled && a.scheduledOpenAt != null) zone.text(l10n, a.scheduledOpenAt!),
                 if (a.anonymous) l10n.actAnonymousShort,
               ].join(' · '),
             ),
@@ -731,7 +731,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   });
 
   Future<void> _reset(Activity a) async {
-    final reset = await confirmResetActivity(context, ref, a.id);
+    final reset = await confirmResetActivity(context, ref, a.id, courseId: widget.courseId);
     if (reset == null || !mounted) return;
     setState(() {
       _activity = reset;
@@ -755,6 +755,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final zone = ref.watch(courseZoneProvider(widget.courseId));
     ref.listen(liveProvider(widget.courseId).select((s) => s.lastActivityChange), (_, c) => _onLiveChange(c));
     if (widget.activityId != null && _activity == null) {
       return _loadError == null ? const ULoading() : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _fetch);
@@ -809,9 +810,9 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     ),
                   if (a.isScheduled) ...[
                     if (a.scheduledOpenAt != null)
-                      Text(l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
+                      Text(l10n.actScheduledAt(zone.text(l10n, a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
                     if (examClassEndOf(a) case final end?)
-                      Text(l10n.examTeachLatestEnd(examWindowTime(end)), key: const ValueKey('act-scheduled-end')),
+                      Text(l10n.examTeachLatestEnd(zone.shortText(l10n, end)), key: const ValueKey('act-scheduled-end')),
                     UButton.secondary(
                       key: const ValueKey('act-schedule-edit'),
                       onPressed: _busy ? null : () => _schedule(a),
@@ -896,7 +897,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
-                a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(dateTime(at).split(' ').first),
+                a!.imagesExpired ? l10n.actImagesExpired : l10n.actImagesExpireOn(zone.date(at)),
                 key: const ValueKey('act-images-expiry'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),

@@ -5,12 +5,14 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../stats/stats_models.dart' show formatRate;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -65,7 +67,8 @@ class MyAttendancePage extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   children: [
                     _Totals(data: d),
-                    for (var i = 0; i < d.rows.length; i++) _Row(row: d.rows[i], first: i == 0),
+                    for (var i = 0; i < d.rows.length; i++)
+                      _Row(row: d.rows[i], zone: ref.watch(courseZoneProvider(courseId)), first: i == 0),
                   ],
                 ),
         ),
@@ -111,7 +114,8 @@ class _Totals extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.row, this.first = false});
+  const _Row({required this.row, required this.zone, this.first = false});
+  final CourseZone zone;
   final MyAttendanceRow row;
   final bool first;
 
@@ -129,8 +133,8 @@ class _Row extends StatelessWidget {
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(
         [
-          if (at != null) taipeiDateTime(at),
-          if (r.checkedInAt != null) l10n.attCheckedInAt(taipeiClock(r.checkedInAt!)),
+          if (at != null) zone.text(l10n, at),
+          if (r.checkedInAt != null) l10n.attCheckedInAt(clockTime(r.checkedInAt!)),
           ?r.leaveType,
         ].join(' · '),
       ),

@@ -1,6 +1,7 @@
 import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
+import { now } from '../../src/lib/time';
 import { call, errCode } from '../helpers/app';
 import { bearer, createCourse } from '../helpers/fixtures';
 import { advance, checkIn, closeAndSettle, d1Records, d1Sheet, drainAlarms, liveCourse, openSheet, unitPhase } from '../helpers/live';
@@ -22,6 +23,23 @@ describe('create / open / close (T-ATT-01, T-ATT-03)', () => {
       .bind(s.id)
       .first<{ class_session_id: string | null }>();
     expect(cs?.class_session_id).not.toBeNull();
+  });
+
+  it('a sheet without a title is named by the time in the region of the course, opened or not', async () => {
+    const lc = await liveCourse(1);
+    const named = async (body: Record<string, unknown>) => (await openSheet(lc, body)).title as string;
+    const clock = (hours: number) => new Date(now() + hours * 3_600_000).toISOString().slice(0, 13).replace('T', ' ');
+    const before = clock(8);
+    const taipei = await named({ mode: 'manual' });
+    expect([before, clock(8)]).toContain(taipei.slice(0, 13));
+    expect(taipei).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+    await d1.prepare(`UPDATE courses SET term_region = 'jp' WHERE id = ?`).bind(lc.cid).run();
+    for (const body of [{ mode: 'manual' }, { open: false }, {}]) {
+      const from = clock(9);
+      const title = await named(body);
+      expect([from, clock(9)]).toContain(title.slice(0, 13));
+    }
+    expect(await named({ mode: 'manual', title: '期中' })).toBe('期中');
   });
 
   it('manual sheets are closed on creation and editable in D1 straight away (T-ATT-02)', async () => {

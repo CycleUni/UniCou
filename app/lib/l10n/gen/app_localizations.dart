@@ -3497,12 +3497,6 @@ abstract class AppLocalizations {
   /// **'取消排程'**
   String get actScheduleCancel;
 
-  /// No description provided for @actScheduleZone.
-  ///
-  /// In zh, this message translates to:
-  /// **'時間以台北時間（UTC+8）計。'**
-  String get actScheduleZone;
-
   /// No description provided for @actScheduleTitle.
   ///
   /// In zh, this message translates to:
@@ -4246,6 +4240,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增'**
   String get hwAdd;
+
+  /// No description provided for @zoneTaipei.
+  ///
+  /// In zh, this message translates to:
+  /// **'台北'**
+  String get zoneTaipei;
+
+  /// No description provided for @zoneHongKong.
+  ///
+  /// In zh, this message translates to:
+  /// **'香港'**
+  String get zoneHongKong;
+
+  /// No description provided for @zoneShanghai.
+  ///
+  /// In zh, this message translates to:
+  /// **'上海'**
+  String get zoneShanghai;
+
+  /// No description provided for @zoneTokyo.
+  ///
+  /// In zh, this message translates to:
+  /// **'東京'**
+  String get zoneTokyo;
+
+  /// No description provided for @zoneSeoul.
+  ///
+  /// In zh, this message translates to:
+  /// **'首爾'**
+  String get zoneSeoul;
+
+  /// No description provided for @zoneNewYork.
+  ///
+  /// In zh, this message translates to:
+  /// **'紐約'**
+  String get zoneNewYork;
+
+  /// No description provided for @zoneSydney.
+  ///
+  /// In zh, this message translates to:
+  /// **'雪梨'**
+  String get zoneSydney;
+
+  /// No description provided for @zoneLondon.
+  ///
+  /// In zh, this message translates to:
+  /// **'倫敦'**
+  String get zoneLondon;
+
+  /// No description provided for @zoneWithCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} · 課程時間 {course}'**
+  String zoneWithCourse(String time, String course);
+
+  /// No description provided for @zoneTimeIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time}（{city}）'**
+  String zoneTimeIn(String time, String city);
+
+  /// No description provided for @zoneCourseTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程時間 {time}'**
+  String zoneCourseTime(Object time);
+
+  /// No description provided for @zoneNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'以你的時間顯示，課程時間以{city}為準'**
+  String zoneNote(Object city);
 
   /// No description provided for @hwAddFile.
   ///
@@ -5468,8 +5534,8 @@ abstract class AppLocalizations {
   /// No description provided for @attScheduleTimezoneNote.
   ///
   /// In zh, this message translates to:
-  /// **'時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。'**
-  String get attScheduleTimezoneNote;
+  /// **'日期和時間是課程所在地（{city}）的時間；已經過去的時間不會建立。'**
+  String attScheduleTimezoneNote(Object city);
 
   /// No description provided for @attScheduleGpsHint.
   ///
@@ -13606,12 +13672,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'補考長度（分鐘，最多 180）'**
   String get examWindowMakeupLength;
-
-  /// No description provided for @examWindowZone.
-  ///
-  /// In zh, this message translates to:
-  /// **'時間以台北時間（UTC+8）計'**
-  String get examWindowZone;
 
   /// No description provided for @examWindowReason.
   ///

@@ -10,6 +10,7 @@ import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/time/clock.dart';
+import '../../core/time/course_zone.dart';
 import '../activities/activity_models.dart';
 import '../periods/period_models.dart';
 import 'course_badges.dart';
@@ -335,6 +336,20 @@ final coursesFreshnessProvider = Provider<CoursesFreshness>((ref) {
   return freshness;
 });
 
+/// The course list as last read, for pages that only want a detail of it (which region a course is in): watching this asks for
+/// nothing and does not count as looking at the list. Null until something has read it.
+final knownCoursesProvider = NotifierProvider<KnownCourses, List<CourseSummary>?>(KnownCourses.new);
+
+class KnownCourses extends Notifier<List<CourseSummary>?> {
+  @override
+  List<CourseSummary>? build() {
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    return null;
+  }
+
+  void read(List<CourseSummary> list) => state = list;
+}
+
 /// My courses; refetched when the signed-in account changes (another account's list is never reused).
 final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
@@ -348,7 +363,10 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   if (coming == null) {
     final at = clock();
     final list = await repo.list();
-    if (ref.mounted) freshness.recordRead(at);
+    if (ref.mounted) {
+      freshness.recordRead(at);
+      ref.read(knownCoursesProvider.notifier).read(list);
+    }
     return list;
   }
   var seen = !brought._placing;
@@ -371,12 +389,18 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
     throw StateError('no course list came with Home');
   }
   if (list != null) {
-    if (ref.mounted) freshness.recordRead(at);
+    if (ref.mounted) {
+      freshness.recordRead(at);
+      ref.read(knownCoursesProvider.notifier).read(list);
+    }
     return list;
   }
   final readAt = clock();
   final fetched = await repo.list();
-  if (ref.mounted) freshness.recordRead(readAt);
+  if (ref.mounted) {
+    freshness.recordRead(readAt);
+    ref.read(knownCoursesProvider.notifier).read(fetched);
+  }
   return fetched;
 }, retry: noRetry);
 
@@ -406,6 +430,11 @@ final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
   final open = !ref.exists(courseBadgesProvider(cid));
   return ref.read(hintLedgerProvider((cid, 'course'))).during(() => repo.get(cid, open: open));
 }, retry: noRetry);
+
+/// The clock of a course (its region's); Taiwan's until the course is read, or when it cannot be.
+final courseZoneProvider = Provider.family<CourseZone, String>(
+  (ref, cid) => CourseZone.of(ref.watch(courseProvider(cid).select((c) => c.value?.region))),
+);
 
 /// The opened course is archived (read-only): staff create/open actions hide. False until it has loaded.
 final courseArchivedProvider = Provider.family<bool, String>(
