@@ -6,6 +6,9 @@ class _ExamDesk {
   _ExamDesk(this.w);
   final DemoWorld w;
 
+  /// The SEB hash the teacher sees: made up, and plainly so.
+  static final _hash = '0123456789abcdef' * 4;
+
   /// Open for a student, ready for the teacher; no time limit.
   void seed() {
     for (final e in DemoExam.values) {
@@ -17,7 +20,7 @@ class _ExamDesk {
         'kind': 'exam',
         'title': switch (e) {
           DemoExam.fullscreen => w.t('全螢幕考試', 'Full-screen exam'),
-          DemoExam.tat => w.t('Take a Test 考試', 'Take a Test exam'),
+          DemoExam.tat => w.t('Take a Test 考試（按 Ctrl+Alt+Delete 離開）', 'Take a Test exam (Ctrl+Alt+Delete to leave)'),
           DemoExam.seb => w.t('Safe Exam Browser 考試', 'Safe Exam Browser exam'),
         },
         'status': w.student ? 'open' : 'ready',
@@ -89,6 +92,8 @@ class _ExamDesk {
   late final Map<String, DemoHandler> routes = {
     'GET /activities/:id/seb/settings': _settings,
     'GET /activities/:id/seb/status': _status,
+    'GET /activities/:id/seb/config': (r) =>
+        DemoExam.byId(r.p[0]) == DemoExam.seb ? (200, DemoFile(demoSebFile(english: w.en))) : _readOnly,
     'POST /activities/:id/seb/launch': (r) => DemoExam.byId(r.p[0]) == DemoExam.seb
         ? (
             200,
@@ -105,23 +110,30 @@ class _ExamDesk {
     final (status, body) = w._base['GET /activities/:id/seb/settings']!(r);
     final e = DemoExam.byId(r.p[0]);
     if (e == null) return (status, body);
+    final a = w._activities[e.id];
+    if (a == null) return DemoWorld._missing;
+    final exam = w.liveDesk._normalizeExamSettings(a['exam']);
     return (
       status,
       {
         ...body! as DemoJson,
-        if (e == DemoExam.seb) 'mode': 'required',
+        if (e == DemoExam.seb) ...{'mode': 'required', 'config_key': _hash},
         if (e == DemoExam.tat) ...{
           'take_a_test': {'mode': 'required', 'enforce_lockdown': true},
           'take_a_test_url': demoTatLink(w.page, english: w.en),
         },
-        'monitor': {'enabled': true, 'fullscreen': e == DemoExam.fullscreen, 'locked': false},
+        'monitor': {
+          'enabled': exam['monitor'],
+          'fullscreen': exam['monitor_fullscreen'],
+          'locked': a['status'] != 'draft' && a['status'] != 'ready',
+        },
       },
     );
   }
 
   DemoAnswer _status(DemoRequest r) {
     final e = DemoExam.byId(r.p[0]);
-    if (e == null || e == DemoExam.fullscreen) return w._base['GET /activities/:id/seb/status']!(r);
+    if (e == null || !e.locked) return w._base['GET /activities/:id/seb/status']!(r);
     return (
       200,
       {

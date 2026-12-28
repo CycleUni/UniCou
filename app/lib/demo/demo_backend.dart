@@ -205,9 +205,10 @@ class DemoAdapter implements HttpClientAdapter {
             'content_type': options.contentType,
           }
         : options.data;
-    final (status, body) = at < 0 && (path.startsWith('/templates/') || path.startsWith('/seb/'))
-        ? await _static(path)
+    var (status, body) = at < 0 && (path.startsWith('/templates/') || path.startsWith('/seb/'))
+        ? await _static(path.substring(1))
         : await backend.handle(options.method, path, options.uri.query, data);
+    if (body is DemoFile) (status, body) = await _static(body.path);
     if (body is Uint8List || body is List<int>) return ResponseBody.fromBytes(body! as List<int>, status);
     return ResponseBody.fromString(
       body is String ? body : jsonEncode(body),
@@ -221,7 +222,7 @@ class DemoAdapter implements HttpClientAdapter {
   /// The site's question templates and the SEB settings files, which the demo carries as its own static files
   /// (tool/build_demo.sh, tool/gen_demo_seb.dart).
   Future<(int, Object?)> _static(String path) async {
-    final bytes = await staticFile?.call(path.substring(1));
+    final bytes = await staticFile?.call(path);
     return bytes == null ? (404, DemoBackend._error('client.errDemoNoData')) : (200, bytes);
   }
 

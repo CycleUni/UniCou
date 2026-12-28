@@ -1,7 +1,16 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:dio/dio.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/demo/demo_backend.dart';
 import 'package:unicou_app/demo/demo_exams.dart';
+import 'package:unicou_app/features/courses/course_copy.dart';
+import 'package:unicou_app/features/exam/exam_monitor.dart' show MonitorView;
+import 'package:unicou_app/features/exam/monitor_device.dart';
 import 'package:unicou_app/features/seb/seb_repository.dart';
+import 'package:unicou_app/l10n/gen/app_localizations_en.dart';
 
 void main() {
   final base = Uri.parse('https://unicou.app/demo/');
@@ -78,6 +87,16 @@ void main() {
     }
   });
 
+  test('the Take a Test exam says how to leave it', () async {
+    for (final (english, title) in [
+      (false, 'Take a Test 考試（按 Ctrl+Alt+Delete 離開）'),
+      (true, 'Take a Test exam (Ctrl+Alt+Delete to leave)'),
+    ]) {
+      final b = DemoBackend(student: true, english: english);
+      expect(mapOf((await ask(b, 'GET', '/activities/${DemoExam.tat.id}/exam-entry')).$2)['title'], title);
+    }
+  });
+
   test('only its own browser opens a locked exam', () async {
     for (final (inSeb, inTakeATest) in [(false, false), (true, false), (false, true)]) {
       final b = DemoBackend(student: true, inSeb: inSeb, inTakeATest: inTakeATest);
@@ -129,6 +148,86 @@ void main() {
     expect((full.mode, full.tat.mode, full.monitor.enabled, full.monitor.fullscreen), (SebMode.off, SebMode.off, true, true));
     expect((seb.monitor.fullscreen, tat.monitor.fullscreen), (false, false));
     expect(seb.startUrl, endsWith('/exam/${DemoExam.seb.id}'));
+    expect(seb.configKey, matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect((tat.configKey, full.configKey), ('', ''));
+  });
+
+  test('the security page\'s monitor is the exam\'s own, fixed once it is played', () async {
+    final b = DemoBackend();
+    final path = '/activities/${DemoExam.fullscreen.id}';
+    Future<(bool, bool, bool)> monitor() async {
+      final m = SebSettings.fromJson(mapOf((await ask(b, 'GET', '$path/seb/settings')).$2)).monitor;
+      return (m.enabled, m.fullscreen, m.locked);
+    }
+
+    expect(await monitor(), (true, true, false));
+    for (final (exam, expected) in [
+      ({'monitor_fullscreen': false}, (true, false, false)),
+      ({'monitor': false, 'monitor_fullscreen': true}, (false, false, false)),
+      ({'monitor': true, 'monitor_fullscreen': true}, (true, true, false)),
+    ]) {
+      expect((await ask(b, 'PUT', path, '', {'exam': exam})).$1, 200);
+      expect(await monitor(), expected, reason: '$exam');
+    }
+    await ask(b, 'POST', '$path/open');
+    expect(await monitor(), (true, true, true));
+    await ask(b, 'POST', '$path/close');
+    expect(await monitor(), (true, true, true));
+  });
+
+  test('the SEB exam\'s settings file is the demo\'s own; no other activity has one', () async {
+    for (final (english, file) in [(false, 'seb/exam-zh.seb'), (true, 'seb/exam-en.seb')]) {
+      final asked = <String>[];
+      final api = Dio(BaseOptions(baseUrl: 'https://demo.invalid/api/v1', validateStatus: (_) => true))
+        ..httpClientAdapter = DemoAdapter(
+          DemoBackend(english: english),
+          staticFile: (path) async {
+            asked.add(path);
+            return [1, 2];
+          },
+        );
+      final res = await api.get<List<int>>('/activities/${DemoExam.seb.id}/seb/config', options: Options(responseType: ResponseType.bytes));
+      expect(res.statusCode, 200);
+      expect(res.data, [1, 2]);
+      for (final id in [DemoExam.tat.id, DemoExam.fullscreen.id, DemoBackend.examId]) {
+        final refused = await api.get<Object?>('/activities/$id/seb/config');
+        expect((refused.statusCode, codeOf(refused.data)), (403, 'client.errDemoReadOnly'), reason: id);
+      }
+      expect(asked, [file]);
+    }
+  });
+
+  test('a course copy counts the exams whose security has to be set up again', () async {
+    final b = DemoBackend();
+    Future<CourseCopyResult> copy(String cid) async =>
+        CourseCopyStep.fromJson(mapOf((await ask(b, 'POST', '/courses/$cid/copy', '', {'title': 'Copy'})).$2)).result!;
+    final first = await copy(demoCourseId);
+    expect(first.sebNotCopied, 2);
+    expect((await copy(first.courseId)).sebNotCopied, 0, reason: 'the copies have none');
+    await ask(b, 'DELETE', '/activities/${DemoExam.seb.id}');
+    expect((await copy(demoCourseId)).sebNotCopied, 1);
+  });
+
+  test('the live monitor shows a device Take a Test runs on', () {
+    fakeAsync((async) {
+      final b = DemoBackend(random: Random(7));
+      final path = '/activities/${DemoExam.tat.id}';
+      unawaited(ask(b, 'POST', '$path/open', '', const <String, dynamic>{}));
+      async.elapse(const Duration(seconds: 15));
+      late (int, Object?) res;
+      unawaited(ask(b, 'GET', '$path/monitor').then((r) => res = r));
+      async.flushMicrotasks();
+      final entered = MonitorView.fromJson(mapOf(res.$2)).students.where((s) => s.devices.isNotEmpty);
+      expect(entered, isNotEmpty);
+      const ua =
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0';
+      final l10n = AppLocalizationsEn();
+      final seen = monitorDeviceLabel(l10n, client: 'web', os: monitorOsOf(ua), browser: monitorBrowserOf(ua));
+      expect(seen, 'Web · Windows · Edge');
+      expect({for (final s in entered) s.deviceLabel(l10n)}, {seen});
+      unawaited(ask(b, 'POST', '$path/close'));
+      async.elapse(const Duration(seconds: 5));
+    });
   });
 
   test('a paper is handed in and scored', () async {
@@ -149,7 +248,9 @@ void main() {
         ],
       });
       expect(status, anyOf(200, 201), reason: e.name);
-      expect((mapOf(receipt)['early_score'] as Map)['max'], 30, reason: e.name);
+      final score = mapOf(receipt)['early_score'] as Map;
+      // The first option answers only the last question in full.
+      expect((score['score'], score['max']), (10, 30), reason: e.name);
       expect(mapOf((await ask(b, 'GET', '$path/exam-entry')).$2)['state'], 'submitted', reason: e.name);
     }
   });

@@ -46,6 +46,7 @@ void main() {
     WidgetTester tester,
     Map<String, String> query, {
     bool inSeb = false,
+    bool inTakeATest = false,
     String opened = '',
     Size size = const Size(1280, 2400),
     List<Override> extra = const [],
@@ -54,7 +55,7 @@ void main() {
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final backend = demoBackendFor(query, inSeb: inSeb);
+    final backend = demoBackendFor(query, inSeb: inSeb, inTakeATest: inTakeATest);
     late Widget app;
     await tester.runAsync(() async => app = await demoApp(backend, query: query, opened: opened, extra: extra));
     await tester.pumpWidget(app);
@@ -144,6 +145,8 @@ void main() {
         final button = tester.getRect(key('try-exam-${e.id}'));
         expect(button.right, lessThanOrEqualTo(360), reason: e.name);
       }
+      final title = find.descendant(of: key('activity-${DemoExam.tat.id}'), matching: find.textContaining('Ctrl+Alt+Delete'));
+      expect(tester.getRect(title).right, lessThan(tester.getRect(key('try-exam-${DemoExam.tat.id}')).left));
       expect(tester.takeException(), isNull);
       await go(tester, c, '/home');
       for (final step in ['open', 'close']) {
@@ -183,6 +186,17 @@ void main() {
       await go(tester, c, e.path);
       expect(key('seb-required'), findsOneWidget);
       expect(key('exam-entry'), findsNothing);
+      await end(tester);
+    });
+  }
+
+  for (final param in ['tat', 'tat-en']) {
+    testWidgets('inside Take a Test the exam opens, and its title says how to leave: $param', (tester) async {
+      final (c, _) = await boot(tester, {'exam': param}, inTakeATest: true);
+      await go(tester, c, DemoExam.tat.path);
+      expect(key('seb-required'), findsNothing);
+      expect(key('exam-entry'), findsOneWidget);
+      expect(find.descendant(of: key('exam-entry'), matching: find.textContaining('Ctrl+Alt+Delete')), findsOneWidget);
       await end(tester);
     });
   }

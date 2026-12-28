@@ -11,6 +11,15 @@ part 'world/live.dart';
 part 'world/work.dart';
 
 typedef DemoAnswer = (int, Object?);
+
+/// The body of an answer that is one of the demo's own static files; [DemoAdapter] reads it.
+class DemoFile {
+  const DemoFile(this.path);
+
+  /// Relative to the demo's address.
+  final String path;
+}
+
 typedef DemoJson = Map<String, dynamic>;
 typedef DemoHandler = DemoAnswer Function(DemoRequest r);
 
@@ -2067,7 +2076,6 @@ class DemoWorld {
   /// What the App can ask for that would need a real server, a file store or another person: refused with a message
   /// saying so. Listed one by one, so a new request in the App is noticed (test/demo/demo_endpoints_test.dart).
   static const refused = {
-    'GET /activities/:id/seb/config',
     'PUT /activities/:id/seb/settings',
     'PUT /activities/:id/seb/template',
     'DELETE /activities/:id/seb/template',

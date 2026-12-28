@@ -11,6 +11,9 @@ enum DemoExam {
 
   String get id => 'demo-exam-$name';
 
+  /// Opens only in its own program: SEB or Take a Test.
+  bool get locked => this != fullscreen;
+
   String get path => '/courses/$demoCourseId/exam/$id';
 
   /// The value of `?exam=`.

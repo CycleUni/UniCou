@@ -48,7 +48,12 @@ cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
 cp -R "$ROOT/site/dist/status" "$OUT/status"
-[[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
+if [[ "${SKIP_DEMO:-}" != 1 ]]; then
+  cp -R "$ROOT/app/build/demo" "$OUT/demo"
+  for lang in zh en; do
+    [ -s "$OUT/demo/seb/exam-$lang.seb" ] || { echo "demo SEB settings file ($lang) was not built" >&2; exit 1; }
+  done
+fi
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"
 # iOS reads this to open links in the App (app/tool/gen_headers.dart sends it as JSON).

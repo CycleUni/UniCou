@@ -16,7 +16,8 @@ import 'features/seb/seb_env_stub.dart' if (dart.library.js_interop) 'features/s
 /// an in-memory course with made-up people (lib/demo/). It never calls unicou.app's API, CycleUni's sign-in or any
 /// database, sends no analytics, and forgets everything on reload. `?lang=en` picks English; the hash picks the
 /// page, e.g. `#/courses/<id>/attendance`; `?banner=0` hides the 示範模式 strip (screenshots, embeds that say so);
-/// `?as=student` shows the student's side; `?exam=fullscreen|tat|seb` (`-en` for English) starts a student on that exam.
+/// `?as=student` shows the student's side; `?exam=fullscreen|tat|seb` (`-en` for English) starts a student on that exam;
+/// `?quit=seb` (`-en`) is where Safe Exam Browser's settings file ends.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Saved settings live in memory too: the demo shares unicou.app's origin, so the real App's localStorage
