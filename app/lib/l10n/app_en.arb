@@ -1,6 +1,7 @@
 {
   "@@locale": "en",
   "mediaImageLabel": "Image",
+  "mediaReload": "Reload picture",
   "retry": "Retry",
   "loading": "Loading…",
   "empty": "No data",

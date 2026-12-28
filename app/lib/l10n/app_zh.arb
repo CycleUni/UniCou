@@ -4,6 +4,10 @@
   "@mediaImageLabel": {
     "description": "Alternative text for an uploaded image without a more specific label"
   },
+  "mediaReload": "重新載入圖片",
+  "@mediaReload": {
+    "description": "Button in place of a picture that did not load"
+  },
   "retry": "重試",
   "loading": "載入中…",
   "empty": "目前沒有資料",
