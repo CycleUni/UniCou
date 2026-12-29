@@ -95,7 +95,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('weekday-2')));
     await tester.pumpAndSettle();
-    expect(find.text('將建立 18 張點名單'), findsOneWidget);
+    // On a Tuesday after the class time (08:10) today's class has passed, so the window holds one fewer.
+    final wall = taipeiTime(DateTime.now().millisecondsSinceEpoch);
+    final todayMissed = wall.weekday % 7 == 2 && wall.hour * 60 + wall.minute >= 8 * 60 + 10;
+    expect(find.text('將建立 ${todayMissed ? 17 : 18} 張點名單'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('schedule-late-min')), '10');
     await tester.tap(find.byKey(const ValueKey('create-schedule')));
     await tester.pumpAndSettle();
