@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 import 'package:unicou_app/shared/projector/projector_qr.dart';
 import 'package:unicou_app/shared/projector/projector_shell.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -289,6 +290,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('projector-close')));
     await tester.pumpAndSettle();
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'console'});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the code on the wall has the class under it, a dot each, and moves as they come in', (tester) async {
+    final api = await staffApi({'GET /attendance/a1/code': (o) async => json(codeBatchJson('120034'))});
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 720));
+    await connectLive(
+      tester,
+      api,
+      attendance: [
+        liveSheet(code: true, counts: {'on_time': 9, 'late': 2, 'leave': 1, 'absent': 0, 'roster': 30}),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('show-code')));
+    await tester.pumpAndSettle();
+    expect(find.text('已簽到 12 / 30'), findsOneWidget);
+    final dots = find.byKey(const ValueKey('class-dots'));
+    expect((tester.widget<ClassDots>(dots).filled, tester.widget<ClassDots>(dots).total), (12, 30));
+    // Never at the cost of the code.
+    expect(tester.getRect(find.byKey(const ValueKey('projected-code'))).bottom, lessThanOrEqualTo(tester.getRect(dots).top));
     await tester.pumpWidget(const SizedBox());
   });
 

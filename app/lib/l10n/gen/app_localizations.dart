@@ -2843,6 +2843,18 @@ abstract class AppLocalizations {
   /// **'準時簽到剩餘時間'**
   String get attOnTimeLeft;
 
+  /// No description provided for @attInOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'已簽到 {n} / {total}'**
+  String attInOf(int n, int total);
+
+  /// No description provided for @classYourDot.
+  ///
+  /// In zh, this message translates to:
+  /// **'橘色那一點是你'**
+  String get classYourDot;
+
   /// No description provided for @attLateTimeLeft.
   ///
   /// In zh, this message translates to:
@@ -10372,12 +10384,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'教師確認中'**
   String get decisionProjectorConfirming;
-
-  /// No description provided for @decisionProjectorAnswering.
-  ///
-  /// In zh, this message translates to:
-  /// **'作答中'**
-  String get decisionProjectorAnswering;
 
   /// No description provided for @decisionStudentHeld.
   ///

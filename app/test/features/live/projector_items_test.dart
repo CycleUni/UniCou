@@ -68,7 +68,7 @@ void main() {
 
     expect(find.text('第 1 / 3 題'), findsOneWidget);
     expect(find.text('第一題'), findsOneWidget);
-    expect(find.text('3 票 · 75%'), findsOneWidget);
+    expect(find.textContaining('票'), findsNothing, reason: 'no votes while it takes answers');
     expect(find.text('本題 4 份作答'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('item-nav-next')));
@@ -76,12 +76,10 @@ void main() {
     expect(find.text('第 2 / 3 題'), findsOneWidget);
     expect(find.text('第二題'), findsOneWidget);
     expect(find.text('第一題'), findsNothing);
-    expect(find.text('1 票 · 50%'), findsNWidgets(2));
 
     // Live counts for this item.
     api.live.last.push('stats.update', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, ..._setStats(a2b: 3)});
     await tester.pumpAndSettle();
-    expect(find.text('3 票 · 75%'), findsOneWidget);
     expect(find.text('本題 4 份作答'), findsOneWidget);
 
     // → : the open item, its answers only (projector view), cards or a word cloud.
@@ -128,6 +126,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('correct-0')), findsOneWidget);
+    expect(find.text('3 票 · 75%'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

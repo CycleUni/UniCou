@@ -338,6 +338,12 @@ export interface CheckInInput {
   receivedAt?: number;
 }
 
+/** Students hear how many have answered, except in an exam (nothing of the class shows) and a peer review (it has its own counts). */
+const tellsClass = (c: ActivityConfig): boolean => c.kind !== 'exam' && c.kind !== 'peer';
+
+/** Of an attendance sheet's counts: who is in, or excused. */
+const presentOf = (counts: Record<string, number>): number => (counts.on_time ?? 0) + (counts.late ?? 0) + (counts.leave ?? 0);
+
 /** One changed record as `attendance.updated` carries it. */
 type AttendanceChange = Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag'>;
 
@@ -602,6 +608,9 @@ export interface SnapshotAttendance {
   closes_at: number;
   code_required: boolean;
   counts?: Record<string, number>;
+  /** Students: how many are in, and of how many (never who). */
+  present?: number;
+  roster?: number;
   mine?: { status: string; checked_in_at: number | null; gps_flag: string } | null;
 }
 
@@ -646,7 +655,9 @@ export interface SnapshotActivity {
   two_round?: TwoRound;
   /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
   group?: { group_id: string; group_name: string } | null;
+  /** Staff; students too except in an exam or a peer review, with the size of the class (or its number of groups). */
   answered_count?: number;
+  roster_count?: number;
   /** M5-B07: peer activities only. */
   peer?: SnapshotPeer;
 }
@@ -917,6 +928,9 @@ export class CourseLive extends DurableObject<Env> {
   private readonly statsQueued = new Map<string, boolean>();
   /** The counts last worked out per unit, for a class that comes back at once (statsSeen). */
   private readonly statsLast = new Map<string, { at: number; run: number; config: string; events: StatsEvent[] }>();
+
+  /** What students last heard of a unit's class (memory only), so a snapshot costs them no scan of its rows (classCount). */
+  private readonly classCounts = new Map<string, { run: number; count: number }>();
 
   /** Home changes waiting to be sent, by unit id (see nudgeHome). */
   private readonly homeChanges = new Map<string, HomeChange>();
@@ -1687,6 +1701,7 @@ export class CourseLive extends DurableObject<Env> {
       },
       'all',
     );
+    this.tellClassCount(input.attendanceId);
     await this.scheduleAlarm();
     return ok({ phase: 'open', opened_at: t, on_time_until: onTimeUntil, closes_at: closesAt });
   }
@@ -1910,17 +1925,63 @@ export class CourseLive extends DurableObject<Env> {
           const counts = this.counts(u);
           for (const c of changes.values())
             this.push('attendance.updated', { attendance_id: attendanceId, counts, changed: c }, 'staff', false);
+          this.pushClassCount(u, presentOf(counts));
         }, POLICY.LIVE_STATS_THROTTLE_MS),
       ),
     );
   }
 
-  /** Staff who come back while a sheet runs: its counts, and the latest changed records, since those they missed were not stored. */
+  /**
+   * How many of the class are in, for students (never who): the figure of the last push, else counted once. Every push of
+   * the staff's counts has just worked it out, so telling the class reads no row more.
+   */
+  private classCount(u: UnitRow): number {
+    const last = this.classCounts.get(u.unit_id);
+    if (last?.run === u.run_no) return last.count;
+    const count = u.kind === 'attendance' ? presentOf(this.counts(u)) : this.store.respondentCount(u.unit_id, u.run_no);
+    this.classCounts.set(u.unit_id, { run: u.run_no, count });
+    return count;
+  }
+
+  private classCountEvent(u: UnitRow, count: number): { type: string; data: Record<string, unknown> } {
+    return u.kind === 'attendance'
+      ? { type: 'attendance.count', data: { attendance_id: u.unit_id, present: count, roster: attCfg(u).roster_count } }
+      : {
+          type: 'stats.count',
+          data: { activity_id: u.unit_id, run_no: u.run_no, answered_count: count, roster_count: actCfg(u).roster_count },
+        };
+  }
+
+  /** Tells students how many are in when that changed. Not stored: whoever comes back is told again (sendStats, sendAttendance). */
+  private pushClassCount(u: UnitRow, count: number): void {
+    const last = this.classCounts.get(u.unit_id);
+    if (last?.run === u.run_no && last.count === count) return;
+    this.classCounts.set(u.unit_id, { run: u.run_no, count });
+    this.tellClassCount(u.unit_id);
+  }
+
+  /** Something just opened (perhaps again, with rows in it), or its count moved. */
+  private tellClassCount(unitId: string): void {
+    const u = this.store.unit(unitId);
+    if (u === null) return;
+    const e = this.classCountEvent(u, this.classCount(u));
+    this.push(e.type, e.data, 'students', false);
+  }
+
+  /**
+   * Whoever comes back while a sheet runs. Staff: its counts, and the latest changed records, since those they missed were not
+   * stored. Students: how many are in.
+   */
   private sendAttendance(ws: WebSocket, att: Attachment): void {
-    if (!att.staff) return;
+    if (att.guestOf !== undefined) return;
     const t = clockNow();
     for (const u of this.store.units()) {
       if (u.kind !== 'attendance' || u.phase === 'closed') continue;
+      if (!att.staff) {
+        const e = this.classCountEvent(u, this.classCount(u));
+        this.send(ws, this.frameFor(att, e.type, 0, t, e.data));
+        continue;
+      }
       const head = { attendance_id: u.unit_id, counts: this.counts(u) };
       for (const changed of this.store.latestCheckins(u.unit_id, POLICY.LIVE_EVENT_BUFFER))
         this.send(ws, this.frameFor(att, 'attendance.updated', 0, t, { ...head, changed }));
@@ -2093,6 +2154,7 @@ export class CourseLive extends DurableObject<Env> {
       },
       'all',
     );
+    if (tellsClass(c)) this.tellClassCount(input.activityId);
     await this.scheduleAlarm();
     return ok(this.activityState(unit));
   }
@@ -3545,7 +3607,11 @@ export class CourseLive extends DurableObject<Env> {
           code_required: c.code_required,
           ...(staff
             ? { counts: this.counts(u) }
-            : { mine: mine ? { status: mine.status, checked_in_at: mine.checked_in_at, gps_flag: mine.gps_flag } : null }),
+            : {
+                present: this.classCount(u),
+                roster: c.roster_count,
+                mine: mine ? { status: mine.status, checked_in_at: mine.checked_in_at, gps_flag: mine.gps_flag } : null,
+              }),
         };
       });
     const t = clockNow();
@@ -3613,6 +3679,7 @@ export class CourseLive extends DurableObject<Env> {
                   rev: a.rev,
                   ...(c.two_round !== undefined && parseAnswer(a.answer_json).revoted === true ? { revoted: true as const } : {}),
                 })),
+                ...(tellsClass(c) ? { answered_count: this.classCount(u), roster_count: c.roster_count } : {}),
                 ...(answerModeOf(c) === 'group' ? { group: group ? { group_id: group.id, group_name: group.name } : null } : {}),
               }),
           ...(isPeerConfig(c) ? { peer: this.peerSnapshot(u, c, actor.userId, staff) } : {}),
@@ -3786,14 +3853,22 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private pushStats(u: UnitRow, stored: boolean): void {
-    for (const e of this.statsEvents(u)) this.push(e.type, e.data, e.audience, stored);
+    const events = this.statsEvents(u);
+    for (const e of events) this.push(e.type, e.data, e.audience, stored);
+    const answered = (events[0]?.data as { answered_count?: number } | undefined)?.answered_count;
+    if (tellsClass(actCfg(u)) && answered !== undefined) this.pushClassCount(u, answered);
   }
 
-  /** A client that comes back to a run with answers: the counts as they are now, since those it missed were not stored. */
+  /** A client that comes back to a run with answers: the counts as they are now, since those it missed were not stored; to a
+   * student only how many have answered until the key shows. */
   private sendStats(ws: WebSocket, att: Attachment): void {
     const t = clockNow();
     for (const u of this.store.units()) {
       if (u.kind !== 'activity' || !takesAnswers(u) || this.store.meta(`stats_due:${u.unit_id}`) === null) continue;
+      if (!att.staff && att.guestOf === undefined && tellsClass(actCfg(u))) {
+        const e = this.classCountEvent(u, this.classCount(u));
+        this.send(ws, this.frameFor(att, e.type, 0, t, e.data));
+      }
       if (!att.staff && (!actCfg(u).revealed || this.keyLocked(u.unit_id, att.uid))) continue;
       for (const e of this.statsSeen(u, t))
         if (this.canSee(att, e.audience, e.type, e.data)) this.send(ws, this.frameFor(att, e.type, 0, t, e.data));

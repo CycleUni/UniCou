@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/core/layout/theme.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/ui_finders.dart';
 
 Map<String, Object?> receipt({int rev = 1, bool revise = false}) => {
   'response_id': 'r1',
@@ -63,6 +65,50 @@ void main() {
     expect(find.byKey(const ValueKey('seb-required')), findsOneWidget);
     expect(find.byKey(const ValueKey('answer-prompt')), findsNothing);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the class is there while answering: how many are in, my own dot, and never what they chose', (tester) async {
+    final api = await studentApi({'POST /activities/q1/responses': (o) async => json(receipt())});
+    await open(tester, api, [liveActivity()]);
+    ClassDots dots() => tester.widget<ClassDots>(find.byKey(const ValueKey('class-dots')));
+    expect(find.byKey(const ValueKey('class-dots')), findsNothing, reason: 'the server has not said how many there are');
+    void count(int seq, int n) =>
+        api.live.last.push('stats.count', seq: seq, data: {'activity_id': 'q1', 'run_no': 1, 'answered_count': n, 'roster_count': 30});
+    count(0, 7);
+    await tester.pumpAndSettle();
+    expect(find.text('已作答 7 / 30'), findsOneWidget);
+    expect((dots().filled, dots().total, dots().me), (7, 30, MyDot.waiting));
+
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    expect(dots().me, MyDot.counted);
+    count(0, 8);
+    await tester.pumpAndSettle();
+    expect(find.text('已作答 8 / 30'), findsOneWidget);
+    expect(find.text('橘色那一點是你'), findsOneWidget);
+    expect(find.byType(VoteDots), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a question asked in class turns the page to ink, bars and all; an exam stays on paper', (tester) async {
+    for (final (kind, ink) in [('question', true), ('exam', false)]) {
+      final api = await studentApi();
+      await open(tester, api);
+      Color paper() => Theme.of(tester.element(find.byKey(const ValueKey('course-title')))).scaffoldBackgroundColor;
+      api.live.last.push(
+        'activity.opened',
+        seq: 2,
+        data: {
+          ...liveActivity(kind: kind),
+          'activity_id': 'q1',
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(paper(), (ink ? AppTheme.classTime() : AppTheme.light()).scaffoldBackgroundColor, reason: kind);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a question named after the start of its own prompt is not written twice; a title of its own shows', (tester) async {
@@ -243,8 +289,8 @@ void main() {
     ]);
     expect(find.byKey(const ValueKey('anonymous-notice')), findsOneWidget);
     expect(find.byKey(const ValueKey('answered')), findsOneWidget);
-    // my choice is highlighted: the selected option shows the filled mark and the accent line
-    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
+    // my choice is highlighted: the viewer's dot is on the selected option
+    expect(isChosen(tester, 'option-0'), isTrue);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

@@ -200,7 +200,13 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
           ? s
           : s.copyWith(
               activities: act(
-                (m) => m[actId] = cur.copyWith(runNo: liveInt(d['run_no'], cur.runNo), mine: const {}, clearStats: true, submissionRev: 0),
+                (m) => m[actId] = cur.copyWith(
+                  runNo: liveInt(d['run_no'], cur.runNo),
+                  mine: const {},
+                  clearStats: true,
+                  submissionRev: 0,
+                  answeredCount: 0,
+                ),
               ),
             );
     case 'stats.update' when actId != null:
@@ -210,7 +216,26 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
       return cur == null || (d['audience'] == 'students' && staffCopy)
           ? s
           : s.copyWith(
-              activities: act((m) => m[actId] = cur.copyWith(stats: d, answeredCount: liveIntOrNull(d['answered_count']))),
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  stats: d,
+                  answeredCount: liveIntOrNull(d['answered_count']),
+                  rosterCount: liveIntOrNull(d['roster_count']),
+                ),
+              ),
+            );
+    // What students hear while the key is hidden: how many have answered, nothing else.
+    case 'stats.count' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null || liveInt(d['run_no'], cur.runNo) != cur.runNo
+          ? s
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  answeredCount: liveIntOrNull(d['answered_count']),
+                  rosterCount: liveIntOrNull(d['roster_count']),
+                ),
+              ),
             );
     case 'answer.accepted' when actId != null:
       final cur = s.activities[actId];

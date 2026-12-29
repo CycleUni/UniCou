@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 
-/// "Handed in / answered" receipt at the top of a paper that can no longer be changed: success-coloured ground,
-/// a check mark and the time, so it reads as done rather than as one more line of text.
+/// "Handed in / answered" receipt at the top of a paper that can no longer be changed: a check mark, the time and what
+/// happened to the answers, set on the page itself.
 class SubmittedReceipt extends StatelessWidget {
   const SubmittedReceipt({super.key, required this.title, this.titleKey, this.note});
 
@@ -17,17 +18,27 @@ class SubmittedReceipt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ink = context.appColors.onSuccessContainer;
-    return UNotice(
-      liveRegion: true,
+    final c = context.appColors;
+    return Semantics(
       key: const ValueKey('submitted-receipt'),
-      kind: UNoticeKind.success,
-      message: Text(
-        title,
-        key: titleKey,
-        style: theme.textTheme.titleMedium?.copyWith(color: ink),
+      liveRegion: true,
+      container: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(AppIcons.check, size: AppIconSize.xl, color: c.success),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, key: titleKey, style: theme.textTheme.titleLarge),
+                if (note != null) Text(note!, style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
+        ],
       ),
-      detail: note == null ? null : Text(note!, style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
     );
   }
 }

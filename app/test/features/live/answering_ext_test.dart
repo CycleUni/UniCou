@@ -10,6 +10,7 @@ import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/ui_finders.dart';
 
 /// PNG magic bytes plus padding (the app sniffs images like the backend).
 final _png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...List.filled(200, 1)]);
@@ -85,8 +86,8 @@ void main() {
     api.live.last.push('answer.accepted', seq: 2, data: {'activity_id': 'q1', 'item_id': 'i1', 'rev': 1, 'group_id': 'g1'});
     await tester.pumpAndSettle();
     expect(find.text('已有組員代表全組送出答案'), findsOneWidget);
-    // the group's choice: the selected option shows the filled mark and the accent line
-    expect(find.descendant(of: find.byKey(const ValueKey('option-1')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
+    // the group's choice: the viewer's dot is on the selected option
+    expect(isChosen(tester, 'option-1'), isTrue);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

@@ -11,7 +11,7 @@ import '../../core/theme/typography.dart';
 /// With [animate] it "lands" on first build: scale 1.15 -> 1.0 and fade in over 200 ms. The animation is
 /// skipped when `MediaQuery.disableAnimations` is on.
 class StampMark extends StatefulWidget {
-  const StampMark(this.text, {super.key, this.size = 88, this.subtitle, this.animate = true});
+  const StampMark(this.text, {super.key, this.size = 88, this.subtitle, this.color, this.animate = true});
 
   final String text;
 
@@ -20,6 +20,9 @@ class StampMark extends StatefulWidget {
 
   /// Small line under the text, e.g. the time.
   final String? subtitle;
+
+  /// Brick unless set.
+  final Color? color;
   final bool animate;
 
   static const duration = Duration(milliseconds: 200);
@@ -57,9 +60,9 @@ class _StampMarkState extends State<StampMark> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     final c = context.appColors;
     final s = widget.size;
-    final label = AppTypography.serifStyle(s * 0.36, c.brick, height: 1.1);
-    final sub = Theme.of(context).textTheme.labelSmall!
-        .copyWith(color: c.brick, fontSize: math.max(9, s * 0.12), fontWeight: FontWeight.w700);
+    final ink = widget.color ?? c.brick;
+    final label = AppTypography.serifStyle(s * 0.36, ink, height: 1.1);
+    final sub = Theme.of(context).textTheme.labelSmall!.copyWith(color: ink, fontSize: math.max(9, s * 0.12), fontWeight: FontWeight.w700);
     final stamp = Transform.rotate(
       angle: StampMark.tilt,
       child: SizedBox(
@@ -67,7 +70,7 @@ class _StampMarkState extends State<StampMark> with SingleTickerProviderStateMix
         height: s,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            border: Border.all(color: c.brick, width: StampMark.frameWidth),
+            border: Border.all(color: ink, width: StampMark.frameWidth),
             borderRadius: BorderRadius.circular(AppRadius.tag),
           ),
           child: Padding(

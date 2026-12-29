@@ -394,7 +394,7 @@ void main() {
     final api = await signedInApi({
       ...activityRoutes(
         activity: {
-          ...activityJson(status: 'open', anonymous: true),
+          ...activityJson(status: 'open', anonymous: true, revealed: true),
           'items': [otherItem()],
         },
         anonymous: true,
@@ -406,7 +406,7 @@ void main() {
       tester,
       api,
       activities: [
-        liveActivity(anonymous: true, answered: 0, items: [otherItem()]),
+        liveActivity(anonymous: true, revealed: true, answered: 0, items: [otherItem()]),
       ],
     );
     await tester.tap(find.byKey(const ValueKey('live-projector')));

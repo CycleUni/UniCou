@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/theme.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -38,16 +39,30 @@ void main() {
     expect(find.byKey(const ValueKey('back-to-courses')), findsNothing); // above the course shell
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});
     expect(find.byKey(const ValueKey('projector-prompt')), findsOneWidget);
-    expect(find.text('已作答 4 / 30'), findsOneWidget);
-    expect(find.text('3 票 · 75%'), findsOneWidget);
+    // While it takes answers: the options, how many are in (a dot each), and no word of what they chose.
+    ({int filled, int total}) dots() {
+      final d = tester.widget<ClassDots>(find.byKey(const ValueKey('class-dots')));
+      return (filled: d.filled, total: d.total);
+    }
+
+    expect(find.text('4 / 30', findRichText: true), findsOneWidget);
+    expect(dots(), (filled: 4, total: 30));
+    expect(find.byKey(const ValueKey('bar-0')), findsOneWidget);
+    expect(find.textContaining('票'), findsNothing);
+    expect(find.byType(VoteDots), findsNothing);
     expect(find.byKey(const ValueKey('correct-0')), findsNothing);
 
     api.live.last.push('stats.update', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, ...statsJson(o1: 3, o2: 2)});
     await tester.pumpAndSettle();
-    expect(find.text('已作答 5 / 30'), findsOneWidget);
+    expect(find.text('5 / 30', findRichText: true), findsOneWidget);
+    expect(dots(), (filled: 5, total: 30));
+    expect(find.textContaining('票'), findsNothing);
 
     api.live.last.push('activity.updated', seq: 3, data: updated(revealed: true));
     await tester.pumpAndSettle();
+    expect(find.text('已作答 5 / 30'), findsOneWidget);
+    expect(find.text('3 票 · 60%'), findsOneWidget);
+    expect(tester.widget<VoteDots>(find.byKey(const ValueKey('bar-dots-0'))).count, 3);
     final mark = find.byKey(const ValueKey('correct-0'));
     expect(find.descendant(of: mark, matching: find.text('正確答案')), findsOneWidget);
     expect(tester.getRect(mark).bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('bar-track-0'))).top));
@@ -84,11 +99,11 @@ void main() {
   testWidgets('on a phone the count is under its bar and the options keep their size', (tester) async {
     final api = await signedInApi(
       activityRoutes(
-        activity: activityJson(status: 'open'),
+        activity: activityJson(status: 'open', revealed: true),
         stats: statsJson(o1: 3, o2: 1),
       ),
     );
-    await openProjector(tester, api, liveActivity(withKey: true));
+    await openProjector(tester, api, liveActivity(withKey: true, revealed: true));
     tester.view.physicalSize = const Size(360, 740) * tester.view.devicePixelRatio;
     await tester.pumpAndSettle();
     final track = tester.getRect(find.byKey(const ValueKey('bar-track-0')));
@@ -102,13 +117,13 @@ void main() {
     final api = await signedInApi(
       activityRoutes(
         activity: {
-          ...activityJson(status: 'open'),
+          ...activityJson(status: 'open', revealed: true),
           'items': [quickItem],
         },
         stats: statsJson(o1: 1, o2: 3),
       ),
     );
-    await openProjector(tester, api, liveActivity(withKey: true, items: [quickItem]));
+    await openProjector(tester, api, liveActivity(withKey: true, revealed: true, items: [quickItem]));
     expect(find.text('1+1=?'), findsOneWidget, reason: 'the title repeats the prompt: shown once');
     expect(find.text('A'), findsOneWidget, reason: 'no "A A"');
     expect(find.text('B'), findsOneWidget);
@@ -232,7 +247,7 @@ void main() {
     expect(find.byKey(const ValueKey('projector-status')), findsOneWidget);
     expect(find.textContaining('重新連線中…'), findsOneWidget);
     expect(find.textContaining('最後更新'), findsOneWidget);
-    expect(find.text('3 票 · 75%'), findsOneWidget);
+    expect(find.text('4 / 30', findRichText: true), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

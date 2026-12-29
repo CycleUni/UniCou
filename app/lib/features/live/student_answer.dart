@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +15,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/class_time.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -733,7 +735,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
           ),
-        MathText(item.prompt, textKey: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
+        MathText(
+          item.prompt,
+          textKey: ValueKey(_k(index, 'answer-prompt')),
+          // One question is the page's heading; in a set each is one of many.
+          style: isSet ? theme.textTheme.titleMedium : theme.textTheme.headlineSmall,
+        ),
         // A hotspot's picture is where the answer goes (below).
         if (item.mediaFileId != null && !item.isHotspot) ...[
           const SizedBox(height: 8),
@@ -1038,6 +1045,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       if (latest == null || m.submittedAt > latest.submittedAt) latest = m;
     }
     final byMate = group && latest != null && !latest.submittedByMe;
+    // The class as it stands while the question is live; afterwards the result says it all.
+    final roster = live?.rosterCount ?? 0;
+    final field = live == null || !open || roster == 0
+        ? null
+        : ({required bool large}) => _ClassField(
+            answered: math.max(live.answeredCount ?? 0, answered ? 1 : 0),
+            roster: roster,
+            group: group,
+            seed: '$_aid/$_runNo',
+            mySeed: group ? myGroup?.id ?? '' : _userId,
+            me: noGroup
+                ? null
+                : answered && !revote
+                ? MyDot.counted
+                : MyDot.waiting,
+            large: large,
+          );
 
     // Top-aligned: a one-question page starts where the eye does instead of floating mid-screen.
     return Align(
@@ -1052,42 +1076,44 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             children: [
               // A question saved without a title is named after the start of its prompt, which stands right below.
               if (isSet || !titleRepeatsPrompt(title, items.first.prompt)) ...[
-                Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                Text(title, style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
               ],
               Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 16,
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
-                  if (anonymous) PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
-                  if (group && myGroup != null)
-                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
+                      if (anonymous) PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
+                      if (group && myGroup != null)
+                        PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
+                    ],
+                  ),
                   if (open && endsAt != null)
                     Countdown(
                       key: ValueKey('cd-$endsAt'),
                       endsAt: endsAt,
                       offsetMs: liveState.offsetMs,
-                      style: theme.textTheme.headlineSmall,
+                      style: AppTypography.numeralStyle(22, context.appColors.ink),
                     ),
                 ],
               ),
               if (group && myGroup != null && !answered && open)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    l10n.liveGroupHint,
-                    key: const ValueKey('group-hint'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
-                  ),
+                  child: Text(l10n.liveGroupHint, key: const ValueKey('group-hint'), style: theme.textTheme.bodyMedium),
                 ),
               if (noGroup)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group'), textAlign: TextAlign.center),
+                  child: Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group')),
                 ),
               if (answered && !_editing && !revote)
                 Padding(
@@ -1102,6 +1128,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                     note: l10n.liveAnsweredNote,
                   ),
                 ),
+              if (field != null && answered && !_editing && !revote && !revealed)
+                Padding(padding: const EdgeInsets.only(top: 20, bottom: 8), child: field(large: true)),
               const SizedBox(height: 16),
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const RuleDivider(height: 32),
@@ -1128,21 +1156,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 Semantics(
                   liveRegion: true,
                   container: true,
-                  child: Text(
-                    l10n.decisionStudentHeld,
-                    key: const ValueKey('answer-held'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium,
-                  ),
+                  child: Text(l10n.decisionStudentHeld, key: const ValueKey('answer-held'), style: theme.textTheme.titleMedium),
                 ),
               if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
-              if (revote)
-                Text(
-                  l10n.learnRevoteHint,
-                  key: const ValueKey('revote-hint'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium,
-                ),
+              if (revote) Text(l10n.learnRevoteHint, key: const ValueKey('revote-hint'), style: theme.textTheme.titleMedium),
               // Locked / closed / time-up are announced to a screen reader when they appear (liveRegion).
               if (!open)
                 Semantics(
@@ -1153,15 +1170,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                         ? (answered ? l10n.liveEnded : l10n.liveEndedUnanswered)
                         : actStatusLabel(l10n, phase),
                     key: const ValueKey('activity-closed'),
-                    textAlign: TextAlign.center,
                   ),
                 )
               else if (timeUp && !answered)
-                Semantics(
-                  liveRegion: true,
-                  container: true,
-                  child: Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
-                ),
+                Semantics(liveRegion: true, container: true, child: Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'))),
               ErrorBanner(error: _error),
               if (canEdit && askConfidence) ...[
                 const SizedBox(height: 8),
@@ -1191,7 +1203,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                         child: Text(
                           l10n.liveDraftSaveFailed,
                           key: const ValueKey('live-draft-failed'),
-                          textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
                         ),
                       );
@@ -1203,19 +1214,15 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                       child: Text(
                         l10n.liveDraftSavedAt(_hourMinute(at)),
                         key: const ValueKey('live-draft-saved'),
-                        textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall,
                       ),
                     );
                   },
                 ),
                 if (!online)
-                  Semantics(
-                    liveRegion: true,
-                    container: true,
-                    child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
-                  ),
-                const SizedBox(height: 8),
+                  Semantics(liveRegion: true, container: true, child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'))),
+                if (field != null) ...[const SizedBox(height: 8), field(large: false)],
+                const SizedBox(height: 12),
                 UWidePrimary(
                   alignment: Alignment.center,
                   child: SubmitButton(
@@ -1267,6 +1274,101 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   }
 }
 
+/// How much of the class has answered, as a figure and as a dot each, the viewer's own among them. Small above the send
+/// button while composing, large once the answer is in.
+class _ClassField extends StatelessWidget {
+  const _ClassField({
+    required this.answered,
+    required this.roster,
+    required this.group,
+    required this.seed,
+    required this.mySeed,
+    required this.me,
+    required this.large,
+  });
+
+  final int answered;
+  final int roster;
+  final bool group;
+  final String seed;
+  final String mySeed;
+  final MyDot? me;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final figure = Text(
+      group ? l10n.liveAnsweredGroupsOf(answered, roster) : l10n.liveAnsweredOf(answered, roster),
+      key: const ValueKey('class-answered'),
+      style: large ? theme.textTheme.titleMedium : theme.textTheme.bodySmall,
+    );
+    final dots = ClassDots(
+      key: const ValueKey('class-dots'),
+      total: roster,
+      filled: answered,
+      seed: seed,
+      me: me,
+      mySeed: mySeed,
+      maxDot: large ? 24 : 8,
+      maxHeight: large ? 160 : 28,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: large
+          ? [
+              dots,
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 16,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  figure,
+                  if (me != null && !group) Text(l10n.classYourDot, style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ]
+          : [figure, const SizedBox(height: 8), dots],
+    );
+  }
+}
+
+/// The mark in front of an option: an open ring, or the viewer's own dot on what they chose.
+class _ChoiceMark extends StatelessWidget {
+  const _ChoiceMark({required this.multi, required this.selected});
+
+  final bool multi;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    if (multi) return Icon(selected ? AppIcons.squareCheck : AppIcons.square, color: selected ? c.you : c.lineStrong);
+    return SizedBox.square(
+      dimension: AppIconSize.xl,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: selected ? c.you : c.lineStrong, width: selected ? 3 : 2),
+        ),
+        child: AnimatedScale(
+          scale: selected ? 1 : 0,
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : AppMotion.base,
+          curve: AppMotion.curve,
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: c.you, shape: BoxShape.circle),
+              child: const SizedBox.square(dimension: 12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _OptionTile extends StatelessWidget {
   const _OptionTile({
     super.key,
@@ -1292,8 +1394,8 @@ class _OptionTile extends StatelessWidget {
     final colors = context.appColors;
     final lw = context.ruleWidth;
     final correct = showCorrect && option.isCorrect == true;
-    final tone = selected ? colors.accent : colors.ink;
-    // A ruled row (no card): a line above, a 3px accent line and accent text when selected.
+    final text = theme.textTheme.titleMedium?.copyWith(fontWeight: selected ? FontWeight.w700 : FontWeight.w400);
+    // A ruled row (no card): a line above; the chosen one carries the viewer's dot and bold text.
     return Semantics(
       container: true,
       inMutuallyExclusiveGroup: multi ? null : true,
@@ -1302,22 +1404,17 @@ class _OptionTile extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(
             top: BorderSide(color: colors.line, width: lw),
-            left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
           ),
         ),
         child: URow(
           onTap: onTap,
-          leading: Icon(
-            multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
-            color: selected ? colors.accent : null,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          leading: _ChoiceMark(multi: multi, selected: selected),
           title: option.mediaFileId == null
-              ? MathText(caption, style: TextStyle(color: tone))
+              ? MathText(caption, style: text)
               : Row(
                   children: [
-                    Flexible(
-                      child: MathText(caption, style: TextStyle(color: tone)),
-                    ),
+                    Flexible(child: MathText(caption, style: text)),
                     const SizedBox(width: 8),
                     MediaImage(fileId: option.mediaFileId!, height: 48),
                   ],
@@ -1343,13 +1440,19 @@ class _OptionTile extends StatelessWidget {
 }
 
 /// Compact page for one activity from the student's list (`/courses/{cid}/activities/{aid}`).
-class StudentActivityPage extends StatelessWidget {
+class StudentActivityPage extends ConsumerWidget {
   const StudentActivityPage({super.key, required this.courseId, required this.activityId});
   final String courseId;
   final String activityId;
 
   @override
-  Widget build(BuildContext context) => ExamHeadPage(
+  Widget build(BuildContext context, WidgetRef ref) => ClassTime(
+    // Asked right now, it is the class's question, whichever way the student came to it.
+    on: ref.watch(liveProvider(courseId).select((s) => s.activities[activityId]?.isExam == false)),
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) => ExamHeadPage(
     name: AppLocalizations.of(context).tabActivities,
     // An exam that asks for Safe Exam Browser shows the "open in SEB" screen instead until the request comes from SEB.
     body: SebGate(

@@ -112,6 +112,38 @@ describe('counts while people answer', () => {
   });
 });
 
+describe('how many have answered, told to the class', () => {
+  const counts = (s: TestSocket) => s.messages.filter((m) => m.type === 'stats.count');
+
+  it('reaches every student as a bare number, without a stored event, and again whoever comes back', async () => {
+    const lc = await liveCourse(3);
+    const [first = lc.teacher, second = lc.teacher, watching = lc.teacher] = lc.students;
+    const phone = await join(lc, watching);
+    const staff = await join(lc, lc.teacher);
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    expect((await phone.next('stats.count')).data).toEqual({ activity_id: q.id, run_no: 1, answered_count: 0, roster_count: 3 });
+    const { seq } = await stored(lc);
+    await answer(first, q, { options: [opt(q, 'B')] });
+    await answer(second, q, { options: [opt(q, 'A')] });
+    let told = await phone.next('stats.count');
+    while (told.data.answered_count !== 2) told = await phone.next('stats.count');
+    expect(told.seq).toBe(0);
+    // Never which option, never who.
+    expect(Object.keys(told.data).sort()).toEqual(['activity_id', 'answered_count', 'roster_count', 'run_no']);
+    expect(phone.messages.some((m) => m.type === 'stats.update')).toBe(false);
+    expect(counts(staff)).toEqual([]);
+    expect(await stored(lc)).toMatchObject({ seq, stats: 0 });
+
+    const back = await join(lc, watching, seq);
+    expect((await back.next('stats.count')).data).toMatchObject({ answered_count: 2, roster_count: 3 });
+    const { socket } = await connect(lc, watching);
+    socket?.send('hello', { last_seq: null });
+    const snap = await socket?.next('snapshot');
+    expect((snap?.data as { activities: unknown[] }).activities[0]).toMatchObject({ answered_count: 2, roster_count: 3 });
+  });
+});
+
 describe('a student’s own answers on another device', () => {
   const rows = (lc: LiveCourse) =>
     runInDurableObject(

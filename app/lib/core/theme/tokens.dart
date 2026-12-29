@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 /// One blue-ink accent; brick red is reserved for
 /// "what is happening now" (in progress, countdown) and the stamp.
 ///
+/// Two grounds: paper for everything done alone, ink ([AppTokens.classTime]) for what the class does together. There every
+/// person is a dot (ClassDots) and the viewer's is the one in [AppPalette.you].
+///
 /// Sister product: UniBooks (client/src/styles.css) shares the paper / ink / line vocabulary.
 class AppRadius {
   const AppRadius._();
@@ -43,6 +46,9 @@ class AppMotion {
   static const fast = Duration(milliseconds: 120);
   static const base = Duration(milliseconds: 180);
   static const slow = Duration(milliseconds: 250);
+
+  /// The class gathering into its answers (VoteDots): the one movement meant to be watched.
+  static const gather = Duration(milliseconds: 900);
   static const curve = Curves.easeOutCubic;
 }
 
@@ -89,6 +95,7 @@ class AppPalette {
     required this.onBrickSoft,
     required this.inverse,
     required this.onInverse,
+    required this.you,
   });
 
   /// Page ground.
@@ -135,6 +142,10 @@ class AppPalette {
   final Color inverse;
   final Color onInverse;
 
+  /// The viewer's own dot among the class (ClassDots), and what stands for it: the logo's orange. Nothing else takes it, so
+  /// that one orange thing on a page is always "you".
+  final Color you;
+
   static AppPalette lerp(AppPalette a, AppPalette b, double t) {
     Color l(Color x, Color y) => Color.lerp(x, y, t)!;
     return AppPalette(
@@ -156,6 +167,7 @@ class AppPalette {
       onBrickSoft: l(a.onBrickSoft, b.onBrickSoft),
       inverse: l(a.inverse, b.inverse),
       onInverse: l(a.onInverse, b.onInverse),
+      you: l(a.you, b.you),
     );
   }
 }
@@ -183,6 +195,7 @@ class AppTokens {
     onBrickSoft: Color(0xFF7E3519),
     inverse: Color(0xFF1F2933),
     onInverse: Color(0xFFF7F5F0),
+    you: Color(0xFFD2602A),
   );
 
   static const dark = AppPalette(
@@ -205,28 +218,56 @@ class AppTokens {
     onBrickSoft: Color(0xFFE8B79C),
     inverse: Color(0xFF262421),
     onInverse: Color(0xFFEDE8DE),
+    you: Color(0xFFF08A54),
   );
 
-  /// Projector: pure black / white, 2px white lines, high-lit accents.
+  /// Class time: while a class is answering or signing in, the page is blue-black ink with the paper's own white on it, on the
+  /// phone and on the wall alike. No second accent: buttons and links are the paper white, and "now" is a pale straw, so that
+  /// the only strong colour left is [AppPalette.you].
+  static const classTime = AppPalette(
+    paper: Color(0xFF17263A),
+    card: Color(0xFF1C2D43),
+    raised: Color(0xFF1C2D43),
+    ink: Color(0xFFF7F3EA),
+    inkSoft: Color(0xFFCFD3D6),
+    muted: Color(0xFFA9B3BE),
+    line: Color(0xFF36485F),
+    lineStrong: Color(0xFF7F8FA3),
+    rule: Color(0xFF36485F),
+    accent: Color(0xFFF7F3EA),
+    accentInk: Color(0xFFFFFFFF),
+    accentSoft: Color(0xFF2A3D56),
+    onAccent: Color(0xFF17263A),
+    brick: Color(0xFFE8D5B0),
+    brickSoft: Color(0xFF2B3A4C),
+    onBrickSoft: Color(0xFFE8D5B0),
+    inverse: Color(0xFFF7F3EA),
+    onInverse: Color(0xFF17263A),
+    you: Color(0xFFF58A50),
+  );
+
+  /// Projector: class time for the back row. A deeper ground (a projector cannot darken the wall, so every bit counts), purer
+  /// white and 2px lines.
   static const projector = AppPalette(
-    paper: Color(0xFF000000),
-    card: Color(0xFF000000),
-    raised: Color(0xFF000000),
+    paper: Color(0xFF0E1A2A),
+    card: Color(0xFF0E1A2A),
+    raised: Color(0xFF16263A),
     ink: Color(0xFFFFFFFF),
-    inkSoft: Color(0xFFE6E6E6),
-    muted: Color(0xFFCCCCCC),
+    inkSoft: Color(0xFFE6E8EA),
+    muted: Color(0xFFC9D0D8),
     line: Color(0xFFFFFFFF),
-    lineStrong: Color(0xFFFFFFFF),
-    rule: Color(0xFF3A3A3A),
-    accent: Color(0xFF8DB8FF),
-    accentInk: Color(0xFFB5D0FF),
-    accentSoft: Color(0xFF16233F),
-    onAccent: Color(0xFF000000),
-    brick: Color(0xFFFF9A6B),
-    brickSoft: Color(0xFF2E1A10),
-    onBrickSoft: Color(0xFFFFB391),
+    lineStrong: Color(0xFFA9B6C6),
+    rule: Color(0xFF33455C),
+    accent: Color(0xFFFFFFFF),
+    accentInk: Color(0xFFFFFFFF),
+    accentSoft: Color(0xFF22344C),
+    onAccent: Color(0xFF0E1A2A),
+    brick: Color(0xFFF0DDB6),
+    brickSoft: Color(0xFF22344C),
+    onBrickSoft: Color(0xFFF0DDB6),
     inverse: Color(0xFFFFFFFF),
-    onInverse: Color(0xFF000000),
+    onInverse: Color(0xFF0E1A2A),
+    you: Color(0xFFFF9A62),
   );
 }
 

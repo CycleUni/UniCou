@@ -57,6 +57,7 @@ class AppColors extends ThemeExtension<AppColors> {
   Color get brick => palette.brick;
   Color get brickSoft => palette.brickSoft;
   Color get onBrickSoft => palette.onBrickSoft;
+  Color get you => palette.you;
 
   // "Soft" naming of the container triples.
   Color get cautionSoft => cautionContainer;
@@ -102,21 +103,41 @@ class AppColors extends ThemeExtension<AppColors> {
     onInfoContainer: Color(0xFFB8CDEB),
   );
 
-  // Projector: high-lit accents on pure black; text and colour are the same lit value.
+  // Class time: soft, light values that sit with the paper white on ink.
+  static const classTime = AppColors(
+    palette: AppTokens.classTime,
+    success: Color(0xFF9CC9AE),
+    successContainer: Color(0xFF22403F),
+    onSuccessContainer: Color(0xFFBFDFCB),
+    warning: Color(0xFFD9B878),
+    warningContainer: Color(0xFF37382F),
+    onWarningContainer: Color(0xFFE8D5B0),
+    caution: Color(0xFFE3BD8C),
+    cautionContainer: Color(0xFF383733),
+    onCautionContainer: Color(0xFFEFD5B3),
+    danger: Color(0xFFF2A49B),
+    dangerContainer: Color(0xFF40313E),
+    onDangerContainer: Color(0xFFF7C3BC),
+    info: Color(0xFFB4C8E2),
+    infoContainer: Color(0xFF263B55),
+    onInfoContainer: Color(0xFFCFDDEF),
+  );
+
+  // Projector: high-lit accents; text and colour are the same lit value.
   static const projector = AppColors(
     palette: AppTokens.projector,
-    success: Color(0xFF4CE08A),
-    successContainer: Color(0xFF0B2A1A),
-    onSuccessContainer: Color(0xFF4CE08A),
-    warning: Color(0xFFFFD23F),
-    warningContainer: Color(0xFF2E2600),
-    onWarningContainer: Color(0xFFFFD23F),
-    caution: Color(0xFFFFA05C),
-    cautionContainer: Color(0xFF2E1A0A),
-    onCautionContainer: Color(0xFFFFA05C),
-    danger: Color(0xFFFF7070),
-    dangerContainer: Color(0xFF330F0F),
-    onDangerContainer: Color(0xFFFF7070),
+    success: Color(0xFFA6E3BD),
+    successContainer: Color(0xFF12322F),
+    onSuccessContainer: Color(0xFFA6E3BD),
+    warning: Color(0xFFF2CF86),
+    warningContainer: Color(0xFF2B2E2C),
+    onWarningContainer: Color(0xFFF2CF86),
+    caution: Color(0xFFF6C894),
+    cautionContainer: Color(0xFF2F2E2F),
+    onCautionContainer: Color(0xFFF6C894),
+    danger: Color(0xFFFFA9A0),
+    dangerContainer: Color(0xFF38272F),
+    onDangerContainer: Color(0xFFFFA9A0),
     info: Color(0xFFA8C8F0),
     infoContainer: Color(0xFF14202F),
     onInfoContainer: Color(0xFFA8C8F0),
@@ -124,6 +145,8 @@ class AppColors extends ThemeExtension<AppColors> {
 
   static AppColors forPalette(AppPalette p) => identical(p, AppTokens.projector)
       ? projector
+      : identical(p, AppTokens.classTime)
+      ? classTime
       : identical(p, AppTokens.dark)
       ? dark
       : light;

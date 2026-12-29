@@ -1433,6 +1433,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attOnTimeLeft => '準時簽到剩餘時間';
 
   @override
+  String attInOf(int n, int total) {
+    return '已簽到 $n / $total';
+  }
+
+  @override
+  String get classYourDot => '橘色那一點是你';
+
+  @override
   String get attLateTimeLeft => '遲到簽到剩餘時間';
 
   @override
@@ -5645,9 +5653,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get decisionProjectorConfirming => '教師確認中';
-
-  @override
-  String get decisionProjectorAnswering => '作答中';
 
   @override
   String get decisionStudentHeld => '作答已結束，教師確認中';

@@ -612,6 +612,8 @@
   "attLiveTag": "點名中",
   "attTimeLeft": "距離點名結束",
   "attOnTimeLeft": "準時簽到剩餘時間",
+  "attInOf": "已簽到 {n} / {total}",
+  "classYourDot": "橘色那一點是你",
   "attLateTimeLeft": "遲到簽到剩餘時間",
   "attCodeEnterHint": "輸入教師投影的 {n} 位數字",
   "attStampChar": "到",
@@ -924,6 +926,16 @@
     }
   },
   "@liveAnsweredOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@attInOf": {
     "placeholders": {
       "n": {
         "type": "int"
@@ -3584,7 +3596,6 @@
   },
   "decisionRepairNoCluster": "沒有可比對的迷思概念標籤，僅依答對率判定",
   "decisionProjectorConfirming": "教師確認中",
-  "decisionProjectorAnswering": "作答中",
   "decisionStudentHeld": "作答已結束，教師確認中",
   "decisionSuggested": "建議的驗證題",
   "decisionSharedIdea": "有相同的迷思概念標籤",

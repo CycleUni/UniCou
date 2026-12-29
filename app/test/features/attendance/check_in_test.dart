@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/platform/location.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
@@ -60,6 +61,20 @@ void main() {
     expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
     expect(find.text('準時'), findsOneWidget);
     expect(find.text('簽到時間 09:03:12'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the class comes in as dots, my own among them; how many, never who', (tester) async {
+    final api = await studentApi({'POST /attendance/a1/check-in': (o) async => json(result('on_time'))});
+    await open(tester, api, liveSheet());
+    ClassDots dots() => tester.widget<ClassDots>(find.byKey(const ValueKey('class-dots')));
+    api.live.last.push('attendance.count', seq: 0, data: {'attendance_id': 'a1', 'present': 11, 'roster': 30});
+    await tester.pumpAndSettle();
+    expect(find.text('已簽到 11 / 30'), findsOneWidget);
+    expect((dots().filled, dots().total, dots().me), (11, 30, MyDot.waiting));
+    await tester.tap(find.byKey(const ValueKey('check-in')));
+    await tester.pumpAndSettle();
+    expect(dots().me, MyDot.counted);
     await tester.pumpWidget(const SizedBox());
   });
 

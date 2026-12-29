@@ -13,6 +13,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveStop;
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/class_time.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -196,6 +197,19 @@ class CourseShell extends ConsumerWidget {
     String labelOf(CourseTab t) =>
         t.hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : (isStudent ? t.label : t.staffLabel ?? t.label)(l10n);
     final blocked = isStudent && courseTabs[current].staffOnly;
+    // What the class does together (a question being asked, a sheet to sign) turns the student's page to ink, bars and all.
+    final tab = courseTabs[current].path;
+    final together =
+        isStudent &&
+        ref.watch(
+          liveProvider(courseId).select(
+            (s) => switch (tab) {
+              'live' => s.activities.values.any((a) => !a.isExam) || s.settled.values.any((a) => !a.isExam),
+              'attendance' => s.openOrSettlingAttendance != null,
+              _ => false,
+            },
+          ),
+        );
     final frame = AdaptiveScaffold(
       documentTitle: course.value?.title,
       leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: behindHub ? toHub : () => context.go(Routes.courses)),
@@ -215,18 +229,21 @@ class CourseShell extends ConsumerWidget {
             const SizedBox(width: 8),
             // Role badge is chrome, not content: never selectable, never I-beam.
             SelectionContainer.disabled(
-              child: Container(
-                key: const ValueKey('course-role-badge'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(999),
+              // Its own context: the page may be on ink ([ClassTime]) while this one is still on paper.
+              child: Builder(
+                builder: (context) => Container(
+                  key: const ValueKey('course-role-badge'),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(switch (role) {
+                    CourseRole.owner => l10n.roleTeacher,
+                    CourseRole.ta => l10n.roleTa,
+                    CourseRole.student => l10n.roleStudent,
+                  }, style: Theme.of(context).textTheme.labelSmall),
                 ),
-                child: Text(switch (role) {
-                  CourseRole.owner => l10n.roleTeacher,
-                  CourseRole.ta => l10n.roleTa,
-                  CourseRole.student => l10n.roleStudent,
-                }, style: Theme.of(context).textTheme.labelSmall),
               ),
             ),
           ],
@@ -303,7 +320,7 @@ class CourseShell extends ConsumerWidget {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) toHub();
       },
-      child: frame,
+      child: ClassTime(on: together, child: frame),
     );
   }
 }

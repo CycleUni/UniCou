@@ -191,7 +191,8 @@ void main() {
     await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
     await tester.tap(find.byKey(const ValueKey('live-projector')));
     await tester.pumpAndSettle();
-    expect(find.text('3 票 · 75%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('projector-answering')), findsOneWidget);
+    expect(find.text('3 票 · 75%'), findsNothing);
 
     api.live.last.push('activity.updated', seq: 2, data: state(discussionEndsAt: inMs(60000)));
     await settle(tester);

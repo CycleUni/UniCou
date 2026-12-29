@@ -1460,6 +1460,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attOnTimeLeft => 'left to check in on time';
 
   @override
+  String attInOf(int n, int total) {
+    return 'Checked in $n / $total';
+  }
+
+  @override
+  String get classYourDot => 'The orange dot is you';
+
+  @override
   String get attLateTimeLeft => 'left to check in late';
 
   @override
@@ -5800,9 +5808,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get decisionProjectorConfirming => 'Your teacher is checking';
-
-  @override
-  String get decisionProjectorAnswering => 'Answering';
 
   @override
   String get decisionStudentHeld => 'Answers are closed; awaiting teacher confirmation';

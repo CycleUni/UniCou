@@ -541,6 +541,9 @@ class ActivityConsole extends ConsumerStatefulWidget {
 }
 
 class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
+  /// A window lower than this keeps to the figure: the dots would take the room of the two panes (at the usual text size).
+  static const _dotsMinHeight = 400.0;
+
   final _questionPanel = GlobalKey();
   final _answersPanel = GlobalKey();
 
@@ -1537,6 +1540,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       roster: stats?.rosterCount,
       group: a.isGroup,
     );
+    // A question being asked is the class's moment: its strip turns to ink, everyone a dot in it.
+    final roster = stats?.rosterCount ?? 0;
+    final together = open && !a.isExam && roster > 0;
+    final dots = ClassDots(
+      key: const ValueKey('class-dots'),
+      total: roster,
+      filled: stats?.answeredCount ?? 0,
+      seed: '$_aid/${a.runNo}',
+      maxDot: 18,
+      maxHeight: 72,
+    );
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1665,8 +1679,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ...widget.scrollHeader,
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    ClassBand(
+                      on: together,
+                      padding: together ? const EdgeInsets.fromLTRB(16, 12, 16, 12) : const EdgeInsets.fromLTRB(16, 8, 16, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -1688,10 +1703,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                             const SizedBox(height: 8),
                             Text(a.title, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
                           ],
+                          if (together) ...[const SizedBox(height: 12), dots],
                           if (!_sheetOpen && _error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
                         ],
                       ),
                     ),
+                    if (together) const SizedBox(height: 8),
                     Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
                     const RuleDivider(height: 32),
                     _ResponsesPanel(
@@ -1712,43 +1729,64 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       );
     }
-    final top = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          const SizedBox(height: 8),
-          controls,
-          ErrorBanner(error: _error),
-        ],
-      ),
+    Widget top({bool withDots = true}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClassBand(
+          on: together,
+          padding: !together
+              ? const EdgeInsets.fromLTRB(16, 12, 16, 0)
+              : withDots
+              ? const EdgeInsets.all(16)
+              : const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              if (together && withDots) ...[const SizedBox(height: 12), dots],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              controls,
+              ErrorBanner(error: _error),
+            ],
+          ),
+        ),
+      ],
     );
     final large = size == WindowSize.large;
     if (WindowSize.fitsPanesUnderHead(context)) {
       return withKeys(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            top,
-            const RuleDivider(height: 1),
-            Expanded(
-              child: TwoPanes(
-                firstFlex: large ? 3 : 1,
-                secondFlex: large ? 2 : 1,
-                dividerKey: large ? const ValueKey('console-two-columns') : null,
-                first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: question),
-                second: _ResponsesPanel(
-                  key: _answersPanel,
-                  items: items,
-                  responses: shownResponses,
-                  anonymous: _anonymous,
-                  group: a.isGroup,
-                  showCorrect: showCorrect,
+        LayoutBuilder(
+          builder: (context, box) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // In a short window the panes need the room; the figure is still in the head.
+              top(withDots: box.maxHeight >= _dotsMinHeight * MediaQuery.textScalerOf(context).scale(14) / 14),
+              const RuleDivider(height: 1),
+              Expanded(
+                child: TwoPanes(
+                  firstFlex: large ? 3 : 1,
+                  secondFlex: large ? 2 : 1,
+                  dividerKey: large ? const ValueKey('console-two-columns') : null,
+                  first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: question),
+                  second: _ResponsesPanel(
+                    key: _answersPanel,
+                    items: items,
+                    responses: shownResponses,
+                    anonymous: _anonymous,
+                    group: a.isGroup,
+                    showCorrect: showCorrect,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -1760,7 +1798,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ...widget.scrollHeader,
-            top,
+            top(),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
             const RuleDivider(height: 32),
             _ResponsesPanel(

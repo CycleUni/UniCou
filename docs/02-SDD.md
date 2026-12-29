@@ -1325,9 +1325,11 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `activity.settle_delayed` | staff | activity_id、attempts（進入 `flush_failed`；結果仍可由 DO 讀取） | 技術需求 |
 | `activity.reset` | 全體 | activity_id、run_no | T-LIVE-13 |
 | `stats.update` | staff；revealed 後含學生 | answered_count、roster_count、option_counts、answered_user_ids（記名題、staff 限定） | T-LIVE-04、T-LIVE-05 |
+| `stats.count` | 學生（公布前；不寫入 `events`，`seq` 0；訪客、考卷與互評不送） | activity_id、run_no、answered_count、roster_count（只有人數，22.108） | S-LIVE-01 |
 | `answer.accepted` | 作答者本人的其他裝置（不寫入 `events`，`seq` 0；重連時依目前作答補送：關閉的題目在 `activity.closed` 之前，第一輪投票在開始討論的 `activity.updated`（`discussion_started: true`）之前，其餘在重播之後） | item_id、rev | S-LIVE-05（多裝置同步） |
 | `attendance.opened` | 全體 | attendance_id、mode、closes_at、on_time_until、code_required | T-ATT-03、S-ATT-01 |
 | `attendance.updated` | staff（不寫入 `events`，`seq` 0；最多每 `LIVE_STATS_THROTTLE_MS` 一批，重連時依目前紀錄補送） | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
+| `attendance.count` | 學生（不寫入 `events`，`seq` 0） | attendance_id、present（準時＋遲到＋請假）、roster（只有人數，22.108） | S-ATT-01 |
 | `home.changed` | `hello.home` 為真的連線（不寫入 `events`，`seq` 0） | 與首頁頻道的 `home.changed` 相同（22.10、22.105） | 22.10 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
 | `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
@@ -1761,7 +1763,7 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 
 - 每筆作答只更新 DO 記憶體計數並標記 dirty；`LIVE_STATS_THROTTLE_MS`（500 ms）內最多推一次 `stats.update`。
 - 作答期間的 `stats.update` 由記憶體計時器推送，不寫入 `events`（`seq` 為 0）；公布答案與結束時的統計由 alarm 推送並寫入。以重播方式重連時補送目前的統計。
-- 推送對象：staff（console／projector）。學生只在 `revealed=1` 後收到分布。
+- 推送對象：staff（console／projector）。學生只在 `revealed=1` 後收到分布。公布前只收到人數（`stats.count`，22.108）。
 - 記名題才帶 `answered_user_ids`；匿名題只帶計數（D-05）。投影模式在 `show_names=0` 時不帶姓名（D-21）。
 - hibernation 喚醒後記憶體計數會遺失：喚醒時以 `SELECT item_id, answer_json FROM live_answers WHERE activity_id=?` 重建（300 列，< 5 ms）。
 
@@ -6358,3 +6360,17 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **簽到頁的大倒數先數到準時截止**，寫「準時簽到剩餘時間」；過了才換成點名結束的倒數，寫「遲到簽到剩餘時間」。進度條在準時與遲到的分界有刻度，兩端標「遲到」「準時」。不記遲到的點名單（`record_late=0`）只有一個到結束的倒數：伺服器把 `on_time_until` 回成 `closes_at`（快照、`attendance.opened` 與 `GET /attendance/{atid}` 一致）。
 - **手機上從「管理」或「紀錄」進去的頁面**（題目與考卷、名單、統計、設定）標題是該頁名稱，返回鍵與系統返回都回到「管理」或「紀錄」，不離開課程。學習預警改成蓋在「管理」上面的一頁。平板與電腦的分頁全部看得到，返回仍是課程列表。
 - **送出按鈕**（即時作答、交卷、互評、簽到）：正在送時寫「送出中…」；真的沒送到、留在待送出時才寫「立即重送」（`OutboxEntry.onItsWay`）。
+
+### 22.108 一人一點（2026-12-29；不需 migration）
+
+班上每個人是一個點：還沒作答或簽到是空心，完成就填滿。學生看到自己在全班裡的那一點，老師與投影看到全班一起完成。與前面各節不同時，以本節為準。
+
+- **點只說幾個人，不說是誰**：填滿的順序由題目或點名單的 id 打散（FNV-1a，各裝置一致），不是作答先後，也不能對回名單。沒有排名，也沒有「最快」。
+- **「你」的顏色**（`AppPalette.you`，橘色）只用在觀看者自己：自己的點、選中的選項、簽到印章。它另有自己的形狀（圓環加圓心），不只靠顏色。課程的識別色照舊。
+- **上課時間是墨色，平時是紙色**（`ClassTime`、`AppTokens.classTime`）：全班正在一起做的事才換底色。學生的「即時」分頁有開放中的題目、「點名」分頁有開放中的點名單時，整頁轉為藍黑墨色，結束後回到紙色；頁面不重建，輸入到一半的內容保留。考卷維持紙色。老師的控制台只有上方那一條是墨色（`ClassBand`），工具留在紙上。首頁「現在進行中」裡還沒完成的卡片也是墨色。系統關閉動畫時直接切換。
+- **投影**：底色由純黑改為深墨色，對比仍由 `theme_test.dart` 檢查。選擇題**作答中不再顯示票數**，只有題目、選項、全班的點與已作答人數，避免後面的人跟著多數選；公布或停止作答後，點聚到各選項成為票數。作答中的即時票數在老師控制台看得到。
+- **票數用點畫**（`VoteDots`，取代長條）：一點一票，各選項的點一樣大；人多時點縮小，仍是一點一人。
+- **點名碼投影**：寬螢幕下方多一列點與「已簽到 n / N」，碼與 QR 的大小不變。
+- **人數怎麼送給學生**：`stats.count` 與 `attendance.count` 只有人數，走原本 500 ms 的節流，數字有變才送；重新連線與快照也帶。不存事件、不多寫一列、不加計時器；外送的 WebSocket 訊息不計費（22.105）。訪客收不到班級人數。公布後改由 `stats.update` 帶分布，規則不變。
+
+**測試**：`app/test/shared/paper/class_dots_test.dart`、`app/test/core/realtime/live/reducers_test.dart`、`app/test/features/live/student_answer_test.dart`、`projector_test.dart`、`projector_layout_test.dart`、`app/test/features/attendance/check_in_test.dart`、`console_test.dart`；`api/test/do/courseLive.stats.test.ts`、`attendance.events.test.ts`。
