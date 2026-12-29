@@ -1971,14 +1971,14 @@ stateDiagram-v2
 | `course:<cid>` | 課程詳情中所有人都看得到的欄位（含節次表、上課時段與老師姓名）；不含加入碼、學生人數等只給教師看的欄位，那些每次直接讀資料庫 | 上述欄位變更時：課程設定、上課時段或節次表、封存／取消封存、刪除、擁有者或其姓名變更。學生加入、旁聽標記、加入碼重設或停用都不影響內容，不需要失效 |
 | `user-courses:<uid>` | 我的課程清單（含節次表與上課時段） | 加入／退選／課程可見性變更／上課時段或課程節次表變更（22.10） |
 | `announcements:<cid>`（鍵是修訂號，沒有版本號） | 已發布公告的內文與附件清單，1 小時 | 不需要：鍵含每則公告的 id 與 `rev`，改了就是另一個鍵（22.77） |
-| `school-periods` | 只有版本號，沒有項目 | 學校預設節次表變更（`PUT`／`DELETE /admin/settings/periods`） |
+| `school-periods` | 只有版本號，沒有項目；`GET /periods` 與 `GET /schools` 的 Edge 快取鍵含此版本 | 學校層節次表變更，以及學校新增、改名、刪除、與共用名冊同步或改連結、成員換校 |
 
 - **版本號在 D1 `cache_versions`**（`ns` → 整數，沒有列＝0）。`bumpVersions(env, [...])` 不論幾個 namespace 都是一句 upsert（每 500 個一句），所以名單匯入 1000 位學生、或課程異動要讓所有成員的「我的課程」失效，都只寫一次；不再每人一次 KV 寫入（KV 免費額度一天 1000 次寫入，一次匯入就用完）。
 - **項目在 Cache API**（`caches.default`，每個資料中心各一份，沒有寫入額度），鍵 `<internal origin>/rt/<ns>/<版本>/<key>`，`max-age` 即 TTL。版本一變，所有資料中心的鍵都換掉，舊項目等 TTL 過期。結果為 null（找不到）不快取。
 - 版本號在 isolate 內記憶 30 秒；本 isolate 的 bump 立刻清掉記憶。D1 或 Cache API 失敗都退回直接計算。
 - FCM OAuth access token 仍快取於 KV（約 1 小時寫一次，見 §16）。
 - **學校節次表版本當鍵的一部分**：課程詳情與我的課程清單的項目帶「由節次表推導的時間」，而學校預設表影響所有沿用它的課程。不逐一刪除，改把 `school-periods` 的版本號放進項目鍵（`detail5:<rev>`、`list6:<rev>`）；學校表一變，所有課程快取自動換鍵，舊項目等 TTL 過期。`GET /periods` 的 Edge 快取鍵同樣含此版本。
-- **不快取**：任何含作答內容、正解（學生視角）、點名紀錄的回應；權限判斷永遠先於快取查詢。
+- **不快取**：任何含作答內容、正解（學生視角）的回應，以及教職員查看的逐人點名紀錄；學生自己的 `/me/attendance` 見 12.2。權限判斷永遠先於快取查詢。
 - 成績統計（D-16）不在本表，見 12.2（Cache API＋D1 `courses.stats_rev` 版本鍵）。
 
 ### 12.2 Edge 快取（Cache API）
@@ -1986,12 +1986,15 @@ stateDiagram-v2
 **觀看者無關的回應**
 
 - `/api/v1/config`、`/api/v1/error-codes`：`public, max-age=300, stale-while-revalidate=3600`。
+- `/api/v1/schools`：`public, max-age=60`，鍵含 `school-periods` 版本。
 - 檔案物件：授權檢查（download token）通過後，以 `file_id` 為 cache key 讀 Cache API；R2 物件 immutable（key 含 UUID），快取一年。
 - Flutter Web 與管理後台由 Worker 的 Static Assets 直接提供，不經任何 Worker 程式（只有 `/api/*` 執行 Worker）；`main.dart.js`／wasm 檔名帶 hash。
 
 **成績統計（D-16，`middleware/cache.ts` 的 `viewerEdgeCache`）**
 
-適用：`/courses/{cid}/stats/students`、`/stats/folders`、`/stats/summary`、`/attendance/summary`（staff）、`/me/stats`、`/me/attendance`（student）；`closed` 活動的 `/activities/{aid}/stats`、`/exam-stats`。
+適用：`/courses/{cid}/stats/students`、`/stats/folders`、`/stats/summary`、`/attendance/summary`（staff）、`/class-sessions`、`/class-sessions/{sid}/report`、`/learning-gain`、`/calibration`（staff）、`/me/stats`、`/me/attendance`（student）；`closed` 活動的 `/activities/{aid}/stats`（只限 staff：學生看到的內容取決於公布狀態，而公布不一定改變 `stats_rev`，所以每次計算）、`/exam-stats`、`/item-analysis`。
+
+不適用：成績總表 `/grades`（作業評分不改變 `stats_rev`）、`/answer-patterns`（可疑作答）、進行中的活動。
 
 1. **先授權、後查快取**：`requireAuth` → `requireCourseRole` → 讀 `courses.stats_rev`（與角色查詢同一個 `db.batch`，不額外增加 D1 往返）→ 才查 `caches.default`。未通過授權的請求永遠碰不到快取。
 2. **快取鍵**（內部合成的 URL，不對外暴露、不經過瀏覽器）：
@@ -2002,7 +2005,7 @@ stateDiagram-v2
    - student 視角：鍵**必含** `u/<user_id>`，每位學生一份，絕不共用。
    - 只有回應內容真的與觀看者無關時才可省略 user id；新增端點預設必須帶 user id，例外要在程式碼註解與測試中列出。
    - 匿名題（D-05）的去識別在產生回應時完成，快取的是已去識別內容。
-3. **版本化**：Cache API 是 **per-colo**、`cache.delete` 只清本地 colo，沒有全域清除；因此不靠刪除失效，而是把 `stats_rev` 放進鍵。任何影響成績的寫入在同一 `db.batch` 內 `stats_rev = stats_rev + 1`：活動或點名單 `closed`（驗證語句同 batch，10.3.5）、再次開放、已結束考卷的公布與收回（22.94）、批改、`closed` 後的點名覆寫與請假、名單加入／退選、活動刪除與清除紀錄。版本變了，舊鍵自然不再被讀到，各 colo 的舊項目由 TTL 淘汰。
+3. **版本化**：Cache API 是 **per-colo**、`cache.delete` 只清本地 colo，沒有全域清除；因此不靠刪除失效，而是把 `stats_rev` 放進鍵。任何影響成績的寫入在同一 `db.batch` 內 `stats_rev = stats_rev + 1`：活動或點名單 `closed`（驗證語句同 batch，10.3.5）、再次開放、已結束考卷的公布與收回（22.94）、批改、`closed` 後的點名覆寫與請假、名單加入／退選、活動刪除與清除紀錄；以及會顯示在統計裡的編輯：資料夾改名、排序、刪除、還原，`closed` 活動改標題、資料夾或標籤，下課（`class-sessions/current/end`）。學生改名不在內，統計最多 10 分鐘後才顯示新名字。版本變了，舊鍵自然不再被讀到，各 colo 的舊項目由 TTL 淘汰。
 4. **TTL**：寫入 Cache API 的回應帶 `Cache-Control: public, max-age=STATS_CACHE_TTL_SECONDS`（600 秒；只對 Cache API 生效，因為版本鍵已保證新鮮度，TTL 只負責回收空間）。
 5. **對瀏覽器**：實際回應一律 `Cache-Control: private, no-store` 與 `Vary: Cookie, Authorization`（W 階段另有 `Vary: Origin`），瀏覽器與任何中間層都不得保存。
 6. **大型課程**：`STATS_SYNC_MAX_ROWS` 以上改 Queue 背景計算（A-12），計算結果以相同鍵 `put` 進 Cache API；前端收到 202 後輪詢。因 per-colo，背景結果只預熱 consumer 所在 colo，其他 colo 第一次讀取仍會同步計算（有上限保護：同一鍵正在計算時回 202）。

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
 import { primeVersions } from '../lib/cache';
 import { edgeCached } from '../lib/edgeCache';
+import { uniauthEnabled } from '../services/accounts/uniauth';
 import { configWarnings } from '../lib/envCheck';
 import { AppError, ERROR_CODES } from '../lib/errors';
 import { POLICY, PUBLIC_POLICY } from '../lib/policy';
@@ -173,10 +174,15 @@ export const systemRoutes = new Hono<AppEnv>()
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))
   // Schools for the picker (docs/04-admin.md §4.3). Public: shown before sign-in too. Short TTL, no per-user data.
-  .get('/schools', async (c) => {
-    c.header('Cache-Control', 'public, max-age=60');
-    return c.json({ results: await listPublicSchools(c.env) });
-  })
+  // The key holds the version every change to a school bumps, and whether the shared registry decides which ones are offered.
+  .get('/schools', async (c) =>
+    edgeCached(
+      c,
+      `schools/${deployKey(c.env)}/${await schoolPeriodsRev(c.env)}/${uniauthEnabled(c.env) ? 'registry' : 'own'}`,
+      async () => Response.json({ results: await listPublicSchools(c.env) }),
+      'public, max-age=60',
+    ),
+  )
   // Period table for the picker and "start from my school": the platform default, or with `school_id` that school's
   // school-level table (own → platform default → built-in). Public: the App needs it before sign-in. Not part of /config,
   // which is cached per deployment; the key embeds the school-level version, which every school/default change bumps.

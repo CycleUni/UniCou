@@ -25,10 +25,14 @@ const reportCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`cla
 const gainCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache('learning-gain')(c, next);
 
 export const classReportRoutes = new Hono<AppEnv>()
-  .get('/:cid/class-sessions', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await classSessionList(c.env, getCourse(c).courseId));
-  })
+  .get(
+    '/:cid/class-sessions',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    viewerEdgeCache('class-sessions'),
+    async (c) => c.json(await classSessionList(c.env, getCourse(c).courseId)),
+  )
   .get(
     '/:cid/class-sessions/:sid/report',
     signedInReport.guard,

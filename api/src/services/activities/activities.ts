@@ -16,6 +16,7 @@ import {
   activities,
   activityGroupSnapshots,
   activityItems,
+  courses,
   createDb,
   examWindows,
   files,
@@ -1303,7 +1304,9 @@ export async function updateActivity(env: Env, a: FullActivity, input: UpdateAct
   // An outdated copy can never apply (`rev` only grows): refused without sending the write.
   if (input.rev < r.rev) throw new AppError('common.errConflict', { extra: { current_rev: r.rev } });
   // A field left undefined is not SET (= the former COALESCE(NULL, col) / CASE WHEN 0 … ELSE col).
-  const update = db
+  // The cached statistics and reports group by folder and show titles and tags (SDD §12.2): same statement, so nothing in between.
+  const inStats = r.status === 'closed' && (input.title !== undefined || input.folder_id !== undefined || input.tags !== undefined);
+  const update = (inStats ? db.with(db.$with('stats_moved').as(bumpStatsRev(db, r.course_id).returning({ id: courses.id }))) : db)
     .update(activities)
     .set({
       title: input.title ?? undefined,

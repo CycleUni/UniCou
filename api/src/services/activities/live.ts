@@ -13,6 +13,7 @@ import {
   activityGroupSnapshots,
   classSessions,
   courseMembers,
+  courses,
   createDb,
   files,
   folders,
@@ -60,7 +61,7 @@ import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
 import { myAssigned, myPaperUnopened, settledPaperRead, type MySubmission } from '../exams/exams';
 import { assertNoPendingWindows } from '../exams/windows';
-import { oneWrite } from '../courses/oneWrite';
+import { oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
 import { activeStudentCountStmt, bumpStatsRev } from '../roster/members';
 import {
   activityRowCols,
@@ -575,11 +576,21 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
   const db = createDb(env.UNICOU_DB);
   // One UPDATE … RETURNING instead of select-then-update: the row it ends is the current session, and no
   // row means there was none to end (the same branch the select used to take).
-  const [cur] = await db
-    .update(classSessions)
-    .set({ endedAt: now() })
-    .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
-    .returning({ id: classSessions.id });
+  // The class session list and report are cached per stats_rev and show when it ended (SDD §12.2).
+  const cur = await oneWriteRow<{ id: string }>(
+    db,
+    [
+      db
+        .update(classSessions)
+        .set({ endedAt: now() })
+        .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt))),
+      db
+        .update(courses)
+        .set({ statsRev: sql`${courses.statsRev} + 1` })
+        .where(and(eq(courses.id, courseId), wrote(0))),
+    ],
+    sql`id`,
+  );
   if (cur === undefined) {
     // No question played this class, but class feedback, the pulse and the Q&A wall still end with it (SDD §22.18, §22.57, §22.21).
     unwrap(await liveStub(env, courseId).setFeedback({ courseId, open: false }));

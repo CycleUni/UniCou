@@ -79,7 +79,7 @@
 | Neon Postgres（經 Hyperdrive） | 全部文字資料 | Worker；有資料庫帳號的營運者 |
 | R2 `files`、`exports` | 上傳檔、投影片、匯出檔 | Worker 驗證簽章連結後送出 |
 | Durable Objects | 進行中的作答、簽到、座標、連線者姓名 | 該課程的即時頻道，依角色過濾 |
-| Cache API | 個人統計（10 分鐘）、檔案與投影片的邊緣副本（最長 1 小時） | 只有 Worker；學生統計的鍵含使用者，檔案每次仍先驗簽章 |
+| Cache API | 個人統計與學生自己的出缺席紀錄（10 分鐘）、檔案與投影片的邊緣副本（最長 1 小時） | 只有 Worker；學生統計的鍵含使用者，檔案每次仍先驗簽章 |
 | KV | 推播服務的短期存取權杖，沒有學生資料 | Worker |
 | Queues | 推播與匯出工作（ID、推播文字） | Worker |
 | Workers Logs、Sentry（有設定時） | 路由、狀態、使用者 ID、錯誤訊息 | 營運者 |

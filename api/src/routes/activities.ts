@@ -5,6 +5,7 @@ import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
 import { uiLocale } from '../lib/localeText';
 import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
+import { viewerEdgeCache } from '../middleware/cache';
 import { BY_ACTIVITY, getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { IDEMPOTENCY_HEADER, optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
@@ -116,6 +117,14 @@ const viewOf = (c: Context<AppEnv>) => {
     userId: getAuth(c).userId,
   };
 };
+/**
+ * Statistics of a closed activity, one entry for its staff (SDD §12.2). Open or settling: the live numbers. Students: what they see
+ * depends on what was shown to them, which does not move stats_rev, so theirs are always computed.
+ */
+const closedStatsCache: MiddlewareHandler<AppEnv> = async (c, next) =>
+  isStaff(getCourse(c).role) && activityOf(c).row.status === 'closed'
+    ? viewerEdgeCache(`activity-stats/${c.req.param('aid') ?? ''}`)(c, next)
+    : next();
 /** A student's AI tool reads only what has been released (docs/11-mcp-server.md §4.2); anything else is not there for it. */
 const releasedForAi: MiddlewareHandler<AppEnv> = async (c, next) => {
   const course = getCourse(c);
@@ -551,7 +560,7 @@ export const activityRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId, signedInMine.of(c)));
   })
-  .get('/:aid/stats', signedInActivity.guard, validate('param', aidParam), byActivity(MEMBER), async (c) => {
+  .get('/:aid/stats', signedInActivity.guard, validate('param', aidParam), byActivity(MEMBER), closedStatsCache, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await activityStats(c.env, c.req.valid('param').aid, viewOf(c), activityOf(c)));
   })
