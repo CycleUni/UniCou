@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-/** The backfill of 0036_self_teachers.sql: which of today's teachers made themselves one (SDD §22.108). */
+/** The backfill of 0037_self_teachers.sql: which of today's teachers made themselves one (SDD §22.108). */
 import { expect, it } from 'vitest';
-import migration from '../../src/db/migrations/0036_self_teachers.sql?raw';
+import migration from '../../src/db/migrations/0037_self_teachers.sql?raw';
 import { d1, withClient } from '../pg';
 import { createUser } from '../helpers/fixtures';
 

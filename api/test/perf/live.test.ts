@@ -124,7 +124,7 @@ describe('statements of the live area', () => {
     // Every student sends one a minute: the session and the data state's row, nothing else.
     await budget('exam: a beat', 2, 200, post(`${a}/monitor-events`, { ...device, events: [{ id: 'b1', kind: 'beat', at: clock() }] }));
     // Or with the draft it saves in that minute: the paper's own row is read too, and Durable Object and Worker are asked once.
-    await budget('exam: a draft with a beat', 3, 200, () =>
+    await budget('exam: a draft with a beat', 2, 200, () =>
       call('PUT', `${a}/draft`, { headers: mine, body: { seq: 1, answers: [], beat: { device_id: device.device_id } } }),
     );
     await budget('exam: away', 3, 200, post(`${a}/monitor-events`, { ...device, events: [{ id: 'a1', kind: 'away', at: clock() }] }));

@@ -4,7 +4,7 @@
  */
 import { itemType } from '../../db/itemType';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
-import { and, asc, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -517,11 +517,23 @@ async function* activityResult(env: Env, courseId: string, activityId: string, l
   // Anonymous rows are ordered by response id, never by seat (ordering by seat would leak identity).
   const order = anonymous
     ? [asc(responses.id)]
-    : [sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, asc(responses.userId), asc(activityItems.sort)];
+    : [sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, asc(responses.userId), asc(activityItems.sort), asc(responses.id)];
   const s = activityGroupSnapshots;
-  for (let offset = 0; ; offset += BATCH) {
+  let lastId: string | undefined;
+  let lastKey: { seat: number; userId: string; sort: number; id: string } | undefined;
+  for (;;) {
+    const after = anonymous
+      ? lastId === undefined
+        ? undefined
+        : gt(responses.id, lastId)
+      : lastKey === undefined
+        ? undefined
+        : sql`(COALESCE(${courseMembers.seatNo}, 1000000000), ${responses.userId}, ${activityItems.sort}, ${responses.id}) > (${lastKey.seat}, ${lastKey.userId}, ${lastKey.sort}, ${lastKey.id})`;
     const results = await db
       .select({
+        id: responses.id,
+        user_id: responses.userId,
+        sort: activityItems.sort,
         seat_no: courseMembers.seatNo,
         student_no: courseMembers.studentNo,
         display_name: users.displayName,
@@ -542,11 +554,11 @@ async function* activityResult(env: Env, courseId: string, activityId: string, l
           eq(responses.activityId, activityId),
           eq(responses.runNo, act.run_no),
           countedResponse(courseId, responses.groupId, responses.userId),
+          after,
         ),
       )
       .orderBy(...order)
-      .limit(BATCH)
-      .offset(offset);
+      .limit(BATCH);
     yield results.map((r) => {
       const answer = answerCell(r.answer_json, labels, locale);
       const correct = r.is_correct === null ? '' : r.is_correct ? t.correct : t.incorrect;
@@ -555,7 +567,10 @@ async function* activityResult(env: Env, courseId: string, activityId: string, l
         ? [r.prompt, answer, correct, at]
         : [...(group ? [r.group_name] : []), r.seat_no, r.student_no, r.display_name, r.prompt, answer, correct, at];
     });
-    if (results.length < BATCH) break;
+    const last = results.at(-1);
+    if (!last || results.length < BATCH) break;
+    if (anonymous) lastId = last.id;
+    else lastKey = { seat: last.seat_no ?? 1_000_000_000, userId: last.user_id, sort: last.sort, id: last.id };
   }
 }
 
@@ -638,7 +653,8 @@ async function* examScores(env: Env, courseId: string, activityId: string, local
         : []),
     ],
   ];
-  for (let offset = 0; ; offset += BATCH) {
+  let lastKey: { seat: number; userId: string } | undefined;
+  for (;;) {
     const results = await db
       .select({
         user_id: courseMembers.userId,
@@ -663,10 +679,16 @@ async function* examScores(env: Env, courseId: string, activityId: string, local
           eq(submissions.respondentKey, sql`'u:' || ${courseMembers.userId}`),
         ),
       )
-      .where(countedStudents(courseId))
+      .where(
+        and(
+          countedStudents(courseId),
+          lastKey === undefined
+            ? undefined
+            : sql`(COALESCE(${courseMembers.seatNo}, 1000000000), ${courseMembers.userId}) > (${lastKey.seat}, ${lastKey.userId})`,
+        ),
+      )
       .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId)
-      .limit(BATCH)
-      .offset(offset);
+      .limit(BATCH);
     const sids = results.flatMap((r) => (r.sid === null ? [] : [r.sid]));
     const scores = new Map<string, number | null>();
     if (sids.length > 0) {
@@ -722,7 +744,9 @@ async function* examScores(env: Env, courseId: string, activityId: string, local
         ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id), locale)),
       ];
     });
-    if (results.length < BATCH) break;
+    const last = results.at(-1);
+    if (!last || results.length < BATCH) break;
+    lastKey = { seat: last.seat_no ?? 1_000_000_000, userId: last.user_id };
   }
 }
 

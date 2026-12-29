@@ -193,11 +193,11 @@ async function plan(env: Env, activityId: string, itemId: string, input: Correct
   const rule = examSettingsOf(r.settings_json).multi_scoring;
   const scoring = scoringItem(item, after);
   const db = createDb(env.UNICOU_DB);
-  const [fp] = await db
-    .select({ v: answerFingerprint(activityId, r.run_no) })
-    .from(activities)
-    .where(eq(activities.id, activityId));
-  const [papers, answers, freeze, windows] = await Promise.all([
+  const [[fp], papers, answers, freeze, windows] = await runBatch(db, [
+    db
+      .select({ v: answerFingerprint(activityId, r.run_no) })
+      .from(activities)
+      .where(eq(activities.id, activityId)),
     db
       .select({
         id: submissions.id,

@@ -7,6 +7,7 @@ import type { HomeHintSpec } from '../../durable-objects/live/homeHints';
 import type { ContentTarget, ContentType, CourseChangedScope, RpcResult } from '../../durable-objects/live/protocol';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { runInBackground } from '../../lib/background';
 import { wakeJobsLater } from '../../lib/jobAlarm';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 
@@ -71,12 +72,12 @@ export function unwrap<T>(r: RpcResult<T>): T {
  * each gets a `roster` hint on their own sockets; `kick` closes the sockets of members the write removed, after their hint.
  * A bulk removal over LIVE_ROSTER_USER_HINT_MAX only closes the sockets. Best effort: a failed push never fails the write.
  */
-export async function notifyRosterChanged(
+export function notifyRosterChanged(
   env: Env,
   courseId: string,
   o: { groups?: boolean; users?: readonly string[]; kick?: readonly string[] } = {},
 ): Promise<void> {
-  try {
+  return runInBackground(async () => {
     const own = (o.users ?? []).slice(0, POLICY.LIVE_ROSTER_USER_HINT_MAX);
     const batches: ContentTarget[][] = [
       [
@@ -87,9 +88,7 @@ export async function notifyRosterChanged(
     if (o.groups === true) batches.push(changedTargets(courseId, { scope: 'groups', audience: 'both' }));
     const kick = o.kick !== undefined && o.kick.length > 0 ? { userIds: [...o.kick], code: 4003 as const } : undefined;
     unwrap(await liveStub(env, courseId).rosterChanged({ courseId, batches, ...(kick === undefined ? {} : { kick }) }));
-  } catch (e) {
-    console.warn(JSON.stringify({ level: 'warn', msg: 'live.roster_notify_failed', course_id: courseId, err: String(e) }));
-  }
+  }, 'live.roster_notify');
 }
 
 /** The groups (their members or names) of a course changed: staff and students both see groups, so both hear one `groups` hint. */
@@ -104,18 +103,16 @@ const clip = (text: string, n: number = POLICY.LIVE_HINT_TITLE_MAX) => Array.fro
  * read or reconnect. See ContentType in protocol.ts for what the payloads hold. `home`: the Home hints the write may cause for
  * members outside the course socket (homeHints.ts); they ride on this same call, so they cost no request of their own here.
  */
-export async function notifyContent(
+export function notifyContent(
   env: Env,
   courseId: string,
   type: ContentType,
   targets: ContentTarget[],
   home: HomeHintSpec[] = [],
 ): Promise<void> {
-  try {
+  return runInBackground(async () => {
     unwrap(await liveStub(env, courseId).contentEvent({ courseId, type, targets, ...(home.length > 0 ? { home } : {}) }));
-  } catch (e) {
-    console.warn(JSON.stringify({ level: 'warn', msg: 'live.content_notify_failed', course_id: courseId, type, err: String(e) }));
-  }
+  }, 'live.content_notify');
 }
 
 /** Who a `course.changed` hint is for: the staff sockets, the student sockets, both, or one person's own sockets. */
@@ -128,12 +125,12 @@ export type ChangedAudience = 'staff' | 'students' | 'both' | `user:${string}`;
  * Hints of one scope inside LIVE_CHANGED_COALESCE_MS are merged by the DO. Put what a person must not see in the read, not here:
  * a hint says only that something changed.
  */
-export async function notifyCourseChanged(
+export function notifyCourseChanged(
   env: Env,
   courseId: string,
   c: { scope: CourseChangedScope; audience: ChangedAudience; id?: string | undefined; rev?: number | undefined },
 ): Promise<void> {
-  await notifyContent(env, courseId, 'course.changed', changedTargets(courseId, c));
+  return notifyContent(env, courseId, 'course.changed', changedTargets(courseId, c));
 }
 
 /** The `course.changed` targets of one audience; also used to put a hint beside content in one call (see notifyContent). */
@@ -231,10 +228,8 @@ export async function doneUnitIds(env: Env, courseId: string, userId: string, un
  * Tell one person's Home socket that their friends list changed (a request arrived, was accepted or withdrawn; SDD 9.4.6): one
  * UserLive request, nothing when no Home is open. Best effort, never fails the write.
  */
-export async function notifyFriendsChanged(env: Env, userId: string): Promise<void> {
-  try {
+export function notifyFriendsChanged(env: Env, userId: string): Promise<void> {
+  return runInBackground(async () => {
     await env.UNICOU_USER_LIVE.get(env.UNICOU_USER_LIVE.idFromName(userLiveName(userId))).friendsChanged();
-  } catch (e) {
-    console.warn(JSON.stringify({ level: 'warn', msg: 'live.friends_notify_failed', err: String(e) }));
-  }
+  }, 'live.friends_notify');
 }

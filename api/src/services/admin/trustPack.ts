@@ -975,5 +975,5 @@ export async function reviewPackZip(
   const locale = opts.locale ?? 'zh-TW';
   const files: Record<string, Uint8Array> = { 'unicou-review-pack.html': strToU8(renderReviewPack(env, generatedAt, locale)) };
   if (opts.includeAudit) files['audit-log.csv'] = strToU8(await auditCsv(env, locale));
-  return zipSync(files);
+  return zipSync(files, { level: 0 });
 }

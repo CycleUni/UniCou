@@ -920,7 +920,7 @@ erDiagram
 
 **teacher_applications**（migration 0001_init.sql，T-AUTH-01／S-AUTH-04／C-AUTH-10，A-07，22.33）：`id PK`、`user_id → users ON DELETE CASCADE`、`school_id NULL → schools`（審核單位；NULL＝平台 admin 審核，含學校被刪除後）、`status CHECK IN ('pending','approved','rejected','withdrawn') DEFAULT 'pending'`、`reject_reason NULL`（`1–500`；`CHECK (status='rejected') = (reject_reason IS NOT NULL)`）、`reviewed_by NULL → users`（核准／退回的 admin；自動關閉時為觸發者或 NULL）、`reviewed_at NULL`（結案時間）、`closed_via NULL CHECK IN ('self','admin','sso','roster','merge','ban','delete')`（`CHECK (status='pending') = (closed_via IS NULL)`）、`created_at`、`updated_at`。索引：`ux_teacher_apps_pending (user_id) WHERE status='pending'` UNIQUE（每人同時最多一筆待審）、`ix_teacher_apps_user (user_id, created_at)`、`ix_teacher_apps_status (status, school_id, created_at)`。不改 `users` 任何欄位，既有教師不受影響。原有的 `unit_title`（單位／職稱）與 `note`（備註）兩欄已由 migration 0001_init.sql 移除（連同既有內容），申請不再收集申請人自填的個人資料（22.33）。帳號刪除時關閉待審；帳號合併時移到併入後的帳號。已結案的申請在結案滿 `TEACHER_APPLICATION_RETENTION`（183 天）後由每日清理刪除（22.33「資料保存」）。
 
-**self_teachers**（migration 0036_self_teachers.sql，22.108）：自行啟用教師身分、尚未證實的帳號，一人最多一列。`user_id PK → users ON DELETE CASCADE`、`since BIGINT`（成為教師的時間，毫秒）、`notified_at BIGINT NULL`（通知即將改回學生的時間）。有課程、由學校或管理員確認、不再是教師、刪除帳號時刪列；帳號合併見 22.108。
+**self_teachers**（migration 0037_self_teachers.sql，22.108）：自行啟用教師身分、尚未證實的帳號，一人最多一列。`user_id PK → users ON DELETE CASCADE`、`since BIGINT`（成為教師的時間，毫秒）、`notified_at BIGINT NULL`（通知即將改回學生的時間）。有課程、由學校或管理員確認、不再是教師、刪除帳號時刪列；帳號合併見 22.108。
 
 **calendar_feeds**（migration 0006，C-FBK-03，22.29）：`user_id PK`（每人最多一個訂閱；有這列＝訂閱開啟）、`token_hash`（43 字 base64url、32 bytes 隨機 token 的 SHA-256，`CHECK length = 64`；token 本身不存，migration 0008）、`include_assignments CHECK IN (0,1) DEFAULT 0`、`created_at`、`updated_at`、`last_fetched_at NULL`（行事曆最近讀取，最多每 10 分鐘寫一次）。索引：`ux_calendar_feeds_token_hash (token_hash)` UNIQUE。停用＝刪列；刪除帳號、帳號合併（被併入的帳號）與清除未啟用的邀請帳號時一併刪除。
 
@@ -6363,7 +6363,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **手機上從「管理」或「紀錄」進去的頁面**（題目與考卷、名單、統計、設定）標題是該頁名稱，返回鍵與系統返回都回到「管理」或「紀錄」，不離開課程。學習預警改成蓋在「管理」上面的一頁。平板與電腦的分頁全部看得到，返回仍是課程列表。
 - **送出按鈕**（即時作答、交卷、互評、簽到）：正在送時寫「送出中…」；真的沒送到、留在待送出時才寫「立即重送」（`OutboxEntry.onItsWay`）。
 
-### 22.108 自行啟用的教師身分：30 天沒有開課就改回學生（2026-12-29；migration 0036）
+### 22.108 自行啟用的教師身分：30 天沒有開課就改回學生（2026-12-29；migration 0037）
 
 設計見 `docs/superpowers/specs/2026-12-29-self-teacher-and-welcome-design.md`。`TEACHER_REVIEW="0"` 時點一下就是教師，而教師可以用 email 查到別人的姓名，所以沒有在教課的帳號不該一直留著這個身分。**只適用於自行啟用的帳號**（`approveBySelf`）；學校登入（SSO）、校務名單、學校教職員信箱、審核通過或管理員設定的教師都不受影響。
 
@@ -6371,12 +6371,12 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 - 成為教師滿 23 天仍沒有課程：通知一次（收件匣與推播）。
 - 滿 `SELF_TEACHER_UNUSED_AFTER`（30 天）、而且通知後滿 `SELF_TEACHER_NOTICE`（7 天）仍沒有課程：改回學生。
-- 0036 套用前就有的自行啟用帳號，第一次執行時先收到通知，從那時起仍有完整的 7 天。
+- 0037 套用前就有的自行啟用帳號，第一次執行時先收到通知，從那時起仍有完整的 7 天。
 - **有課程**：擁有或共同授課一門非範例課程，已封存、已刪除的都算；曾是共同授課教師、後來被移除的也算（教過，而且是別人請來的）。確認一次就永久不再檢查。
 - 還是某門課的助教時（課程未刪除）不通知也不改，但不算有課程。
 - 改回學生只改 `role`：資料都在、不登出，手上的範例課程仍可開啟與刪除。本人會收到通知，可以再次啟用，重新計算 30 天。
 
-**資料**：`self_teachers`（8.3）。有一列表示「自行啟用、尚未證實」，證實就刪列，沒有列的教師不會被檢查。不放在 `users`，因為名單匯入依欄位位置新增 `users`。0036 以「最近一筆申請是 `approved`、`closed_via = 'self'` 的教師」填入，並排除之後已被確認的人：學校登入帶非學生身分（且未被管理員取消教師資格）、管理員曾把角色設為教師、地址符合學校教職員信箱規則。有疑問時不建立列，那個人就維持教師。套用 0036 到新版 Worker 上線之間由舊版處理的確認不會刪列，兩步應緊接著做（`npm run deploy` 即如此）。
+**資料**：`self_teachers`（8.3）。有一列表示「自行啟用、尚未證實」，證實就刪列，沒有列的教師不會被檢查。不放在 `users`，因為名單匯入依欄位位置新增 `users`。0037 以「最近一筆申請是 `approved`、`closed_via = 'self'` 的教師」填入，並排除之後已被確認的人：學校登入帶非學生身分（且未被管理員取消教師資格）、管理員曾把角色設為教師、地址符合學校教職員信箱規則。有疑問時不建立列，那個人就維持教師。套用 0037 到新版 Worker 上線之間由舊版處理的確認不會刪列，兩步應緊接著做（`npm run deploy` 即如此）。
 
 **刪除那一列的地方**
 

@@ -22,7 +22,7 @@ import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import { findUserById, toUserRow, userRowCols, type AdminScope, type GlobalRole, type UserRow } from '../accounts/users';
+import { findUserById, type AdminScope, type GlobalRole } from '../accounts/users';
 import { setAutoTeacherBlocked } from '../accounts/schoolIdentity';
 import { closePendingApplication } from '../accounts/teacherApplications';
 import { uniauthEnabled } from '../accounts/uniauth';
@@ -30,7 +30,21 @@ import { kickUserLiveIfOpen } from '../live/homePresence';
 import { setUserSchool } from '../schools/schools';
 import { audit, type RequestMeta } from './audit';
 
-type AdminUserRow = UserRow & { school_name: string | null };
+type AdminUserRow = {
+  id: string;
+  email: string;
+  display_name: string;
+  role: GlobalRole;
+  admin_scope: AdminScope;
+  school_id: string | null;
+  school_name: string | null;
+  is_active: boolean;
+  is_banned: boolean;
+  activated_at: number | null;
+  google_id: string | null;
+  created_at: number;
+  updated_at: number;
+};
 
 /** `email` is null unless the caller may see addresses and asked to (`listUsers.byEmail`). */
 const toAdminUser = (u: AdminUserRow, withEmail: boolean) => ({
@@ -40,8 +54,8 @@ const toAdminUser = (u: AdminUserRow, withEmail: boolean) => ({
   role: u.role,
   admin_scope: u.admin_scope,
   school: u.school_id === null ? null : { id: u.school_id, name: u.school_name ?? '' },
-  is_active: u.is_active === 1,
-  is_banned: u.is_banned === 1,
+  is_active: u.is_active,
+  is_banned: u.is_banned,
   activated: u.activated_at !== null,
   google_linked: u.google_id !== null,
   created_at: u.created_at,
@@ -52,10 +66,24 @@ function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
-/** `users u LEFT JOIN schools s` with the AdminUserRow shape (u.*, s.name AS school_name). */
+/** `users u LEFT JOIN schools s` with only the columns needed by `toAdminUser`. */
 function adminUserQuery(db: Database) {
   return db
-    .select({ ...userRowCols, school_name: schools.name })
+    .select({
+      id: users.id,
+      email: users.email,
+      display_name: users.displayName,
+      role: users.role,
+      admin_scope: users.adminScope,
+      school_id: users.schoolId,
+      school_name: schools.name,
+      is_active: users.isActive,
+      is_banned: users.isBanned,
+      activated_at: users.activatedAt,
+      google_id: sql<string | null>`(SELECT subject FROM user_identities WHERE user_id = ${users.id} AND provider = 'google')`,
+      created_at: users.createdAt,
+      updated_at: users.updatedAt,
+    })
     .from(users)
     .leftJoin(schools, eq(schools.id, users.schoolId));
 }
@@ -99,12 +127,10 @@ export async function listUsers(
     const { k, id } = q.cursor;
     where.push(or(lt(users.createdAt, sql`${k}`), and(eq(users.createdAt, sql`${k}`), lt(users.id, id))));
   }
-  const results = (
-    await adminUserQuery(db)
-      .where(and(...where))
-      .orderBy(desc(users.createdAt), desc(users.id))
-      .limit(q.limit + 1)
-  ).map(toUserRow);
+  const results = await adminUserQuery(db)
+    .where(and(...where))
+    .orderBy(desc(users.createdAt), desc(users.id))
+    .limit(q.limit + 1);
   return toPage(
     results,
     q.limit,
@@ -119,7 +145,7 @@ export async function getAdminUser(env: Env, userId: string, schoolId: string | 
     .where(and(eq(users.id, userId), isNull(users.deletedAt), schoolId === null ? undefined : eq(users.schoolId, schoolId)))
     .limit(1);
   if (!row) throw new AppError('common.errNotFound');
-  return toAdminUser(toUserRow(row), false);
+  return toAdminUser(row, false);
 }
 
 export async function updateUser(
@@ -269,7 +295,7 @@ export async function updateUser(
     await setAutoTeacherBlocked(env, userId, role !== 'teacher');
   const [after] = await adminUserQuery(db).where(eq(users.id, userId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
-  return toAdminUser(toUserRow(after), false);
+  return toAdminUser(after, false);
 }
 
 interface AuditRow {

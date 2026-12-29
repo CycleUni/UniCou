@@ -24,7 +24,7 @@ import { reminderJson, reminderRead } from './reminders';
 
 type StudyEvent = PlanEvent & { course_title: string | null };
 
-function upcomingRead(db: Database, userId: string, at: number) {
+function upcomingRead(db: Database, userId: string, at: number, includeAssignments = true) {
   const until = at + POLICY.STUDY_HORIZON;
   /** The caller is an active student of a course that shows itself to students. */
   const myCourse = and(
@@ -36,40 +36,45 @@ function upcomingRead(db: Database, userId: string, at: number) {
     isNull(courses.deletedAt),
     isNull(courses.archivedAt),
   );
-  const statements = [
-    db
-      .select({ id: studyExams.id, title: studyExams.title, at: studyExams.examAt })
-      .from(studyExams)
-      .where(and(eq(studyExams.userId, userId), gt(studyExams.examAt, at), lt(studyExams.examAt, until)))
-      .orderBy(asc(studyExams.examAt)),
-    db
-      .select({ id: assignments.id, title: assignments.title, at: assignments.dueAt, course_title: courses.title })
-      .from(assignments)
-      .innerJoin(courses, eq(courses.id, assignments.courseId))
-      .innerJoin(courseMembers, myCourse)
-      .where(and(ne(assignments.status, 'draft'), isNull(assignments.deletedAt), gt(assignments.dueAt, at), lt(assignments.dueAt, until))),
-    db
-      .select({
-        id: activities.id,
-        kind: activities.kind,
-        title: activities.title,
-        at: examWindows.makeupStartsAt,
-        course_title: courses.title,
-      })
-      .from(examWindows)
-      .innerJoin(activities, and(eq(activities.id, examWindows.activityId), eq(activities.runNo, examWindows.runNo)))
-      .innerJoin(courses, eq(courses.id, activities.courseId))
-      .innerJoin(courseMembers, myCourse)
-      .where(
-        and(
-          eq(examWindows.userId, userId),
-          isNull(activities.deletedAt),
-          gt(examWindows.makeupStartsAt, at),
-          lt(examWindows.makeupStartsAt, until),
-        ),
+  const ownStmt = db
+    .select({ id: studyExams.id, title: studyExams.title, at: studyExams.examAt })
+    .from(studyExams)
+    .where(and(eq(studyExams.userId, userId), gt(studyExams.examAt, at), lt(studyExams.examAt, until)))
+    .orderBy(asc(studyExams.examAt));
+  const dueStmt = db
+    .select({ id: assignments.id, title: assignments.title, at: assignments.dueAt, course_title: courses.title })
+    .from(assignments)
+    .innerJoin(courses, eq(courses.id, assignments.courseId))
+    .innerJoin(courseMembers, myCourse)
+    .where(and(ne(assignments.status, 'draft'), isNull(assignments.deletedAt), gt(assignments.dueAt, at), lt(assignments.dueAt, until)));
+  const makeupStmt = db
+    .select({
+      id: activities.id,
+      kind: activities.kind,
+      title: activities.title,
+      at: examWindows.makeupStartsAt,
+      course_title: courses.title,
+    })
+    .from(examWindows)
+    .innerJoin(activities, and(eq(activities.id, examWindows.activityId), eq(activities.runNo, examWindows.runNo)))
+    .innerJoin(courses, eq(courses.id, activities.courseId))
+    .innerJoin(courseMembers, myCourse)
+    .where(
+      and(
+        eq(examWindows.userId, userId),
+        isNull(activities.deletedAt),
+        gt(examWindows.makeupStartsAt, at),
+        lt(examWindows.makeupStartsAt, until),
       ),
-  ] as const;
-  return read(statements, ([own, due, makeups]) => ({ own, due, makeups }));
+    );
+  if (!includeAssignments) {
+    return read([ownStmt, makeupStmt] as const, ([own, makeups]) => ({
+      own,
+      due: [] as { id: string; title: string; at: number | null; course_title: string }[],
+      makeups,
+    }));
+  }
+  return read([ownStmt, dueStmt, makeupStmt] as const, ([own, due, makeups]) => ({ own, due, makeups }));
 }
 
 type Upcoming = ReturnType<ReturnType<typeof upcomingRead>['of']>;
@@ -125,7 +130,7 @@ async function build(env: Env, userId: string, locale: UiLocale, { upcoming, per
  */
 export function nearestExamRead(db: Database, userId: string) {
   const at = now();
-  const found = upcomingRead(db, userId, at);
+  const found = upcomingRead(db, userId, at, false);
   return {
     statements: found.statements,
     of: (rows: readonly unknown[]) => async (locale: UiLocale) => {

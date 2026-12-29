@@ -121,7 +121,7 @@ export const systemRoutes = new Hono<AppEnv>()
         check(() => pingD1(c.env)),
         check(() => c.env.UNICOU_KV.get('health:probe')),
         missingMigrations(c.env).catch(() => null),
-        pingUniauth(c.env),
+        detail ? pingUniauth(c.env) : Promise.resolve<'ok' | 'fail' | 'off'>('off'),
       ]);
       const migrations = missing === null ? 'fail' : missing.length === 0 ? 'ok' : 'missing';
       return { d1, kv, migrations, missing: missing ?? [], uniauth, ok: d1 === 'ok' && kv === 'ok' && migrations === 'ok' };

@@ -66,9 +66,8 @@ export async function ask(env: Env, userId: string): Promise<AskResult> {
   }
 }
 
-/** [startedAt] (ms) stands in for the last check of a session that was never checked. */
-export async function checkUniauthSession(env: Env, userId: string, stamp: SessionStamp, startedAt: number): Promise<SessionVerdict> {
-  const check = await ask(env, userId);
+/** Evaluate a fetched UniAuth session check against the stored session stamp. */
+export function verdictOf(env: Env, check: AskResult, stamp: SessionStamp, startedAt: number): SessionVerdict {
   if (check === 'refused') return { kind: 'stale', reason: 'uniauth_refused' };
   if (check === 'unreachable') {
     const since = stamp.authCheckedAt ?? startedAt;
@@ -86,4 +85,9 @@ export async function checkUniauthSession(env: Env, userId: string, stamp: Sessi
     return { kind: 'revoke', reason: 'credentials_changed' };
   }
   return { kind: 'ok', stamp: { authTokenVersion: check.tokenVersion, authCheckedAt: now() }, check };
+}
+
+/** [startedAt] (ms) stands in for the last check of a session that was never checked. */
+export async function checkUniauthSession(env: Env, userId: string, stamp: SessionStamp, startedAt: number): Promise<SessionVerdict> {
+  return verdictOf(env, await ask(env, userId), stamp, startedAt);
 }

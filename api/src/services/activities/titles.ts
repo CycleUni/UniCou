@@ -3,6 +3,7 @@
  * is part of the paper, and titles show in lists, on Home and on the live page before anybody may read the questions.
  * New exams therefore need a title; older ones keep theirs in the database, and students are shown a neutral one.
  */
+import { sql } from 'drizzle-orm';
 import type { Database } from '../../db';
 import { activityItems } from '../../db';
 import { maskPlaceholders } from '../../durable-objects/live/policies/numeric';
@@ -70,7 +71,10 @@ export async function withStudentTitles<T extends TitledRow>(db: Database, rows:
 
 type TitledRow = { id: string; kind: string; title: string; title_kind?: string | null; title_arg?: string | null };
 /** What {@link studentTitles} needs of the questions of the exams among its rows. */
-export const promptCols = { activity_id: activityItems.activityId, prompt: activityItems.prompt };
+export const promptCols = {
+  activity_id: activityItems.activityId,
+  prompt: sql<string>`LEFT(btrim(${activityItems.prompt}), 120)`,
+};
 
 /** The rows with the titles a student may see; `items`: the questions of the exams among them. */
 export function studentTitles<T extends TitledRow>(

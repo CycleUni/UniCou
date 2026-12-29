@@ -105,12 +105,15 @@ export async function teacherApplicationState(env: Env, userId: string, role: Gl
   return (await runRead(db, teacherApplicationRead(db, userId)))(role);
 }
 
-async function pendingIdOf(db: Database, userId: string): Promise<string | null> {
-  const [row] = await db
+const pendingIdStmt = (db: Database, userId: string) =>
+  db
     .select({ id: teacherApplications.id })
     .from(teacherApplications)
     .where(and(eq(teacherApplications.userId, userId), eq(teacherApplications.status, 'pending')))
     .limit(1);
+
+async function pendingIdOf(db: Database, userId: string): Promise<string | null> {
+  const [row] = await pendingIdStmt(db, userId);
   return row?.id ?? null;
 }
 
@@ -163,8 +166,8 @@ export async function approvedBySchoolSignIn(env: Env, userId: string): Promise<
 /** Pending application ids of both accounts, read before a merge (services/accounts/linking.ts). */
 export async function pendingIdsForMerge(env: Env, me: string, other: string) {
   const db = createDb(env.UNICOU_DB);
-  const [mine, theirs] = await Promise.all([pendingIdOf(db, me), pendingIdOf(db, other)]);
-  return { mine, theirs };
+  const [[mineRow], [theirsRow]] = await runBatch(db, [pendingIdStmt(db, me), pendingIdStmt(db, other)]);
+  return { mine: mineRow?.id ?? null, theirs: theirsRow?.id ?? null };
 }
 
 // ── the applicant ───────────────────────────────────────

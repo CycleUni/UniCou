@@ -22,6 +22,32 @@ import { approvedBySchoolSignIn } from './teacherApplications';
 import { unwrapAuth } from './uniauth';
 import { findUserById, type UserRow } from './users';
 
+/** Well-known consumer mail providers that never belong to a school domain. */
+const CONSUMER_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'msn.com',
+  'yahoo.com',
+  'yahoo.com.tw',
+  'yahoo.com.hk',
+  'proton.me',
+  'protonmail.com',
+  'qq.com',
+  '163.com',
+  '126.com',
+]);
+
+function domainOfEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  return at === -1 ? '' : email.slice(at + 1).toLowerCase();
+}
+
 /**
  * Fill in the account's school if it has none. Never for admins: a school admin's school is what they administer. True
  * when the account may have changed.
@@ -102,6 +128,8 @@ export async function applySchoolIdentity(env: Env, user: UserRow, ctx: UniAuthE
       changed = await fromSchoolSignIn(env, user, ctx.schoolId, ctx.schoolClaims ?? {});
     } else {
       if (user.school_id !== null || user.role === 'admin') return user;
+      const domain = domainOfEmail(user.email);
+      if (domain === '' || CONSUMER_DOMAINS.has(domain)) return user;
       const match = unwrapAuth(
         await callAuth(() => env.UNICOU_AUTH.matchSchoolByEmail({ email: user.email }), {
           name: 'matchSchoolByEmail',

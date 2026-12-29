@@ -9,7 +9,7 @@
  */
 import { countedAnswer, inClosedActivities, keyShown } from '../stats/scope';
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, type Database } from '../../db';
+import { activities, activityItems, courseMembers, courses, createDb, itemOptions, responses, runBatch, type Database } from '../../db';
 import { read, readTogether, type Read } from '../../db/read';
 import { reviewStates } from '../../db/review';
 import type { Env } from '../../env';
@@ -20,7 +20,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonArrayHas } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { tagsOf } from '../activities/activities';
-import { withStudentTitles } from '../activities/titles';
+import { promptCols, studentTitles } from '../activities/titles';
 import { countedResponse } from '../roster/counted';
 import { tagKey } from '../stats/itemAnalysis';
 import { orderSession } from './interleave';
@@ -145,23 +145,24 @@ const optionsStmt = (db: Database, itemIds: readonly string[]) =>
     .where(inList(itemOptions.itemId, itemIds))
     .orderBy(asc(itemOptions.sort), asc(itemOptions.id));
 
-async function optionsOf(env: Env, itemIds: readonly string[]) {
-  const rows = itemIds.length === 0 ? [] : await optionsStmt(createDb(env.UNICOU_DB), itemIds);
-  const out = new Map<string, typeof rows>();
-  for (const r of rows) out.set(r.item_id, [...(out.get(r.item_id) ?? []), r]);
-  return out;
-}
-
 /** The questions to show, with their options; a question without a key cannot be checked and is left out. */
 async function present(env: Env, entries: readonly ReviewEntry[]) {
-  const options = await optionsOf(
-    env,
-    entries.map((e) => e.item_id),
-  );
-  const named = await withStudentTitles(createDb(env.UNICOU_DB), [
-    ...new Map(entries.map((e) => [e.activity_id, { id: e.activity_id, kind: e.kind, title: e.title }])).values(),
-  ]);
-  const titles = new Map(named.map((a) => [a.id, a.title]));
+  const db = createDb(env.UNICOU_DB);
+  const itemIds = entries.map((e) => e.item_id);
+  const acts = [...new Map(entries.map((e) => [e.activity_id, { id: e.activity_id, kind: e.kind, title: e.title }])).values()];
+  const examIds = acts.filter((a) => a.kind === 'exam').map((a) => a.id);
+  const [optRows, promptRows] =
+    itemIds.length === 0
+      ? [[], []]
+      : examIds.length > 0
+        ? await runBatch(db, [
+            optionsStmt(db, itemIds),
+            db.select(promptCols).from(activityItems).where(inList(activityItems.activityId, examIds)),
+          ])
+        : [await optionsStmt(db, itemIds), []];
+  const options = new Map<string, typeof optRows>();
+  for (const r of optRows) options.set(r.item_id, [...(options.get(r.item_id) ?? []), r]);
+  const titles = new Map(studentTitles(acts, promptRows, 'zh-TW').map((a) => [a.id, a.title]));
   return entries.flatMap((e) => {
     const own = options.get(e.item_id) ?? [];
     if (!own.some((o) => o.correct)) return [];

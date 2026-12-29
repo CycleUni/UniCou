@@ -21,6 +21,7 @@
  */
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type Column, type SQL } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
+import { runInBackground, runInBackgroundWithDb } from '../../lib/background';
 import {
   activities,
   courseMembers,
@@ -630,29 +631,28 @@ export async function markAllNotificationsRead(env: Env, userId: string): Promis
  * the unread dot. Same home_live_until gate and best-effort contract as liveInserted: the mark already
  * landed, so a failed tell is logged, never thrown back at the caller.
  */
-async function liveNotificationRead(env: Env, userId: string, id: string | null): Promise<void> {
+function liveNotificationRead(env: Env, userId: string, id: string | null): Promise<void> {
+  const t = now();
+  let live: boolean | null = null;
   try {
-    const t = now();
-    let live: boolean | null = null;
-    try {
-      const auth = getContext<AppEnv>().var.auth;
-      if (auth?.userId === userId) live = (auth.homeLiveUntil ?? 0) > t;
-    } catch {
-      // Outside a Hono request context
-    }
-    if (live === null) {
-      const [row] = await createDb(env.UNICOU_DB)
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.id, userId), gt(users.homeLiveUntil, t)))
-        .limit(1);
-      live = row !== undefined;
-    }
-    if (!live) return;
-    await env.UNICOU_USER_LIVE.get(env.UNICOU_USER_LIVE.idFromName(userLiveName(userId))).notifyNotificationRead(id);
-  } catch (e) {
-    log('warn', { msg: 'notify.live_read_failed', err: e instanceof Error ? e.name : 'unknown' });
+    const auth = getContext<AppEnv>().var.auth;
+    if (auth?.userId === userId) live = (auth.homeLiveUntil ?? 0) > t;
+  } catch {
+    // Outside a Hono request context
   }
+  if (live === false) return Promise.resolve();
+  const notify = async () => {
+    await env.UNICOU_USER_LIVE.get(env.UNICOU_USER_LIVE.idFromName(userLiveName(userId))).notifyNotificationRead(id);
+  };
+  if (live === true) return runInBackground(notify, 'notify.live_read');
+  return runInBackgroundWithDb(async () => {
+    const [row] = await createDb(env.UNICOU_DB)
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), gt(users.homeLiveUntil, t)))
+      .limit(1);
+    if (row !== undefined) await notify();
+  }, 'notify.live_read');
 }
 
 export function notificationPrefsRead(db: Database, userId: string): Read<{ push_enabled: boolean }> {

@@ -16,6 +16,7 @@ import { createDb, mergeRefusals, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { inList } from '../../lib/sql';
 import { localeHere, type UniAuthResult, type UniAuthRpc, type UniAuthUser } from '../../lib/uniauth';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -255,11 +256,13 @@ export async function activateInvited(env: Env, ids: ReadonlySet<string>): Promi
   if (ids.size === 0) return;
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  for (const id of ids) {
+  const all = [...ids];
+  for (let i = 0; i < all.length; i += 500) {
+    const chunk = all.slice(i, i + 500);
     await db
       .update(users)
       .set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: t, updatedAt: t })
-      .where(and(eq(users.id, id), isNull(users.activatedAt)));
+      .where(and(inList(users.id, chunk), isNull(users.activatedAt)));
   }
 }
 

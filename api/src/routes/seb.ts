@@ -144,6 +144,7 @@ export const sebActivityRoutes = new Hono<AppEnv>()
   )
   .get('/:aid/seb/status', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');
+    const first = c.get('first');
     const { body, headers } = await status(
       c.env,
       c.req.valid('param').aid,
@@ -151,6 +152,9 @@ export const sebActivityRoutes = new Hono<AppEnv>()
       { url: c.req.url, header: (n) => c.req.header(n) },
       getCourse(c).courseId,
       getCourse(c).role !== 'student',
+      first?.path.resource === 'activities' && first.path.id === c.req.valid('param').aid
+        ? { settings: first.seb, exempt: first.sebExempt }
+        : undefined,
     );
     for (const [k, v] of Object.entries(headers)) c.header(k, v);
     return c.json(body);

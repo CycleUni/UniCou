@@ -5,7 +5,7 @@
  */
 import { Hono } from 'hono';
 import { contextStorage } from 'hono/context-storage';
-import { withDb } from './db';
+import { reuseDb } from './db';
 import type { AppEnv } from './env';
 import { defaultCacheControl } from './middleware/cacheControl';
 import { configGuard } from './middleware/config';
@@ -83,7 +83,7 @@ export function createApp(): Hono<AppEnv> {
     } catch {
       ctx = undefined;
     }
-    return withDb(ctx, next);
+    return reuseDb(ctx, next);
   });
   app.use('*', observe());
   app.use('*', secureHeaders());

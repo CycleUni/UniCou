@@ -5,7 +5,7 @@
  * anonymous activity with a handful of answers gives no breakdown.
  */
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { activities, classSessions, courseMembers, createDb, peerReviews, responses, type Database } from '../../db';
+import { activities, classSessions, courseMembers, createDb, peerReviews, responses, runBatch, type Database } from '../../db';
 import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -103,15 +103,15 @@ export async function classReport(
   { session, acts, students }: ReturnType<ReturnType<typeof classReportRead>['of']>,
 ) {
   if (session === undefined) throw new AppError('common.errNotFound');
+  const db = createDb(env.UNICOU_DB);
+  const actIds = acts.map((a) => a.id);
   const peerIds = acts.filter((a) => a.kind === 'peer').map((a) => a.id);
-  const [answers, reviewers] = await Promise.all([
-    answersOf(
-      env,
-      courseId,
-      acts.map((a) => a.id),
-    ),
-    peerIds.length > 0 ? reviewersOf(env, courseId, peerIds) : [],
-  ]);
+  const [answers, reviewers] =
+    actIds.length === 0
+      ? [[], []]
+      : peerIds.length > 0
+        ? await runBatch(db, [answersOf(env, courseId, actIds), reviewersOf(env, courseId, peerIds)])
+        : [await answersOf(env, courseId, actIds), []];
 
   const byActivity = new Map<string, typeof answers>();
   for (const r of [...answers, ...reviewers]) {
