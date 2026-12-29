@@ -25,6 +25,10 @@ const _fresh = 'fcm-token-bbbbbbbbbbbbbbbbbbbb';
 Finder _key(String k) => find.byKey(ValueKey(k));
 final _page = _key('welcome-page');
 
+/// The first step's title: the brand's word is drawn, so it is found by what is read out.
+Finder _title(String text) =>
+    find.descendant(of: _key('welcome-title'), matching: find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == text));
+
 /// A backend whose sign-ins answer with [status] and a [role] account; [sent] collects the teacher applications and
 /// [registered] the push tokens.
 class _Backend {
@@ -116,7 +120,7 @@ void main() {
     final c = await _signIn(tester, backend);
     expect(currentPath(c), '/home');
     expect(_page, findsOneWidget);
-    expect(find.text('歡迎使用 UniCou'), findsOneWidget);
+    expect(_title('歡迎使用 UniCou'), findsOneWidget);
     expect(_key('welcome-back'), findsNothing);
 
     // No push on this device: straight to the question.
@@ -203,17 +207,17 @@ void main() {
     expect(_key('welcome-notify-later'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('歡迎使用 UniCou'), findsOneWidget);
+    expect(_title('歡迎使用 UniCou'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(_page, findsOneWidget);
-    expect(find.text('歡迎使用 UniCou'), findsOneWidget);
+    expect(_title('歡迎使用 UniCou'), findsOneWidget);
 
     await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-back');
-    expect(find.text('歡迎使用 UniCou'), findsOneWidget);
+    expect(_title('歡迎使用 UniCou'), findsOneWidget);
   });
 
   testWidgets('no prompt until the button; turning on asks, registers and goes on', (tester) async {
@@ -229,7 +233,7 @@ void main() {
     expect(_key('welcome-role-student'), findsOneWidget);
     // Allowed now: back goes to the first step.
     await _tap(tester, 'welcome-back');
-    expect(find.text('歡迎使用 UniCou'), findsOneWidget);
+    expect(_title('歡迎使用 UniCou'), findsOneWidget);
   });
 
   testWidgets('refused at the prompt: on to the question all the same, and not asked again', (tester) async {
@@ -391,6 +395,8 @@ void main() {
     for (final (screen, size) in [
       ('a small phone', Size(320, 568)),
       ('a phone on its side', Size(844, 390)),
+      ('a tablet', Size(820, 1180)),
+      ('a tablet on its side', Size(1180, 820)),
       ('a desktop', Size(1440, 900)),
     ]) {
       testWidgets('${language.name}: every step fits $screen at twice the text size', (tester) async {
@@ -399,7 +405,7 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         final handle = tester.ensureSemantics();
         await _signIn(tester, _Backend(), push: _newPhone(), size: size, language: language);
-        expect(find.text(title), findsOneWidget);
+        expect(_title(title), findsOneWidget);
         await _tap(tester, 'welcome-next');
         await _tap(tester, 'welcome-notify-later');
         await _tap(tester, 'welcome-role-teacher');

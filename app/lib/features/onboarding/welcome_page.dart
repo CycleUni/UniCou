@@ -10,6 +10,7 @@ import '../../core/push/push_messaging.dart';
 import '../../core/push/push_service.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/brand/unicou_mark.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/fill_scrollable.dart';
@@ -239,7 +240,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       UButton(key: ValueKey(key), expand: true, busy: busy, onPressed: onPressed, label: Text(label));
 
   List<Widget> _about(AppLocalizations l10n) => [
-    _title(l10n.welcomeTitle),
+    Semantics(
+      header: true,
+      child: UniCouBrandText(l10n.welcomeTitle, key: const ValueKey('welcome-title'), style: Theme.of(context).textTheme.headlineSmall!),
+    ),
     const SizedBox(height: 8),
     Text(l10n.welcomeBody, style: Theme.of(context).textTheme.bodyLarge),
     const SizedBox(height: 24),

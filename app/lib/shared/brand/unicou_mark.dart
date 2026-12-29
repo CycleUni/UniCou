@@ -191,3 +191,41 @@ class UniCouLogo extends StatelessWidget {
     );
   }
 }
+
+/// [text] with every "UniCou" in it drawn as the brand's word, standing on the line and as high as its capitals. Read out as plain
+/// text; it grows with the text size setting.
+class UniCouBrandText extends StatelessWidget {
+  const UniCouBrandText(this.text, {super.key, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  static const _name = 'UniCou';
+
+  /// Height of the word against the font size.
+  static const capRatio = 0.78;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = (style.fontSize ?? 14) * capRatio;
+    const box = UniCouWordPainter.designSize;
+    final word = WidgetSpan(
+      alignment: PlaceholderAlignment.aboveBaseline,
+      baseline: TextBaseline.alphabetic,
+      child: CustomPaint(
+        key: const ValueKey('unicou-word'),
+        size: Size(height * box.width / box.height, height),
+        painter: UniCouWordPainter(color: style.color ?? context.appColors.ink),
+      ),
+    );
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final (i, part) in text.split(_name).indexed) ...[if (i > 0) word, if (part.isNotEmpty) TextSpan(text: part)],
+        ],
+      ),
+      style: style,
+      semanticsLabel: text,
+    );
+  }
+}
