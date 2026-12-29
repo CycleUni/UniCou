@@ -26,7 +26,8 @@ export const settleTeachersOf = (cid: string): SQL => sql`DELETE FROM self_teach
 
 /**
  * For a merge of `other` into `me`, before either role changes. If one of the two is a confirmed teacher, so is the person. If `me` becomes a
- * teacher only through `other`, the row moves, without its notice, which went to an inbox that goes.
+ * teacher only through `other`, the row moves, without its notice, which went to an inbox that goes. Not onto a global TA: an admin made them
+ * that, and going back to student would take it away.
  */
 export const mergeSelfTeachers = (me: string, other: string): SQL[] => [
   sql`DELETE FROM self_teachers WHERE user_id IN (${me}, ${other}) AND EXISTS (
@@ -34,7 +35,7 @@ export const mergeSelfTeachers = (me: string, other: string): SQL[] => [
            AND NOT EXISTS (SELECT 1 FROM self_teachers s WHERE s.user_id = u.id))`,
   sql`INSERT INTO self_teachers (user_id, since)
       SELECT m.id, s.since FROM self_teachers s JOIN users o ON o.id = s.user_id AND o.role = 'teacher'
-        JOIN users m ON m.id = ${me} AND m.role IN ('student', 'ta')
+        JOIN users m ON m.id = ${me} AND m.role = 'student'
        WHERE s.user_id = ${other}
       ON CONFLICT (user_id) DO UPDATE SET since = excluded.since, notified_at = NULL`,
   sql`DELETE FROM self_teachers WHERE user_id = ${other}`,

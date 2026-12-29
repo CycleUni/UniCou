@@ -624,8 +624,11 @@ describe('self-made teachers who are not proven yet (SDD §22.108)', () => {
     };
 
     it('a teacher only through the other, self-made account: the time moves along, the notice does not', async () => {
-      for (const r of ['student', 'ta'] as const)
-        expect(await kept(await createUser({ role: r }), await selfMade())).toEqual(['teacher', { since: 1000, notified_at: null }]);
+      expect(await kept(await createUser(), await selfMade())).toEqual(['teacher', { since: 1000, notified_at: null }]);
+    });
+
+    it('a global TA has nothing to prove: going back to student would take what an admin gave', async () => {
+      expect(await kept(await createUser({ role: 'ta' }), await selfMade())).toEqual(['teacher', null]);
     });
 
     it('a confirmed teacher on either side leaves nothing to prove', async () => {

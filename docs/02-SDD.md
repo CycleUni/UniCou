@@ -427,7 +427,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 |---|---|---|
 | `student` | Google／Apple 登入建立，或教師匯入／加入後以 Google／Apple 認領邀請（T-ROS-02，6.7） | 學生端功能 |
 | `ta` | 教師以 email 邀請不存在的帳號時建立（T-AUTH-02，D-11：email 登入，不造 `ta_` 帳號） | 不可開課、不可使用學生端；只能在被指派的課程擔任 `ta` |
-| `teacher` | 學生提出教師申請（首次登入勾「我是教師」或在設定中申請）並經該校 school admin／平台 admin 核准；或可信來源直接成為教師：學校帳號登入帶教師身分、校方選課名單列為授課教師、admin 改角色（T-AUTH-01，A-07，22.33） | 可開課；可在他人課程擔任 `ta`；可用加課碼以學生身分加入他人課程 |
+| `teacher` | 學生提出教師申請（首次登入的歡迎頁選「我是教師」或在設定中申請）並經該校 school admin／平台 admin 核准；或可信來源直接成為教師：學校帳號登入帶教師身分、校方選課名單列為授課教師、admin 改角色（T-AUTH-01，A-07，22.33） | 可開課；可在他人課程擔任 `ta`；可用加課碼以學生身分加入他人課程 |
 | `admin` | 只能由 seed／既有 admin 授予 | 平台維運：審核教師申請、停權、查稽核；**不自動擁有課程權限**；可用加課碼以學生身分加入課程，在該課只有學生權限 |
 
 **課程內角色**（`course_members.course_role`）：`owner`、`ta`、`student`。
@@ -2646,7 +2646,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | A-03 | DO 寫入策略 | **已決定** | 開放期間作答與簽到只存 DO SQLite（回應前已耐久，無週期性批次）；結束後 `closing → flushing → closed`，分批冪等轉存 D1、驗證筆數與 rev 總和才標 `closed`；`flush_failed` 退避重試；cron sweeper 補推 | 10.3、11.1、11.2 |
 | A-05 | Web 部署 | **已決定** | 一個 Worker 服務整個站（同 UniBooks）：Flutter Web 與管理後台是 Static Assets，只有 `/api/*` 執行 Worker（`run_worker_first`）；兩個階段都同源 | 4.1、4.2、16.1、18 |
 | A-06 | 寄信服務 | **已決定** | **2026-12 暫停**：目前不寄任何 Email，寄信程式與設定已移除（原設計：外部交易信 API 經 `EMAIL_QUEUE`，預設 Mailjet） | 14.1 |
-| A-07 | 教師帳號開通 | **已決定（2026-12-09 恢復審核）** | 只有「自行申請」要審核：首次登入勾「我是教師」或學生在設定中申請 → `teacher_applications` 待審，帳號仍是完整的學生；所選學校的 school admin（未選學校者由平台 admin）核准後 `role=teacher`，退回附理由、可修改後再申請、可撤回。可信來源直接成為教師並關閉待審申請：學校帳號登入帶教師身分、校方選課名單、admin 改角色。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可）。（2026-11-26 曾改為免審核，見 22.33） | T-AUTH-01、S-AUTH-04、C-AUTH-10 |
+| A-07 | 教師帳號開通 | **已決定（2026-12-09 恢復審核）** | 只有「自行申請」要審核：首次登入的歡迎頁選「我是教師」或學生在設定中申請 → `teacher_applications` 待審，帳號仍是完整的學生；所選學校的 school admin（未選學校者由平台 admin）核准後 `role=teacher`，退回附理由、可修改後再申請、可撤回。可信來源直接成為教師並關閉待審申請：學校帳號登入帶教師身分、校方選課名單、admin 改角色。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可）。（2026-11-26 曾改為免審核，見 22.33） | T-AUTH-01、S-AUTH-04、C-AUTH-10 |
 | A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、Admin `/admin/*`、App 其餘 `/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
 | A-20 | W 階段 Web 認證模式 | 已決定 | 一律 cookie；`WEB_AUTH_MODE=bearer` 後備模式已移除（App 與 API 同源，沒有 cross-site 的部署） | 6.8.3、R-18 |
 | A-21 | App 掛載位置 | **已決定** | 根模式：App 在網域根 `/`，管理後台 `/admin/`，API `/api/*`（同一個 Worker） | 16.1；route 模式保留於 `tool/build_web.sh` |
@@ -3968,7 +3968,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 App：
 
 1. 帳號模型（`SignedIn.teacherApplication`，`core/auth/teacher_application.dart`）讀 `GET /me` 的 `teacher_application`，缺欄位視為 `none`；`NotifyPrefs.teacherApplication` 對應 `notify_prefs.teacher_application`，帳號 › 推播通知的「教師申請結果」開關只對學生顯示。
-2. 首次登入：登入回應為 201（新帳號）、角色是 student 且從未申請時，`SessionService` 在條款同意之後標記 `welcome`，首頁開啟時跳出一次「歡迎使用 UniCou」對話框，勾「我是教師」顯示申請表（只有學校下拉＋「不在清單中」→ `null`），可略過。網頁版學校帳號登入走 callback 設 cookie、不經過登入回應，不會詢問（之後在設定申請；學校帳號帶教師身分者本來就直接是教師）。
+2. 首次登入：登入回應為 201（新帳號）、角色是 student 且從未申請時，`SessionService` 在條款同意之後標記 `welcome`，首頁開啟時顯示一次歡迎頁（22.109），選「我是教師」並確認兩次後送出申請，可選學生略過。網頁版學校帳號登入走 callback 設 cookie、不經過登入回應，不會詢問（之後在設定申請；學校帳號帶教師身分者本來就直接是教師）。
 3. 帳號 › 個人資料的「申請教師帳號」（`features/auth/teacher_application.dart`）：`none`／撤回後顯示申請入口；`pending` 顯示送出時間、學校與「撤回申請」（確認後 `DELETE`）；`rejected` 顯示退回理由與審核時間、「修改後重新申請」（表單預填上一筆）；teacher 不顯示。首頁與帳號選單在 `pending`／`rejected` 顯示提示卡，點擊開個人資料。
 4. 推播 `type: teacher_application` 的 `route: /me` 可開啟（`pushRoute` 接受 `/me` 與 `/me/<section>`）；收到（前景）或點開時重新讀 `GET /me`；App 回前景時若有待審申請也重新讀。角色改變時重新讀課程列表與首頁，核准後立即出現「建立課程」。
 5. 錯誤碼訊息使用既有 ARB（`err_users_errAlreadyTeacher` 等）；新字串中英雙語；窄螢幕與寬螢幕（帳號頁左右兩欄）皆可用。
@@ -6376,7 +6376,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - 還是某門課的助教時（課程未刪除）不通知也不改，但不算有課程。
 - 改回學生只改 `role`：資料都在、不登出，手上的範例課程仍可開啟與刪除。本人會收到通知，可以再次啟用，重新計算 30 天。
 
-**資料**：`self_teachers`（8.3）。有一列表示「自行啟用、尚未證實」，證實就刪列，沒有列的教師不會被檢查。不放在 `users`，因為名單匯入依欄位位置新增 `users`。0036 以「最近一筆申請是 `approved`、`closed_via = 'self'` 的教師」填入。
+**資料**：`self_teachers`（8.3）。有一列表示「自行啟用、尚未證實」，證實就刪列，沒有列的教師不會被檢查。不放在 `users`，因為名單匯入依欄位位置新增 `users`。0036 以「最近一筆申請是 `approved`、`closed_via = 'self'` 的教師」填入，並排除之後已被確認的人：學校登入帶非學生身分（且未被管理員取消教師資格）、管理員曾把角色設為教師、地址符合學校教職員信箱規則。有疑問時不建立列，那個人就維持教師。套用 0036 到新版 Worker 上線之間由舊版處理的確認不會刪列，兩步應緊接著做（`npm run deploy` 即如此）。
 
 **刪除那一列的地方**
 
@@ -6389,7 +6389,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 | 課程實體刪除（`jobs/purgeCourses.ts`） | 刪除前先確認授課教師；課程可能在每日工作看到之前就建立又刪除 |
 | 刪除帳號 | 一併刪除 |
 
-**帳號合併**：任一方是已證實的教師，合併後就沒有列；保留的帳號只因另一方自行啟用才成為教師時，列移過來（保留 `since`；通知清空，因為通知在被併入帳號的收件匣）；兩方都是自行啟用時，保留自己的列。
+**帳號合併**：任一方是已證實的教師，合併後就沒有列；保留的學生帳號只因另一方自行啟用才成為教師時，列移過來（保留 `since`；通知清空，因為通知在被併入帳號的收件匣）；保留的帳號原本是全域 `ta` 時不移，改回學生會連助教資格一起失去；兩方都是自行啟用時，保留自己的列。
 
 **每日工作**（`jobs/selfTeacherExpiry.ts`，台北 07:00，分批，重複執行不會重複通知）。依序：
 
