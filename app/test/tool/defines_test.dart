@@ -1,4 +1,6 @@
 // tool/defines.dart: dart-defines come from api/wrangler.jsonc vars (+ .dev.vars locally), like UniBooks.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/defines.dart';
@@ -52,6 +54,13 @@ void main() {
       'FCM_WEB_SENDER_ID': '',
       'FCM_WEB_VAPID_KEY': '',
     });
+  });
+
+  // LegalDocument.url recognises these two addresses and opens them in the help centre's embed mode.
+  test('the deployed legal documents are the help centre\'s own terms and privacy pages', () {
+    final vars = parseJsonc(File('../api/wrangler.jsonc').readAsStringSync())['vars'] as Map<String, dynamic>;
+    expect(vars['TERMS_URL'], '${vars['ABOUT_BASE']}/terms');
+    expect(vars['PRIVACY_URL'], '${vars['ABOUT_BASE']}/privacy');
   });
 
   test('Google sign-in and web analytics ids come from the same vars', () {
