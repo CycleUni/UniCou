@@ -114,7 +114,14 @@ export const refreshTokens = pgTable(
     /** Migration 0001_init.sql: an exam-only family (Safe Exam Browser sign-in, docs/05-seb-api.md §4.2) for this activity. */
     examActivityId: text('exam_activity_id'),
   },
-  (t) => [index('ix_rt_family').on(t.familyId), index('ix_rt_user').on(t.userId, t.revokedAt), index('ix_rt_expiry').on(t.expiresAt)],
+  (t) => [
+    index('ix_rt_family').on(t.familyId),
+    index('ix_rt_user').on(t.userId, t.revokedAt),
+    index('ix_rt_expiry').on(t.expiresAt),
+    index('ix_rt_exam_active')
+      .on(t.userId, t.examActivityId)
+      .where(sql`${t.examActivityId} IS NOT NULL AND ${t.revokedAt} IS NULL`),
+  ],
 );
 
 export const oneTimeTokens = pgTable(
@@ -288,7 +295,7 @@ export const groupMembers = pgTable(
       .notNull()
       .references(() => courses.id),
   },
-  (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index('ix_gm_user').on(t.userId)],
 );
 
 export const folders = pgTable('folders', {
@@ -676,6 +683,9 @@ export const contentReports = pgTable(
     uniqueIndex('ux_content_reports_once').on(t.reporterId, t.kind, t.targetId),
     index('ix_content_reports_course').on(t.courseId, t.status, t.createdAt),
     index('ix_content_reports_status').on(t.status, t.createdAt),
+    index('ix_cr_owner')
+      .on(t.ownerId)
+      .where(sql`${t.ownerId} IS NOT NULL`),
   ],
 );
 
@@ -814,58 +824,70 @@ export const attendanceRecords = pgTable(
 // ── Questions and answers (0003)────────────────────────────────────
 export const ACTIVITY_STATUSES = ['draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed'] as const;
 
-export const activities = pgTable('activities', {
-  id: text('id').primaryKey(),
-  courseId: text('course_id')
-    .notNull()
-    .references(() => courses.id),
-  folderId: text('folder_id').references(() => folders.id),
-  kind: text('kind', { enum: ['question', 'quick', 'set', 'exam', 'peer'] }).notNull(),
-  title: text('title').notNull(),
-  status: text('status', { enum: ACTIVITY_STATUSES }).notNull(),
-  answerMode: text('answer_mode', { enum: ['individual', 'group'] })
-    .notNull()
-    .default('individual'),
-  anonymous: integer('anonymous', { mode: 'boolean' }).notNull().default(false),
-  allowRevise: integer('allow_revise', { mode: 'boolean' }).notNull().default(false),
-  revealed: integer('revealed', { mode: 'boolean' }).notNull().default(false),
-  showNames: integer('show_names', { mode: 'boolean' }).notNull().default(false),
-  durationSec: integer('duration_sec'),
-  scheduledOpenAt: integer('scheduled_open_at'),
-  scheduledCloseAt: integer('scheduled_close_at'),
-  openedAt: integer('opened_at'),
-  endsAt: integer('ends_at'),
-  closedAt: integer('closed_at'),
-  hardCloseAt: integer('hard_close_at'),
-  closeReason: text('close_reason', { enum: ['manual', 'timer', 'hard_cap', 'session_end', 'course_deleted'] }),
-  statusChangedAt: integer('status_changed_at').notNull(),
-  flushedAt: integer('flushed_at'),
-  responseCount: integer('response_count'),
-  submissionCount: integer('submission_count'),
-  classSessionId: text('class_session_id').references(() => classSessions.id),
-  runNo: integer('run_no').notNull().default(1),
-  settingsJson: text('settings_json'),
-  rev: integer('rev').notNull().default(0),
-  createdBy: text('created_by')
-    .notNull()
-    .references(() => users.id),
-  ...timestamps,
-  /** Public play (0002): answer by code / QR without signing in; off by default. */
-  publicEnabled: integer('public_enabled', { mode: 'boolean' }).notNull().default(false),
-  publicCode: text('public_code'),
-  /** 0004: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
-  tagsJson: text('tags_json'),
-  /** (SDD §22.32): the class period ended; the exam may stay open for students with an extension. */
-  generalEndedAt: integer('general_ended_at'),
-  /** first reveal of this run (kept on un-reveal, cleared by reset): no new or longer windows afterwards. */
-  firstRevealedAt: integer('first_revealed_at'),
-  /** restricted make-up reopen in progress — JSON {user_ids}: whose rows the DO holds. NULL otherwise. */
-  makeupBaseJson: text('makeup_base_json'),
-  /** System default title marker (migration 0012): 'untitled' | 'untitled_peer' | 'quick'; NULL = a chosen title, shown as stored. Last, as ALTER TABLE puts it. */
-  titleKind: text('title_kind', { enum: ['untitled', 'untitled_peer', 'quick'] }),
-  /** The HH:MM stamp of a 'quick' default title (migration 0012); NULL otherwise. */
-  titleArg: text('title_arg'),
-});
+export const activities = pgTable(
+  'activities',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    folderId: text('folder_id').references(() => folders.id),
+    kind: text('kind', { enum: ['question', 'quick', 'set', 'exam', 'peer'] }).notNull(),
+    title: text('title').notNull(),
+    status: text('status', { enum: ACTIVITY_STATUSES }).notNull(),
+    answerMode: text('answer_mode', { enum: ['individual', 'group'] })
+      .notNull()
+      .default('individual'),
+    anonymous: integer('anonymous', { mode: 'boolean' }).notNull().default(false),
+    allowRevise: integer('allow_revise', { mode: 'boolean' }).notNull().default(false),
+    revealed: integer('revealed', { mode: 'boolean' }).notNull().default(false),
+    showNames: integer('show_names', { mode: 'boolean' }).notNull().default(false),
+    durationSec: integer('duration_sec'),
+    scheduledOpenAt: integer('scheduled_open_at'),
+    scheduledCloseAt: integer('scheduled_close_at'),
+    openedAt: integer('opened_at'),
+    endsAt: integer('ends_at'),
+    closedAt: integer('closed_at'),
+    hardCloseAt: integer('hard_close_at'),
+    closeReason: text('close_reason', { enum: ['manual', 'timer', 'hard_cap', 'session_end', 'course_deleted'] }),
+    statusChangedAt: integer('status_changed_at').notNull(),
+    flushedAt: integer('flushed_at'),
+    responseCount: integer('response_count'),
+    submissionCount: integer('submission_count'),
+    classSessionId: text('class_session_id').references(() => classSessions.id),
+    runNo: integer('run_no').notNull().default(1),
+    settingsJson: text('settings_json'),
+    rev: integer('rev').notNull().default(0),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    ...timestamps,
+    /** Public play (0002): answer by code / QR without signing in; off by default. */
+    publicEnabled: integer('public_enabled', { mode: 'boolean' }).notNull().default(false),
+    publicCode: text('public_code'),
+    /** 0004: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
+    tagsJson: text('tags_json'),
+    /** (SDD §22.32): the class period ended; the exam may stay open for students with an extension. */
+    generalEndedAt: integer('general_ended_at'),
+    /** first reveal of this run (kept on un-reveal, cleared by reset): no new or longer windows afterwards. */
+    firstRevealedAt: integer('first_revealed_at'),
+    /** restricted make-up reopen in progress — JSON {user_ids}: whose rows the DO holds. NULL otherwise. */
+    makeupBaseJson: text('makeup_base_json'),
+    /** System default title marker (migration 0012): 'untitled' | 'untitled_peer' | 'quick'; NULL = a chosen title, shown as stored. Last, as ALTER TABLE puts it. */
+    titleKind: text('title_kind', { enum: ['untitled', 'untitled_peer', 'quick'] }),
+    /** The HH:MM stamp of a 'quick' default title (migration 0012); NULL otherwise. */
+    titleArg: text('title_arg'),
+  },
+  (t) => [
+    index('ix_act_course_created')
+      .on(t.courseId, t.createdAt.desc(), t.id.desc())
+      .where(sql`${t.deletedAt} IS NULL`),
+    index('ix_act_class_session')
+      .on(t.classSessionId)
+      .where(sql`${t.classSessionId} IS NOT NULL`),
+    index('ix_act_created_by').on(t.createdBy),
+  ],
+);
 
 /** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
 export const guests = pgTable(
@@ -938,24 +960,32 @@ export const activityGroupSnapshots = pgTable(
   (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_ags_group').on(t.activityId, t.runNo, t.groupId)],
 );
 
-export const submissions = pgTable('submissions', {
-  id: text('id').primaryKey(),
-  activityId: text('activity_id').notNull(),
-  runNo: integer('run_no').notNull(),
-  respondentKey: text('respondent_key').notNull(),
-  userId: text('user_id').notNull(),
-  groupId: text('group_id'),
-  status: text('status', { enum: ['in_progress', 'submitted', 'graded'] }).notNull(),
-  startedAt: integer('started_at'),
-  submittedAt: integer('submitted_at'),
-  autoScore: real('auto_score'),
-  manualScore: real('manual_score'),
-  totalScore: real('total_score'),
-  orderSeed: integer('order_seed'),
-  rev: integer('rev').notNull().default(1),
-  /** (T-EXAM-13): the paper's item ids (fixed + drawn, original order); written once, never overwritten. */
-  assignedJson: text('assigned_json'),
-});
+export const submissions = pgTable(
+  'submissions',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    respondentKey: text('respondent_key').notNull(),
+    userId: text('user_id').notNull(),
+    groupId: text('group_id'),
+    status: text('status', { enum: ['in_progress', 'submitted', 'graded'] }).notNull(),
+    startedAt: integer('started_at'),
+    submittedAt: integer('submitted_at'),
+    autoScore: real('auto_score'),
+    manualScore: real('manual_score'),
+    totalScore: real('total_score'),
+    orderSeed: integer('order_seed'),
+    rev: integer('rev').notNull().default(1),
+    /** (T-EXAM-13): the paper's item ids (fixed + drawn, original order); written once, never overwritten. */
+    assignedJson: text('assigned_json'),
+  },
+  (t) => [
+    index('ix_sub_in_progress')
+      .on(t.userId, t.activityId)
+      .where(sql`${t.status} = 'in_progress'`),
+  ],
+);
 
 /** (T-EXAM-13): drawn items per student, rebuilt from submissions.assigned_json at verify (index only). */
 export const examItemAssignments = pgTable(
@@ -1130,6 +1160,9 @@ export const files = pgTable(
     index('ix_files_set_media_committed')
       .on(t.committedAt)
       .where(sql`${t.purpose} = 'set_media' AND ${t.status} = 'committed'`),
+    index('ix_files_orphan_committed')
+      .on(t.committedAt)
+      .where(sql`${t.status} = 'committed' AND ${t.purpose} IN ('assignment_submission', 'assignment_brief', 'announcement')`),
   ],
 );
 
@@ -1141,7 +1174,7 @@ export const attachments = pgTable(
     fileId: text('file_id').notNull(),
     sort: integer('sort').notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.ownerType, t.ownerId, t.fileId] })],
+  (t) => [primaryKey({ columns: [t.ownerType, t.ownerId, t.fileId] }), index('ix_att_file').on(t.fileId)],
 );
 
 export const assignments = pgTable('assignments', {
@@ -1274,6 +1307,7 @@ export const learningAlerts = pgTable(
     uniqueIndex('ux_la_course_user_rule').on(t.courseId, t.userId, t.rule),
     index('ix_la_course_status').on(t.courseId, t.status, t.triggeredAt),
     index('ix_la_triggered').on(t.triggeredAt),
+    index('ix_la_user').on(t.userId),
   ],
 );
 
@@ -1326,7 +1360,7 @@ export const discussionTopics = pgTable(
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
   },
-  (t) => [index('ix_dt_course').on(t.courseId, t.createdAt)],
+  (t) => [index('ix_dt_course').on(t.courseId, t.createdAt), index('ix_dt_author').on(t.authorId)],
 );
 
 export const discussionReplies = pgTable(
@@ -1339,7 +1373,7 @@ export const discussionReplies = pgTable(
     createdAt: integer('created_at').notNull(),
     deletedAt: integer('deleted_at'),
   },
-  (t) => [index('ix_dr_topic').on(t.topicId, t.createdAt)],
+  (t) => [index('ix_dr_topic').on(t.topicId, t.createdAt), index('ix_dr_author').on(t.authorId)],
 );
 
 export const courseMessages = pgTable(
@@ -1352,7 +1386,11 @@ export const courseMessages = pgTable(
     body: text('body').notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('ix_cm_thread').on(t.courseId, t.studentId, t.createdAt)],
+  (t) => [
+    index('ix_cm_thread').on(t.courseId, t.studentId, t.createdAt),
+    index('ix_cm_student').on(t.studentId),
+    index('ix_cm_sender').on(t.senderId),
+  ],
 );
 
 /** Exam proctoring log (T-EXAM-09, S-EXAM-03; D-07; SDD §22.28, migration 0005; os / browser 0007, §22.30). */
@@ -1386,6 +1424,7 @@ export const examMonitorEvents = pgTable(
   (t) => [
     uniqueIndex('ux_eme_client').on(t.activityId, t.runNo, t.userId, t.clientId),
     index('ix_eme_activity').on(t.activityId, t.runNo, t.receivedAt),
+    index('ix_eme_user').on(t.userId),
   ],
 );
 
@@ -1427,7 +1466,11 @@ export const examMonitorSignals = pgTable(
     internal: integer('internal'),
     afterSubmit: integer('after_submit'),
   },
-  (t) => [uniqueIndex('ux_ems_client').on(t.activityId, t.runNo, t.userId, t.clientId)],
+  (t) => [
+    uniqueIndex('ux_ems_client').on(t.activityId, t.runNo, t.userId, t.clientId),
+    index('ix_ems_activity_received').on(t.activityId, t.runNo, t.receivedAt.desc(), t.id.desc()),
+    index('ix_ems_user').on(t.userId),
+  ],
 );
 
 /** Whether a student's monitoring data is complete (SDD §22.28, services/exams/monitorData.ts); one row per run. */

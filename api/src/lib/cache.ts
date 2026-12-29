@@ -12,9 +12,10 @@
  *    join_code); strip them before cached() and read them live for the viewers allowed to see them.
  */
 import { inArray, sql } from 'drizzle-orm';
+import { getContext } from 'hono/context-storage';
 import { cacheVersions, createDb, type Database } from '../db';
 import { read, runRead, type Read } from '../db/read';
-import type { Env } from '../env';
+import type { AppEnv, Env } from '../env';
 import { INTERNAL_CACHE_ORIGIN } from './edgeCache';
 import { listTable } from './sql';
 import { now, SECOND } from './time';
@@ -102,10 +103,16 @@ async function readThrough<T>(entry: Request, ns: string, ttlSeconds: number, co
   if (value === null || value === undefined) return value; // a miss stays a miss
   try {
     const body = JSON.stringify(value);
-    await cache.put(
-      entry,
-      new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ttlSeconds}` } }),
-    );
+    const put = cache
+      .put(entry, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ttlSeconds}` } }))
+      .catch((e: unknown) => {
+        console.warn(JSON.stringify({ level: 'warn', msg: 'cache write failed', ns, err: String(e) }));
+      });
+    try {
+      getContext<AppEnv>().executionCtx.waitUntil(put);
+    } catch {
+      await put;
+    }
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'cache write failed', ns, err: String(e) }));
   }

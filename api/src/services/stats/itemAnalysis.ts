@@ -289,48 +289,51 @@ export async function itemAnalysis(env: Env, a: FullActivity) {
 
   const db = createDb(env.UNICOU_DB);
   const exam = r.kind === 'exam';
-  const [resps, subs] = await runBatch(db, [
-    db
-      .select({
-        item_id: responses.itemId,
-        respondent: responses.respondentKey,
-        answer_json: responses.answerJson,
-        is_correct: responses.isCorrect,
-      })
-      .from(responses)
-      .where(
-        and(
-          eq(responses.activityId, id),
-          eq(responses.runNo, r.run_no),
-          // Auditing students are left out (SDD §22.43).
-          countedResponse(r.course_id, responses.groupId, responses.userId),
-          // Public-play guests are not the class (as in course statistics).
-          notExists(
-            db
-              .select({ one: sql`1` })
-              .from(guests)
-              .where(eq(guests.id, responses.userId)),
-          ),
+  const respsQuery = db
+    .select({
+      item_id: responses.itemId,
+      respondent: responses.respondentKey,
+      answer_json: responses.answerJson,
+      is_correct: responses.isCorrect,
+    })
+    .from(responses)
+    .where(
+      and(
+        eq(responses.activityId, id),
+        eq(responses.runNo, r.run_no),
+        // Auditing students are left out (SDD §22.43).
+        countedResponse(r.course_id, responses.groupId, responses.userId),
+        // Public-play guests are not the class (as in course statistics).
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(guests)
+            .where(eq(guests.id, responses.userId)),
         ),
       ),
-    db
-      .select({ respondent: submissions.respondentKey, assigned_json: submissions.assignedJson })
-      .from(submissions)
-      .where(
-        and(
-          eq(submissions.activityId, id),
-          eq(submissions.runNo, r.run_no),
-          ne(submissions.status, 'in_progress'),
-          notAuditor(r.course_id, submissions.userId),
-          notExists(
-            db
-              .select({ one: sql`1` })
-              .from(guests)
-              .where(eq(guests.id, submissions.userId)),
+    );
+  const [resps, subs] = exam
+    ? await runBatch(db, [
+        respsQuery,
+        db
+          .select({ respondent: submissions.respondentKey, assigned_json: submissions.assignedJson })
+          .from(submissions)
+          .where(
+            and(
+              eq(submissions.activityId, id),
+              eq(submissions.runNo, r.run_no),
+              ne(submissions.status, 'in_progress'),
+              notAuditor(r.course_id, submissions.userId),
+              notExists(
+                db
+                  .select({ one: sql`1` })
+                  .from(guests)
+                  .where(eq(guests.id, submissions.userId)),
+              ),
+            ),
           ),
-        ),
-      ),
-  ]);
+      ])
+    : [await respsQuery, []];
 
   const answersOf = new Map<string, Map<string, AnalysisAnswer>>();
   for (const x of resps) {

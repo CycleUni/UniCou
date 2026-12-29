@@ -29,7 +29,9 @@ export const GRADE_CALLS: readonly McpCall[] = [
       action: 'edit',
       fields: ['user_id', 'display_name', 'activity_title', 'item_no', 'score', 'graded_by_hand'],
       read: { path: '/responses/{1}/grade' },
-      course: async ({ ids, read }) => {
+      course: async ({ ids, rawAfter, rawBefore, read }) => {
+        const known = rawAfter?.course_id ?? rawBefore?.course_id;
+        if (typeof known === 'string') return known;
         const { course_id } = await read(`/responses/${ids[0]}/grade`);
         return typeof course_id === 'string' ? course_id : null;
       },

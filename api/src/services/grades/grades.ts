@@ -36,7 +36,7 @@ import {
   responses,
   submissions,
 } from '../../db';
-import { read, readTogether, runRead, type Read } from '../../db/read';
+import { nothing, read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import type { Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -176,7 +176,12 @@ const mean = (xs: readonly number[]): number | null => (xs.length === 0 ? null :
  * components the course has data for.
  * answer_rate / correct_rate come from the caller, which reads them in the same statement (stats.ts, me.ts).
  */
-function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
+function otherComponentsRead(
+  db: Database,
+  courseId: string,
+  userIds: SQL,
+  opts: { preloadedScheme?: GradeConfig; filterPeer?: boolean } = {},
+) {
   const s = attendanceSessions;
   const ar = attendanceRecords;
   const closedSheet = and(eq(s.courseId, courseId), eq(s.status, 'closed'), isNull(s.deletedAt));
@@ -185,129 +190,160 @@ function otherComponentsRead(db: Database, courseId: string, userIds: SQL) {
   const countedExam = and(closedOf('exam'), eq(activities.anonymous, false), eq(activities.revealed, true));
   const pr = peerReviews;
   const snap = activityGroupSnapshots;
-  const statements = [
-    schemeQuery(db, courseId),
-    db
-      .select({ n: sql<number>`COUNT(*)` })
-      .from(s)
-      .where(closedSheet),
-    db
-      .select({
-        user_id: ar.userId,
-        on_time: sql<number>`SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END)`.as('on_time'),
-        late: sql<number>`SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END)`.as('late'),
-        absent: sql<number>`SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END)`.as('absent'),
-        leave: sql<number>`SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END)`.as('leave'),
-      })
-      .from(ar)
-      .innerJoin(s, eq(s.id, ar.attendanceId))
-      .where(and(closedSheet, inClosedSheets(ar.attendanceId, courseId), sql`${ar.userId} = ANY(${userIds})`))
-      .groupBy(ar.userId),
-    // Q8 (SDD §22.19): an exam counts once revealed, like a scored assignment once released — so a student still waiting for
-    // a make-up never sees it as 0 (reveal waits for every pending window). Full marks are per student (applicable.ts).
-    db
-      .select({
-        id: activities.id,
-        run_no: activities.runNo,
-        full: sql<number>`COALESCE(SUM(COALESCE(${activityItems.points}, 0) * ${itemShare('activity_items')}), 0)`.as('full'),
-      })
-      .from(activities)
-      .innerJoin(activityItems, eq(activityItems.activityId, activities.id))
-      .where(countedExam)
-      .groupBy(activities.id),
-    homeworkList(db, courseId),
-    homeworkSubmissions(db, courseId, userIds),
-    // correct_rate needs at least one answer whose mark counts (`shownTally`) somewhere in the course (the units of stats.ts attributedActs).
-    db
-      .select({ one: sql<number>`1`.as('one') })
-      .from(responses)
-      .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
-      .where(
-        and(
-          eq(activities.courseId, courseId),
-          eq(activities.status, 'closed'),
-          isNull(activities.deletedAt),
-          ne(activities.kind, 'peer'),
-          eq(activities.anonymous, false),
-          isNotNull(responses.isCorrect),
-          keyShown,
-          inClosedActivities(responses.activityId, courseId),
-        ),
-      )
-      .limit(1),
-    // Joined through the exam's current run, so the (activity, run, respondent) index finds each paper.
-    db
-      .select({ activity_id: submissions.activityId, key: submissions.respondentKey, total: submissions.totalScore })
-      .from(submissions)
-      .innerJoin(activities, and(eq(activities.id, submissions.activityId), eq(activities.runNo, submissions.runNo)))
-      .where(and(countedExam, sql`${submissions.respondentKey} = ANY(ARRAY(SELECT 'u:' || t.id FROM unnest(${userIds}) AS t(id)))`)),
-    // Peer: received scores per closed peer review. The current run only; criteria with rating off carry no score.
-    db
-      .select({
-        activity_id: pr.activityId,
-        user_id: sql<string | null>`COALESCE(${pr.targetUserId}, ${snap.userId})`.as('target_user'),
-        frac: sql<number>`AVG(CAST(${pr.score} AS DOUBLE PRECISION) / ${peerCriteria.maxScore})`.as('frac'),
-      })
-      .from(pr)
-      .innerJoin(activities, and(eq(activities.id, pr.activityId), eq(activities.runNo, pr.runNo)))
-      .innerJoin(peerCriteria, eq(peerCriteria.id, pr.criterionId))
-      .leftJoin(
-        snap,
-        and(isNotNull(pr.targetGroupId), eq(snap.activityId, pr.activityId), eq(snap.runNo, pr.runNo), eq(snap.groupId, pr.targetGroupId)),
-      )
-      .where(
-        and(
-          closedOf('peer'),
-          isNotNull(pr.score),
-          eq(peerCriteria.ratingEnabled, true),
-          sql`${peerCriteria.maxScore} > 0`,
-          // An auditing student's rating does not move anyone's grade (SDD §22.43).
-          notAuditor(courseId, pr.reviewerId),
-        ),
-      )
-      .groupBy(pr.activityId, sql`target_user`),
-  ] as const;
-  return read(statements, ([schemes, sheets, att, exams, hwList, hwSubs, keyed, examRows, peerRows]) => {
-    const graded = exams.filter((e) => e.full > 0);
-    const examScores = new Map<string, number>();
-    for (const r of examRows) examScores.set(`${r.activity_id}:${r.key}`, r.total ?? 0);
+  const peerTarget = sql<string | null>`COALESCE(${pr.targetUserId}, ${snap.userId})`;
+  const peerBase = and(
+    closedOf('peer'),
+    isNotNull(pr.score),
+    eq(peerCriteria.ratingEnabled, true),
+    sql`${peerCriteria.maxScore} > 0`,
+    // An auditing student's rating does not move anyone's grade (SDD §22.43).
+    notAuditor(courseId, pr.reviewerId),
+  );
+  const peerRowsQuery = db
+    .select({
+      activity_id: pr.activityId,
+      user_id: peerTarget.as('target_user'),
+      frac: sql<number>`AVG(CAST(${pr.score} AS DOUBLE PRECISION) / ${peerCriteria.maxScore})`.as('frac'),
+    })
+    .from(pr)
+    .innerJoin(activities, and(eq(activities.id, pr.activityId), eq(activities.runNo, pr.runNo)))
+    .innerJoin(peerCriteria, eq(peerCriteria.id, pr.criterionId))
+    .leftJoin(
+      snap,
+      and(isNotNull(pr.targetGroupId), eq(snap.activityId, pr.activityId), eq(snap.runNo, pr.runNo), eq(snap.groupId, pr.targetGroupId)),
+    )
+    .where(opts.filterPeer ? and(peerBase, sql`${peerTarget} = ANY(${userIds})`) : peerBase)
+    .groupBy(pr.activityId, sql`target_user`);
+  const peerAnyQuery = db
+    .select({ one: sql<number>`1`.as('one') })
+    .from(pr)
+    .innerJoin(activities, and(eq(activities.id, pr.activityId), eq(activities.runNo, pr.runNo)))
+    .innerJoin(peerCriteria, eq(peerCriteria.id, pr.criterionId))
+    .where(peerBase)
+    .limit(1);
+  const sheetsStmt = db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(s)
+    .where(closedSheet);
+  const attStmt = db
+    .select({
+      user_id: ar.userId,
+      on_time: sql<number>`SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END)`.as('on_time'),
+      late: sql<number>`SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END)`.as('late'),
+      absent: sql<number>`SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END)`.as('absent'),
+      leave: sql<number>`SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END)`.as('leave'),
+    })
+    .from(ar)
+    .innerJoin(s, eq(s.id, ar.attendanceId))
+    .where(and(closedSheet, inClosedSheets(ar.attendanceId, courseId), sql`${ar.userId} = ANY(${userIds})`))
+    .groupBy(ar.userId);
+  // Q8 (SDD §22.19): an exam counts once revealed, like a scored assignment once released — so a student still waiting for
+  // a make-up never sees it as 0 (reveal waits for every pending window). Full marks are per student (applicable.ts).
+  const examsStmt = db
+    .select({
+      id: activities.id,
+      run_no: activities.runNo,
+      full: sql<number>`COALESCE(SUM(COALESCE(${activityItems.points}, 0) * ${itemShare('activity_items')}), 0)`.as('full'),
+    })
+    .from(activities)
+    .innerJoin(activityItems, eq(activityItems.activityId, activities.id))
+    .where(countedExam)
+    .groupBy(activities.id);
+  // correct_rate needs at least one answer whose mark counts (`shownTally`) somewhere in the course (the units of stats.ts attributedActs).
+  const keyedStmt = db
+    .select({ one: sql<number>`1`.as('one') })
+    .from(responses)
+    .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
+    .where(
+      and(
+        eq(activities.courseId, courseId),
+        eq(activities.status, 'closed'),
+        isNull(activities.deletedAt),
+        ne(activities.kind, 'peer'),
+        eq(activities.anonymous, false),
+        isNotNull(responses.isCorrect),
+        keyShown,
+        inClosedActivities(responses.activityId, courseId),
+      ),
+    )
+    .limit(1);
+  // Joined through the exam's current run, so the (activity, run, respondent) index finds each paper.
+  const examRowsStmt = db
+    .select({ activity_id: submissions.activityId, key: submissions.respondentKey, total: submissions.totalScore })
+    .from(submissions)
+    .innerJoin(activities, and(eq(activities.id, submissions.activityId), eq(activities.runNo, submissions.runNo)))
+    .where(and(countedExam, sql`${submissions.respondentKey} = ANY(ARRAY(SELECT 'u:' || t.id FROM unnest(${userIds}) AS t(id)))`));
+  const schemePart = opts.preloadedScheme
+    ? nothing(opts.preloadedScheme)
+    : read([schemeQuery(db, courseId)], ([rows]) => schemeOf(rows[0]));
+  const peerAnyPart = opts.filterPeer ? read([peerAnyQuery], ([rows]) => rows.length > 0) : nothing(false);
+  const core = read(
+    [
+      sheetsStmt,
+      attStmt,
+      examsStmt,
+      homeworkList(db, courseId),
+      homeworkSubmissions(db, courseId, userIds),
+      keyedStmt,
+      examRowsStmt,
+      peerRowsQuery,
+    ],
+    ([sheets, att, exams, hwList, hwSubs, keyed, examRows, peerRows]) => ({
+      sheets,
+      att,
+      exams,
+      hwList,
+      hwSubs,
+      keyed,
+      examRows,
+      peerRows,
+    }),
+  );
+  const all = readTogether({ scheme: schemePart, peerAny: peerAnyPart, core });
+  return {
+    statements: all.statements,
+    of: (sent: readonly unknown[]) => {
+      const { scheme, peerAny, core: c } = all.of(sent);
+      const graded = c.exams.filter((e) => e.full > 0);
+      const examScores = new Map<string, number>();
+      for (const r of c.examRows) examScores.set(`${r.activity_id}:${r.key}`, r.total ?? 0);
 
-    const peerByUser = new Map<string, number[]>();
-    for (const r of peerRows) {
-      if (r.user_id === null) continue;
-      const list = peerByUser.get(r.user_id) ?? [];
-      list.push(clamp01(r.frac));
-      peerByUser.set(r.user_id, list);
-    }
+      const peerByUser = new Map<string, number[]>();
+      for (const r of c.peerRows) {
+        if (r.user_id === null) continue;
+        const list = peerByUser.get(r.user_id) ?? [];
+        list.push(clamp01(r.frac));
+        peerByUser.set(r.user_id, list);
+      }
 
-    const scheme = schemeOf(schemes[0]);
-    const closedSheets = sheets[0]?.n ?? 0;
-    const attBy = new Map(att.map((r) => [r.user_id, r]));
-    const hw = homeworkTable(hwList, hwSubs);
-    const at = now();
-    const counted = hw.assignments.filter((a) => countsInGrade(a, at));
-    const available = new Set<GradeComponent>();
-    if (closedSheets > 0) available.add('attendance');
-    if (keyed.length > 0) available.add('correct_rate');
-    if (graded.length > 0) available.add('exam');
-    if (counted.length > 0) available.add('homework');
-    if (peerRows.length > 0) available.add('peer');
+      const closedSheets = c.sheets[0]?.n ?? 0;
+      const attBy = new Map(c.att.map((r) => [r.user_id, r]));
+      const hw = homeworkTable(c.hwList, c.hwSubs);
+      const at = now();
+      const counted = hw.assignments.filter((a) => countsInGrade(a, at));
+      const available = new Set<GradeComponent>();
+      if (closedSheets > 0) available.add('attendance');
+      if (c.keyed.length > 0) available.add('correct_rate');
+      if (graded.length > 0) available.add('exam');
+      if (counted.length > 0) available.add('homework');
+      if (opts.filterPeer ? peerAny : c.peerRows.length > 0) available.add('peer');
 
-    const attendanceOf = (userId: string) => {
-      const c = attBy.get(userId);
-      return closedSheets === 0 || c === undefined ? null : attendanceFraction(c, scheme.attendance);
-    };
-    const of = (userId: string) => ({
-      attendance: attendanceOf(userId),
-      exam: graded.length === 0 ? null : mean(graded.map((e) => clamp01((examScores.get(`${e.id}:u:${userId}`) ?? 0) / e.full))),
-      homework: counted.length === 0 ? null : mean(counted.map((a) => homeworkFraction(a, hw.of(userId, a.id)))),
-      peer: mean(peerByUser.get(userId) ?? []),
-    });
-    /** What counts for one student: not the attendance of somebody no sheet counts for. */
-    const countsFor = (userId: string, inCourse: ReadonlySet<GradeComponent>): ReadonlySet<GradeComponent> =>
-      attendanceOf(userId) === null ? new Set([...inCourse].filter((k) => k !== 'attendance')) : inCourse;
-    return { scheme, available, of, countsFor, homework: hw };
-  });
+      const attendanceOf = (userId: string) => {
+        const row = attBy.get(userId);
+        return closedSheets === 0 || row === undefined ? null : attendanceFraction(row, scheme.attendance);
+      };
+      const of = (userId: string) => ({
+        attendance: attendanceOf(userId),
+        exam: graded.length === 0 ? null : mean(graded.map((e) => clamp01((examScores.get(`${e.id}:u:${userId}`) ?? 0) / e.full))),
+        homework: counted.length === 0 ? null : mean(counted.map((a) => homeworkFraction(a, hw.of(userId, a.id)))),
+        peer: mean(peerByUser.get(userId) ?? []),
+      });
+      /** What counts for one student: not the attendance of somebody no sheet counts for. */
+      const countsFor = (userId: string, inCourse: ReadonlySet<GradeComponent>): ReadonlySet<GradeComponent> =>
+        attendanceOf(userId) === null ? new Set([...inCourse].filter((k) => k !== 'attendance')) : inCourse;
+      return { scheme, available, of, countsFor, homework: hw };
+    },
+  };
 }
 
 // ── homework (T-HW-03, SDD §22.26) ──────────────────────
@@ -416,16 +452,17 @@ function componentInfo(config: GradeConfig, available: ReadonlySet<GradeComponen
 /** Students per read for callers that want the whole class: every page computes the course again, so take it in as few as possible. */
 export const GRADE_CLASS_PAGE = 1000;
 
+/** Staff grade table read; rides the sign-in check on GET /courses/:cid/grades. */
+export const gradePageRead = (db: Database, courseId: string, q: { cursor?: Cursor | undefined; limit: number }) =>
+  readTogether({
+    page: studentStatsRead(db, courseId, q, shownTally),
+    other: otherComponentsRead(db, courseId, studentPageIds(db, courseId, q)),
+  });
+
+export type GradePageLoaded = ReturnType<ReturnType<typeof gradePageRead>['of']>;
+
 /** Staff table: one row per active student by seat, cursor-paged like /stats/summary. */
-export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }) {
-  const db = createDb(env.UNICOU_DB);
-  const { page, other } = await runRead(
-    db,
-    readTogether({
-      page: studentStatsRead(db, courseId, q, shownTally),
-      other: otherComponentsRead(db, courseId, studentPageIds(db, courseId, q)),
-    }),
-  );
+export function gradePageFrom({ page, other }: GradePageLoaded) {
   const { scheme } = other;
   const available = new Set(other.available);
   // answer_rate exists as soon as one attributed item closed (total_items is the same course-wide count on every row).
@@ -451,6 +488,11 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
   };
 }
 
+export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }) {
+  const db = createDb(env.UNICOU_DB);
+  return gradePageFrom(await runRead(db, gradePageRead(db, courseId, q)));
+}
+
 /** Whether the student may see their grade, and how it counts; rides the sign-in check. */
 export const myGradeStart = (db: Database, courseId: string, userId: string) =>
   readTogether({
@@ -467,7 +509,7 @@ export async function myGrade(env: Env, courseId: string, userId: string, start?
     db,
     readTogether({
       mine: myStatsRead(db, courseId, userId),
-      other: otherComponentsRead(db, courseId, sql`ARRAY[${userId}]::text[]`),
+      other: otherComponentsRead(db, courseId, sql`ARRAY[${userId}]::text[]`, { preloadedScheme: scheme, filterPeer: true }),
     }),
   );
   const inCourse = new Set(other.available);

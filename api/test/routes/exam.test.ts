@@ -7,7 +7,7 @@ import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { processExport } from '../../src/services/exports/exports';
-import { call, errCode } from '../helpers/app';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
   connect,
@@ -656,6 +656,7 @@ describe('exam statistics and results (T-EXAM-06, S-EXAM-02)', () => {
       await call('POST', `/courses/${lc.cid}/exports`, {
         body: { kind: 'exam_scores', params: { activity_id: q.id } },
         headers: lc.staffHeaders,
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
       })
     ).json<{ id: string; kind: string }>();
     expect(job.kind).toBe('exam_scores');

@@ -3,7 +3,7 @@
  * never starts the paper, draws its questions or quotes one, so it needs no Safe Exam Browser either.
  */
 import { and, eq } from 'drizzle-orm';
-import { courseMembers, courses, createDb, users, type Database } from '../../db';
+import { activities, courseMembers, courses, createDb, users, type Database } from '../../db';
 import { read, readTogether, runRead } from '../../db/read';
 import {
   addedSecOf,
@@ -15,6 +15,7 @@ import {
 } from '../../durable-objects/live/policies/exam';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
+import type { UiLocale } from '../../lib/localeText';
 import { activityRead, found, isLive, localeOf, type ActivityRow } from '../activities/activities';
 import { viewerTitle } from '../activities/titles';
 import { myPaperUnopened } from './exams';
@@ -48,7 +49,7 @@ export interface ExamEntry {
 /** The exam's length as stored, time added in this run included. */
 const ownLength = (r: ActivityRow) => (r.duration_sec === null ? null : r.duration_sec + addedSecOf(r.settings_json));
 
-const whoRead = (db: Database, activityCourse: string, userId: string) =>
+const whoRead = (db: Database, activityId: string, userId: string) =>
   read(
     [
       db
@@ -60,29 +61,32 @@ const whoRead = (db: Database, activityCourse: string, userId: string) =>
           archived_at: courses.archivedAt,
           deleted_at: courses.deletedAt,
         })
-        .from(users)
-        .innerJoin(courseMembers, and(eq(courseMembers.userId, users.id), eq(courseMembers.courseId, activityCourse)))
-        .innerJoin(courses, eq(courses.id, courseMembers.courseId))
-        .where(eq(users.id, userId))
+        .from(activities)
+        .innerJoin(courseMembers, and(eq(courseMembers.courseId, activities.courseId), eq(courseMembers.userId, userId)))
+        .innerJoin(courses, eq(courses.id, activities.courseId))
+        .innerJoin(users, eq(users.id, userId))
+        .where(eq(activities.id, activityId))
         .limit(1),
     ],
     ([rows]) => rows[0] ?? null,
   );
 
+export const examEntryRead = (db: Database, id: string, userId: string) =>
+  readTogether({
+    activity: activityRead(db, id),
+    window: myWindowRead(db, id, userId),
+    who: whoRead(db, id, userId),
+  });
+
+export type ExamEntryLoaded = ReturnType<ReturnType<typeof examEntryRead>['of']>;
+
 export async function examEntry(
   env: Env,
   id: string,
-  view: { courseId: string; userId: string; studentHistory: boolean },
+  view: { courseId: string; userId: string; studentHistory: boolean; locale?: UiLocale },
+  preloaded?: ExamEntryLoaded,
 ): Promise<ExamEntry | { state: 'not_exam' }> {
-  const db = createDb(env.UNICOU_DB);
-  const got = await runRead(
-    db,
-    readTogether({
-      activity: activityRead(db, id),
-      window: myWindowRead(db, id, view.userId),
-      who: whoRead(db, view.courseId, view.userId),
-    }),
-  );
+  const got = preloaded ?? (await runRead(createDb(env.UNICOU_DB), examEntryRead(createDb(env.UNICOU_DB), id, view.userId)));
   const a = found(got.activity);
   const r = a.row;
   const window = r.kind === 'exam' ? got.window : null;
@@ -125,7 +129,7 @@ export async function examEntry(
       'student',
       r,
       a.items.map((i) => i.prompt),
-      await localeOf(env, view.userId),
+      view.locale ?? (await localeOf(env, view.userId)),
     ),
     course_title: who.course_title,
     display_name: who.display_name,

@@ -4,7 +4,7 @@
  * dropped. The zip is streamed: one picture is in memory at a time.
  */
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
-import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from 'fflate';
+import { Zip, ZipPassThrough, strToU8 } from 'fflate';
 import { activities, activityItems, createDb, files, itemOptions, runBatch } from '../../../db';
 import { itemType } from '../../../db/itemType';
 import { textKeyAnswers } from '../../../durable-objects/live/policies/exam';
@@ -222,7 +222,7 @@ export async function exportQti(
       out.push(chunk);
     });
     const text = (name: string, body: string) => {
-      const f = new ZipDeflate(name);
+      const f = new ZipPassThrough(name);
       zip.add(f);
       f.push(strToU8(body), true);
     };

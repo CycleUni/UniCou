@@ -176,7 +176,8 @@
       { "binding": "UNICOU_EXPORT_QUEUE", "queue": "unicou-export" },
     ],
     "consumers": [
-      { "queue": "unicou-export", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq" },
+      // One export job per invocation so large files do not share a single CPU budget.
+      { "queue": "unicou-export", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq" },
       // One message per run: a deliver message may use the run's whole budget of outbound requests (runbook-push §7).
       { "queue": "unicou-push", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq" },
       // Logs and reports push messages whose consumer kept throwing.

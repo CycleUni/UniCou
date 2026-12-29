@@ -8,12 +8,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
+import { aiChangesRead } from '../mcp/changesList';
 import { MCP_TARGETS } from '../mcp/rules/types';
 import { params, uuid } from '../schemas/common';
-import { loadVisibleCourseAccess } from '../services/courses/membership';
 
 const listQuery = z.object({ course_id: uuid.optional() });
 const dismissBody = z.object({
@@ -26,15 +26,17 @@ const dismissBody = z.object({
 // The gateway imports the app, and the app this file.
 const changes = () => import('../mcp/changes');
 
+const signedInList = signedInWith((db, userId, c) => {
+  const q = listQuery.safeParse(c.req.query()).data;
+  return q && aiChangesRead(db, userId, q.course_id);
+});
+
 export const aiChangeRoutes = new Hono<AppEnv>()
-  .get('/', requireAuth(), validate('query', listQuery), async (c) => {
-    const { userId } = getAuth(c);
-    const { course_id } = c.req.valid('query');
-    const access = course_id === undefined ? null : await loadVisibleCourseAccess(c.env, course_id, userId, 'courses');
-    if (course_id !== undefined && access === null) throw new AppError('common.errNotFound');
-    const course = access === null ? null : { id: access.courseId, staff: access.role !== 'student' };
+  .get('/', signedInList.guard, validate('query', listQuery), (c) => {
+    const list = signedInList.of(c);
+    if (list === null) throw new AppError('common.errNotFound');
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await (await changes()).listAiChanges(c.env, userId, course));
+    return c.json(list);
   })
   .put('/dismissals', requireAuth(), platformRateLimit('ai-changes', '60/min'), validate('json', dismissBody), async (c) => {
     const { course_id, target, until } = c.req.valid('json');

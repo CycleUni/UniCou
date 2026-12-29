@@ -215,6 +215,7 @@ export function replacing(activity: Row, items: Row[]): Row {
   const before = rows(activity.items).map((i) => asInput(i, activity));
   const lost = pictures(before) - pictures(items);
   const same = new Set(before.map((i) => JSON.stringify(i)));
+  const after = new Set(items.map((i) => JSON.stringify(i)));
   // UniCou keeps both versions and the request that goes back, up to 64 KB for one change.
   const undoable = 2 * bytes(before) + bytes(items) < 58_000;
   return {
@@ -223,7 +224,7 @@ export function replacing(activity: Row, items: Row[]): Row {
     questions_now: before.length,
     questions_after: items.length,
     new_or_changed: items.filter((i) => !same.has(JSON.stringify(i))).map(shownItem),
-    removed_or_replaced: before.filter((b) => !items.some((i) => JSON.stringify(i) === JSON.stringify(b))).map(shownItem),
+    removed_or_replaced: before.filter((b) => !after.has(JSON.stringify(b))).map(shownItem),
     ...(lost > 0 ? { pictures_removed: lost } : {}),
     undo: undoable
       ? 'Can be taken back in UniCou for 30 days, until the questions are changed again or the activity is opened.'

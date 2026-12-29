@@ -8,7 +8,7 @@ import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { processExport } from '../../src/services/exports/exports';
-import { call, errCode } from '../helpers/app';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
   advance,
@@ -120,6 +120,7 @@ async function csvOf(lc: LiveCourse, q: Question): Promise<string> {
     await call('POST', `/courses/${lc.cid}/exports`, {
       body: { kind: 'exam_scores', params: { activity_id: q.id } },
       headers: await staff(lc),
+      env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
     })
   ).json<{ id: string }>();
   expect(await processExport(env, job.id, 1)).toBe('done');

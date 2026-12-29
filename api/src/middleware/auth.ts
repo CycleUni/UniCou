@@ -119,7 +119,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
   const session = await loadAuthSession(
     c.env,
     claims.sub,
-    claims.fam,
+    claims.mcp !== undefined ? null : claims.fam,
     firstReadOf(c.req.method, c.req.path),
     own && ((db, userId) => own(db, userId, c, claims.fam)),
   );

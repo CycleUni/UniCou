@@ -8,7 +8,8 @@
  * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
  * The account-level badges (`has_unread`, `friend_requests`) come with it.
  */
-import { createDb, runBatch, type Database } from '../../db';
+import { inArray } from 'drizzle-orm';
+import { activityItems, createDb, runBatch, type Database } from '../../db';
 import { read, readTogether } from '../../db/read';
 import { versionsRead } from '../../lib/cache';
 import type { UiLocale } from '../../lib/localeText';
@@ -16,11 +17,11 @@ import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { openActivities } from '../activities/activities';
-import { studentTitle, withStudentTitles } from '../activities/titles';
+import { promptCols, studentTitle, studentTitles } from '../activities/titles';
 import { latestAcross, unreadByCourse } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
-import { liveExamTimes, myWindowRows, studentExamStatus } from '../exams/windows';
+import { liveExamTimes, myWindowsSelect, studentExamStatus, windowsOfRuns } from '../exams/windows';
 import { listMyCourses, type MyCourse, userCoursesNs } from '../courses/courses';
 import { onTimetable } from '../courses/terms';
 import { taipeiWeekday } from '../courses/meetings';
@@ -202,9 +203,19 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
   // T-EXAM-14 (SDD §22.32.3): a student sees an open exam only while it is open for them (their own deadline);
   // during the extension phase or a make-up the rest of the class no longer sees it here.
   const studentExams = acts.filter((r) => r.kind === 'exam' && !isStaff(role(r.course_id)));
-  const myWindows = await myWindowRows(env, studentExams, userId);
-  const examTimes = await liveExamTimes(env, studentExams, userId);
-  const masked = new Map((await withStudentTitles(db, studentExams, viewerLocale)).map((r) => [r.id, r.title]));
+  const examIds = studentExams.map((r) => r.id);
+  const titleIds = examIds;
+  const [[windowFound, promptRows], examTimes] = await Promise.all([
+    examIds.length === 0
+      ? Promise.resolve([[], []] as const)
+      : runBatch(db, [
+          myWindowsSelect(db, userId, examIds),
+          ...(titleIds.length > 0 ? [db.select(promptCols).from(activityItems).where(inArray(activityItems.activityId, titleIds))] : []),
+        ]).then(([w, p]) => [w, p ?? []] as const),
+    liveExamTimes(env, studentExams, userId),
+  ]);
+  const myWindows = windowsOfRuns(studentExams, windowFound);
+  const masked = new Map(studentTitles(studentExams, promptRows, viewerLocale).map((r) => [r.id, r.title]));
   const shown = acts.flatMap((r) => {
     if (isStaff(role(r.course_id))) return [r];
     // Same title as the live channel sends a student (placeholders quoted, P1-6), so a nudged row and a re-read agree.

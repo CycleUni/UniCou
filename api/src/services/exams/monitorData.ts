@@ -130,6 +130,31 @@ export async function noteHandIn(env: Env, activityId: string, runNo: number, us
   }
 }
 
+/** Bulk version of {@link noteHandIn} for deadline collection (one multi-row INSERT per chunk instead of N round trips). */
+export async function noteHandIns(
+  env: Env,
+  activityId: string,
+  runNo: number,
+  entries: readonly { userId: string; at: number }[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  try {
+    const db = createDb(env.UNICOU_DB);
+    for (let i = 0; i < entries.length; i += 200) {
+      const chunk = entries.slice(i, i + 200);
+      const values = sql.join(
+        chunk.map(({ userId, at }) => sql`(${activityId}, ${runNo}, ${userId}, ${at}::bigint)`),
+        sql`, `,
+      );
+      await db.execute(sql`INSERT INTO exam_monitor_beats AS m (activity_id, run_no, user_id, handed_in_at)
+        VALUES ${values}
+        ON CONFLICT (activity_id, run_no, user_id) DO UPDATE SET handed_in_at = COALESCE(m.handed_in_at, EXCLUDED.handed_in_at)`);
+    }
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'exam.monitor_hand_in_failed', activity_id: activityId, err: String(err) }));
+  }
+}
+
 /**
  * `none`: nothing arrived though the paper was open for over two minutes; `gaps`: some time is missing; `unknown`: an App
  * that sends no beats; `ok`: complete, or nothing to expect (yet).

@@ -55,7 +55,8 @@ const questionChange = z.object({
     .optional(),
 });
 
-const size = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+const encoder = new TextEncoder();
+const size = (v: unknown) => encoder.encode(JSON.stringify(v)).length;
 const meta = (s: unknown): Row => pick(s, 'id', 'title', 'item_count', 'updated_at');
 
 const picture = ({ media_file_id }: Row): Row => (media_file_id ? { media_file_id } : {});
@@ -171,7 +172,9 @@ export const libraryTools: Tool[] = [
     async confirm(args, api) {
       const set = await getSet(api, args.set_id);
       const items = edited(set, args);
-      const lost = pictures(rows(set.items)) - pictures(items);
+      const rawItems = rows(set.items);
+      const byId = new Map(rawItems.map((i) => [String(i.id), i]));
+      const lost = pictures(rawItems) - pictures(items);
       const prompts = (ids: string[]) =>
         itemsOf(set, ids)
           .filter((i) => ids.includes(String(i.id)))
@@ -182,7 +185,7 @@ export const libraryTools: Tool[] = [
         ...(args.title === undefined ? {} : { new_title: args.title }),
         added: (args.add_questions ?? []).map((q) => q.prompt),
         changed: (args.change_questions ?? []).map(({ id, ...next }) => {
-          const now = rows(set.items).find((i) => i.id === id);
+          const now = byId.get(id);
           return { question: start(now?.prompt), now: pick(now, ...Object.keys(next)), new: next };
         }),
         removed: prompts(args.remove_question_ids ?? []),

@@ -71,8 +71,16 @@ async function spendBudget(env: Env, s: SebSettings, userId: string): Promise<vo
  * One student's request against one activity's settings. `nonce: false` checks the keys without asking for a recent
  * nonce: the status endpoint, which only tells the page whether SEB is set up (and hands out the first nonce).
  */
-async function judge(env: Env, s: SebSettings, userId: string, courseId: string, req: SebRequest, nonce = true): Promise<Verdict> {
-  if (!isOn(s) || (await isExempt(env, s.activityId, userId))) return { pass: true, how: null };
+async function judge(
+  env: Env,
+  s: SebSettings,
+  userId: string,
+  courseId: string,
+  req: SebRequest,
+  nonce = true,
+  exempt?: boolean,
+): Promise<Verdict> {
+  if (!isOn(s) || (exempt ?? (await isExempt(env, s.activityId, userId)))) return { pass: true, how: null };
   const enforced = isEnforced(s);
   if (s.ipAllow.length > 0 && !inAllowlist(req.header('CF-Connecting-IP'), s.ipAllow))
     return { pass: false, reason: 'seb.network', enforced };
@@ -125,8 +133,9 @@ export async function assertSebAccess(
   userId: string,
   courseId: string,
   req: SebRequest,
+  exempt?: boolean,
 ): Promise<Record<string, string>> {
-  const v = await judge(env, s, userId, courseId, req);
+  const v = await judge(env, s, userId, courseId, req, true, exempt);
   const headers = await nonceHeader(env, s, userId);
   if (v.pass) {
     await passed(env, s.activityId, userId, v.how, req);
@@ -144,8 +153,9 @@ export async function studentStatus(
   userId: string,
   courseId: string,
   req: SebRequest,
+  exempt?: boolean,
 ): Promise<{ satisfied: boolean; reason: GateReason | null }> {
-  const v = await judge(env, s, userId, courseId, req, false);
+  const v = await judge(env, s, userId, courseId, req, false, exempt);
   if (v.pass) return { satisfied: true, reason: null };
   await note(env, s.activityId, userId, v, req);
   return { satisfied: false, reason: v.reason };

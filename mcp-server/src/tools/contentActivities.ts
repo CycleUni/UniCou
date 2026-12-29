@@ -252,8 +252,8 @@ export const activityTools: Tool[] = [
       };
     },
     async run({ course_id, activity_id, source_course_id, question_ids, points, section }, api) {
-      const picked = await api.post(`/courses/${course_id}/question-picks`, { source_course_id, item_ids: question_ids });
       const now = await get(api, activity_id);
+      const picked = await api.post(`/courses/${course_id}/question-picks`, { source_course_id, item_ids: question_ids });
       const added = rows(picked.items).map((i) => (now.kind === 'exam' && points !== undefined ? { ...i, points: i.points ?? points } : i));
       return saved(await api.put(`/activities/${activity_id}`, { rev: now.rev, items: joining(now, added, section) }));
     },
@@ -430,8 +430,11 @@ export const activityTools: Tool[] = [
       if (confidence === undefined && transfer_activity_id === undefined && ask_reason === undefined)
         throw new ToolError('Give at least one setting to change.', 400);
       const path = `/activities/${activity_id}`;
-      const learning = confidence === undefined && transfer_activity_id === undefined ? {} : await api.put(`${path}/learning`, settings);
-      const reasons = ask_reason === undefined ? {} : await api.put(`${path}/reasons`, { enabled: ask_reason });
+      const empty: Record<string, unknown> = {};
+      const [learning, reasons] = await Promise.all([
+        confidence === undefined && transfer_activity_id === undefined ? Promise.resolve(empty) : api.put(`${path}/learning`, settings),
+        ask_reason === undefined ? Promise.resolve(empty) : api.put(`${path}/reasons`, { enabled: ask_reason }),
+      ]);
       return {
         ...pick(learning, 'confidence'),
         ...(learning.transfer ? { transfer: pick(learning.transfer, 'activity_id', 'title') } : {}),

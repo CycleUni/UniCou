@@ -9,6 +9,7 @@ import { uiLocale, type UiLocale } from '../../lib/localeText';
 import type { FirstRead } from '../../middleware/firstRead';
 import { attendanceStmt, toRow, type AttendanceRow } from '../attendance/row';
 import { accessStmt, visibleAccess, type CourseAccess } from '../courses/membership';
+import { exemptStmt } from '../seb/gate';
 import { settingsOf, settingsStmt, type SebSettings } from '../seb/settings';
 import { defaultPeriodsSql, parsePeriods, type Period, resolvePeriods } from '../periods/periods';
 import { effectiveAttendanceDefaults } from './prefs';
@@ -58,6 +59,8 @@ export interface FirstRows {
   attendance: AttendanceRow | null;
   /** The activity's SEB settings; undefined when they were not asked for. */
   seb: SebSettings | null | undefined;
+  /** Whether the user is exempt from SEB for the activity; undefined when not asked for. */
+  sebExempt: boolean | undefined;
 }
 
 /** A route's own read of the signed-in user, sent in the same statement as the sign-in check (middleware/auth.ts signedInWith). */
@@ -79,7 +82,7 @@ export interface AuthSession {
 export async function loadAuthSession(
   env: Env,
   id: string,
-  familyId: string,
+  familyId: string | null,
   path: FirstRead | null = null,
   own?: OwnRead,
 ): Promise<AuthSession | null> {
@@ -106,7 +109,8 @@ function firstRowsRead(db: Database, path: FirstRead, userId: string): Read<Firs
   const sheet =
     path.resource === 'attendance' ? read([attendanceStmt(db, path.id)], ([[row]]) => (row ? toRow(row) : null)) : read([], () => null);
   const seb = path.seb ? read([settingsStmt(db, path.id)], ([[row]]) => (row ? settingsOf(row) : null)) : read([], () => undefined);
-  const all = readTogether({ access, attendance: sheet, seb });
+  const sebExempt = path.seb ? read([exemptStmt(db, path.id, userId)], ([[row]]) => row !== undefined) : read([], () => undefined);
+  const all = readTogether({ access, attendance: sheet, seb, sebExempt });
   return { statements: all.statements, of: (rows) => ({ path, ...all.of(rows) }) };
 }
 

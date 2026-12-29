@@ -30,6 +30,7 @@ export interface ListPage {
 
 export class OAuthStore extends DurableObject {
   private readonly sql = this.ctx.storage.sql;
+  private alarmScheduled = false;
 
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as Cloudflare.Env);
@@ -54,7 +55,10 @@ export class OAuthStore extends DurableObject {
       value,
       expiresAt,
     );
-    if (expiresAt !== null && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + SWEEP_EVERY);
+    if (expiresAt !== null && !this.alarmScheduled) {
+      if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + SWEEP_EVERY);
+      this.alarmScheduled = true;
+    }
     return true;
   }
 
@@ -64,19 +68,45 @@ export class OAuthStore extends DurableObject {
 
   list(prefix: string, limit: number, after: string): ListPage {
     const max = Math.min(Math.max(1, limit), LIST_MAX);
-    // substr, not LIKE: a key may hold % or _.
-    const names = this.sql
-      .exec<{ key: string }>(
-        'SELECT key FROM entries WHERE key > ? AND key >= ? AND substr(key, 1, ?) = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY key LIMIT ?',
-        after,
-        prefix,
-        prefix.length,
-        prefix,
-        Date.now(),
-        max + 1,
+    const nowMs = Date.now();
+    let names: string[];
+    if (prefix.length === 0) {
+      names = this.sql
+        .exec<{ key: string }>(
+          'SELECT key FROM entries WHERE key > ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY key LIMIT ?',
+          after,
+          nowMs,
+          max + 1,
+        )
+        .toArray()
+        .map((r) => r.key);
+    } else {
+      const lastChar = prefix.charCodeAt(prefix.length - 1);
+      const upper = lastChar < 0xffff ? prefix.slice(0, -1) + String.fromCharCode(lastChar + 1) : null;
+      names = (
+        upper !== null
+          ? this.sql.exec<{ key: string }>(
+              'SELECT key FROM entries WHERE key > ? AND key >= ? AND key < ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY key LIMIT ?',
+              after,
+              prefix,
+              upper,
+              nowMs,
+              max + 1,
+            )
+          : // substr, not LIKE: a key may hold % or _.
+            this.sql.exec<{ key: string }>(
+              'SELECT key FROM entries WHERE key > ? AND key >= ? AND substr(key, 1, ?) = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY key LIMIT ?',
+              after,
+              prefix,
+              prefix.length,
+              prefix,
+              nowMs,
+              max + 1,
+            )
       )
-      .toArray()
-      .map((r) => r.key);
+        .toArray()
+        .map((r) => r.key);
+    }
     const keys = names.slice(0, max);
     const last = keys.at(-1);
     return {
@@ -87,9 +117,13 @@ export class OAuthStore extends DurableObject {
   }
 
   override async alarm(): Promise<void> {
+    this.alarmScheduled = false;
     this.sql.exec('DELETE FROM entries WHERE expires_at <= ?', Date.now());
     const [left] = this.sql.exec('SELECT 1 FROM entries WHERE expires_at IS NOT NULL LIMIT 1').toArray();
-    if (left) await this.ctx.storage.setAlarm(Date.now() + SWEEP_EVERY);
+    if (left) {
+      await this.ctx.storage.setAlarm(Date.now() + SWEEP_EVERY);
+      this.alarmScheduled = true;
+    }
   }
 
   private spendAnonymous(): boolean {
@@ -108,10 +142,10 @@ export class StoreFull extends Error {
 
 /** The part of KVNamespace the OAuth library uses, on the object above. */
 export function kvOn(namespace: DurableObjectNamespace<OAuthStore>): KVNamespace {
-  const store = () => namespace.get(namespace.idFromName('oauth'));
+  const store = namespace.get(namespace.idFromName('oauth'));
   const kv = {
     async get(key: string, options?: 'text' | 'json' | { type?: 'text' | 'json' }): Promise<unknown> {
-      const value = await store().get(key);
+      const value = await store.get(key);
       const type = typeof options === 'string' ? options : options?.type;
       return value !== null && type === 'json' ? (JSON.parse(value) as unknown) : value;
     },
@@ -119,13 +153,13 @@ export function kvOn(namespace: DurableObjectNamespace<OAuthStore>): KVNamespace
       const { expiration, expirationTtl } = options;
       const expiresAt =
         expirationTtl !== undefined ? Date.now() + expirationTtl * 1000 : expiration !== undefined ? expiration * 1000 : null;
-      if (!(await store().put(key, value, expiresAt))) throw new StoreFull();
+      if (!(await store.put(key, value, expiresAt))) throw new StoreFull();
     },
     async delete(key: string): Promise<void> {
-      await store().delete(key);
+      await store.delete(key);
     },
     async list(options: { prefix?: string | null; limit?: number | null; cursor?: string | null } = {}) {
-      return store().list(options.prefix ?? '', options.limit ?? LIST_MAX, options.cursor ?? '');
+      return store.list(options.prefix ?? '', options.limit ?? LIST_MAX, options.cursor ?? '');
     },
   };
   return kv as unknown as KVNamespace;

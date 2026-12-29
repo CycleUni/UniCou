@@ -24,7 +24,9 @@ export interface Workbook {
   sheets: Sheet[];
 }
 
-export function openWorkbook(bytes: Uint8Array): Workbook {
+const READ_ONLY_PART = /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/;
+
+export function openWorkbook(bytes: Uint8Array, opts: { readOnly?: boolean } = {}): Workbook {
   if (!isZip(bytes)) throw new XlsxReadError('not a zip');
   let files: Record<string, Uint8Array>;
   let total = 0;
@@ -35,15 +37,15 @@ export function openWorkbook(bytes: Uint8Array): Workbook {
         entries++;
         total += Math.max(f.originalSize, f.size);
         if (entries > ENTRIES_MAX || f.originalSize > PART_MAX || total > TOTAL_MAX) throw new XlsxReadError('too large');
-        return true;
+        // A macro workbook would be handed back with its macros.
+        if (f.name.toLowerCase().endsWith('vbaproject.bin')) throw new XlsxReadError('macros');
+        return opts.readOnly ? READ_ONLY_PART.test(f.name) : true;
       },
     });
   } catch (e) {
     if (e instanceof XlsxReadError) throw e;
     throw new XlsxReadError('bad zip');
   }
-  // A macro workbook would be handed back with its macros.
-  if (Object.keys(files).some((n) => n.toLowerCase().endsWith('vbaproject.bin'))) throw new XlsxReadError('macros');
   const wb = files['xl/workbook.xml'];
   const rels = files['xl/_rels/workbook.xml.rels'];
   if (!wb || !rels) throw new XlsxReadError('no workbook');
@@ -127,7 +129,7 @@ export function writeNumbers(wb: Workbook, sheet: Sheet, writes: ReadonlyMap<num
   const book = strFromU8(wb.files['xl/workbook.xml'] as Uint8Array);
   if (/<calcPr\b/.test(book) && !/\bfullCalcOnLoad=/.test(book))
     files['xl/workbook.xml'] = strToU8(book.replace(/<calcPr\b/, '<calcPr fullCalcOnLoad="1"'));
-  return zipSync(files, { level: 6 });
+  return zipSync(files, { level: 0 });
 }
 
 function patchRow(attrs: string, body: string, r: number, writes: ReadonlyMap<number, number>): string {
