@@ -13,6 +13,7 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../auth/teacher_application.dart';
+import '../onboarding/welcome_page.dart';
 import '../outbox/outbox_notices.dart';
 import '../study/study_home_card.dart';
 import 'home_header.dart';
@@ -41,9 +42,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
-    // A brand-new student account: ask once whether they are a teacher (SDD §22.33).
+    // A brand-new student account: the welcome page, once (SDD §22.33).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) showTeacherWelcome(context, ref);
+      if (mounted) showWelcome(context, ref);
     });
   }
 

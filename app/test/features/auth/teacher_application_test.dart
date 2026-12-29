@@ -1,11 +1,10 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
-import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/push/push_messaging.dart';
 import 'package:unicou_app/core/push/push_service.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -42,13 +41,25 @@ Routes _schools() => {
   }),
 };
 
+/// Past the account page's two confirmations: the tick, then the dialog.
+Future<void> _agree(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('teacher-consent-tick')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('become-teacher-continue')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _scrollTo(WidgetTester tester, Finder f) async {
   await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('one tap on "become a teacher" sends it (no form, no school question) and the account is a teacher at once', (tester) async {
+  testWidgets('"become a teacher", confirmed twice, sends it (no form, no school question) and the account is a teacher at once', (
+    tester,
+  ) async {
     final sent = <Map<String, dynamic>>[];
     var me = _student();
     final api = await signedInApi({
@@ -64,10 +75,11 @@ void main() {
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
     await tester.tap(find.byKey(const ValueKey('teacher-apply')));
     await tester.pumpAndSettle();
-    // D26: one confirmation stating the consequence comes before anything is sent.
+    // Two confirmations come before anything is sent: the consequences and a tick, then a dialog.
     expect(sent, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('30 天'), findsOneWidget);
+    expect(tester.widget<UButton>(find.byKey(const ValueKey('become-teacher-continue'))).onPressed, isNull);
+    await _agree(tester);
     expect(find.byKey(const ValueKey('teacher-apply-form')), findsNothing);
     expect(sent, [
       {'school_id': null},
@@ -86,9 +98,30 @@ void main() {
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
     await tester.tap(find.byKey(const ValueKey('teacher-apply')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
+    await _agree(tester);
     expect(find.text('你已有一筆審核中的教師申請，請等候結果或先撤回'), findsOneWidget);
+  });
+
+  testWidgets('cancelling either confirmation sends nothing', (tester) async {
+    final api = await signedInApi(_schools(), me: _student());
+    await bootApp(tester, api, location: '/me/profile');
+    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
+    await tester.tap(find.byKey(const ValueKey('teacher-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('become-teacher-dialog')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('teacher-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('teacher-consent-tick')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('become-teacher-continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('become-teacher-dialog')), findsOneWidget);
+    expect(api.calls('POST', '/me/teacher-application'), isEmpty);
   });
 
   testWidgets('pending: the application and its status show; withdrawing asks first', (tester) async {
@@ -262,6 +295,32 @@ void main() {
       expect(find.byKey(const ValueKey('teacher-notice-pending')), findsNothing);
     });
 
+    testWidgets('opening a role notice from the notification list re-reads the account', (tester) async {
+      var me = meJson(role: 'teacher', name: '林同學');
+      final api = await signedInApi({
+        ..._schools(),
+        'GET /notifications': (o) async => json({
+          'items': [
+            {
+              'id': 'n1',
+              'kind': 'self_teacher_expired',
+              'title': '帳號已改回學生身分',
+              'link': '/me/profile',
+              'created_at': DateTime(2026, 12, 1).millisecondsSinceEpoch,
+              'read_at': DateTime(2026, 12, 1).millisecondsSinceEpoch,
+            },
+          ],
+          'next_cursor': null,
+        }),
+      }, me: me);
+      api.routes['GET /me'] = (o) async => json(me);
+      final c = await bootApp(tester, api, location: '/notifications');
+      me = _student();
+      await tester.tap(find.byKey(const ValueKey('notification-n1')));
+      await tester.pumpAndSettle();
+      expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.student);
+    });
+
     test('pushRoute accepts the account page', () {
       PushMessage m(String r) => PushMessage(data: {'v': '1', 'type': 'teacher_application', 'route': r});
       expect(pushRoute(m('/me')), '/me');
@@ -270,77 +329,6 @@ void main() {
       expect(pushRoute(m('/me/../admin')), isNull);
       expect(pushRoute(m('//evil.example/me')), isNull);
       expect(pushAllowedByPrefs(const NotifyPrefs(teacherApplication: false), 'teacher_application'), isFalse);
-    });
-  });
-
-  group('first sign-in', () {
-    Future<(FakeApi, List<Map<String, dynamic>>)> newAccount({int status = 201, String role = 'student'}) async {
-      final sent = <Map<String, dynamic>>[];
-      final api = FakeApi({
-        ...courseRoutes(),
-        ..._schools(),
-        'POST /auth/login': (o) async =>
-            FakeResponse(status, {'access_token': 'at', 'refresh_token': 'rt', 'user': meJson(role: role, name: '林同學')}),
-        'POST /me/teacher-application': (o) async {
-          sent.add(bodyOf(o));
-          return json(_state('pending', _app()), 201);
-        },
-      });
-      return (api, sent);
-    }
-
-    Future<ProviderContainer> signIn(WidgetTester tester, FakeApi api) async {
-      final c = await bootApp(tester, api);
-      final done = c.read(sessionProvider).login(email: 'u1@example.edu', password: 'password123');
-      await tester.pumpAndSettle();
-      await done;
-      await tester.pumpAndSettle();
-      return c;
-    }
-
-    testWidgets('a new student is asked once; ticking "I am a teacher" is the whole step', (tester) async {
-      final (api, sent) = await newAccount();
-      final c = await signIn(tester, api);
-      expect(currentPath(c), '/home');
-      expect(find.byKey(const ValueKey('teacher-welcome')), findsOneWidget);
-      expect(find.byKey(const ValueKey('teacher-apply-form')), findsNothing);
-
-      await tester.tap(find.byKey(const ValueKey('teacher-welcome-check')));
-      await tester.pumpAndSettle();
-      expect(sent, [
-        {'school_id': null},
-      ]);
-      expect(find.byKey(const ValueKey('teacher-welcome')), findsNothing);
-      expect((c.read(authStateProvider) as SignedIn).welcome, isFalse);
-    });
-
-    testWidgets('skipping leaves a plain student who can apply later', (tester) async {
-      final (api, sent) = await newAccount();
-      final c = await signIn(tester, api);
-      await tester.tap(find.byKey(const ValueKey('teacher-welcome-skip')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teacher-welcome')), findsNothing);
-      expect(sent, isEmpty);
-      expect((c.read(authStateProvider) as SignedIn).welcome, isFalse);
-      // Not asked again on the way back to Home.
-      c.read(routerProvider).go('/me/profile');
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teacher-apply')), findsOneWidget);
-      c.read(routerProvider).go('/home');
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teacher-welcome')), findsNothing);
-    });
-
-    testWidgets('an existing account, or a new teacher (school sign-in), is not asked', (tester) async {
-      final (api, _) = await newAccount(status: 200);
-      await signIn(tester, api);
-      expect(find.byKey(const ValueKey('teacher-welcome')), findsNothing);
-    });
-
-    testWidgets('a new account that is already a teacher is not asked', (tester) async {
-      final (api, _) = await newAccount(role: 'teacher');
-      await signIn(tester, api);
-      expect(find.byKey(const ValueKey('teacher-welcome')), findsNothing);
     });
   });
 
