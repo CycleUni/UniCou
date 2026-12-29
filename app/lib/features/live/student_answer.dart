@@ -805,7 +805,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             item.prompt,
             textKey: ValueKey(_k(index, 'answer-prompt')),
             question: true,
-            largest: isSet ? 22 : 33,
+            // A picture needs the room, and the options are to be seen with it.
+            largest: isSet || (item.mediaFileId != null && !item.isHotspot) ? 22 : 33,
             side: AppSpacing.xs,
           )
         else
@@ -813,13 +814,20 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         // A hotspot's picture is where the answer goes (below).
         if (item.mediaFileId != null && !item.isHotspot) ...[
           SizedBox(height: inClass ? 16 : 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(inClass ? ClassMetrics.panel : 0),
-              child: MediaImage(fileId: item.mediaFileId!, height: inClass ? 220 : 160),
+          if (inClass)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(ClassMetrics.panel),
+              // White, as the paper most diagrams are drawn on.
+              child: ColoredBox(
+                color: context.appColors.ink,
+                child: MediaImage(fileId: item.mediaFileId!, wide: true, height: (MediaQuery.sizeOf(context).height * 0.2).clamp(120, 220)),
+              ),
+            )
+          else
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MediaImage(fileId: item.mediaFileId!),
             ),
-          ),
         ],
         SizedBox(height: inClass ? ClassMetrics.underQuestion : 12),
         if (item.isUnsupported)

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/theme.dart';
+import 'package:unicou_app/features/activities/media_image.dart';
 import 'package:unicou_app/shared/paper/paper.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -121,6 +122,24 @@ void main() {
       expect(find.text('Warm-up'), shown ? findsOneWidget : findsNothing);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('a picture takes the column, and every option is on the screen with it', (tester) async {
+    final api = await studentApi();
+    await open(tester, api, [
+      liveActivity(
+        items: [
+          {...itemJson(withKey: false), 'media_file_id': 'm1'},
+        ],
+      ),
+    ]);
+    final submit = tester.getRect(find.byKey(const ValueKey('submit-answer')));
+    final picture = tester.getRect(find.byType(MediaImage));
+    final last = tester.getRect(find.byKey(const ValueKey('option-1')));
+    expect(picture.width, last.width);
+    expect(picture.height, lessThanOrEqualTo(220));
+    expect(last.bottom, lessThan(submit.top));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {

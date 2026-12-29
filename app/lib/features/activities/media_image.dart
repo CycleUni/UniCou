@@ -208,6 +208,7 @@ class MediaImage extends ConsumerWidget {
     required this.fileId,
     this.url,
     this.height = 160,
+    this.wide = false,
     this.onTap,
     this.label,
     this.expired = false,
@@ -217,6 +218,9 @@ class MediaImage extends ConsumerWidget {
   final String fileId;
   final String? url;
   final double height;
+
+  /// Takes the whole width: the picture stands whole in the middle of it.
+  final bool wide;
   final VoidCallback? onTap;
 
   /// Alternative text for a screen reader: what the image shows in context (for example the question or the
@@ -256,7 +260,7 @@ class MediaImage extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final placeholder = Container(
       height: height,
-      width: height,
+      width: wide ? double.infinity : height,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
       child: bytes.isLoading ? const USpinner(size: 20, strokeWidth: 2) : Icon(AppIcons.imageOff, color: scheme.outline),
@@ -270,6 +274,7 @@ class MediaImage extends ConsumerWidget {
             child: Image.memory(
               data,
               height: height,
+              width: wide ? double.infinity : null,
               cacheHeight: decodePixels(context, height),
               fit: BoxFit.contain,
               errorBuilder: (_, _, _) => placeholder,
