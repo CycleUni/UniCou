@@ -117,6 +117,120 @@ void main() {
     expect(toastRect.bottom, lessThanOrEqualTo(navRect.top));
   });
 
+  testWidgets('without a navigation bar on a phone it rests just above the safe area', (tester) async {
+    addTearDown(hideToast);
+    await _pumpToastHost(
+      tester,
+      padding: const EdgeInsets.only(bottom: 34),
+      home: Builder(
+        builder: (context) => Center(
+          child: UButton(onPressed: () => showToast(context, 'Saved'), label: const Text('go')),
+        ),
+      ),
+    );
+    await _triggerToast(tester);
+    expect(tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice))).bottom, closeTo(844 - 34 - 16, 1));
+  });
+
+  testWidgets('comes down when a page without the navigation bar opens over it', (tester) async {
+    addTearDown(hideToast);
+    await _pumpToastHost(
+      tester,
+      home: AdaptiveScaffold(
+        selectedIndex: 0,
+        onDestinationSelected: (_) {},
+        destinations: const [
+          AdaptiveDestination(icon: AppIcons.house, label: 'Home'),
+          AdaptiveDestination(icon: AppIcons.graduationCap, label: 'Courses'),
+        ],
+        body: Builder(
+          builder: (context) => Center(
+            child: UButton(onPressed: () => showToast(context, 'Saved'), label: const Text('go')),
+          ),
+        ),
+      ),
+    );
+    await _triggerToast(tester);
+    final card = find.descendant(of: anyToast, matching: find.byType(UNotice));
+    expect(tester.getRect(card).bottom, closeTo(tester.getRect(find.byType(UNavBar)).top - 8, 1));
+    unawaited(
+      tester.state<NavigatorState>(find.byType(Navigator)).push<void>(PageRouteBuilder(pageBuilder: (_, _, _) => const SizedBox.expand())),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.getRect(card).bottom, closeTo(844 - 16, 1));
+  });
+
+  testWidgets('sits above the navigation bar also where the App does not start at the top of the screen (the demo strip)', (tester) async {
+    addTearDown(hideToast);
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Column(
+          children: [
+            const SizedBox(height: 60),
+            Expanded(
+              child: MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                theme: AppTheme.light(),
+                home: AdaptiveScaffold(
+                  selectedIndex: 0,
+                  onDestinationSelected: (_) {},
+                  destinations: const [
+                    AdaptiveDestination(icon: AppIcons.house, label: 'Home'),
+                    AdaptiveDestination(icon: AppIcons.graduationCap, label: 'Courses'),
+                  ],
+                  body: Builder(
+                    builder: (context) => Center(
+                      child: UButton(onPressed: () => showToast(context, 'Saved'), label: const Text('go')),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await _triggerToast(tester);
+    final card = tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice)));
+    expect(card.bottom, closeTo(tester.getRect(find.byType(UNavBar)).top - 8, 1));
+  });
+
+  testWidgets('floats above a sheet that opens under it, so its last choice can be tapped', (tester) async {
+    addTearDown(hideToast);
+    await _pumpToastHost(
+      tester,
+      home: Builder(
+        builder: (context) => Center(
+          child: UButton(
+            onPressed: () {
+              showToast(context, 'Saved');
+              unawaited(
+                showUSheet<void>(
+                  context: context,
+                  builder: (_) => const SizedBox(key: ValueKey('sheet'), height: 200, width: double.infinity),
+                ),
+              );
+            },
+            label: const Text('go'),
+          ),
+        ),
+      ),
+    );
+    await _triggerToast(tester);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final card = tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice)));
+    expect(card.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('sheet'))).top));
+  });
+
   testWidgets('a tap beside the toast card reaches the page', (tester) async {
     addTearDown(hideToast);
     Offset? tappedAt;
@@ -198,7 +312,7 @@ void main() {
     final higher = await open(bottom: 60);
     expect(higher.bottom, lessThanOrEqualTo(844 - 180 - 8));
     final free = await open(bottom: 0, button: false);
-    expect(free.bottom, closeTo(844 - 92, 1));
+    expect(free.bottom, closeTo(844 - 16, 1));
   });
 
   testWidgets('buttons of a page below the one in front do not lift it', (tester) async {
