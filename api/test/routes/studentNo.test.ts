@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import worker from '../../src/index';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
+import { blocked, transaction } from '../helpers/locks';
+import { deleteExpiredInvitation } from '../../src/services/accounts/invitations';
+import { mergeData } from '../../src/services/accounts/linking';
 
 type Preview = {
   import_id: string;
@@ -230,5 +233,207 @@ describe('a number in conflict gets no third holder', () => {
       await call('GET', `/courses/${cid}/members?limit=1&cursor=${encodeURIComponent(first.next_cursor)}`, { headers: h })
     ).json<{ student_no_conflicts: number }>();
     expect(next.student_no_conflicts).toBe(0);
+  });
+});
+
+/** A claimant and a roster row (never signed in) in conflict over [no]. */
+async function conflicted(no: string, fileNo = no) {
+  const c = await setup();
+  const claimant = await joiner(c.code, no);
+  const email = fresh();
+  expect((await importCsv(c.cid, c.h, `name,email,student_no\nReal,${email},${fileNo}`)).commit.status).toBe(200);
+  const listed = await userId(email);
+  for (const id of [claimant.id, listed]) expect(await row(c.cid, id)).toMatchObject({ student_no_state: 'conflict' });
+  return { ...c, claimant, listed, email };
+}
+const patchNo = (cid: string, uid: string, h: Record<string, string>, body: unknown) =>
+  call('PATCH', `/courses/${cid}/members/${uid}/student-no`, { body, headers: h });
+
+describe('a conflict ends when only one holder is left (SDD §22.69)', () => {
+  it.each([null, 'T1009'])('the claimant’s number becomes %s: the roster row is confirmed', async (student_no) => {
+    const c = await conflicted('T1001');
+    expect((await patchNo(c.cid, c.claimant.id, c.h, { student_no })).status).toBe(200);
+    expect(await row(c.cid, c.listed)).toMatchObject({ student_no: 'T1001', student_no_state: 'confirmed' });
+  });
+
+  it('the roster row’s number changes: the self-typed one is a claim again, for staff to confirm', async () => {
+    const c = await conflicted('T1002');
+    expect((await patchNo(c.cid, c.listed, c.h, { student_no: 'T1003' })).status).toBe(200);
+    expect(await row(c.cid, c.claimant.id)).toMatchObject({ student_no: 'T1002', student_no_state: 'claimed' });
+    expect((await patchNo(c.cid, c.claimant.id, c.h, {})).status).toBe(200);
+    expect(await row(c.cid, c.claimant.id)).toMatchObject({ student_no_state: 'confirmed' });
+  });
+
+  it('removed by staff, or leaving', async () => {
+    const a = await conflicted('T1004');
+    expect((await call('DELETE', `/courses/${a.cid}/members/${a.listed}`, { headers: a.h })).status).toBe(204);
+    expect(await row(a.cid, a.claimant.id)).toMatchObject({ student_no_state: 'claimed' });
+    const b = await conflicted('T1005');
+    expect((await call('POST', `/courses/${b.cid}/leave`, { headers: await bearer(b.claimant) })).status).toBe(204);
+    expect(await row(b.cid, b.listed)).toMatchObject({ student_no_state: 'confirmed' });
+  });
+
+  it('two or more left stay in conflict', async () => {
+    const c = await conflicted('T1006');
+    const third = fresh();
+    expect((await importCsv(c.cid, c.h, `name,email,student_no\nThird,${third},T1006`)).commit.status).toBe(200);
+    expect((await call('DELETE', `/courses/${c.cid}/members/${c.listed}`, { headers: c.h })).status).toBe(204);
+    for (const id of [c.claimant.id, await userId(third)]) expect(await row(c.cid, id)).toMatchObject({ student_no_state: 'conflict' });
+  });
+
+  it('two of three leaving at once: the last one is settled', async () => {
+    const c = await conflicted('T1007');
+    const email = fresh();
+    await importCsv(c.cid, c.h, `name,email,student_no\nThird,${email},T1007`);
+    const third = await userId(email);
+    const done = await Promise.all([c.claimant.id, third].map((id) => call('DELETE', `/courses/${c.cid}/members/${id}`, { headers: c.h })));
+    expect(done.map((r) => r.status)).toEqual([204, 204]);
+    expect(await row(c.cid, c.listed)).toMatchObject({ student_no_state: 'confirmed' });
+  });
+
+  it('a removal that meets an import making the number a conflict still settles it', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'T1008');
+    const listed = await createUser();
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, status, created_at) VALUES (?, ?, 'student', 9, 'import', 'active', 1)`,
+      )
+      .bind(cid, listed.id)
+      .run();
+    // What the import writes, held open while the removal comes.
+    const other = await transaction();
+    await other.run(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [`roster:${cid}`]);
+    await other.run(`UPDATE course_members SET student_no_state = 'conflict' WHERE course_id = $1 AND user_id = $2`, [cid, a.id]);
+    await other.run(`UPDATE course_members SET student_no = 'T1008', student_no_state = 'conflict' WHERE course_id = $1 AND user_id = $2`, [
+      cid,
+      listed.id,
+    ]);
+    const removal = call('DELETE', `/courses/${cid}/members/${a.id}`, { headers: h });
+    await blocked();
+    await other.commit();
+    expect((await removal).status).toBe(204);
+    expect(await row(cid, a.id)).toMatchObject({ status: 'removed' });
+    expect(await row(cid, listed.id)).toMatchObject({ student_no_state: 'confirmed' });
+  });
+
+  it('an account deletion', async () => {
+    const c = await conflicted('T1010');
+    expect((await call('DELETE', '/me', { headers: await bearer(c.claimant) })).status).toBe(204);
+    expect(await row(c.cid, c.listed)).toMatchObject({ student_no: 'T1010', student_no_state: 'confirmed' });
+  });
+
+  it('an invitation nobody claimed in time', async () => {
+    const c = await conflicted('T1011');
+    await d1.prepare('UPDATE users SET invite_expires_at = 1 WHERE id = ?').bind(c.listed).run();
+    expect(await deleteExpiredInvitation(env, c.listed, 'cron')).toBe('deleted');
+    expect(await row(c.cid, c.claimant.id)).toMatchObject({ student_no_state: 'claimed' });
+  });
+
+  it('the two holders are one person’s accounts and are merged: the roster gave the number', async () => {
+    const c = await conflicted('T1012');
+    await mergeData(env, c.claimant.id, c.listed, {});
+    expect(await row(c.cid, c.claimant.id)).toMatchObject({ student_no: 'T1012', student_no_state: 'confirmed', status: 'active' });
+  });
+
+  it('a merge that gives up a number frees the other holder', async () => {
+    const c = await conflicted('T1013');
+    const second = await joiner(c.code, 'T1014');
+    await mergeData(env, second.id, c.claimant.id, {});
+    const merged = await row(c.cid, second.id);
+    expect(merged).toMatchObject({ student_no: 'T1014', student_no_state: 'claimed' });
+    expect(await row(c.cid, c.listed)).toMatchObject({ student_no_state: 'confirmed' });
+  });
+
+  it('restored: refused while the number is held, else back with a settled state', async () => {
+    const c = await conflicted('T1015');
+    await call('DELETE', `/courses/${c.cid}/members/${c.listed}`, { headers: c.h });
+    const restore = () => call('POST', `/courses/${c.cid}/members/${c.listed}/restore`, { headers: c.h, body: {} });
+    expect((await restore()).status).toBe(400);
+    await patchNo(c.cid, c.claimant.id, c.h, { student_no: null });
+    expect((await restore()).status).toBe(200);
+    expect(await row(c.cid, c.listed)).toMatchObject({ student_no: 'T1015', student_no_state: 'confirmed', status: 'active' });
+  });
+});
+
+describe('a student sees the state of their own number', () => {
+  type Own = { my_student_no?: string | null; my_student_no_state?: string | null };
+  const detail = async (cid: string, h: Record<string, string>, qs = '') =>
+    (await call('GET', `/courses/${cid}${qs}`, { headers: h })).json<Own>();
+
+  it('live, their own only, and nothing for staff', async () => {
+    const c = await conflicted('U1001');
+    const [mine, none] = [await bearer(c.claimant), await bearer(await joiner(c.code, null))];
+    for (const qs of ['', '?open=true']) {
+      expect(await detail(c.cid, mine, qs)).toMatchObject({ my_student_no: 'U1001', my_student_no_state: 'conflict' });
+      expect(await detail(c.cid, none, qs)).toMatchObject({ my_student_no: null, my_student_no_state: null });
+      const staff = await detail(c.cid, c.h, qs);
+      expect(staff).not.toHaveProperty('my_student_no');
+      expect(staff).not.toHaveProperty('my_student_no_state');
+    }
+    // Settled for the other one: both read the new state at once, though the course detail is cached.
+    await patchNo(c.cid, c.listed, c.h, {});
+    expect(await detail(c.cid, mine)).toMatchObject({ my_student_no: null, my_student_no_state: null });
+    await patchNo(c.cid, c.claimant.id, c.h, { student_no: 'U1002' });
+    expect(await detail(c.cid, mine)).toMatchObject({ my_student_no: 'U1002', my_student_no_state: 'confirmed' });
+  });
+});
+
+describe('numbers that differ only in letter case are one number', () => {
+  it('joining with a held one joins without it; re-joining keeps the confirmed spelling', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'b1');
+    const b = await joiner(code, 'B1');
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'b1', student_no_state: 'claimed' });
+    expect(await row(cid, b.id)).toMatchObject({ student_no: null });
+    await patchNo(cid, a.id, h, {});
+    await call('POST', `/courses/${cid}/leave`, { headers: await bearer(a) });
+    await call('POST', '/courses/join', { body: { code, student_no: 'B1' }, headers: await bearer(a) });
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'b1', student_no_state: 'confirmed', status: 'active' });
+  });
+
+  it('manual add and set refuse a held one; a member’s own takes the new spelling', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'b2');
+    const b = await joiner(code, null);
+    expect((await call('POST', `/courses/${cid}/members`, { body: { email: fresh(), student_no: 'B2' }, headers: h })).status).toBe(400);
+    expect((await patchNo(cid, b.id, h, { student_no: 'B2' })).status).toBe(400);
+    expect((await patchNo(cid, a.id, h, { student_no: 'B2' })).status).toBe(200);
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'B2', student_no_state: 'confirmed' });
+  });
+
+  it('import: another person’s is a conflict, and confirming one clears the other', async () => {
+    const c = await conflicted('b3', 'B3');
+    expect(await row(c.cid, c.claimant.id)).toMatchObject({ student_no: 'b3' });
+    expect((await patchNo(c.cid, c.listed, c.h, {})).status).toBe(200);
+    expect(await row(c.cid, c.listed)).toMatchObject({ student_no: 'B3', student_no_state: 'confirmed' });
+    expect(await row(c.cid, c.claimant.id)).toMatchObject({ student_no: null, student_no_state: null });
+  });
+
+  it('import: a member’s own is confirmed, in the file’s spelling', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'b4');
+    expect((await importCsv(cid, h, `name,email,student_no\nA,${a.email},B4`)).commit.status).toBe(200);
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'B4', student_no_state: 'confirmed' });
+  });
+
+  it('import: twice in the file, or already confirmed, is a duplicate', async () => {
+    const { cid, h } = await setup();
+    await call('POST', `/courses/${cid}/members`, { body: { email: fresh(), student_no: 'b5' }, headers: h });
+    const { p } = await importCsv(cid, h, `name,email,student_no\nA,${fresh()},b6\nB,${fresh()},B6\nC,${fresh()},B5`);
+    expect(p.rows.map((r) => r.error)).toEqual([undefined, 'roster.validation.duplicateStudentNo', 'roster.validation.duplicateStudentNo']);
+  });
+
+  it('the index refuses a second one, whatever the case, except in conflict', async () => {
+    const { cid, code } = await setup();
+    const [a, b] = [await joiner(code, 'b7'), await joiner(code, null)];
+    const set = (state: string) =>
+      d1
+        .prepare(`UPDATE course_members SET student_no = 'B7', student_no_state = ? WHERE course_id = ? AND user_id = ?`)
+        .bind(state, cid, b.id)
+        .run();
+    await expect(set('claimed')).rejects.toThrow();
+    await set('conflict');
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'b7' });
   });
 });

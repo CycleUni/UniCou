@@ -31,6 +31,7 @@ import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, jsonValue } from '../../lib/sql';
+import { numberKey } from '../../lib/studentNo';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { normaliseEmail } from '../accounts/users';
@@ -39,7 +40,7 @@ import { type ImportSource, type ParsedImport, parseImportSource } from './impor
 import { MATCH_MODE, previewMatch } from './matchImport';
 import { savedRows } from './savedRoster';
 import { userCoursesNs } from '../courses/courses';
-import { oneWrite } from '../courses/oneWrite';
+import { oneWrite, oneWriteRows } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
 import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { type InviteSummary, inviteSummary } from './invites';
@@ -54,7 +55,8 @@ import {
   studentNoHeldStmt,
   upsertStudent,
 } from './members';
-import { capacityCheck, isCapacityExceeded, lockCourse } from './capacity';
+import { capacityCheck, hitCheck, isCapacityExceeded, lockCourse, studentNoFreeCheck } from './capacity';
+import { settleConflicts, studentNoKeySql } from './studentNo';
 import { frozenFlag } from './counted';
 import { insertRosterDiff } from './enrolment';
 import { notifyCourseStaff } from '../notify/inbox';
@@ -211,19 +213,22 @@ function createPendingUser(db: Database, id: string, email: string, displayName:
 
 /**
  * After a roster write committed: drop the cached views and tell the open sockets once (SDD 9.4.4). `groups`: the write also
- * touched groups. `removed`: members the write took out of the course, whose own sockets hear it and are then closed.
+ * touched groups. `removed`: members the write took out of the course, whose own sockets hear it and are then closed. `settled`:
+ * members whose student number it settled (settleConflicts).
  */
 export async function invalidateCourse(
   env: Env,
   cid: string,
   userIds: readonly string[],
-  o: { groups?: boolean; removed?: readonly string[] } = {},
+  o: { groups?: boolean; removed?: readonly string[]; settled?: readonly string[] } = {},
 ): Promise<void> {
   await Promise.all([
     bumpVersions(env, userIds.map(userCoursesNs)),
     notifyRosterChanged(env, cid, {
       ...(o.groups === true ? { groups: true } : {}),
-      ...(o.removed === undefined ? {} : { users: o.removed, kick: o.removed }),
+      // The settled first: there is a limit to how many members are told, and the removed ones' sockets close anyway.
+      users: [...(o.settled ?? []), ...(o.removed ?? [])],
+      ...(o.removed === undefined ? {} : { kick: o.removed }),
     }),
   ]);
 }
@@ -304,7 +309,8 @@ export async function removeMember(env: Env, cid: string, actorId: string, userI
   const { member, frozen } = await seatOf(env, cid, userId);
   if (member === undefined || member.status === 'removed') return; // idempotent
   if (member.course_role !== 'student') throw new AppError('roster.errCannotRemoveStaff');
-  await markRemoved(env, cid, actorId, userId, 'roster.remove', { frozen, auditing: member.auditing }, meta);
+  const conflict = member.student_no_state === 'conflict';
+  await markRemoved(env, cid, actorId, userId, 'roster.remove', { frozen, auditing: member.auditing, conflict }, meta);
 }
 
 /**
@@ -314,7 +320,8 @@ export async function removeMember(env: Env, cid: string, actorId: string, userI
  */
 export async function leaveCourse(env: Env, cid: string, userId: string, meta: RequestMeta): Promise<void> {
   const { member, frozen } = await seatOf(env, cid, userId);
-  await markRemoved(env, cid, userId, userId, 'roster.leave', { frozen, auditing: member?.auditing !== false }, meta);
+  const conflict = member?.student_no_state === 'conflict';
+  await markRemoved(env, cid, userId, userId, 'roster.leave', { frozen, auditing: member?.auditing !== false, conflict }, meta);
 }
 
 /** The member's place in the course, and whether its roster is frozen. */
@@ -330,24 +337,42 @@ async function markRemoved(
   actorId: string,
   userId: string,
   action: 'roster.remove' | 'roster.leave',
-  seat: { frozen: boolean; auditing: boolean },
+  seat: { frozen: boolean; auditing: boolean; conflict: boolean },
   meta: RequestMeta,
 ): Promise<void> {
   // A counted student cannot leave a frozen roster; an auditing student is not part of it.
   if (seat.frozen && !seat.auditing) throw new AppError('roster.errFrozen');
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const writes = [
-    db
-      .update(courseMembers)
-      .set({ status: 'removed', removedAt: t })
-      .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'))),
+  const mine = and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'));
+  const leave = db.update(courseMembers).set({ status: 'removed', removedAt: t });
+  const rest = [
     db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), eq(groupMembers.userId, userId))),
     bumpStatsRev(db, cid),
     auditInsert(db, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
   ];
-  await oneWrite(db, writes, { bump: [userCoursesNs(userId)] });
-  await notifyRosterChanged(env, cid, { groups: true, users: [userId], kick: [userId] });
+  const bump = [userCoursesNs(userId)];
+  /** Whoever shared the number may be the only one left with it (SDD §22.69): takes the course's lock, three statements more. */
+  const settling = async () => {
+    const settle = settleConflicts({ course: sql`${cid}`, leaving: [userId] });
+    const done = await oneWriteRows(db, [settle, leave.where(mine), ...rest], sql`m.user_id`, {
+      first: lockCourse(cid),
+      bump,
+    });
+    return (done.rows as { user_id: string }[]).map((r) => r.user_id);
+  };
+  let settled: string[] = [];
+  if (seat.conflict) settled = await settling();
+  else
+    try {
+      const notInConflict = sql`${courseMembers.studentNoState} IS DISTINCT FROM 'conflict'`;
+      await oneWrite(db, [leave.where(and(mine, notInConflict)), ...rest], { bump, checks: [hitCheck()] });
+    } catch (e) {
+      // An import put the number in conflict since it was read (or they were removed meanwhile).
+      if (!isCapacityExceeded(e, 'no_row')) throw e;
+      settled = await settling();
+    }
+  await notifyRosterChanged(env, cid, { groups: true, users: [userId, ...settled], kick: [userId] });
 }
 
 // ── student-number trust (SDD §22.69) ───────────────────
@@ -355,7 +380,8 @@ async function markRemoved(
 /**
  * Staff settle a member's student number. `student_no` omitted: confirm the number the member holds (a claim, or one in
  * conflict); every OTHER active holder of that number in a claimed / conflict state loses it, so the choice is final.
- * A string: set it as confirmed. null: clear it. The audit row records the outcome, never the number.
+ * A string: set it as confirmed. null: clear it. Whoever is left alone in a conflict over the number given up is settled with it
+ * (settleConflicts). The audit row records the outcome, never the number.
  */
 export async function setMemberStudentNo(
   env: Env,
@@ -389,10 +415,15 @@ export async function setMemberStudentNo(
     details: { state: state ?? 'cleared' },
     ...meta,
   });
-  const keeps = target !== null && target === m.student_no;
+  const keeps = target !== null && m.student_no !== null && numberKey(target) === numberKey(m.student_no);
   // Setting a new number: anyone holding it (any state) refuses it; the unique index is the guard against a race.
   if (target !== null && !keeps && holder !== undefined) throw studentNoTaken();
-  const writes = [db.update(courseMembers).set({ studentNo: target, studentNoState: state }).where(mine), bumpStatsRev(db, cid), audited];
+  const writes = [
+    settleConflicts({ course: sql`${cid}`, leaving: [userId] }),
+    db.update(courseMembers).set({ studentNo: target, studentNoState: state }).where(mine),
+    bumpStatsRev(db, cid),
+    audited,
+  ];
   // Confirming the number held: the others who claim it step aside first (claimed / conflict, never confirmed), or the unique index
   // refuses the confirmation.
   const others = keeps
@@ -403,22 +434,28 @@ export async function setMemberStudentNo(
           and(
             eq(courseMembers.courseId, cid),
             eq(courseMembers.status, 'active'),
-            eq(courseMembers.studentNo, target),
+            sql`${studentNoKeySql(courseMembers.studentNo)} = ${studentNoKeySql(target)}`,
             ne(courseMembers.userId, userId),
             inArray(courseMembers.studentNoState, ['claimed', 'conflict']),
           ),
         )
+        .returning({ user_id: courseMembers.userId })
     : undefined;
+  let told: string[];
   try {
-    await oneWrite(db, writes, others === undefined ? {} : { first: others });
+    const done = await oneWriteRows(db, writes, sql`m.user_id`, {
+      first: others === undefined ? lockCourse(cid) : [lockCourse(cid), others],
+      checks: target === null ? [] : [studentNoFreeCheck(cid, userId, sql`${target}::text`)],
+    });
+    const alsoTold = [...((done.first[1] ?? []) as unknown[]), ...done.rows] as { user_id: string }[];
+    told = [userId, ...alsoTold.map((r) => r.user_id)];
   } catch (e) {
-    if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
-    if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
+    if (isCapacityExceeded(e, 'student_no') || isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
   // No cache bump (no cached view shows the number; stats_rev above covers stats and exports). Staff screens do: they hear it,
-  // and so does the member (their own standing).
-  await notifyRosterChanged(env, cid, { users: [userId] });
+  // and so does every member whose own standing changed: this one, those who lost the number, and those left alone with one.
+  await notifyRosterChanged(env, cid, { users: told });
   return { user_id: userId, student_no: target, student_no_state: state };
 }
 
@@ -524,13 +561,16 @@ async function previewAccounts(env: Env, cid: string, actorId: string, input: Pa
   const memberEmails = new Map(members.map((m) => [m.email, m.course_role]));
   const auditors = new Set(members.filter((m) => m.auditing).map((m) => m.email));
   // A number held as a claim (or already in conflict) does not fail the row; a number staff confirmed does (SDD §22.69).
-  const takenNos = new Set(members.filter((m) => m.student_no !== null && !isClaim(m.student_no_state)).map((m) => m.student_no));
-  const claims = new Map(members.filter((m) => m.student_no !== null && isClaim(m.student_no_state)).map((m) => [m.student_no, m]));
+  const takenNos = new Set(members.flatMap((m) => (m.student_no !== null && !isClaim(m.student_no_state) ? numberKey(m.student_no) : [])));
+  const claims = new Map(
+    members.flatMap((m) => (m.student_no !== null && isClaim(m.student_no_state) ? [[numberKey(m.student_no), m] as const] : [])),
+  );
 
   const accountRole = new Map<string, string>(accounts.map((a) => [a.email, a.role]));
 
   /** E-mail → the student number of its first row. */
   const seenEmails = new Map<string, string | null>();
+  const keyOf = (no: string | null) => (no === null ? null : numberKey(no));
   const seenNos = new Set<string>();
   const out: PreviewRow[] = parsed.map((p) => {
     const row: PreviewRow = { ...p, status: 'error' };
@@ -542,23 +582,24 @@ async function previewAccounts(env: Env, cid: string, actorId: string, input: Pa
     // The same student twice is said by number: an address made from the number is not something the teacher wrote.
     if (seenEmails.has(p.email))
       return fail(
-        p.student_no !== null && seenEmails.get(p.email) === p.student_no
+        p.student_no !== null && seenEmails.get(p.email) === keyOf(p.student_no)
           ? 'roster.validation.duplicateStudentNo'
           : 'roster.validation.duplicateEmail',
       );
-    seenEmails.set(p.email, p.student_no);
+    seenEmails.set(p.email, keyOf(p.student_no));
     const role = memberEmails.get(p.email);
     if (role !== undefined) {
       if (role !== 'student') return fail('roster.validation.isStaff');
       return { ...row, status: 'already_member', ...(auditors.has(p.email) ? { auditing: true } : {}) };
     }
     if (p.student_no !== null) {
-      if (seenNos.has(p.student_no) || takenNos.has(p.student_no)) return fail('roster.validation.duplicateStudentNo');
-      seenNos.add(p.student_no);
+      const key = numberKey(p.student_no);
+      if (seenNos.has(key) || takenNos.has(key)) return fail('roster.validation.duplicateStudentNo');
+      seenNos.add(key);
     }
     const existing = accountRole.get(p.email);
     if (existing !== undefined && existing !== 'student') return fail('roster.validation.notStudentAccount');
-    const claimant = p.student_no === null ? undefined : claims.get(p.student_no);
+    const claimant = p.student_no === null ? undefined : claims.get(numberKey(p.student_no));
     return {
       ...row,
       status: existing === undefined ? 'new_account' : 'existing_account',
@@ -692,17 +733,22 @@ export async function commitImport(
         .update(rosterImports)
         .set({ status: 'committed' })
         .where(and(eq(rosterImports.id, importId), eq(rosterImports.status, 'preview'), sql`${rosterImports.expiresAt} > ${t}`)),
-      // The roster matches a typed-in number (same person, same number): no longer a claim.
+      // The roster matches a typed-in number (same person, same number): no longer a claim, and spelled as in the file.
       db
         .update(courseMembers)
-        .set({ studentNoState: 'confirmed' })
+        .set({
+          studentNoState: 'confirmed',
+          studentNo: sql`(SELECT ${jsonCol('m', 'student_no')} FROM ${jsonRows(matched, 'm', ['email:text', 'student_no:text'])}
+                            JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL WHERE mu.id = ${courseMembers.userId})`,
+        })
         .where(
           and(
             claimedHere,
             sql`EXISTS (SELECT 1 FROM ${jsonRows(matched, 'm', ['email:text', 'student_no:text'])} JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL
-                         WHERE mu.id = ${courseMembers.userId} AND ${jsonCol('m', 'student_no')} = ${courseMembers.studentNo})`,
+                         WHERE mu.id = ${courseMembers.userId} AND ${studentNoKeySql(jsonCol('m', 'student_no'))} = ${studentNoKeySql(courseMembers.studentNo)})`,
           ),
-        ),
+        )
+        .returning({ user_id: courseMembers.userId }),
       // A file number somebody else typed in: the claim and the roster row both become 'conflict' for staff to settle.
       db
         .update(courseMembers)
@@ -712,10 +758,11 @@ export async function commitImport(
             claimedHere,
             // Never against the person the file row is for (they may have joined by code after the preview); a new account has no
             // users row yet, hence LEFT JOIN.
-            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} LEFT JOIN ${users} u ON u.email = ${jsonCol('j', 'email')}
+            sql`${studentNoKeySql(courseMembers.studentNo)} IN (SELECT ${studentNoKeySql(jsonCol('j', 'student_no'))} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} LEFT JOIN ${users} u ON u.email = ${jsonCol('j', 'email')}
                                                WHERE ${jsonCol('j', 'student_no')} IS NOT NULL AND u.id IS DISTINCT FROM ${courseMembers.userId})`,
           ),
-        ),
+        )
+        .returning({ user_id: courseMembers.userId }),
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
@@ -738,7 +785,7 @@ export async function commitImport(
                      ${jsonCol('j', 'student_no')}, 'import', 'active', ${t}, NULL, ${frozenFlag(cid)},
                      CASE WHEN ${jsonCol('j', 'student_no')} IS NULL THEN NULL
                           WHEN EXISTS (SELECT 1 FROM ${courseMembers} x WHERE x.course_id = ${cid} AND x.status = 'active'
-                                          AND x.student_no = ${jsonCol('j', 'student_no')} AND x.student_no_state = 'conflict')
+                                          AND ${studentNoKeySql(sql`x.student_no`)} = ${studentNoKeySql(jsonCol('j', 'student_no'))} AND x.student_no_state = 'conflict')
                           THEN 'conflict' ELSE 'confirmed' END
                 FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
@@ -816,6 +863,8 @@ export async function commitImport(
       promoted,
       missing,
       userIds: [...new Set([...affected.map((a) => a.id), ...promoted])],
+      // Members whose typed-in number the file confirmed or put in conflict: their own page says so.
+      settled: ([results[1], results[2]] as { user_id: string }[][]).flatMap((r) => r.map((m) => m.user_id)),
       addedIds: [...affected.map((a) => a.id), ...promoted],
       pendingActivation: affected.filter((a) => a.activated_at === null).map((a) => a.id),
     };
@@ -835,7 +884,7 @@ export async function commitImport(
       });
   } finally {
     // After the difference report is written, so a screen that reloads on the hint finds it; also when writing it failed.
-    await invalidateCourse(env, cid, res.result.userIds, { groups: true });
+    await invalidateCourse(env, cid, res.result.userIds, { groups: true, settled: res.result.settled });
   }
   // Notification center: student-number conflicts this import left for staff to settle (never the numbers themselves).
   const { conflicts } = res.result;

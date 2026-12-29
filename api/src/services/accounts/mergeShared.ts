@@ -17,6 +17,7 @@ import { createDb, rowsOf } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { jsonCol, jsonRows, jsonValue } from '../../lib/sql';
+import { numberKey } from '../../lib/studentNo';
 
 export type SchoolBasis = 'school_domain' | 'academic_email' | 'roster' | 'joined_first' | 'user_id';
 
@@ -37,6 +38,8 @@ export interface SharedMerge {
   papers: string[];
   activities: string[];
   resolve: SQL[];
+  /** The shared courses where the roster (an import) gave the merged membership its student number. */
+  rosterNumbers: string[];
   recount: SQL[];
 }
 
@@ -108,7 +111,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     const t = theirs.get(m.course_id);
     return m.user_id === me && t !== undefined ? [{ mine: m, theirs: t }] : [];
   });
-  const plan: SharedMerge = { courses: [], overridden: [], papers: [], activities: [], resolve: [], recount: [] };
+  const plan: SharedMerge = { courses: [], overridden: [], papers: [], activities: [], resolve: [], rosterNumbers: [], recount: [] };
   if (pairs.length === 0) return plan;
   if (pairs.some((p) => (p.mine.course_role === 'student') !== (p.theirs.course_role === 'student'))) {
     throw new AppError('auth.errMergeRoleConflict');
@@ -141,7 +144,9 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     const lost = kept === mine ? t : mine;
     loserOf.set(cid, lost.user_id);
     plan.courses.push({ course_id: cid, school_account: kept.user_id, basis });
-    plan.resolve.push(...mergedMembership(kept, lost, taken));
+    const merged = mergedMembership(kept, lost, taken);
+    plan.resolve.push(...merged.writes);
+    if (merged.rosterNumber) plan.rosterNumbers.push(cid);
   }
   const loser = (courseId: string) => loserOf.get(courseId) ?? other;
   const note = (table: string, courseId: string, dropped: string, ref?: string, runNo?: number) =>
@@ -443,21 +448,27 @@ function mergedMembership(
   kept: MemberRow,
   lost: MemberRow,
   taken: readonly { course_id: string; seat_no: number | null; student_no: string | null }[],
-): SQL[] {
+): { writes: SQL[]; rosterNumber: boolean } {
   const cid = kept.course_id;
+  const same = (k: 'seat_no' | 'student_no', a: string | number | null, b: string | number | null) =>
+    k === 'student_no' && typeof a === 'string' && typeof b === 'string' ? numberKey(a) === numberKey(b) : a === b;
   const higher = ROLE_RANK[lost.course_role] > ROLE_RANK[kept.course_role] ? lost : kept;
   const active = kept.status === 'active' || lost.status === 'active';
   // An active row's number is the one in use, so it comes before a removed row's.
   const ordered = [kept, lost].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'));
   const freeRow = (k: 'seat_no' | 'student_no') =>
-    ordered.find((r) => r[k] !== null && !(active && taken.some((x) => x.course_id === cid && x[k] === r[k])));
+    ordered.find((r) => r[k] !== null && !(active && taken.some((x) => x.course_id === cid && same(k, x[k], r[k]))));
   // The student number keeps the trust state of the row it came from (SDD §22.69).
   const numbered = freeRow('student_no');
   // Formally enrolled on either account (among the rows that still count) means formally enrolled: merging never
   // takes a student's grades out of the course by turning them into an auditor (SDD §22.43).
   const auditing = [kept, lost].filter((r) => !active || r.status === 'active').every((r) => r.auditing === 1);
   const removedAt = active ? null : Math.max(kept.removed_at ?? 0, lost.removed_at ?? 0);
-  return [
+  // Either account's import row: a conflict between the two was between one person's own accounts.
+  const rosterNumber = [kept, lost].some(
+    (r) => r.joined_via === 'import' && r.student_no !== null && same('student_no', r.student_no, numbered?.student_no ?? null),
+  );
+  const writes = [
     sql`DELETE FROM course_members WHERE course_id = ${cid} AND user_id = ${lost.user_id}`,
     sql`UPDATE course_members SET
         course_role = ${higher.course_role},
@@ -471,6 +482,7 @@ function mergedMembership(
         created_at = ${Math.min(kept.created_at, lost.created_at)}
       WHERE course_id = ${cid} AND user_id = ${kept.user_id}`,
   ];
+  return { writes, rosterNumber };
 }
 
 /**

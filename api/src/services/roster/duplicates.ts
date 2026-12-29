@@ -7,6 +7,7 @@
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { courseMembers, mergeRefusals as refusals, users, type Database } from '../../db';
 import { read, type Read } from '../../db/read';
+import { studentNoKeySql } from './studentNo';
 
 export interface Duplicate {
   user_id: string;
@@ -32,7 +33,7 @@ export function suspectedDuplicates(db: Database, courseId: string): Read<Map<st
       display_name: users.displayName,
       email: users.email,
       activated_at: users.activatedAt,
-      no: sql<string | null>`UPPER(TRIM(COALESCE(${courseMembers.studentNo}, ${users.defaultStudentNo})))`,
+      no: sql<string | null>`${studentNoKeySql(sql`COALESCE(${courseMembers.studentNo}, ${users.defaultStudentNo})`)}`,
     })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))

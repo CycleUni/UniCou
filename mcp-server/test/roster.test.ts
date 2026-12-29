@@ -67,6 +67,8 @@ describe('members', () => {
     const { api } = classroomApi({ [`GET ${at}`]: {}, [`GET ${at}/members`]: { results: claimed }, PATCH: {} });
     const { will } = await twice('update_student', { course_id: C, user_id: A, student_no: 'B1' }, api);
     expect(will.takes_number_from).toMatchObject([{ user_id: B, student_no: 'B1' }]);
+    const otherCase = await twice('update_student', { course_id: C, user_id: A, student_no: 'b1' }, api);
+    expect(otherCase.will.takes_number_from).toMatchObject([{ user_id: B, student_no: 'B1' }]);
     expect((await twice('update_student', { course_id: C, user_id: A, student_no: 'B2' }, api)).will).not.toHaveProperty(
       'takes_number_from',
     );

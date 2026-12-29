@@ -143,6 +143,39 @@ describe('gradebook backfill', () => {
     expect(report.students_in_file).toBe(8);
   });
 
+  it('fills no row whose number two active students share, and says so', async () => {
+    const { lc, file, mapping, post } = await scene();
+    const share = (i: number, no: string) =>
+      run(
+        `UPDATE course_members SET student_no = ?, student_no_state = 'conflict' WHERE course_id = ? AND user_id = ?`,
+        no,
+        lc.cid,
+        lc.students[i]?.id,
+      );
+    await share(0, 'B003');
+    await share(2, 'b003');
+    const res = await post('preflight', { file, mapping });
+    const report = await res.json<Report & { issues: { name: string | null }[] }>();
+    const about = (no: string) => report.issues.filter((i) => i.student_no === no);
+    expect(about('B003')).toEqual([
+      { type: 'student_no_conflict', row: 5, column: null, student_no: 'B003', name: null, items: [], value: null },
+    ]);
+    expect(report.changes.filter((c) => c.student_no === 'B003')).toEqual([]);
+    expect(report.issues.filter((i) => i.type === 'not_in_file').map((i) => i.student_no)).toEqual(['B007']);
+    const done = await post('fill', { file, mapping, digest: report.digest });
+    expect(done.status).toBe(200);
+    const sheet = strFromU8(unzipSync(new Uint8Array(await done.arrayBuffer()))['xl/worksheets/sheet1.xml'] as Uint8Array);
+    expect(sheet).toContain('<c r="C5" s="1"/>');
+  });
+
+  it('an active student still wins over a withdrawn one with the same number', async () => {
+    const { lc, file, mapping, post } = await scene();
+    await run(`UPDATE course_members SET student_no = 'B004' WHERE course_id = ? AND user_id = ?`, lc.cid, lc.students[0]?.id);
+    const report = await (await post('preflight', { file, mapping })).json<Report>();
+    expect(report.issues.filter((i) => ['student_no_conflict', 'withdrawn'].includes(i.type))).toEqual([]);
+    expect(report.changes.filter((c) => c.column === 'D').map((c) => [c.student_no, c.after])).toEqual([['B004', 88]]);
+  });
+
   it('flags a missing score (an exam still waiting to be graded)', async () => {
     const { lc, examId, file, mapping, post } = await scene();
     await run(`UPDATE submissions SET status = 'submitted' WHERE activity_id = ? AND user_id = ?`, examId, lc.students[0]?.id);

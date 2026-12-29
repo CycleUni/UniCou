@@ -4,6 +4,7 @@ import { courseMembers, courses, createDb, rosterFreezes, users, type Database }
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 import { frozenFlag } from './counted';
+import { studentNoKeySql } from './studentNo';
 
 export type JoinedVia = 'import' | 'manual' | 'join_code';
 
@@ -15,6 +16,8 @@ export type JoinedVia = 'import' | 'manual' | 'join_code';
  * Anyone coming in while the roster is frozen is an auditing student (SDD §22.43); `auditing` forces it either way.
  */
 export function upsertStudent(db: Database, courseId: string, userId: string, studentNo: string | null, via: JoinedVia, auditing = false) {
+  const sameConfirmed = sql`excluded.student_no_state = 'claimed' AND ${courseMembers.studentNoState} = 'confirmed'
+                              AND ${studentNoKeySql(sql`excluded.student_no`)} = ${studentNoKeySql(courseMembers.studentNo)}`;
   return db
     .insert(courseMembers)
     .values({
@@ -41,11 +44,9 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         auditing: sql`excluded.auditing`,
         // A returning student takes the number given now (or none); the one left on the removed row is not revived, so a
         // number given to someone else meanwhile cannot block the rejoin. Re-joining with the same confirmed number keeps it
-        // confirmed (SDD §22.69).
-        studentNo: sql`excluded.student_no`,
-        studentNoState: sql`CASE WHEN excluded.student_no_state = 'claimed' AND ${courseMembers.studentNoState} = 'confirmed'
-                                      AND excluded.student_no IS NOT DISTINCT FROM ${courseMembers.studentNo}
-                                 THEN 'confirmed' ELSE excluded.student_no_state END`,
+        // confirmed, as it was spelled (SDD §22.69).
+        studentNo: sql`CASE WHEN ${sameConfirmed} THEN ${courseMembers.studentNo} ELSE excluded.student_no END`,
+        studentNoState: sql`CASE WHEN ${sameConfirmed} THEN 'confirmed' ELSE excluded.student_no_state END`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
     });
@@ -75,7 +76,13 @@ export const studentNoHeldStmt = (db: Database, courseId: string, studentNo: str
   db
     .select({ one: sql<number>`1` })
     .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, courseId), sql`${courseMembers.studentNo} = ${studentNo}`, eq(courseMembers.status, 'active')))
+    .where(
+      and(
+        eq(courseMembers.courseId, courseId),
+        sql`${studentNoKeySql(courseMembers.studentNo)} = ${studentNoKeySql(studentNo)}`,
+        eq(courseMembers.status, 'active'),
+      ),
+    )
     .limit(1);
 
 /** A row while the course's roster is frozen (SDD §22.43). */
@@ -107,7 +114,12 @@ export const accountInCourse = (db: Database, courseId: string, email: string) =
 
 export const membershipStmt = (db: Database, courseId: string, userId: string) =>
   db
-    .select({ course_role: courseMembers.courseRole, status: courseMembers.status, auditing: courseMembers.auditing })
+    .select({
+      course_role: courseMembers.courseRole,
+      status: courseMembers.status,
+      auditing: courseMembers.auditing,
+      student_no_state: courseMembers.studentNoState,
+    })
     .from(courseMembers)
     .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, userId)))
     .limit(1);

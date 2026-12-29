@@ -113,6 +113,42 @@ describe('roster sync', () => {
     expect(course?.owner_id).toBe(lee?.id);
   });
 
+  it('a dropped student leaves no conflict behind, and letter case makes no other number (SDD §22.69)', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const teacher = row('CN101', 'teacher', 't@example.edu');
+    const cid = (await sync(schoolId, h, [teacher, row('CN101', 'student', 'a@example.edu')])).results[0]?.course_id ?? '';
+    const walkIn = await createUser({ email: 'claims@example.edu' });
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, joined_via, status, created_at) VALUES (?, ?, 'student', 99, 'n1', 'claimed', 'join_code', 'active', 0)`,
+      )
+      .bind(cid, walkIn.id)
+      .run();
+    const state = async (email: string) =>
+      (
+        await d1
+          .prepare(
+            `SELECT m.student_no_state AS s FROM course_members m JOIN users u ON u.id = m.user_id WHERE m.course_id = ? AND u.email = ?`,
+          )
+          .bind(cid, email)
+          .first<{ s: string | null }>()
+      )?.s;
+    await sync(schoolId, h, [teacher, row('CN101', 'student', 'n@example.edu', { student_no: 'N1' })]);
+    expect([await state('claims@example.edu'), await state('n@example.edu')]).toEqual(['conflict', 'conflict']);
+
+    const next = [
+      teacher,
+      row('CN101', 'student', 'x@example.edu', { student_no: 'm2' }),
+      row('CN101', 'student', 'y@example.edu', { student_no: 'M2' }),
+    ];
+    const twice = [{ email: 'y@example.edu', error: 'roster.validation.duplicateStudentNo' }];
+    expect((await sync(schoolId, h, next, true)).results[0]?.errors).toEqual(twice);
+    const done = await sync(schoolId, h, next);
+    expect(done).toMatchObject({ added: 1, removed: 1 });
+    expect(done.results[0]?.errors).toEqual(twice);
+    expect(await state('claims@example.edu')).toBe('claimed');
+  });
+
   it('a second run adds the newly enrolled, removes the dropped, and leaves join-code students alone', async () => {
     const { schoolId, h } = await schoolAdmin();
     const first = await sync(schoolId, h, [
