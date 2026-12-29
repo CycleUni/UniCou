@@ -28,7 +28,7 @@ import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
 import type { UniAuthSessionCheck } from '../../lib/uniauth';
 import { deleteAccountOfUniauth } from './uniauthDeletion';
-import { checkUniauthSession, type SessionStamp } from './uniauthSession';
+import { ask, type AskResult, type SessionStamp, verdictOf } from './uniauthSession';
 import { noticeRead, type SiteNotice } from '../system/notice';
 import { accountRead, findUserById, type Me, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
@@ -266,7 +266,12 @@ export interface RotatedSession extends IssuedSession {
   me: Me & { site_notice: SiteNotice | null };
 }
 
-export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): Promise<RotatedSession> {
+export async function rotateRefresh(
+  env: Env,
+  input: RefreshInput,
+  depth = 0,
+  preconfirmed?: { stamp: SessionStamp; changed: boolean },
+): Promise<RotatedSession> {
   let claims;
   try {
     claims = await verifyJwt<RefreshExtra>(env.SECRET_KEY, 'refresh', input.token);
@@ -275,6 +280,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     throw e;
   }
   const db = createDb(env.UNICOU_DB);
+  const askUa = uniauthEnabled(env) && preconfirmed === undefined ? ask(env, claims.sub).catch(() => 'unreachable' as const) : null;
   // The token, its account (checked below) and the profile the response carries, in one statement.
   const found = await d1(() =>
     runRead(
@@ -312,8 +318,11 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   if (user.is_banned || !user.is_active) throw new AppError('auth.errAccountDisabled');
 
   let stamp: SessionStamp = { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at };
+  let confirmed: { stamp: SessionStamp; changed: boolean } | undefined = preconfirmed;
   if (uniauthEnabled(env)) {
-    const confirmed = await confirmWithUniauth(env, row, user, claims.fst * 1000, input.meta);
+    confirmed =
+      preconfirmed ??
+      (await confirmWithUniauth(env, row, user, claims.fst * 1000, input.meta, askUa ? await askUa : await ask(env, row.user_id)));
     stamp = confirmed.stamp;
     // UniAuth changed the name, address or terms: answer with the updated row.
     if (confirmed.changed) user = (await d1(() => findUserById(env, row.user_id))) ?? user;
@@ -394,7 +403,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   if (writtenRows(ins) === 0) {
     // Lost a concurrent rotation: re-evaluate as a (probably in-grace) replay.
     if (depth > 0) throw revoked();
-    return rotateRefresh(env, input, depth + 1);
+    return rotateRefresh(env, input, depth + 1, confirmed);
   }
   const access = await signAccess(env, user.id, user.token_version, claims.at, row.family_id, row.client_kind, iat, exam);
   return {
@@ -428,13 +437,9 @@ async function confirmWithUniauth(
   mirror: UserRow,
   startedAt: number,
   meta: RequestMeta,
+  check: AskResult,
 ): Promise<{ stamp: SessionStamp; changed: boolean }> {
-  const verdict = await checkUniauthSession(
-    env,
-    row.user_id,
-    { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at },
-    startedAt,
-  );
+  const verdict = verdictOf(env, check, { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at }, startedAt);
   // An outage, not a verdict on the account: issue nothing, but keep the session, so it carries on once UniAuth answers
   // (a page left open overnight that wakes during the outage is not sent to sign in again).
   if (verdict.kind === 'stale') throw new AppError('common.errUnavailable', { extra: { reason: verdict.reason } });
@@ -477,7 +482,7 @@ export async function applySessionCheck(env: Env, mirror: UserRow, check: UniAut
   let changed = false;
   try {
     changed = await refreshMirror(env, mirror, check.user);
-    if (check.consentsOutdated) {
+    if (check.consentsOutdated && mirror.terms_accepted_at !== null) {
       await forgetConsent(env, mirror.id);
       changed = true;
     }

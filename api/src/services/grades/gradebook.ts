@@ -17,7 +17,7 @@ import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
-import { localized } from '../../lib/localeText';
+import { localized, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -142,14 +142,13 @@ function examsRead(db: Database, courseId: string) {
   return read([exams], ([rows]) => rows);
 }
 
-/** The scores a column can be filled with. `kind` tells the client how to label them; titles follow the operator's locale. */
-export async function gradebookSources(env: Env, courseId: string, actorId: string) {
-  const db = createDb(env.UNICOU_DB);
-  const locale = await localeOf(env, actorId);
-  const { scheme, exams, hw } = await runRead(
-    db,
-    readTogether({ scheme: schemeRead(db, courseId), exams: examsRead(db, courseId), hw: homeworkRead(db, courseId) }),
-  );
+/** Reads for GET /courses/:cid/gradebook/sources; rides the sign-in check. */
+export const gradebookSourcesRead = (db: Database, courseId: string) =>
+  readTogether({ scheme: schemeRead(db, courseId), exams: examsRead(db, courseId), hw: homeworkRead(db, courseId) });
+
+export type GradebookSourcesLoaded = ReturnType<ReturnType<typeof gradebookSourcesRead>['of']>;
+
+export function gradebookSourcesFrom({ scheme, exams, hw }: GradebookSourcesLoaded, locale: UiLocale) {
   return {
     sources: [
       { key: 'total', kind: 'total' as const, title: localized(locale, '平時成績', 'Course grade') },
@@ -164,6 +163,13 @@ export async function gradebookSources(env: Env, courseId: string, actorId: stri
         .map((a) => ({ key: `homework:${a.id}`, kind: 'homework' as const, title: a.title })),
     ],
   };
+}
+
+/** The scores a column can be filled with. `kind` tells the client how to label them; titles follow the operator's locale. */
+export async function gradebookSources(env: Env, courseId: string, actorId: string) {
+  const db = createDb(env.UNICOU_DB);
+  const locale = await localeOf(env, actorId);
+  return gradebookSourcesFrom(await runRead(db, gradebookSourcesRead(db, courseId)), locale);
 }
 
 /** Student numbers as spreadsheets write them: spaces, a leading apostrophe, a numeric cell's ".0", letter case. */

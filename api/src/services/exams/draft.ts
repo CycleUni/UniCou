@@ -13,6 +13,7 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { usableAnswerFiles } from '../activities/live';
 import { beatWithDraft } from './monitor';
 import type { Env } from '../../env';
+import type { ActivityRow } from '../activities/activities';
 
 export async function saveExamDraft(
   env: Env,
@@ -20,6 +21,7 @@ export async function saveExamDraft(
   activityId: string,
   userId: string,
   input: ExamDraftInput,
+  activity?: ActivityRow,
 ): Promise<Omit<ExamDraftResult, 'window'> & { beat?: true }> {
   const answers = input.answers.map((a) => ({ itemId: a.item_id, answer: a.answer }));
   const { window, ...saved } = unwrap(
@@ -42,7 +44,9 @@ export async function saveExamDraft(
   );
   // The draft is saved whatever becomes of the beat: without `beat` in the answer the App sends it by itself.
   const taken =
-    input.beat !== undefined && window !== undefined && (await beatWithDraft(env, activityId, userId, input.beat.device_id, window));
+    input.beat !== undefined &&
+    window !== undefined &&
+    (await beatWithDraft(env, activityId, userId, input.beat.device_id, window, activity));
   return taken ? { ...saved, beat: true } : saved;
 }
 

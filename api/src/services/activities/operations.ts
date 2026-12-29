@@ -12,6 +12,7 @@ import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
 import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { computeStats } from '../../durable-objects/live/policies/stats';
 import type { Actor } from '../../durable-objects/live/protocol';
+import { runInBackgroundWithDb } from '../../lib/background';
 import { sha256Hex } from '../../lib/crypto';
 import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
@@ -225,7 +226,8 @@ export async function submitSet(
       ...(exam ? {} : { receivedAt }),
     }),
   );
-  if (exam && examSettingsOf(act.settings_json).monitor) await noteHandIn(env, id, act.run_no, actor.userId, result.accepted_at);
+  if (exam && examSettingsOf(act.settings_json).monitor)
+    void runInBackgroundWithDb(() => noteHandIn(env, id, act.run_no, actor.userId, result.accepted_at), 'exam.note_hand_in');
   return result;
 }
 

@@ -38,6 +38,9 @@ export interface Change {
   /** The recorded fields before (null: it was not there) and after (null: it is gone). */
   before: Row | null;
   after: Row | null;
+  /** The full rows returned by `read` before and after, when read (avoids extra GETs for unrecorded fields like `course_id` or `rev`). */
+  rawBefore?: Row | null;
+  rawAfter?: Row | null;
   /** The body that was sent, and the answer. */
   sent: Row;
   answer: Row;

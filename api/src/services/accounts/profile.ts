@@ -53,18 +53,22 @@ export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch
   // The first one may still be typed here (UniAuth stores it, then it is mirrored below); changing or clearing it is the
   // account center's.
   if (uniauthEnabled(env) && patch.username !== undefined && patch.username !== user.username) {
-    const { status } = unwrapAuth(
-      await callAuth(() => env.UNICOU_AUTH.checkSession({ userId: user.id }), { name: 'checkSession', retries: READ_RETRIES }),
-    );
-    if (status !== 'not_found') {
-      if (user.username !== null || patch.username === null) throw new AppError('auth.errManagedByAccountCenter');
+    if (user.username === null && patch.username !== null) {
       const username = patch.username;
       const first = await callAuth(() => env.UNICOU_AUTH.setInitialUsername({ userId: user.id, username }), {
         name: 'setInitialUsername',
       });
-      // It already has one there (set in the account center, not mirrored yet): from now on that is where it is changed.
-      if (!first.ok && first.code === 'common.errConflict') throw new AppError('auth.errManagedByAccountCenter');
-      patch = { ...patch, username: unwrapAuth(first).username };
+      // An account UniAuth never had (a UniCou school sign-in) keeps its username locally.
+      if (first.ok || first.code !== 'common.errNotFound') {
+        // It already has one there (set in the account center, not mirrored yet): from now on that is where it is changed.
+        if (!first.ok && first.code === 'common.errConflict') throw new AppError('auth.errManagedByAccountCenter');
+        patch = { ...patch, username: unwrapAuth(first).username };
+      }
+    } else {
+      const { status } = unwrapAuth(
+        await callAuth(() => env.UNICOU_AUTH.checkSession({ userId: user.id }), { name: 'checkSession', retries: READ_RETRIES }),
+      );
+      if (status !== 'not_found') throw new AppError('auth.errManagedByAccountCenter');
     }
   }
   let { display_name: displayName, locale } = patch;

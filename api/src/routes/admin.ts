@@ -6,6 +6,7 @@
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
+import { isInternalRecord } from '../mcp/internal';
 import {
   type AuthContext,
   getAuth,
@@ -323,7 +324,7 @@ export const adminRoutes = new Hono<AppEnv>()
   // One report with who made it and everything reported (audited): a question set's text when it was reported and its questions now (SDD §22.82).
   .get('/reports/:rid', requirePlatformAdmin(), validate('param', reportParam), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getAdminReport(c.env, c.req.valid('param').rid, getAuth(c).userId, requestMeta(c)));
+    return c.json(await getAdminReport(c.env, c.req.valid('param').rid, getAuth(c).userId, requestMeta(c), isInternalRecord(c.req.raw)));
   })
   .post(
     '/reports/:rid/resolve',
