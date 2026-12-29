@@ -72,7 +72,7 @@ void main() {
     expect(sent, [
       {'school_id': null},
     ]);
-    expect(find.text('教師身分已啟用，現在可以建立課程。'), findsOneWidget);
+    expect(find.text('教師身分已啟用，現在可建立課程'), findsOneWidget);
     expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.teacher);
     expect(find.byKey(const ValueKey('teacher-application')), findsNothing);
   });

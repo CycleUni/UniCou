@@ -11,7 +11,7 @@ import Layout from '../../layouts/Layout.astro';
       <div id="own-school" class="muted" hidden></div>
     </div>
     <div id="load-failed" class="alert bad row" hidden>
-      <span>無法載入這間學校的部分資料，載入失敗的區塊暫時不能修改。</span>
+      <span>無法載入此學校的部分資料，載入失敗的區塊暫時無法修改。</span>
       <button id="retry" class="btn small" type="button">重試</button>
     </div>
 
@@ -25,7 +25,7 @@ import Layout from '../../layouts/Layout.astro';
       <h2>校務帳號登入</h2>
       <p class="muted">學校的單一登入（OAuth 2.0／OpenID Connect）。請在學校的登入系統登記下列回呼網址。</p>
       <p><code id="callback"></code></p>
-      <p id="sso-readonly" class="muted" hidden>只有平台管理員可以修改登入設定。</p>
+      <p id="sso-readonly" class="muted" hidden>僅平台管理員可修改登入設定。</p>
       <form id="sso" class="stack pairs" novalidate>
         <div class="row">
           <label class="f grow">OpenID 設定網址（選填）<input id="discovery" type="url" placeholder="https://…/.well-known/openid-configuration" /></label>
@@ -258,7 +258,7 @@ import Layout from '../../layouts/Layout.astro';
 
   $('#sso-delete').addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLButtonElement;
-    if (!(await confirmDialog(t('移除這間學校的校務帳號登入設定？已連結的帳號仍可用其他方式登入。'), t('移除')))) return;
+    if (!(await confirmDialog(t('移除後，已連結的帳號仍可使用其他方式登入。確定要移除此學校的校務帳號登入設定嗎？'), t('移除')))) return;
     await guarded(button, async () => {
       const removed = await sso.write(async (id) => {
         await api('DELETE', `/admin/schools/${id}/sso`);

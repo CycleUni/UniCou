@@ -84,7 +84,7 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/roster');
     expect(find.text('邀請效期至 ${shown(tester, later)}'), findsOneWidget);
-    expect(find.text('即將到期：邀請只到 ${shown(tester, soon)}'), findsOneWidget);
+    expect(find.text('即將到期：邀請期限至 ${shown(tester, soon)}'), findsOneWidget);
     expect(find.byKey(const ValueKey('invite-expiry-3')), findsNothing);
     expect(find.byKey(const ValueKey('invites-expiring')), findsOneWidget);
     // Claimed members keep the plain remove button.

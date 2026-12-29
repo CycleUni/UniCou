@@ -121,7 +121,7 @@ import Layout from '../layouts/Layout.astro';
   }
 
   async function approve(a: App, btn: HTMLButtonElement) {
-    const ok = await confirmDialog(t('確定要核准「{name}」的教師申請嗎？核准後，對方將立即成為教師並可開課。', { name: a.user.display_name }), t('核准'));
+    const ok = await confirmDialog(t('核准後，「{name}」將立即成為教師並可開課。確定要核准此教師申請嗎？', { name: a.user.display_name }), t('核准'));
     if (!ok) return;
     await act(btn, async () => {
       const res = await api<App & { promoted: boolean }>('POST', `/admin/teacher-applications/${a.id}/approve`);

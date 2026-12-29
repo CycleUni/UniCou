@@ -140,7 +140,7 @@ import Layout from '../layouts/Layout.astro';
     guarded(e.currentTarget as HTMLButtonElement, async () => {
       const targets = [...picked.values()].filter((u) => u.is_active !== active);
       if (targets.length === 0) return;
-      if (!active && !(await confirmDialog(t('確定要停用所選的 {n} 位使用者嗎？停用後，其所有裝置將立即登出。', { n: targets.length })))) return;
+      if (!active && !(await confirmDialog(t('停用後，所選使用者的所有裝置將立即登出。確定要停用所選的 {n} 位使用者嗎？', { n: targets.length })))) return;
       let failed = 0;
       for (const u of targets) await patchUser(u, { is_active: active }).catch(() => failed++);
       toast(failed === 0 ? t('已儲存') : t('{n} 位未能更新', { n: failed }), failed === 0 ? 'ok' : 'error');

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,14 +76,17 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    ...GlobalMaterialLocalizations.delegates,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -188,7 +191,7 @@ abstract class AppLocalizations {
   /// No description provided for @errorGeneric.
   ///
   /// In zh, this message translates to:
-  /// **'發生錯誤，請稍後再試。'**
+  /// **'發生錯誤，請稍後再試'**
   String get errorGeneric;
 
   /// No description provided for @copied.
@@ -200,7 +203,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_admin_errForbiddenTarget.
   ///
   /// In zh, this message translates to:
-  /// **'校方帳號不能修改管理員帳號，也不能授予管理員身分'**
+  /// **'校方帳號無法修改管理員帳號，亦無法授予管理員身分'**
   String get err_admin_errForbiddenTarget;
 
   /// No description provided for @err_admin_errNoSchool.
@@ -572,7 +575,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_hw_errNoMaxScore.
   ///
   /// In zh, this message translates to:
-  /// **'這份作業沒有設定滿分，不能給分'**
+  /// **'此作業未設定滿分，無法評分'**
   String get err_hw_errNoMaxScore;
 
   /// No description provided for @err_hw_errNotSubmitted.
@@ -590,7 +593,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_hw_errRevealLocked.
   ///
   /// In zh, this message translates to:
-  /// **'這份作業已開啟回饋先行，不能再重新繳交'**
+  /// **'此作業已開啟回饋先行，無法重新繳交'**
   String get err_hw_errRevealLocked;
 
   /// No description provided for @err_hw_errRevealNoResponse.
@@ -842,13 +845,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_singleOneCorrect.
   ///
   /// In zh, this message translates to:
-  /// **'單選題只能有一個正確答案'**
+  /// **'單選題僅能有一個正確答案'**
   String get v_activities_validation_singleOneCorrect;
 
   /// No description provided for @v_activities_validation_textHasNoOptions.
   ///
   /// In zh, this message translates to:
-  /// **'問答題不能有選項'**
+  /// **'問答題不可包含選項'**
   String get v_activities_validation_textHasNoOptions;
 
   /// No description provided for @v_activities_validation_tooManyOptions.
@@ -872,7 +875,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_attendance_validation_leaveTypeOnlyForLeave.
   ///
   /// In zh, this message translates to:
-  /// **'只有請假狀態可以設定假別'**
+  /// **'僅請假狀態可設定假別'**
   String get v_attendance_validation_leaveTypeOnlyForLeave;
 
   /// No description provided for @v_attendance_validation_windowRange.
@@ -1100,7 +1103,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_courses_validation_dateModeManaged.
   ///
   /// In zh, this message translates to:
-  /// **'學校管理的課程只能依學期'**
+  /// **'學校管理的課程僅能依學期設定'**
   String get v_courses_validation_dateModeManaged;
 
   /// No description provided for @v_courses_validation_dateNotForMode.
@@ -1124,13 +1127,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_courses_validation_dateOrder.
   ///
   /// In zh, this message translates to:
-  /// **'結束日期不能早於開始日期'**
+  /// **'結束日期不可早於開始日期'**
   String get v_courses_validation_dateOrder;
 
   /// No description provided for @v_courses_validation_dateEnded.
   ///
   /// In zh, this message translates to:
-  /// **'結束日期不能早於今天'**
+  /// **'結束日期不可早於今天'**
   String get v_courses_validation_dateEnded;
 
   /// No description provided for @v_courses_validation_dateTooFar.
@@ -1388,7 +1391,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errMergeRoleConflict.
   ///
   /// In zh, this message translates to:
-  /// **'兩個帳號在同一門課程中，一個是教師或助教、另一個是學生，不能合併'**
+  /// **'兩個帳號在同一課程中分別為教師或助教與學生，無法合併'**
   String get err_auth_errMergeRoleConflict;
 
   /// No description provided for @err_auth_errMergeBusy.
@@ -1400,7 +1403,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errMergeSuspended.
   ///
   /// In zh, this message translates to:
-  /// **'另一個帳號已被停權或停用，不能合併；請先由管理員處理'**
+  /// **'另一個帳號已被停權或停用，無法合併；請先由管理員處理'**
   String get err_auth_errMergeSuspended;
 
   /// No description provided for @err_auth_errMergeTokenInvalid.
@@ -1430,7 +1433,7 @@ abstract class AppLocalizations {
   /// No description provided for @signOutOwedNotice.
   ///
   /// In zh, this message translates to:
-  /// **'已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出'**
+  /// **'已在此登出，但尚未通知伺服器。恢復連線後會自動完成登出。'**
   String get signOutOwedNotice;
 
   /// No description provided for @fieldEmail.
@@ -2000,7 +2003,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyCourseBanner.
   ///
   /// In zh, this message translates to:
-  /// **'本課程尚無學生。請學生在「加入課程」輸入加課碼 {code}'**
+  /// **'本課程尚無學生。請學生在「加入課程」輸入加課碼 {code}。'**
   String emptyCourseBanner(String code);
 
   /// No description provided for @emptyCourseBannerDisabled.
@@ -2018,7 +2021,7 @@ abstract class AppLocalizations {
   /// No description provided for @foldersEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'尚無章節。章節可用於將題目分組'**
+  /// **'尚無章節。章節可用於將題目分組。'**
   String get foldersEmpty;
 
   /// No description provided for @folderAdd.
@@ -2042,7 +2045,7 @@ abstract class AppLocalizations {
   /// No description provided for @folderDeleteConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'確定要刪除「{name}」嗎？章節內的題目不會被刪除。'**
+  /// **'章節內的題目不會被刪除。確定要刪除「{name}」嗎？'**
   String folderDeleteConfirm(String name);
 
   /// No description provided for @tabLive.
@@ -2144,7 +2147,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有教師與助教可以使用這個頁面'**
+  /// **'僅教師與助教可使用此頁面'**
   String get staffOnly;
 
   /// No description provided for @optional.
@@ -2234,7 +2237,7 @@ abstract class AppLocalizations {
   /// No description provided for @memberRemoveConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'確定要將「{name}」退選嗎？作答與出缺席紀錄會保留。'**
+  /// **'退選後，作答與出缺席紀錄仍會保留。確定要將「{name}」退選嗎？'**
   String memberRemoveConfirm(String name);
 
   /// No description provided for @memberNotActivated.
@@ -2258,7 +2261,7 @@ abstract class AppLocalizations {
   /// No description provided for @importTemplatesNote.
   ///
   /// In zh, this message translates to:
-  /// **'名單含 Email 時，才會新增或邀請學生。僅含學號時不會加入任何人，只會比對以加課碼加入的學生；名單也可保留，供之後加入的學生比對。'**
+  /// **'名單含 Email 時，才會新增或邀請學生。僅含學號時不會加入任何人，僅與以加課碼加入的學生比對；名單也可保留，供之後加入的學生比對。'**
   String get importTemplatesNote;
 
   /// No description provided for @importTemplateFullTitle.
@@ -2570,13 +2573,13 @@ abstract class AppLocalizations {
   /// No description provided for @attCodeRequiredHint.
   ///
   /// In zh, this message translates to:
-  /// **'學生須輸入投影上每 10 秒更新的 6 位數碼'**
+  /// **'學生須輸入投影上每 10 秒更新的 6 位數點名碼'**
   String get attCodeRequiredHint;
 
   /// No description provided for @attScanButton.
   ///
   /// In zh, this message translates to:
-  /// **'掃描投影 QR'**
+  /// **'掃描投影 QR code'**
   String get attScanButton;
 
   /// No description provided for @attScanOtherSheet.
@@ -2642,7 +2645,7 @@ abstract class AppLocalizations {
   /// No description provided for @attCameraHint.
   ///
   /// In zh, this message translates to:
-  /// **'將相機對準投影上的 QR，也可以直接在下方輸入點名碼。'**
+  /// **'將相機對準投影上的 QR code，也可直接在下方輸入點名碼'**
   String get attCameraHint;
 
   /// No description provided for @attCameraOpening.
@@ -2792,7 +2795,7 @@ abstract class AppLocalizations {
   /// No description provided for @attNoneOpen.
   ///
   /// In zh, this message translates to:
-  /// **'目前沒有進行中的點名。'**
+  /// **'目前沒有進行中的點名'**
   String get attNoneOpen;
 
   /// No description provided for @attCode.
@@ -4910,13 +4913,13 @@ abstract class AppLocalizations {
   /// No description provided for @err_tas_errIsOwner.
   ///
   /// In zh, this message translates to:
-  /// **'主授教師不能同時擔任助教'**
+  /// **'主授教師無法同時擔任助教'**
   String get err_tas_errIsOwner;
 
   /// No description provided for @err_tas_errNotEligible.
   ///
   /// In zh, this message translates to:
-  /// **'這個帳號不能擔任助教（限助教或教師帳號）'**
+  /// **'此帳號無法擔任助教（限助教或教師帳號）'**
   String get err_tas_errNotEligible;
 
   /// No description provided for @err_courses_errHistoryDisabled.
@@ -4946,7 +4949,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_attendance_validation_dateRange.
   ///
   /// In zh, this message translates to:
-  /// **'結束日期不能早於開始日期'**
+  /// **'結束日期不可早於開始日期'**
   String get v_attendance_validation_dateRange;
 
   /// No description provided for @v_attendance_validation_scheduleEmpty.
@@ -5024,7 +5027,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_group_validation_countTooLarge.
   ///
   /// In zh, this message translates to:
-  /// **'組數不能多於學生人數'**
+  /// **'組數不可多於學生人數'**
   String get v_group_validation_countTooLarge;
 
   /// No description provided for @v_group_validation_nameRequired.
@@ -5042,7 +5045,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_group_validation_notStudent.
   ///
   /// In zh, this message translates to:
-  /// **'只能將學生分組'**
+  /// **'僅能將學生分組'**
   String get v_group_validation_notStudent;
 
   /// No description provided for @v_group_validation_tooMany.
@@ -5390,7 +5393,7 @@ abstract class AppLocalizations {
   /// No description provided for @teacherRemoveConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'確定要移除教師「{name}」嗎？移除後，該教師將無法管理本課程。'**
+  /// **'移除後，該教師將無法管理本課程。確定要移除教師「{name}」嗎？'**
   String teacherRemoveConfirm(String name);
 
   /// No description provided for @teacherRemoved.
@@ -5408,7 +5411,7 @@ abstract class AppLocalizations {
   /// No description provided for @teacherLeaveConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'離開後，你將無法管理本課程。如需恢復，須由主授教師重新加入。'**
+  /// **'離開後，你將無法管理本課程。如需恢復，須由主授教師重新加入。確定要離開嗎？'**
   String get teacherLeaveConfirm;
 
   /// No description provided for @err_teachers_errNoAccount.
@@ -5462,7 +5465,7 @@ abstract class AppLocalizations {
   /// No description provided for @taRemoveConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'確定要移除助教「{name}」嗎？移除後，該助教將無法管理本課程。'**
+  /// **'移除後，該助教將無法管理本課程。確定要移除助教「{name}」嗎？'**
   String taRemoveConfirm(String name);
 
   /// No description provided for @taRemoved.
@@ -5576,7 +5579,7 @@ abstract class AppLocalizations {
   /// No description provided for @attScheduleRangeTooLong.
   ///
   /// In zh, this message translates to:
-  /// **'請將日期範圍縮短至 {days} 天以內。'**
+  /// **'請將日期範圍縮短至 {days} 天以內'**
   String attScheduleRangeTooLong(int days);
 
   /// No description provided for @attScheduleCreated.
@@ -5840,7 +5843,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseDeleteOwnerOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有主授教師可以刪除課程'**
+  /// **'僅主授教師可刪除課程'**
   String get courseDeleteOwnerOnly;
 
   /// No description provided for @courseDeleteConfirmTitle.
@@ -6050,7 +6053,7 @@ abstract class AppLocalizations {
   /// No description provided for @groupDeleteConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'確定要刪除「{name}」嗎？組員將改為未分組。'**
+  /// **'刪除後，組員將改為未分組。確定要刪除「{name}」嗎？'**
   String groupDeleteConfirm(String name);
 
   /// No description provided for @groupEditMembers.
@@ -6122,7 +6125,7 @@ abstract class AppLocalizations {
   /// No description provided for @groupDisbandConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'確定要解散所有組別嗎？學生將改為未分組。'**
+  /// **'解散後，學生將改為未分組。確定要解散所有組別嗎？'**
   String get groupDisbandConfirm;
 
   /// No description provided for @myGroup.
@@ -6434,7 +6437,7 @@ abstract class AppLocalizations {
   /// No description provided for @sectionTitleHint.
   ///
   /// In zh, this message translates to:
-  /// **'例如「第一部分　基礎網路」。以下的題目都屬於這個部分，直到下一個標題'**
+  /// **'例如「第一部分　基礎網路」。以下的題目皆屬於此部分，直到下一個標題。'**
   String get sectionTitleHint;
 
   /// No description provided for @sectionRemove.
@@ -6830,7 +6833,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_requireImageType.
   ///
   /// In zh, this message translates to:
-  /// **'只有問答題可以要求上傳圖片'**
+  /// **'僅問答題可要求上傳圖片'**
   String get v_activities_validation_requireImageType;
 
   /// No description provided for @v_live_validation_answerShape.
@@ -7202,19 +7205,19 @@ abstract class AppLocalizations {
   /// No description provided for @err_peer_errNotTarget.
   ///
   /// In zh, this message translates to:
-  /// **'目前不能為這個對象評分'**
+  /// **'目前無法為此對象評分'**
   String get err_peer_errNotTarget;
 
   /// No description provided for @err_peer_errOwnGroup.
   ///
   /// In zh, this message translates to:
-  /// **'不能為自己的組別評分'**
+  /// **'無法為自己的組別評分'**
   String get err_peer_errOwnGroup;
 
   /// No description provided for @err_peer_errSelfReview.
   ///
   /// In zh, this message translates to:
-  /// **'不能為自己評分'**
+  /// **'無法為自己評分'**
   String get err_peer_errSelfReview;
 
   /// No description provided for @v_peer_validation_commentDisabled.
@@ -7274,13 +7277,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_peer_validation_descriptionsTooMany.
   ///
   /// In zh, this message translates to:
-  /// **'分數說明不能多於滿分'**
+  /// **'分數說明不可多於滿分'**
   String get v_peer_validation_descriptionsTooMany;
 
   /// No description provided for @v_peer_validation_duplicateCriterion.
   ///
   /// In zh, this message translates to:
-  /// **'同一項目只能評一次'**
+  /// **'同一項目僅能評分一次'**
   String get v_peer_validation_duplicateCriterion;
 
   /// No description provided for @v_peer_validation_duplicateGroup.
@@ -7334,7 +7337,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_peer_validation_notPeer.
   ///
   /// In zh, this message translates to:
-  /// **'只有同儕互評可以設定評分項目'**
+  /// **'僅同儕互評可設定評分項目'**
   String get v_peer_validation_notPeer;
 
   /// No description provided for @v_peer_validation_oneTarget.
@@ -7994,7 +7997,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_exam_errAutoScored.
   ///
   /// In zh, this message translates to:
-  /// **'選擇題由系統自動計分，不能手動批改'**
+  /// **'選擇題由系統自動計分，無法手動批改'**
   String get err_exam_errAutoScored;
 
   /// No description provided for @err_exam_errNotExam.
@@ -8024,7 +8027,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_exam_validation_individualOnly.
   ///
   /// In zh, this message translates to:
-  /// **'計分考卷只能個人作答'**
+  /// **'計分考卷僅能個人作答'**
   String get v_exam_validation_individualOnly;
 
   /// No description provided for @v_exam_validation_itemNotInExam.
@@ -8054,13 +8057,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_exam_validation_notAnonymous.
   ///
   /// In zh, this message translates to:
-  /// **'計分考卷不能匿名'**
+  /// **'計分考卷無法匿名作答'**
   String get v_exam_validation_notAnonymous;
 
   /// No description provided for @v_exam_validation_noOther.
   ///
   /// In zh, this message translates to:
-  /// **'考卷不能開放「其他」'**
+  /// **'考卷不可開放「其他」選項'**
   String get v_exam_validation_noOther;
 
   /// No description provided for @v_exam_validation_pointsRequired.
@@ -8078,7 +8081,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_exam_validation_scoreAbovePoints.
   ///
   /// In zh, this message translates to:
-  /// **'分數不能超過配分'**
+  /// **'分數不可超過配分'**
   String get v_exam_validation_scoreAbovePoints;
 
   /// No description provided for @v_exam_validation_scoreNumber.
@@ -8774,7 +8777,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_users_validation_usernameFormat.
   ///
   /// In zh, this message translates to:
-  /// **'使用者名稱須為 3–20 個字元，只能使用英文小寫、數字與底線'**
+  /// **'使用者名稱須為 3–20 個字元，僅能使用英文小寫、數字與底線'**
   String get v_users_validation_usernameFormat;
 
   /// No description provided for @v_users_validation_timetableVisibility.
@@ -8876,7 +8879,7 @@ abstract class AppLocalizations {
   /// No description provided for @ttPersonalDeleteConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'確定要從課表刪除「{title}」嗎？30 天內可從「已刪除與已修改的課程」還原。'**
+  /// **'刪除後 30 天內可從「已刪除與已修改的課程」還原。確定要從課表刪除「{title}」嗎？'**
   String ttPersonalDeleteConfirm(String title);
 
   /// No description provided for @v_timetable_validation_titleRequired.
@@ -9236,7 +9239,7 @@ abstract class AppLocalizations {
   /// No description provided for @coursePeriodsResetConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'本課程將改用學校預設節次表，上課時間會依預設的節次時間顯示。'**
+  /// **'本課程將改用學校預設節次表，上課時間會依預設的節次時間顯示。確定要改回學校預設嗎？'**
   String get coursePeriodsResetConfirm;
 
   /// No description provided for @coursePeriodsResetRefused.
@@ -9638,7 +9641,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseArchiveOwnerOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有主授教師可以封存課程'**
+  /// **'僅主授教師可封存課程'**
   String get courseArchiveOwnerOnly;
 
   /// No description provided for @courseArchiveConfirmTitle.
@@ -10790,7 +10793,7 @@ abstract class AppLocalizations {
   /// No description provided for @qaClearConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'所有提問與讚數都會刪除，無法復原。'**
+  /// **'所有提問與讚數皆會刪除，無法復原。確定要清空嗎？'**
   String get qaClearConfirm;
 
   /// No description provided for @qaSortTop.
@@ -10814,7 +10817,7 @@ abstract class AppLocalizations {
   /// No description provided for @qaAnonymousNote.
   ///
   /// In zh, this message translates to:
-  /// **'匿名提問：教師與同學無法得知提問者身分'**
+  /// **'匿名提問：教師與學生無法得知提問者身分'**
   String get qaAnonymousNote;
 
   /// No description provided for @qaSend.
@@ -10940,7 +10943,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_qa_errOwnQuestion.
   ///
   /// In zh, this message translates to:
-  /// **'不能對自己的提問按讚'**
+  /// **'無法對自己的提問按讚'**
   String get err_qa_errOwnQuestion;
 
   /// No description provided for @err_qa_errNotFound.
@@ -11750,7 +11753,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpDoneFolders.
   ///
   /// In zh, this message translates to:
-  /// **'新增了 {n} 個章節'**
+  /// **'已新增 {n} 個章節'**
   String qimpDoneFolders(int n);
 
   /// No description provided for @qimpBack.
@@ -11888,13 +11891,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_allowOtherType.
   ///
   /// In zh, this message translates to:
-  /// **'只有單選題可以開放「其他」'**
+  /// **'僅單選題可開放「其他」'**
   String get v_activities_validation_allowOtherType;
 
   /// No description provided for @v_activities_validation_tagRequired.
   ///
   /// In zh, this message translates to:
-  /// **'標籤不能是空白'**
+  /// **'標籤不可空白'**
   String get v_activities_validation_tagRequired;
 
   /// No description provided for @v_activities_validation_tagTooLong.
@@ -11906,7 +11909,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_tagInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'標籤不能包含換行或控制字元'**
+  /// **'標籤不可包含換行或控制字元'**
   String get v_activities_validation_tagInvalid;
 
   /// No description provided for @v_activities_validation_tooManyTags.
@@ -11936,7 +11939,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_qimport_validation_promptRequired.
   ///
   /// In zh, this message translates to:
-  /// **'題目不能空白'**
+  /// **'題目不可空白'**
   String get v_qimport_validation_promptRequired;
 
   /// No description provided for @v_qimport_validation_promptTooLong.
@@ -11966,13 +11969,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_qimport_validation_textHasOptions.
   ///
   /// In zh, this message translates to:
-  /// **'問答題不能有選項'**
+  /// **'問答題不可包含選項'**
   String get v_qimport_validation_textHasOptions;
 
   /// No description provided for @v_qimport_validation_textHasCorrect.
   ///
   /// In zh, this message translates to:
-  /// **'問答題不能填正確答案'**
+  /// **'問答題不可填寫正確答案'**
   String get v_qimport_validation_textHasCorrect;
 
   /// No description provided for @v_qimport_validation_correctInvalid.
@@ -11990,7 +11993,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_qimport_validation_singleOneCorrect.
   ///
   /// In zh, this message translates to:
-  /// **'單選題只能有一個正確答案'**
+  /// **'單選題僅能有一個正確答案'**
   String get v_qimport_validation_singleOneCorrect;
 
   /// No description provided for @v_qimport_validation_otherInvalid.
@@ -12002,7 +12005,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_qimport_validation_otherSingleOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有單選題可以開放「其他」'**
+  /// **'僅單選題可開放「其他」'**
   String get v_qimport_validation_otherSingleOnly;
 
   /// No description provided for @v_qimport_validation_folderTooLong.
@@ -12098,7 +12101,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorRecordOnly.
   ///
   /// In zh, this message translates to:
-  /// **'離開作答畫面超過 {seconds} 秒記為可疑。只記錄供教師參考，不會自動處置。'**
+  /// **'離開作答畫面超過 {seconds} 秒記為可疑。僅記錄供教師參考，不會自動處置。'**
   String examMonitorRecordOnly(int seconds);
 
   /// No description provided for @examMonitorAwayNow.
@@ -12146,7 +12149,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorSettingHint.
   ///
   /// In zh, this message translates to:
-  /// **'預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟、裝置類型與監控資料中斷。網頁版另記錄複製、貼上、剪下（不含內容）與視窗失焦；Android 與 iOS App 另記錄分割畫面、截圖與螢幕錄影（依系統支援）；Windows 與 macOS App 另記錄視窗失焦。網頁版與電腦版 App 無法偵測截圖。紀錄僅供教師參考，不會自動處置。'**
+  /// **'預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟、裝置類型（僅記錄平台與瀏覽器種類）與監控資料中斷。網頁版另記錄複製、貼上、剪下（不含內容）與視窗失焦；Android 與 iOS App 另記錄分割畫面、截圖與螢幕錄影（依系統支援）；Windows 與 macOS App 另記錄視窗失焦。透過 UniCou 的相機、相簿或檔案視窗上傳作答會記錄次數與時間，不計為離開。網頁版與電腦版 App 無法偵測截圖。紀錄僅供教師參考，不會自動處置。'**
   String get examMonitorSettingHint;
 
   /// No description provided for @examMonitorSettingLocked.
@@ -12212,13 +12215,13 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorGateFullscreen.
   ///
   /// In zh, this message translates to:
-  /// **'網頁版：本次考試要求全螢幕作答。未處於全螢幕時，題目會被遮蔽，計時仍會持續；離開全螢幕及未處於全螢幕的時間會列入紀錄'**
+  /// **'網頁版：本次考試要求全螢幕作答。未處於全螢幕時，題目會被遮蔽，計時仍會持續；離開全螢幕及未處於全螢幕的時間會列入紀錄。'**
   String get examMonitorGateFullscreen;
 
   /// No description provided for @examMonitorGateDesktop.
   ///
   /// In zh, this message translates to:
-  /// **'電腦版 App：視窗失去焦點的次數與時間長度（只記錄，不列為可疑）'**
+  /// **'電腦版 App：視窗失去焦點的次數與時間長度（僅記錄，不列為可疑）'**
   String get examMonitorGateDesktop;
 
   /// No description provided for @examMonitorGatePicker.
@@ -12572,7 +12575,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorTruncated.
   ///
   /// In zh, this message translates to:
-  /// **'只顯示最近 {n} 則動態'**
+  /// **'僅顯示最近 {n} 則動態'**
   String examMonitorTruncated(int n);
 
   /// No description provided for @examMonitorSeconds.
@@ -12908,7 +12911,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarFeedResetConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'重設後，原網址將立即失效，已訂閱的行事曆須以新網址重新訂閱。'**
+  /// **'重設後，原網址將立即失效，已訂閱的行事曆須以新網址重新訂閱。確定要重設嗎？'**
   String get calendarFeedResetConfirm;
 
   /// No description provided for @calendarFeedDisable.
@@ -12920,7 +12923,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarFeedDisableConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'停用後，網址將失效，行事曆不再更新。之後可重新產生網址。'**
+  /// **'停用後，網址將失效，行事曆不再更新。之後可重新產生網址。確定要停用嗎？'**
   String get calendarFeedDisableConfirm;
 
   /// No description provided for @calendarFeedOpenFailed.
@@ -13088,7 +13091,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_courses_errCrossSchool.
   ///
   /// In zh, this message translates to:
-  /// **'只能從同一學校的課程複製題目'**
+  /// **'僅能從同一學校的課程複製題目'**
   String get err_courses_errCrossSchool;
 
   /// No description provided for @v_courses_validation_pickItemNotFound.
@@ -13442,7 +13445,7 @@ abstract class AppLocalizations {
   /// No description provided for @examWindowDeleteConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'刪除 {name} 的個別時段？'**
+  /// **'確定要刪除 {name} 的個別時段嗎？'**
   String examWindowDeleteConfirm(String name);
 
   /// No description provided for @examWindowSaved.
@@ -13658,7 +13661,7 @@ abstract class AppLocalizations {
   /// No description provided for @examStopConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'結束後所有學生立即停止作答，畫面上的答案會自動交卷。'**
+  /// **'結束後，所有學生將立即停止作答，畫面上的答案會自動交卷。確定要結束嗎？'**
   String get examStopConfirm;
 
   /// No description provided for @formCheckFields.
@@ -13742,7 +13745,7 @@ abstract class AppLocalizations {
   /// No description provided for @examConsolePending.
   ///
   /// In zh, this message translates to:
-  /// **'待開始時段 {count}'**
+  /// **'未結束時段 {count}'**
   String examConsolePending(int count);
 
   /// No description provided for @examProjectorPending.
@@ -13814,7 +13817,7 @@ abstract class AppLocalizations {
   /// No description provided for @teacherApplyApproved.
   ///
   /// In zh, this message translates to:
-  /// **'教師身分已啟用，現在可以建立課程。'**
+  /// **'教師身分已啟用，現在可建立課程'**
   String get teacherApplyApproved;
 
   /// No description provided for @teacherApplyPendingTitle.
@@ -14090,7 +14093,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebBekInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'每個金鑰須為 64 個十六進位字元，請修正後再試。'**
+  /// **'每個金鑰須為 64 個十六進位字元，請修正後再試'**
   String get sebBekInvalid;
 
   /// No description provided for @sebBekNeeded.
@@ -14354,7 +14357,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebEventRecorded.
   ///
   /// In zh, this message translates to:
-  /// **'只記錄'**
+  /// **'僅記錄'**
   String get sebEventRecorded;
 
   /// No description provided for @sebEventNetwork.
@@ -14414,7 +14417,7 @@ abstract class AppLocalizations {
   /// No description provided for @secIpAllowLabel.
   ///
   /// In zh, this message translates to:
-  /// **'只允許這些網路（CIDR）'**
+  /// **'僅允許這些網路（CIDR）'**
   String get secIpAllowLabel;
 
   /// No description provided for @secIpAllowHelp.
@@ -14786,7 +14789,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebOptNarrowFilter.
   ///
   /// In zh, this message translates to:
-  /// **'只允許考試需要的網址'**
+  /// **'僅允許考試需要的網址'**
   String get sebOptNarrowFilter;
 
   /// No description provided for @sebOptNarrowFilterHelp.
@@ -14996,7 +14999,7 @@ abstract class AppLocalizations {
   /// No description provided for @actUnsavedMessage.
   ///
   /// In zh, this message translates to:
-  /// **'離開後這題尚未儲存的內容會遺失。'**
+  /// **'離開後，此題尚未儲存的內容將會遺失。確定要離開嗎？'**
   String get actUnsavedMessage;
 
   /// No description provided for @unsavedChangesMessage.
@@ -15014,7 +15017,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedbackResetConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'重新統計將清除目前所有學生的回饋，且無法復原。'**
+  /// **'重新統計將清除目前所有學生的回饋，且無法復原。確定要重新統計嗎？'**
   String get feedbackResetConfirm;
 
   /// No description provided for @liveStopConfirmTitle.
@@ -15098,7 +15101,7 @@ abstract class AppLocalizations {
   /// No description provided for @projectorScanToJoin.
   ///
   /// In zh, this message translates to:
-  /// **'掃描 QR code 加入課程，加課碼會自動填好'**
+  /// **'掃描 QR code 加入課程，將自動填入加課碼'**
   String get projectorScanToJoin;
 
   /// No description provided for @projectorScanToCheckIn.
@@ -15584,7 +15587,7 @@ abstract class AppLocalizations {
   /// No description provided for @inviteExpiringOn.
   ///
   /// In zh, this message translates to:
-  /// **'即將到期：邀請只到 {date}'**
+  /// **'即將到期：邀請期限至 {date}'**
   String inviteExpiringOn(String date);
 
   /// No description provided for @inviteExpiredOn.
@@ -15686,13 +15689,13 @@ abstract class AppLocalizations {
   /// No description provided for @studentNoConfirmMessage.
   ///
   /// In zh, this message translates to:
-  /// **'確定學號 {no} 屬於「{name}」嗎？其他自行填寫或衝突中使用此學號的學生，其學號將被清除。'**
+  /// **'確認後，其他自行填寫或衝突中使用此學號的學生，其學號將被清除。確定學號 {no} 屬於「{name}」嗎？'**
   String studentNoConfirmMessage(String name, String no);
 
   /// No description provided for @studentNoClearMessage.
   ///
   /// In zh, this message translates to:
-  /// **'確定要清除「{name}」的學號嗎？清除後可重新填寫。'**
+  /// **'清除後可重新填寫學號。確定要清除「{name}」的學號嗎？'**
   String studentNoClearMessage(String name);
 
   /// No description provided for @studentNoSaved.
@@ -15824,7 +15827,7 @@ abstract class AppLocalizations {
   /// No description provided for @mergeRefusedSuspended.
   ///
   /// In zh, this message translates to:
-  /// **'這兩個帳號目前不能合併，請學生聯絡 UniCou 管理員。'**
+  /// **'這兩個帳號目前無法合併，請學生聯絡 UniCou 管理員。'**
   String get mergeRefusedSuspended;
 
   /// No description provided for @mergeRefusedOther.
@@ -15974,7 +15977,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_sectionInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'部分標題只能有一行，不能包含換行或控制字元'**
+  /// **'部分標題僅能有一行，且不可包含換行或控制字元'**
   String get v_activities_validation_sectionInvalid;
 
   /// No description provided for @v_activities_validation_sectionKind.
@@ -15986,7 +15989,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_misconceptionInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'迷思概念不能包含換行或控制字元'**
+  /// **'迷思概念不可包含換行或控制字元'**
   String get v_activities_validation_misconceptionInvalid;
 
   /// No description provided for @v_qimport_validation_misconceptionTooLong.
@@ -15998,13 +16001,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_qimport_validation_misconceptionInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'迷思概念不能包含換行或控制字元'**
+  /// **'迷思概念不可包含換行或控制字元'**
   String get v_qimport_validation_misconceptionInvalid;
 
   /// No description provided for @v_qimport_validation_misconceptionNoOption.
   ///
   /// In zh, this message translates to:
-  /// **'填了迷思概念，但對應的選項是空白'**
+  /// **'已填寫迷思概念，但對應的選項為空白'**
   String get v_qimport_validation_misconceptionNoOption;
 
   /// No description provided for @wrongConcentrated.
@@ -16076,7 +16079,7 @@ abstract class AppLocalizations {
   /// No description provided for @importFrozen.
   ///
   /// In zh, this message translates to:
-  /// **'正式名單已凍結，無法匯入新學生。如需加人，請授課教師先解除凍結。'**
+  /// **'正式名單已凍結，無法匯入新學生。如需新增學生，請授課教師先解除凍結。'**
   String get importFrozen;
 
   /// No description provided for @importPromotes.
@@ -16130,13 +16133,13 @@ abstract class AppLocalizations {
   /// No description provided for @enrolFreezeConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'目前有 {count} 位計分學生。凍結後，無法新增或移除正式學生，也無法切換試聽身分；以加課碼加入者將成為試聽生。授課教師可解除凍結。'**
+  /// **'目前有 {count} 位計分學生。凍結後，無法新增或移除正式學生，也無法切換試聽身分；以加課碼加入者將成為試聽生。授課教師可解除凍結。確定要凍結嗎？'**
   String enrolFreezeConfirm(int count);
 
   /// No description provided for @enrolUnfreezeConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'解除後名單與成績分母可以再次變動。這次解除會留下紀錄。'**
+  /// **'解除後，名單與成績分母可再次變動，本次解除會留下紀錄。確定要解除凍結嗎？'**
   String get enrolUnfreezeConfirm;
 
   /// No description provided for @enrolNotFrozen.
@@ -16574,7 +16577,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_roster_validation_auditing.
   ///
   /// In zh, this message translates to:
-  /// **'名單已凍結，只能以試聽生身分加入'**
+  /// **'名單已凍結，僅能以試聽生身分加入'**
   String get v_roster_validation_auditing;
 
   /// No description provided for @v_exports_validation_column.
@@ -17420,7 +17423,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_learning_errNotSupported.
   ///
   /// In zh, this message translates to:
-  /// **'只有個人作答的單一選擇題可以使用這個功能'**
+  /// **'僅個人作答的單一選擇題可使用此功能'**
   String get err_learning_errNotSupported;
 
   /// No description provided for @err_learning_errRevealed.
@@ -18314,7 +18317,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_hotspotType.
   ///
   /// In zh, this message translates to:
-  /// **'只有熱點題可以設定正確區域'**
+  /// **'僅熱點題可設定正確區域'**
   String get v_activities_validation_hotspotType;
 
   /// No description provided for @v_activities_validation_hotspotImageRequired.
@@ -18566,7 +18569,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_numericType.
   ///
   /// In zh, this message translates to:
-  /// **'只有數值題可以設定公式'**
+  /// **'僅數值題可設定公式'**
   String get v_activities_validation_numericType;
 
   /// No description provided for @v_activities_validation_numericPlaceholder.
@@ -19268,7 +19271,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpDoneSkipped.
   ///
   /// In zh, this message translates to:
-  /// **'略過了 {n} 題'**
+  /// **'已略過 {n} 題'**
   String qimpDoneSkipped(int n);
 
   /// No description provided for @qimpNoteTextKey.
@@ -19322,13 +19325,13 @@ abstract class AppLocalizations {
   /// No description provided for @qimpNoteGroup.
   ///
   /// In zh, this message translates to:
-  /// **'原題目為分組作答，分組設定不會匯入。'**
+  /// **'原題目為分組作答，分組設定不會匯入'**
   String get qimpNoteGroup;
 
   /// No description provided for @qimpNoteAnonymous.
   ///
   /// In zh, this message translates to:
-  /// **'原題目為匿名作答，匿名設定不會匯入。'**
+  /// **'原題目為匿名作答，匿名設定不會匯入'**
   String get qimpNoteAnonymous;
 
   /// No description provided for @qimpNoteCorrectUnmapped.
@@ -19340,7 +19343,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpNoteAnswers.
   ///
   /// In zh, this message translates to:
-  /// **'學生作答紀錄不會匯入（共 {detail} 筆）。'**
+  /// **'學生作答紀錄不會匯入（共 {detail} 筆）'**
   String qimpNoteAnswers(String detail);
 
   /// No description provided for @qexpQti.
@@ -19772,13 +19775,13 @@ abstract class AppLocalizations {
   /// No description provided for @orderingMoveUp.
   ///
   /// In zh, this message translates to:
-  /// **'把「{step}」上移'**
+  /// **'將「{step}」上移'**
   String orderingMoveUp(String step);
 
   /// No description provided for @orderingMoveDown.
   ///
   /// In zh, this message translates to:
-  /// **'把「{step}」下移'**
+  /// **'將「{step}」下移'**
   String orderingMoveDown(String step);
 
   /// No description provided for @orderingUnsure.
@@ -19886,7 +19889,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_orderingDuplicate.
   ///
   /// In zh, this message translates to:
-  /// **'步驟不能重複'**
+  /// **'步驟不可重複'**
   String get v_activities_validation_orderingDuplicate;
 
   /// No description provided for @v_activities_validation_orderingInterchangeable.
@@ -19916,7 +19919,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_orderingType.
   ///
   /// In zh, this message translates to:
-  /// **'只有排序題可以設定步驟'**
+  /// **'僅排序題可設定步驟'**
   String get v_activities_validation_orderingType;
 
   /// No description provided for @v_exam_validation_orderingNotInExam.
@@ -19994,7 +19997,7 @@ abstract class AppLocalizations {
   /// No description provided for @safetyReportSent.
   ///
   /// In zh, this message translates to:
-  /// **'檢舉已送出。'**
+  /// **'檢舉已送出'**
   String get safetyReportSent;
 
   /// No description provided for @safetyBlock.
@@ -20006,7 +20009,7 @@ abstract class AppLocalizations {
   /// No description provided for @safetyBlockConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'封鎖後，「{name}」將無法加你為好友或查看你的個人頁面，你也不會再看到對方在課程討論中的留言。對方不會收到通知。'**
+  /// **'封鎖後，「{name}」將無法加你為好友或查看你的個人頁面，你也不會再看到對方在課程討論中的留言。對方不會收到通知。確定要封鎖嗎？'**
   String safetyBlockConfirm(String name);
 
   /// No description provided for @safetyBlocked.
@@ -20294,7 +20297,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqStudentJoinA.
   ///
   /// In zh, this message translates to:
-  /// **'請向教師取得加課碼，於首頁或「課程」點選「加入課程」並輸入代碼。加入時請填寫學校核發的學號，教師將以學號核對名單。'**
+  /// **'請向教師取得加課碼，於首頁或「課程」點選「加入課程」並輸入加課碼。加入時請填寫學校核發的學號，教師將以學號核對名單。'**
   String get faqStudentJoinA;
 
   /// No description provided for @faqStudentNoQ.
@@ -20498,7 +20501,7 @@ abstract class AppLocalizations {
   /// No description provided for @formRequired.
   ///
   /// In zh, this message translates to:
-  /// **'此欄位為必填。'**
+  /// **'此欄位為必填'**
   String get formRequired;
 
   /// No description provided for @appearanceTitle.
@@ -20588,7 +20591,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsAllRead.
   ///
   /// In zh, this message translates to:
-  /// **'已全部標為已讀。'**
+  /// **'已全部標為已讀'**
   String get notificationsAllRead;
 
   /// No description provided for @notificationsFilterAll.
@@ -20618,19 +20621,19 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'目前沒有通知。'**
+  /// **'目前沒有通知'**
   String get notificationsEmpty;
 
   /// No description provided for @notificationsEmptyUnread.
   ///
   /// In zh, this message translates to:
-  /// **'目前沒有未讀通知。'**
+  /// **'目前沒有未讀通知'**
   String get notificationsEmptyUnread;
 
   /// No description provided for @notificationsEmptyRead.
   ///
   /// In zh, this message translates to:
-  /// **'目前沒有已讀通知。'**
+  /// **'目前沒有已讀通知'**
   String get notificationsEmptyRead;
 
   /// No description provided for @notifyPushEnabled.
@@ -20648,13 +20651,13 @@ abstract class AppLocalizations {
   /// No description provided for @autoUpdateStopped.
   ///
   /// In zh, this message translates to:
-  /// **'已停止自動更新。'**
+  /// **'已停止自動更新'**
   String get autoUpdateStopped;
 
   /// No description provided for @courseTermsLoadFailed.
   ///
   /// In zh, this message translates to:
-  /// **'無法載入學期選項。'**
+  /// **'無法載入學期選項'**
   String get courseTermsLoadFailed;
 
   /// No description provided for @navQuestions.
@@ -20750,7 +20753,7 @@ abstract class AppLocalizations {
   /// No description provided for @qsetDeleteMessage.
   ///
   /// In zh, this message translates to:
-  /// **'將刪除「{title}」與練習結果，無法復原。已加入課程的題目不受影響。'**
+  /// **'將刪除「{title}」與練習結果，無法復原。已加入課程的題目不受影響。確定要刪除嗎？'**
   String qsetDeleteMessage(String title);
 
   /// No description provided for @qsetDeleted.
@@ -20810,7 +20813,7 @@ abstract class AppLocalizations {
   /// No description provided for @qsetDeleteQuestionMessage.
   ///
   /// In zh, this message translates to:
-  /// **'將從題目集刪除此題與其練習結果，無法復原。'**
+  /// **'將從題目集刪除此題與其練習結果，無法復原。確定要刪除嗎？'**
   String get qsetDeleteQuestionMessage;
 
   /// No description provided for @qsetPictureLimit.
@@ -20948,7 +20951,7 @@ abstract class AppLocalizations {
   /// No description provided for @qsetNoKey.
   ///
   /// In zh, this message translates to:
-  /// **'無標準答案'**
+  /// **'無正確答案'**
   String get qsetNoKey;
 
   /// No description provided for @qsetAccepted.
@@ -20966,13 +20969,13 @@ abstract class AppLocalizations {
   /// No description provided for @qsetUnscored.
   ///
   /// In zh, this message translates to:
-  /// **'此題沒有標準答案，不計對錯。'**
+  /// **'此題沒有正確答案，不計對錯'**
   String get qsetUnscored;
 
   /// No description provided for @qsetSelfAssess.
   ///
   /// In zh, this message translates to:
-  /// **'此題沒有標準答案，請自行判斷是否答對。'**
+  /// **'此題沒有正確答案，請自行判斷是否答對'**
   String get qsetSelfAssess;
 
   /// No description provided for @qsetIWasRight.
@@ -21158,7 +21161,7 @@ abstract class AppLocalizations {
   /// No description provided for @qsetShareStopConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'連結與 QR code 會立即失效；再次開啟分享時會產生新的連結。已存的副本不受影響。'**
+  /// **'連結與 QR code 將立即失效；再次開啟分享時會產生新連結，已儲存的副本不受影響。確定要停止分享嗎？'**
   String get qsetShareStopConfirm;
 
   /// No description provided for @qsetShareStopped.
@@ -21254,7 +21257,7 @@ abstract class AppLocalizations {
   /// No description provided for @qsetChapterLoadFailed.
   ///
   /// In zh, this message translates to:
-  /// **'無法載入章節，仍可加入但不指定章節。'**
+  /// **'無法載入章節，仍可加入但不指定章節'**
   String get qsetChapterLoadFailed;
 
   /// No description provided for @qsetAdd.
@@ -21326,7 +21329,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_aiChanges_errAlreadyUndone.
   ///
   /// In zh, this message translates to:
-  /// **'這項修改已經還原過了'**
+  /// **'此修改已還原'**
   String get err_aiChanges_errAlreadyUndone;
 
   /// No description provided for @err_aiChanges_errCannotUndo.
@@ -22526,7 +22529,7 @@ abstract class AppLocalizations {
   /// No description provided for @matchBanner.
   ///
   /// In zh, this message translates to:
-  /// **'此名單僅含學號，因此只會與已加入課程的學生比對，不會建立帳號或邀請。'**
+  /// **'此名單僅含學號，因此僅與已加入課程的學生比對，不會建立帳號或邀請。'**
   String get matchBanner;
 
   /// No description provided for @matchTotalMatched.
@@ -22706,7 +22709,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedRosterDeleteConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'刪除後無法復原；需要時可以重新匯入檔案。已確認的學號不受影響。'**
+  /// **'刪除後無法復原；需要時可重新匯入檔案，已確認的學號不受影響。確定要刪除嗎？'**
   String get savedRosterDeleteConfirm;
 
   /// No description provided for @savedRosterKeepNote.
@@ -22730,7 +22733,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorGateNoFullscreen.
   ///
   /// In zh, this message translates to:
-  /// **'網頁版：本次考試要求全螢幕作答，但此瀏覽器不支援。題目仍會正常顯示，並記錄瀏覽器不支援全螢幕'**
+  /// **'網頁版：本次考試要求全螢幕作答，但此瀏覽器不支援。題目仍會正常顯示，並記錄瀏覽器不支援全螢幕。'**
   String get examMonitorGateNoFullscreen;
 
   /// No description provided for @examMonitorGateAndroid.
@@ -23300,7 +23303,7 @@ abstract class AppLocalizations {
   /// No description provided for @examTeachStopConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'結束後，作答中的學生將立即停止作答，包括作答時間尚未結束者，目前的答案會自動交卷。尚未開始的學生將無法開始作答。'**
+  /// **'結束後，作答中的學生將立即停止作答（含作答時間尚未結束者），目前的答案會自動交卷，尚未開始的學生也無法作答。確定要結束嗎？'**
   String get examTeachStopConfirm;
 
   /// No description provided for @examTeachStopExtended.
@@ -23606,7 +23609,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_exam_validation_review.
   ///
   /// In zh, this message translates to:
-  /// **'請選擇學生考後可看的內容'**
+  /// **'請選擇學生考後可查看的內容'**
   String get v_exam_validation_review;
 
   /// No description provided for @v_exam_validation_timing.

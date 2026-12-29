@@ -207,7 +207,7 @@ import Layout from '../layouts/Layout.astro';
     }
 
     async function remove(s: AdminSchool, btn: HTMLButtonElement) {
-      if (!(await confirmDialog(t('確定要刪除「{name}」嗎？此學校自訂的節次表也會一併刪除，無法復原。', { name: s.name }), t('刪除')))) return;
+      if (!(await confirmDialog(t('此學校自訂的節次表將一併刪除，無法復原。確定要刪除「{name}」嗎？', { name: s.name }), t('刪除')))) return;
       await guarded(btn, async () => {
         await api('DELETE', `/admin/schools/${s.id}`);
         toast(t('已刪除'));

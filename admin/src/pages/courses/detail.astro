@@ -70,7 +70,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   });
   toggle.addEventListener('click', async () => {
     const next = !course.archived;
-    if (!(await confirmDialog(t(next ? '封存「{title}」？' : '取消封存「{title}」？', { title: course.title })))) return;
+    if (!(await confirmDialog(t(next ? '確定要封存「{title}」嗎？' : '確定要取消封存「{title}」嗎？', { title: course.title })))) return;
     await guarded(toggle, async () => {
       render(await api<Detail>('PATCH', `/admin/courses/${encodeURIComponent(course.id)}`, { archived: next }));
       toast(t(next ? '已封存' : '已取消封存'));

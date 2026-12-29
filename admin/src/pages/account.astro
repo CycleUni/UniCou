@@ -18,7 +18,7 @@ import Layout from '../layouts/Layout.astro';
       <input id="passkey-name" type="text" maxlength="60" placeholder="名稱（例如：我的 MacBook）" />
       <button id="passkey-add" class="btn" type="button">新增通行密鑰</button>
     </div>
-    <p id="hosted-note" class="muted" hidden>此瀏覽器無法在這裡使用 CycleUni 的通行密鑰，請到 CycleUni 帳號頁面新增與使用。</p>
+    <p id="hosted-note" class="muted" hidden>此瀏覽器無法在此使用 CycleUni 的通行密鑰，請至 CycleUni 帳號頁面新增與使用。</p>
     <p id="center-link-row" hidden><a id="center-link" class="btn" target="_blank" rel="noopener noreferrer">前往 CycleUni 管理通行密鑰</a></p>
   </div>
 </Layout>
@@ -68,7 +68,7 @@ import Layout from '../layouts/Layout.astro';
       const remove = h('button', { class: 'btn danger', type: 'button' }, t('移除'));
       remove.addEventListener('click', () =>
         guarded(remove, async () => {
-          if (!(await confirmDialog(t('移除「{name}」？', { name: p.name })))) return;
+          if (!(await confirmDialog(t('確定要移除「{name}」嗎？', { name: p.name })))) return;
           await api('DELETE', `/me/passkeys/${encodeURIComponent(p.id)}`);
           toast(t('已移除通行密鑰'));
           await renderPasskeys();

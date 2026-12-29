@@ -86,7 +86,7 @@ import Layout from '../layouts/Layout.astro';
       });
     });
     withdraw.addEventListener('click', async () => {
-      if (!(await confirmDialog(t('撤下這則公告？'), t('撤下')))) return;
+      if (!(await confirmDialog(t('確定要撤下此公告嗎？'), t('撤下')))) return;
       await guarded(withdraw, async () => {
         await api('DELETE', '/admin/site-notice');
         render(null);

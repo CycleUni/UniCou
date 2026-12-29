@@ -70,7 +70,7 @@ void main() {
       await bootApp(tester, api, location: '/courses/c1/stats', settle: false);
       await tester.pumpAndSettle();
       expect(find.text('紀錄'), findsWidgets); // stats sit behind the students' hub slot
-      expect(find.text('只有教師與助教可以使用這個頁面'), findsNothing);
+      expect(find.text('僅教師與助教可使用此頁面'), findsNothing);
       expect(find.descendant(of: find.byKey(const ValueKey('my-stats-attendance')), matching: find.text('87.5%')), findsOneWidget);
       expect(find.text('8 次點名中出席 7 次'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('my-stats-answer')), matching: find.text('80.0%')), findsOneWidget);

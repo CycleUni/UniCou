@@ -127,7 +127,7 @@ void main() {
     final api = await signedInApi(courseRoutes(detail: courseDetail(role: 'ta')));
     await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
     expect(find.byKey(const ValueKey('delete-course')), findsNothing);
-    expect(find.text('只有主授教師可以刪除課程'), findsOneWidget);
+    expect(find.text('僅主授教師可刪除課程'), findsOneWidget);
   });
 
   testWidgets('copy questions: eligible courses only, pick, choose a chapter, POST in list order', (tester) async {

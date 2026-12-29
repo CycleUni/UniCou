@@ -146,7 +146,7 @@ void main() {
     await _tap(tester, 'order-up-3'); // boil water, add salt, add noodles, remove from pot
     expect(_shownTexts(tester), ['燒水', '加鹽', '下麵', '起鍋']);
     await _tap(tester, 'order-unsure-2');
-    expect(tester.widget<UIconButton>(find.byKey(const ValueKey('order-up-2'))).tooltip, '把「下麵」上移');
+    expect(tester.widget<UIconButton>(find.byKey(const ValueKey('order-up-2'))).tooltip, '將「下麵」上移');
     await _tap(tester, 'submit-answer');
     expect(sent.single['answer'], {
       'order': ['a', 'c', 'b', 'd'],

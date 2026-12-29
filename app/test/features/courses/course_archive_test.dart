@@ -194,7 +194,7 @@ void main() {
     final api = await signedInApi(courseRoutes(detail: courseDetail(role: 'ta')));
     await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
     expect(find.byKey(const ValueKey('archive-course')), findsNothing);
-    expect(find.text('只有主授教師可以封存課程'), findsOneWidget);
+    expect(find.text('僅主授教師可封存課程'), findsOneWidget);
   });
 
   testWidgets('a TA in an archived course gets no restore button', (tester) async {
