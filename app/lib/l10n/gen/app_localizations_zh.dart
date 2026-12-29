@@ -7173,6 +7173,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateReady => '新版本已下載完成';
 
   @override
+  String updateAvailable(String version) {
+    return '有新版本 $version';
+  }
+
+  @override
   String get updateRestart => '重新啟動';
 
   @override

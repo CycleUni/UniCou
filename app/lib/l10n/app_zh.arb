@@ -4476,6 +4476,14 @@
   "updateRequiredWebMessage": "這個版本已停止支援，請重新整理。",
   "updateContinue": "暫時繼續使用",
   "updateReady": "新版本已下載完成",
+  "updateAvailable": "有新版本 {version}",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "updateRestart": "重新啟動",
   "actKindNeedsUpdate": "這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。",
   "examMakeupTag": "補考時段",

@@ -216,7 +216,7 @@ flowchart LR
 | `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在本機 `.dev.vars`；production 強制關閉，啟動時檢查） |
 | `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
 | `MIN_APP_VERSION` | var | App 低於此版本時，啟動先提示更新（`/api/v1/config`，22.79） |
-| `APP_STORE_URL` | var（只有 Flutter 建置讀取） | iOS 更新按鈕開啟的 App Store 頁；空字串＝沒有按鈕（22.79） |
+| `APP_STORE_URL` | var（只有 Flutter 建置讀取） | iOS 更新按鈕開啟的 App Store 頁，結尾的編號也用來查詢商店版本；空字串＝沒有按鈕，也不查詢（22.79） |
 | `SECRET_KEY` | secret | 主金鑰，≥ 32 字元，所有 HKDF 推導的來源；不足即 fail closed |
 | `FCM_SERVICE_ACCOUNT` | secret | Service account JSON（簽 OAuth JWT 用） |
 | `SENTRY_DSN` | secret | 錯誤回報 |
@@ -5690,6 +5690,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 更新後回到原本的畫面：Google Play 與 App Store 都沒有這個功能（Play 文件：安裝後 App 從主畫面重新開始）。由 App 自己做：iOS、Android 在換頁時把目前路徑（只有路徑與 `tab`，不含其他參數）存在裝置的 session 範圍，登出就清除。下次啟動時，**版本不同**而且在 30 分鐘內才開回那一頁，只用一次；一般冷啟動照常到首頁。連結與通知優先；頁面權限照原本的規則重新檢查。不還原：考試、即時分頁與底下所有頁面、簽到、投影簽到碼、加入課程、登入、SEB 頁面、個人連結。網頁重新載入本來就會停在原網址。
 - Android 用 Google 的 `com.google.android.play:app-update` 2.1.0（最低 API 14），以一個小的 method channel（`PlayUpdates.kt`）呼叫。沒有用第三方套件 `in_app_update`：只需要四個呼叫，少一個要跟著 Flutter 與 Gradle 升級的相依套件。
 - 每次啟動最多問 Play 一次，而且要在首頁、課程、題目、課表其中一頁、沒有未送出的作答時。有新版時由 Play 的對話框詢問，背景下載；完成後在這四頁上方顯示「新版本已下載完成／重新啟動」。課程頁、考試、簽到與對話框都蓋在它上面，不會被打斷。拒絕後同一版本七天內不再問，更新的版本隔天才問。不輪詢，不呼叫自己的伺服器。
+- iOS：Apple 沒有 App 內更新的 API，App 改讀 App Store 的公開查詢 `https://itunes.apple.com/lookup?id=<編號>&country=tw`（`store_updates.dart`，編號取自 `APP_STORE_URL`）。請求直接送到 Apple，只帶 App 編號：沒有登入憑證、`X-UniCou-App` 或任何使用者資料；逾時 5 秒，任何失敗都當作沒有新版，不提示。回應的 `Content-Type` 是 `text/javascript`，由 App 自行解析 JSON，`bundleId` 不符也當作沒有。詢問時機與 Android 相同（每次啟動最多一次、在上述四頁、沒有未送出的作答、版本仍受支援）。商店版本高於目前版本，且裝置的 iOS 不低於 `minimumOsVersion`（讀不到系統版本就照常提示）時，在這四頁顯示「有新版本 x.y.z」與「稍後／更新」；「更新」開 App Store 頁。按任一個按鈕後本次執行不再顯示，同一版本七天、更新的版本一天內不再提示。網頁、Android、macOS 與示範站不查詢。
 - `MIN_APP_VERSION`（`GET /config`，啟動時本來就會讀）高於目前版本時，開啟 App 先看到「這個版本已停止支援」：Android 執行 Play 的全螢幕更新（不行就開商店頁），iOS 開 App Store（`APP_STORE_URL`，有上架編號後填入 `wrangler.jsonc`），網頁重新載入。可以「先繼續使用」，以免有人在上課或考試前被擋住。
 - 這個版本不認得的頁面（連結、通知）顯示「請更新 UniCou」與更新、回首頁按鈕；不認得的活動種類顯示同樣的說明與按鈕，教師端不會用題目編輯器開啟；不認得的題型維持 22.53.4 的說明。
 
@@ -5704,7 +5705,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 粗體字型子集缺「饋」等字時，引擎會向 `fonts.gstatic.com` 要字型，被 CSP 擋下後字就不見（正式 App 也是）。Regular 檔另外登記成 `NotoSansTC Full` 放在備援字型最後（22.64：第一個畫面之後才載入）。
 - 檢查：`test/demo/`（禁止真的連線，走完 `pages.json` 每一頁）；建置後 `node app/tool/check_demo.mjs` 用 Chrome 走同一份清單，有任何 `/demo/` 以外的請求、CSP 違規或主控台錯誤就失敗。
 
-**測試**：`test/core/theme/page_ground_test.dart`、`test/core/update/`、`test/core/push/push_service_test.dart`、`test/features/live/hotspot_test.dart`。Play 的對話框、背景下載與重新啟動只能用 Play 安裝的版本驗證（內部測試軌道放兩個版本）。
+**測試**：`test/core/theme/page_ground_test.dart`、`test/core/update/`、`test/core/push/push_service_test.dart`、`test/features/live/hotspot_test.dart`。Play 的對話框、背景下載與重新啟動只能用 Play 安裝的版本驗證（內部測試軌道放兩個版本）。iOS 的提示只在裝置版本低於商店版本時出現，要在實機以舊版本號的建置確認。
 
 ### 22.80 MCP server 的 API 端（不需 migration）
 

@@ -121,20 +121,24 @@ class _UpdateRequiredGateState extends ConsumerState<UpdateRequiredGate> {
   }
 }
 
-/// "A new version is ready": a notice on the top-level pages only. Course pages, class, exams, check-in and every dialog
-/// open above those, so it is never seen there; nor while something is still owed to the server.
+/// "A new version is ready" (Google Play) or "Version x is available" (App Store): a notice on the top-level pages only.
+/// Course pages, class, exams, check-in and every dialog open above those, so it is never seen there; nor while
+/// something is still owed to the server.
 class UpdateReadyBar extends ConsumerWidget {
   const UpdateReadyBar({super.key, required this.child});
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final show = ref.watch(appUpdatesProvider.select((s) => s.ready)) && ref.watch(outboxProvider.select((m) => m.isEmpty));
+    final ready = ref.watch(appUpdatesProvider.select((s) => s.ready));
+    final store = ref.watch(appStoreNoticeProvider);
+    final calm = ref.watch(outboxProvider.select((m) => m.isEmpty));
     final l10n = AppLocalizations.of(context);
     return UNoticeDock(
-      notice: !show
+      notice: !calm
           ? null
-          : UNotice(
+          : ready
+          ? UNotice(
               key: const ValueKey('update-ready'),
               icon: AppIcons.refreshCw,
               liveRegion: true,
@@ -153,8 +157,36 @@ class UpdateReadyBar extends ConsumerWidget {
                   label: Text(l10n.updateRestart),
                 ),
               ],
+            )
+          : store == null
+          ? null
+          : UNotice(
+              key: const ValueKey('update-available'),
+              icon: AppIcons.download,
+              liveRegion: true,
+              message: Text(l10n.updateAvailable(store)),
+              actions: [
+                UButton.quiet(
+                  key: const ValueKey('update-store-later'),
+                  compact: true,
+                  onPressed: () => unawaited(ref.read(appStoreNoticeProvider.notifier).dismiss()),
+                  label: Text(l10n.appUpdateLater),
+                ),
+                UButton.quiet(
+                  key: const ValueKey('update-store-open'),
+                  compact: true,
+                  onPressed: () => unawaited(_openStore(ref)),
+                  label: Text(l10n.updateNow),
+                ),
+              ],
             ),
       child: child,
     );
+  }
+
+  Future<void> _openStore(WidgetRef ref) async {
+    await ref.read(appUpdatesProvider.notifier).savePage();
+    unawaited(ref.read(appStoreNoticeProvider.notifier).dismiss());
+    await getNewestApp(ref);
   }
 }

@@ -7368,6 +7368,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateReady => 'A new version is ready';
 
   @override
+  String updateAvailable(String version) {
+    return 'Version $version is available';
+  }
+
+  @override
   String get updateRestart => 'Restart';
 
   @override

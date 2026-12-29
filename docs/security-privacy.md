@@ -85,6 +85,7 @@
 | Workers Logs、Sentry（有設定時） | 路由、狀態、使用者 ID、錯誤訊息 | 營運者 |
 | Analytics Engine | 使用者 ID、學校 ID、角色 | 營運者 |
 | FCM／APNs | 推播標題與內文；關懷訊息全文 | Google、Apple、裝置鎖定畫面 |
+| App Store 版本查詢（僅 iOS App） | App 的商店編號；沒有使用者資料（IP 位址與任何連線一樣可見） | Apple |
 | 行事曆訂閱 | 課名、時間、作業，以網址中的長期權杖讀取 | 拿到網址的人；使用者可重設 |
 | App 本機 | 課程副本、草稿、待送作答；原生權杖在 Keychain／Keystore，網頁版用 HttpOnly Cookie | 使用該裝置的人 |
 

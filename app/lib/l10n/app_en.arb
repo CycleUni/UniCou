@@ -2356,6 +2356,7 @@
   "updateRequiredWebMessage": "This version is no longer supported. Please reload.",
   "updateContinue": "Continue for now",
   "updateReady": "A new version is ready",
+  "updateAvailable": "Version {version} is available",
   "updateRestart": "Restart",
   "actKindNeedsUpdate": "This is a new kind of activity. Update the app (or reload the web page) to open it.",
   "examMakeupTag": "Make-up",

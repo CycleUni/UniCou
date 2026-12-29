@@ -13202,6 +13202,12 @@ abstract class AppLocalizations {
   /// **'新版本已下載完成'**
   String get updateReady;
 
+  /// No description provided for @updateAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新版本 {version}'**
+  String updateAvailable(String version);
+
   /// No description provided for @updateRestart.
   ///
   /// In zh, this message translates to:
