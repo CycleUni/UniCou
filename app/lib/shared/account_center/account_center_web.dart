@@ -29,15 +29,21 @@ String _random(int bytes) {
 
 String _challengeFor(String verifier) => base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
 
-Future<void> goToAccountCenter(String center, {String? method}) async {
+Future<void> goToAccountCenter(String center, {String? method, required AccountCenterDemand demand}) async {
   if (Env.demo) return; // the demo leaves its own folder for nothing
   final verifier = _random(32);
   final state = '$_statePrefix${_random(32)}';
   web.window.sessionStorage.setItem(_key, jsonEncode({'verifier': verifier, 'state': state}));
-  web.window.location.assign(_authorizeUrl(center, verifier: verifier, state: state, method: method));
+  web.window.location.assign(_authorizeUrl(center, verifier: verifier, state: state, method: method, demand: demand));
 }
 
-String _authorizeUrl(String center, {required String verifier, required String state, String? method, bool fresh = false}) {
+String _authorizeUrl(
+  String center, {
+  required String verifier,
+  required String state,
+  required AccountCenterDemand demand,
+  String? method,
+}) {
   final base = center.endsWith('/') ? center : '$center/';
   return Uri.parse('${base}authorize')
       .replace(
@@ -49,8 +55,7 @@ String _authorizeUrl(String center, {required String verifier, required String s
           'code_challenge_method': 'S256',
           // Which method CycleUni's login page puts first: apple | google | passkey (anything else: its normal order).
           'method': ?method,
-          // Being signed in there already is not enough: sign in again.
-          if (fresh) 'prompt': 'login',
+          ...demand.query,
         },
       )
       .toString();
@@ -78,7 +83,7 @@ AccountCenterWindow? openAccountCenterWindow(String center, {String? method}) {
     final code = m['code'] as String?;
     done.complete(code == null ? null : AccountCenterReturn(code: code, verifier: verifier, redirectUri: _redirectUri));
   }).toJS;
-  final url = _authorizeUrl(center, verifier: verifier, state: state, method: method, fresh: true);
+  final url = _authorizeUrl(center, verifier: verifier, state: state, method: method, demand: AccountCenterDemand.recent);
   final opened = web.window.open(url, 'unicou-account-center', 'popup,width=480,height=760');
   if (opened == null) {
     channel.close();

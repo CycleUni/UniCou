@@ -377,6 +377,11 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 5. **WebSocket**：兩端都先呼叫 `POST /api/v1/courses/{cid}/live/ticket` 取得 20 秒 live ticket（Cookie 或 Bearer 皆可），再以 `Sec-WebSocket-Protocol: unicou.v1, ticket.<jwt>` 連線 `wss://<API 主機>/api/v1/courses/{cid}/live/ws`（承襲：token 絕不放 query string）。如此 Web 與原生走同一條 WS 驗證路徑。瀏覽器的 upgrade 一律帶 `Origin`：必須是允許 origin（與 CORS 同一份白名單），否則 403；原生 App 不帶 `Origin` 時放行（靠 ticket）。
 6. **登出**：web 清 cookie 並撤銷 family；native 呼叫 `POST /auth/logout` 帶 refresh（body），並刪除 secure storage。
    - **web 登出時連不上伺服器**：HttpOnly cookie 只有伺服器能清除，所以 App 在瀏覽器留下「尚欠一次登出」的記號（`sign_out_owed`，整個瀏覽器共用，不含個人資料），送達後才移除。記號還在時，啟動一律先送登出、不呼叫 `/me`，送不出去也維持登出；恢復連線或回到頁面時再送，其他分頁也在這時登出。access cookie 已過期時先 refresh 再送，refresh 也被拒絕（401）才算工作階段已不存在。
+   - **登出後的下一次登入要重新驗證**：登出 UniCou 不會登出 CycleUni（帳號頁與其他產品照常），所以共用電腦上的下一個人按登入，CycleUni 原本會直接替前一個人作答。`POST /auth/logout`（工作階段已不存在時也算）、`/auth/logout-all`，以及 refresh 因工作階段被撤銷或帳號停用而失敗時，伺服器留下 `uc_signed_out` 記號（`api/src/lib/signedOut.ts`），整個瀏覽器共用，新分頁與重新載入都有效。記號還在時：
+     - App、管理後台、MCP 與網頁的學校登入前往 CycleUni 時帶 `prompt=login&fresh=1`，CycleUni 先結束這個瀏覽器在那邊的登入再請人登入；登入頁也不顯示瀏覽器的帳號選擇視窗（FedCM）。
+     - `redeemUniauthCode` 拒絕在記號之前登入 CycleUni 所得的代碼（`ctx.authTime`；400 `auth.errSignInCodeInvalid`），不論從哪個入口來。
+     - 沒有登出（第一次來、工作階段自然過期）不留記號，照舊直接登入。原生 App 讀不到記號，登入（不含「確認身分」）一律帶 `fresh=1`。
+     - 不寫資料庫，也不用 Durable Object。測試：`api/test/routes/signOutMark.test.ts`、`app/test/features/auth/account_center_prompt_test.dart`、`admin/test/accountCenter.test.ts`、`mcp-server/test/oauth.test.ts`。
    - 有新的登入時，先送出欠的登出再登入，新的工作階段建立後移除記號；同一分頁的登入與登出依序進行，遲到的登出不會結束新的工作階段。學校登入（整頁轉址，由伺服器設定 cookie）必須等欠的登出送達才離開頁面。瀏覽器不能儲存資料時沒有記號，只在本機登出。
    - **管理後台共用同一個記號**：後台與 App 同源、共用 cookie，所以讀寫同一個記號（localStorage `flutter.uc.v1.g.sign_out_owed`，值為 JSON `true`；`admin/src/lib/signOut.ts`）。後台登出先寫記號再送，伺服器確認（成功，或 refresh 也被拒絕後的 401）才移除；沒送達時登入頁會說明，並在載入、恢復連線或回到頁面時再送。後台各分頁的登入與登出以 Web Locks（`navigator.locks`，名稱 `uc.session`）依序進行，遲到的登出回應不會清掉另一個分頁剛登入的 cookie；登出在等待鎖之前就先寫記號，輪到時記號已不在（別的分頁已送達，或已重新登入）就不再送。瀏覽器不支援或拒絕 Web Locks 時，只保證同一分頁內的順序。App 目前不使用這個鎖。記號還在時，後台每頁先送登出，不讀 `/me` 也不用它的快取：送達後回登入頁，送不出去顯示離線畫面。已開著的後台頁面在其他分頁或 App 寫下記號時（`storage` 事件），或回到頁面時（`visibilitychange`、從上一頁快取恢復的 `pageshow`）發現記號，會立即清除畫面上的資料與快取，再照同樣方式處理；正在登出的分頁不受影響。在後台登入（CycleUni 或密碼）必須等欠的登出送達，否則以「服務暫時無法使用」拒絕；從 CycleUni 帶回的授權碼這時不兌換也不清除，重新整理即可再試。例外是前一個帳號已停用（登出回 403 `auth.errAccountDisabled`）：它的工作階段本來就不能用，登入照常進行。登入成功後移除記號。瀏覽器不能儲存資料且伺服器也連不上時，後台帳號頁顯示登出失敗。
 7. **CORS（新增）**：只對 `APP_ORIGINS` 白名單開放，細節見 6.8.2；`APP_ORIGINS` 為空（D 階段、同源）時 CORS 完全關閉，任何 `OPTIONS` 預檢一律 404（不回 `Access-Control-*`）。原生 App 不受 CORS 限制。
@@ -408,6 +413,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `__Secure-uc_rt` | HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth/ | refresh。Path 限縮在 `/api/v1/auth/`（兩個階段 API 都在 `/api`，路徑不變）。同一請求帶到 2 個以上 `uc_rt`（疑似同 site 子網域以 `Domain=` 植入）→ 400 並清除，不旋轉（R-20） |
 | `uc_session` | Secure, SameSite=Lax（非 HttpOnly，值為 `1`） | 同源（D 階段）時讓 Web 啟動判斷是否呼叫 `/me`；W 階段 App 讀不到 API 主機的 cookie，改直接呼叫 `/me` |
 | `uc_access` | Secure, SameSite=Lax，比 access 早 30 秒過期 | 同源時讓 Web 主動 refresh；跨 origin 時改用 login／refresh 回應的 `access_expires_at` |
+| `uc_signed_out` | Secure, SameSite=Lax, Path=/，30 天（非 HttpOnly） | 這個瀏覽器登出 UniCou 的時間（epoch ms），不是秘密也不含身分。下一次登入成功時刪除（6.2 第 6 點） |
 
 > SameSite 以 site（eTLD+1）判斷、不看 origin：W 階段 App 與 API 同 site，Lax／Strict cookie 在帶 credentials 的 `fetch` 中都會送出。
 
@@ -5801,7 +5807,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **登入**
 
 - 共用帳號時登入頁的 Apple、Google 與 CycleUni 按鈕都開啟 CycleUni 的頁面（只差哪一種登入方式排在最前面），App 裡沒有帳號密碼表單。
-- `GET /auth/sso/account/start?code_challenge=[&port=][&method=]`：與學校登入同一套流程，但不指定學校，302 到 `<ACCOUNT_CENTER_URL>authorize?client_id=unicou&prompt=login`。只在 `AUTH_BACKEND=uniauth` 提供，否則 `auth.errSchoolSsoUnavailable`。**UniAuth 登記的 redirect URI 不變**，仍是 `/api/v1/auth/sso/callback`。
+- `GET /auth/sso/account/start?code_challenge=[&port=][&method=]`：與學校登入同一套流程，但不指定學校，302 到 `<ACCOUNT_CENTER_URL>authorize?client_id=unicou&prompt=login&fresh=1`（`reauth=1` 時不帶 `fresh`）。只在 `AUTH_BACKEND=uniauth` 提供，否則 `auth.errSchoolSsoUnavailable`。**UniAuth 登記的 redirect URI 不變**，仍是 `/api/v1/auth/sso/callback`。
 - `port`（1024–65535，`/{schoolId}/start?client=native` 也接受）：回呼改轉到 `http://127.0.0.1:<port>/sso`（RFC 8252 §7.3），成功與失敗都一樣。網址由伺服器組成，請求只能給連接埠，不能指定別的主機。連接埠由系統分配，只在登入進行中開啟、只綁 127.0.0.1，收到 `/sso` 的答案或 10 分鐘後關閉；網頁以程式或圖片發出的請求（`Sec-Fetch-Mode` 不是 `navigate`）不算答案。
 - 交接碼綁定 App 的 PKCE challenge，別的程式攔到或塞入的代碼都換不到工作階段。
 - Windows 無法得知瀏覽器分頁被關掉，登入頁提供「取消」。

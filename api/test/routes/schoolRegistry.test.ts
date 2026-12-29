@@ -545,6 +545,11 @@ describe('school sign-in goes through CycleUni', () => {
       code_challenge_method: 'S256',
       redirect_uri: 'http://localhost:8787/api/v1/auth/sso/callback',
     });
+    expect(to.searchParams.has('fresh')).toBe(false);
+    // Signed out in this browser before: nobody still signed in at CycleUni may answer (lib/signedOut.ts).
+    const headers = { Cookie: `uc_signed_out=${Date.now() - 1000}` };
+    const after = await call('GET', `/auth/sso/${await localId(r.id)}/start`, { env: u.env, browser: false, headers });
+    expect(new URL(after.headers.get('Location') ?? '').searchParams.get('fresh')).toBe('1');
     const binding = cookieValue(setCookies(start).get('__Host-uc_sso'));
     const cb = await call('GET', `/auth/sso/callback?code=the-code&state=${to.searchParams.get('state')}`, {
       env: u.env,
@@ -612,6 +617,7 @@ describe('school sign-in goes through CycleUni', () => {
     expect(Object.fromEntries(to.searchParams)).toMatchObject({
       client_id: 'unicou',
       prompt: 'login',
+      fresh: '1', // the app's last sign-out left no mark in the system's browser
       method: 'google',
       redirect_uri: 'http://localhost:8787/api/v1/auth/sso/callback',
     });
@@ -677,6 +683,7 @@ describe('school sign-in goes through CycleUni', () => {
       const u = ssoStub(record(), await createUser());
       const { to, back } = await trip(u.env, `&reauth=1&method=google${port}`);
       expect(Object.fromEntries(to)).toMatchObject({ prompt: 'login', method: 'google', code_challenge: await b64(verifier) });
+      expect(to.has('fresh')).toBe(false);
       expect(back.toString()).toBe(address);
       expect(u.rpc.exchangeCode).not.toHaveBeenCalled();
     });
