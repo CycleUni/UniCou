@@ -43,7 +43,8 @@ export function readable(value: unknown, key = ''): unknown {
 }
 
 const encoder = new TextEncoder();
-export const bytes = (value: unknown): number => encoder.encode(JSON.stringify(value)).length;
+const utf8Length = (text: string): number => encoder.encode(text).length;
+export const bytes = (value: unknown): number => utf8Length(JSON.stringify(value));
 
 /**
  * How many items from the start fit in one answer together with `header`; at least one, or paging would never get past it.
@@ -75,7 +76,8 @@ function shorten(value: unknown, maxText: number, maxItems: number): unknown {
 /** The JSON text of an answer, within MAX_BYTES. What was left out is marked where it was, and at the top. */
 export function render(value: object): string {
   const data = readable(value);
-  if (bytes(data) <= MAX_BYTES) return JSON.stringify(data);
+  const full = JSON.stringify(data);
+  if (utf8Length(full) <= MAX_BYTES) return full;
   const steps: [maxText: number, maxItems: number][] = [
     [2000, Infinity],
     [500, Infinity],
@@ -88,7 +90,8 @@ export function render(value: object): string {
       truncated: 'The answer was over 50 KB. Long texts and lists were cut where marked.',
       ...row(shorten(data, maxText, maxItems)),
     };
-    if (bytes(cut) <= MAX_BYTES) return JSON.stringify(cut);
+    const json = JSON.stringify(cut);
+    if (utf8Length(json) <= MAX_BYTES) return json;
   }
   return JSON.stringify({ truncated: 'The answer is too large to return. Ask for less at a time, or look at it in UniCou.' });
 }

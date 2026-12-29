@@ -382,12 +382,16 @@ export const liveTools: Tool[] = [
     input: () => z.object({ activity_id: activityId, student_id: studentId, ...windowFields }),
     effect: 'change',
     async confirm({ activity_id, student_id, ...fields }, api) {
-      const { about } = await activityNow(api, activity_id);
-      const current = (await windowsNow(api, activity_id)).find((w) => w.user_id === student_id);
+      const [{ about }, windows, name] = await together(
+        activityNow(api, activity_id),
+        windowsNow(api, activity_id),
+        namesIn(api, activity_id),
+      );
+      const current = windows.find((w) => w.user_id === student_id);
       return {
         action: "Set this student's own exam time; they are told.",
         ...about,
-        student: (await namesIn(api, activity_id))(student_id),
+        student: name(student_id),
         now: current === undefined ? null : pick(windowOut(current), 'extra_sec', 'multiplier_pct', 'makeup_starts_at', 'makeup_ends_at'),
         new: windowWill(fields),
       };
@@ -405,9 +409,12 @@ export const liveTools: Tool[] = [
     input: () => z.object({ activity_id: activityId, student_ids: z.array(uuid('Student id.')).min(1).max(100), ...windowFields }),
     effect: 'change',
     async confirm({ activity_id, student_ids, ...fields }, api) {
-      const { about } = await activityNow(api, activity_id);
-      const name = await namesIn(api, activity_id);
-      const replaced = (await windowsNow(api, activity_id)).filter((w) => student_ids.includes(String(w.user_id)));
+      const [{ about }, name, windows] = await together(
+        activityNow(api, activity_id),
+        namesIn(api, activity_id),
+        windowsNow(api, activity_id),
+      );
+      const replaced = windows.filter((w) => student_ids.includes(String(w.user_id)));
       return {
         action: 'Set the same exam time for these students; they are told. There is no single undo.',
         ...about,
@@ -428,8 +435,8 @@ export const liveTools: Tool[] = [
     input: () => z.object({ activity_id: activityId, student_id: studentId }),
     effect: 'change',
     async confirm({ activity_id, student_id }, api) {
-      const { about } = await activityNow(api, activity_id);
-      const current = (await windowsNow(api, activity_id)).find((w) => w.user_id === student_id);
+      const [{ about }, windows] = await together(activityNow(api, activity_id), windowsNow(api, activity_id));
+      const current = windows.find((w) => w.user_id === student_id);
       return {
         action: 'Remove their individual time. If it is running, it ends at once.',
         ...about,
