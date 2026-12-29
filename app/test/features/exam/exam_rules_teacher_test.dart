@@ -349,8 +349,8 @@ void main() {
     testWidgets('ending says what happens to students still writing', (tester) async {
       await openConsole(tester);
       await tapKey(tester, 'live-stop');
-      expect(find.textContaining('包括作答時間尚未結束者'), findsOneWidget);
-      expect(find.textContaining('尚未開始的學生將無法開始作答'), findsOneWidget);
+      expect(find.textContaining('含作答時間尚未結束者'), findsOneWidget);
+      expect(find.textContaining('尚未開始的學生也無法作答'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

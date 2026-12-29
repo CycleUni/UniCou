@@ -75,7 +75,7 @@ function item(it: ReportedItem): HTMLElement {
               'li',
               {},
               inline(o.label),
-              o.is_correct ? h('span', {}, ' ', badge(t('正解'), 'success')) : null,
+              o.is_correct ? h('span', {}, ' ', badge(t('正確答案'), 'success')) : null,
               o.misconception ? h('div', { class: 'sub' }, inline(t('迷思概念：{text}', { text: o.misconception }))) : null,
             ),
           ),

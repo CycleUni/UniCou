@@ -57,7 +57,7 @@ import Layout from '../../layouts/Layout.astro';
   }
 
   $('#intro').textContent = platform
-    ? t('平台預設節次適用於未自訂節次的學校與未選擇學校的使用者。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。')
+    ? t('平台預設節次適用於未自訂節次的學校與未選擇學校的使用者，各校亦可在此自訂節次表。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。')
     : t('你所屬學校的上課節次。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。');
 
   /** The choice in the picker: '' = the platform default (platform admins only); otherwise a school id. */
@@ -155,7 +155,7 @@ import Layout from '../../layouts/Layout.astro';
   resetBtn.addEventListener('click', async () => {
     const id = view.shown;
     if (id === null) return;
-    const message = id === '' ? t('還原為系統內建節次表？') : t('「{name}」改用平台預設節次表？學校自訂的節次會被刪除。', { name: schoolName(id) });
+    const message = id === '' ? t('確定要還原為系統內建節次表嗎？') : t('改用後，學校自訂的節次將被刪除。確定要讓「{name}」改用平台預設節次表嗎？', { name: schoolName(id) });
     if (!(await confirmDialog(message, t(id === '' ? '還原' : '改用')))) return;
     await guarded(resetBtn, async () => {
       if (await view.write((shown) => api<Table>('DELETE', path(shown)))) toast(t(id === '' ? '已還原' : '已改用平台預設'));

@@ -282,7 +282,7 @@ void main() {
         }
         expect(bulks, isEmpty);
         expect(_focused(tester), 'r0');
-        expect(find.text('分數不能超過配分').hitTestable(), findsOneWidget);
+        expect(find.text('分數不可超過配分').hitTestable(), findsOneWidget);
       });
     }
 

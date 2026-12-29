@@ -220,7 +220,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ann-title')), findsOneWidget);
       // D51: validated on submit, before anything is sent.
-      expect(find.text('此欄位為必填。'), findsOneWidget);
+      expect(find.text('此欄位為必填'), findsOneWidget);
       expect(api.calls('POST', '/courses/c1/announcements'), isEmpty);
     });
 

@@ -129,7 +129,7 @@ export const EN = {
   停用所選: 'Disable selected',
   啟用所選: 'Enable selected',
   清除選取: 'Clear selection',
-  '確定要停用所選的 {n} 位使用者嗎？停用後，其所有裝置將立即登出。': 'Disable the selected users ({n})? They are signed out on every device right away.',
+  '停用後，所選使用者的所有裝置將立即登出。確定要停用所選的 {n} 位使用者嗎？': 'Disable the selected users ({n})? They are signed out on every device right away.',
   '{n} 位未能更新': '{n} could not be updated',
   角色: 'Role',
   姓名: 'Name',
@@ -159,8 +159,8 @@ export const EN = {
   封存時間: 'Archived',
   取消封存: 'Unarchive',
   封存課程: 'Archive course',
-  '封存「{title}」？': 'Archive “{title}”?',
-  '取消封存「{title}」？': 'Unarchive “{title}”?',
+  '確定要封存「{title}」嗎？': 'Archive “{title}”?',
+  '確定要取消封存「{title}」嗎？': 'Unarchive “{title}”?',
   已取消封存: 'Unarchived',
 
   // schools
@@ -182,7 +182,7 @@ export const EN = {
   '{name} 的學期制': 'Term calendar of {name}',
   '沿用平台預設（台灣）': 'Platform default (Taiwan)',
   '已儲存，之後新開的課程使用這個學期制': 'Saved. New courses use this term calendar',
-  '確定要刪除「{name}」嗎？此學校自訂的節次表也會一併刪除，無法復原。':
+  '此學校自訂的節次表將一併刪除，無法復原。確定要刪除「{name}」嗎？':
     'Delete “{name}”? Its custom period table is deleted too. This cannot be undone.',
 
   // periods
@@ -193,7 +193,7 @@ export const EN = {
   開始: 'Start',
   結束: 'End',
   新增節次: 'Add period',
-  '平台預設節次適用於未自訂節次的學校與未選擇學校的使用者。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
+  '平台預設節次適用於未自訂節次的學校與未選擇學校的使用者，各校亦可在此自訂節次表。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
     'The platform default is the period table shared by schools without their own and by users with no school; each school can replace it with its own here. Courses and people with their own periods keep using those. Changes apply right away to every course using the table.',
   '你所屬學校的上課節次。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
     'These are your school’s class periods. Courses and people with their own periods keep using those. Changes apply right away to every course using the school table.',
@@ -208,8 +208,8 @@ export const EN = {
     '“{name}” has no custom periods and uses the built-in ones; saving makes this the school’s own table',
   改用平台預設: 'Use platform default',
   '學校：{name}': 'School: {name}',
-  '還原為系統內建節次表？': 'Restore the built-in period table?',
-  '「{name}」改用平台預設節次表？學校自訂的節次會被刪除。':
+  '確定要還原為系統內建節次表嗎？': 'Restore the built-in period table?',
+  '改用後，學校自訂的節次將被刪除。確定要讓「{name}」改用平台預設節次表嗎？':
     'Switch “{name}” to the platform default? The school’s custom periods are deleted.',
   還原: 'Restore',
   改用: 'Switch',
@@ -282,10 +282,10 @@ export const EN = {
   沒有紀錄: 'No entries',
 
   // errors (lib/errors.ts)
-  '校方帳號只能存取自己學校的資料，且不能修改管理員帳號或授予管理員身分。': "School admins can only reach their own school's data, and cannot change admin accounts or grant the admin role.",
-  '不能修改自己的帳號。': 'You cannot change your own account.',
+  '校方帳號僅能存取自己學校的資料，且無法修改管理員帳號或授予管理員身分。': "School admins can only reach their own school's data, and cannot change admin accounts or grant the admin role.",
+  '無法修改自己的帳號。': 'You cannot change your own account.',
   '你的帳號尚未指派學校，請聯絡平台管理員。': 'Your account has no school yet. Contact a platform admin.',
-  '此學校仍有成員，請先將成員改派至其他學校。': 'This school still has members. Move them to another school first.',
+  '此學校仍有成員，請先將成員改派至其他學校或清除所屬學校。': 'This school still has members. Move them to another school or clear their school first.',
   '已有同名的學校。': 'A school with this name already exists.',
   '請輸入學校名稱。': 'Enter a school name.',
   '學校名稱最多 60 字。': 'The school name is too long (60 characters at most).',
@@ -321,11 +321,11 @@ export const EN = {
   上次使用: 'Last used',
   '通行密鑰存放於你的 CycleUni 帳號。以通行密鑰、Google、Apple 或學校帳號登入，即完成後台的兩步驟驗證，每次登入有效 12 小時。':
     'Your passkeys are kept in your CycleUni account. Signing in with a passkey, Google, Apple or your school account counts as two-step verification for the console, for 12 hours per sign-in; a password alone does not.',
-  '此瀏覽器無法在這裡使用 CycleUni 的通行密鑰，請到 CycleUni 帳號頁面新增與使用。': 'This browser cannot use CycleUni passkeys here. Add and use them on the CycleUni account page.',
+  '此瀏覽器無法在此使用 CycleUni 的通行密鑰，請至 CycleUni 帳號頁面新增與使用。': 'This browser cannot use CycleUni passkeys here. Add and use them on the CycleUni account page.',
   '前往 CycleUni 管理通行密鑰': 'Manage passkeys on CycleUni',
   尚未註冊通行密鑰: 'No passkeys yet',
   移除: 'Remove',
-  '移除「{name}」？': 'Remove “{name}”?',
+  '確定要移除「{name}」嗎？': 'Remove “{name}”?',
   已新增通行密鑰: 'Passkey added',
   '登入已失效，請重新登入。': 'Your session is no longer valid. Please sign in again.',
   '登入已過期，請重新登入。': 'Your session has expired. Please sign in again.',
@@ -336,7 +336,7 @@ export const EN = {
   '找不到這個 Google 帳號 Email 對應的後台帳號。': 'No admin account matches this Google account’s email.',
   '此帳號沒有密碼（以 Google 登入建立），請改用 Google 登入。':
     'This account has no password (it was created with Google). Sign in with Google instead.',
-  '請到 CycleUni 帳號中心進行這項操作。': 'Do this in the CycleUni account center.',
+  '請至 CycleUni 帳號中心進行此操作。': 'Do this in the CycleUni account center.',
   '使用 CycleUni 帳號登入': 'Sign in with CycleUni',
   '需要兩步驟驗證（每次有效 12 小時）。請點選「使用 CycleUni 帳號登入」，並以通行密鑰、Google、Apple 或學校帳號登入。':
     'Two-step verification is required (it counts for 12 hours): choose “Sign in with CycleUni” and use a passkey, Google, Apple or your school account. A password alone is not enough.',
@@ -357,7 +357,7 @@ export const EN = {
   '找不到資料。': 'Not found.',
   '資料已被其他人更新，已重新載入最新內容。': 'Someone else updated this; the latest version has been loaded.',
   '輸入內容不正確。': 'Some input is not valid.',
-  '操作太頻繁，請稍後再試。': 'Too many requests. Please try again later.',
+  '操作過於頻繁，請稍後再試。': 'Too many requests. Please try again later.',
   '服務暫時無法使用，請稍後再試。': 'The service is unavailable right now. Please try again later.',
   '伺服器發生錯誤。': 'The server hit an error.',
   '課程已封存。': 'The course is archived.',
@@ -367,7 +367,7 @@ export const EN = {
   '節次名稱不可重複。': 'Period names must be unique.',
   '結束時間必須晚於開始時間。': 'The end time must be after the start time.',
   '節次時間不可重疊。': 'Periods cannot overlap.',
-  '最多 20 節。': 'Too many periods (20 at most).',
+  '節次最多 20 節。': 'Too many periods (20 at most).',
   '至少需要一個節次。': 'At least one period is required.',
   '有課程的上課時段超出新的節次表範圍。': 'Some courses meet outside the new period table.',
   // settings / school integration (SDD §22.20)
@@ -380,7 +380,7 @@ export const EN = {
   校務帳號登入: 'School account sign-in',
   '學校的單一登入（OAuth 2.0／OpenID Connect）。請在學校的登入系統登記下列回呼網址。':
     'The school’s single sign-on (OAuth 2.0 / OpenID Connect). Register the callback URL below with the school’s sign-in service.',
-  '只有平台管理員可以修改登入設定。': 'Only platform admins can change the sign-in settings.',
+  '僅平台管理員可修改登入設定。': 'Only platform admins can change the sign-in settings.',
   'OpenID 設定網址（選填）': 'OpenID configuration URL (optional)',
   自動帶入: 'Fill in',
   登入按鈕文字: 'Sign-in button text',
@@ -419,7 +419,7 @@ export const EN = {
   校務系統帳號: 'School account',
   '留空＝不變更': 'Leave blank to keep',
   已帶入: 'Filled in',
-  '移除這間學校的校務帳號登入設定？已連結的帳號仍可用其他方式登入。':
+  '移除後，已連結的帳號仍可使用其他方式登入。確定要移除此學校的校務帳號登入設定嗎？':
     'Remove this school’s sign-in settings? Linked accounts can still sign in other ways.',
   已移除: 'Removed',
   '已讀取 {courses} 門課、{rows} 列；其中 {bad} 列有問題，將不會送出。': 'Read. Courses: {courses}, rows: {rows}. Rows with problems, which will not be sent: {bad}.',
@@ -428,7 +428,7 @@ export const EN = {
   '「{name}」完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。':
     '{name} done. Courses: {courses} (new: {created}) · added {added}, removed {removed}.',
   '無法載入節次表。': 'Could not load the class periods.',
-  '無法載入這間學校的部分資料，載入失敗的區塊暫時不能修改。': 'Some of this school’s settings could not be loaded. Those sections cannot be changed for now.',
+  '無法載入此學校的部分資料，載入失敗的區塊暫時無法修改。': 'Some of this school’s settings could not be loaded. Those sections cannot be changed for now.',
   '無法載入學校清單，請重新整理頁面後再改派。': 'Could not load the list of schools. Reload the page to assign a school.',
   '同步進行中，會在下一個整點繼續。': 'Sync in progress; it continues at the top of the next hour.',
   '上次完成：{when}': 'Last completed: {when}',
@@ -448,7 +448,7 @@ export const EN = {
   '無法連線至學校的選課資料服務，請確認網址與權杖。': 'Couldn’t reach the school’s enrolment service. Check the URL and token.',
   '網址必須是 https。': 'The URL must be https.',
   '變更主機時，請重新輸入權杖或密鑰。': 'Enter the token or secret again when you change to another host.',
-  '學期代碼只能用英數字、底線與連字號（最多 20 字），例如 1151。':
+  '學期代碼僅能使用英數字、底線與連字號（最多 20 字），例如 1151。':
     'A term code may use letters, digits, underscores and hyphens (20 at most), e.g. 1151.',
   '選課檔沒有任何資料列。': 'The enrolment file has no rows.',
   '這門課沒有授課教師，無法建立課程。': 'This course has no teacher, so it can’t be created.',
@@ -460,8 +460,8 @@ export const EN = {
   '學號格式不正確（最多 20 字）。': 'Invalid student ID (20 characters at most).',
   '姓名最多 50 字。': 'Name too long (50 characters at most).',
   '此人已是這門課的教師或助教。': 'This person is already a teacher or TA of this course.',
-  '此 Email 是教師、助教或管理員帳號，不能加入為學生。': 'This email belongs to a teacher, TA or admin account and can’t be added as a student.',
-  '此帳號不能擔任助教（學生帳號，或已是這門課的學生）。': 'This account can’t be a TA (a student account, or already a student of this course).',
+  '此 Email 為教師、助教或管理員帳號，無法加入為學生。': 'This email belongs to a teacher, TA or admin account and can’t be added as a student.',
+  '此帳號無法擔任助教（學生帳號，或已是本課程的學生）。': 'This account can’t be a TA (a student account, or already a student of this course).',
   '此帳號不是教師帳號。': 'This account is not a teacher account.',
   '找不到這個帳號。': 'Account not found.',
   '這門課的學生人數已達上限。': 'This course has reached its student limit.',
@@ -472,7 +472,7 @@ export const EN = {
 
   // learning alerts
   '學習預警': 'Learning alerts',
-  "對應高教深耕「學習預警與輔導」：各系所、各課程在期間內觸發的預警、涉及學生，以及教師標記為已關懷 / 已處理的比例。只計入本校課程（依授課教師所屬學校）。": "For the Higher Education Sprout \"learning alerts and support\" indicators: alerts raised per department and course in the period, the students involved, and how many teachers marked as contacted or resolved. Only this school's courses count (by the teacher's school).",
+  "對應高教深耕「學習預警與輔導」：各系所、各課程在期間內觸發的預警、涉及學生，以及教師標記為已關懷 / 已處理的比例。僅計入本校課程（依授課教師所屬學校）。": "For the Higher Education Sprout \"learning alerts and support\" indicators: alerts raised per department and course in the period, the students involved, and how many teachers marked as contacted or resolved. Only this school's courses count (by the teacher's school).",
   '近 180 天': 'Last 180 days',
   '匯出 CSV': 'Export CSV',
   '匯出 Excel': 'Export Excel',
@@ -520,7 +520,7 @@ export const EN = {
   '帳號未設學校': 'No school on the account',
   '{name}・{time}': '{name} · {time}',
   '理由：{reason}': 'Reason: {reason}',
-  '確定要核准「{name}」的教師申請嗎？核准後，對方將立即成為教師並可開課。': "Approve {name}'s teacher application? They become a teacher and can create courses right away.",
+  '核准後，「{name}」將立即成為教師並可開課。確定要核准此教師申請嗎？': "Approve {name}'s teacher application? They become a teacher and can create courses right away.",
   '核准': 'Approve',
   '已核准，對方已成為教師': 'Approved; the account is now a teacher',
   '已核准（對方已是教師）': 'Approved (the account was already a teacher)',
@@ -587,7 +587,7 @@ export const EN = {
   '請輸入中文內容': 'Enter the Chinese text',
   '自動撤下時間必須晚於現在': 'The take-down time must be in the future',
   '已發布': 'Published',
-  '撤下這則公告？': 'Take this notice down?',
+  '確定要撤下此公告嗎？': 'Take this notice down?',
   '撤下': 'Take down',
   '已撤下': 'Taken down',
   // reports (SDD §22.63)
@@ -634,15 +634,15 @@ export const EN = {
   '內容過長時只保留前面的部分。': 'Only the beginning is kept when it is very long.',
   '目前的題目（{n} 題）': 'Questions now ({n})',
   '分享中': 'Shared',
-  '正解': 'Correct',
+  '正確答案': 'Correct',
   '參考答案': 'Accepted answers',
   '迷思概念：{text}': 'Misconception: {text}',
   '無標題': 'Untitled',
   '標記為已處理': 'Mark as handled',
-  '確定要標記為已處理嗎？同一內容的其他未處理檢舉也會一併標記，內容不會刪除。': 'Mark as handled? Every other open report of the same content is marked too. This does not remove the content.',
+  '同一內容的其他未處理檢舉也會一併標記，內容不會刪除。確定要標記為已處理嗎？': 'Mark as handled? Every other open report of the same content is marked too. This does not remove the content.',
   '已標記為已處理': 'Marked as handled',
   '關閉分享連結': 'Turn off the share link',
-  '確定要關閉此題目集的分享連結嗎？連結將立即失效。其他人已儲存的副本會保留，擁有者可再次分享並產生新連結。': 'Turn off this question set\'s share link? It stops working at once. Copies people already saved stay, and the owner can share again (with a new link).',
+  '關閉後，分享連結將立即失效。其他人已儲存的副本會保留，擁有者可再次分享並產生新連結。確定要關閉此題目集的分享連結嗎？': 'Turn off this question set\'s share link? It stops working at once. Copies people already saved stay, and the owner can share again (with a new link).',
   '已關閉分享連結': 'Share link turned off',
   '載入中…': 'Loading…',
   '此留言已刪除': 'This reply was deleted',
@@ -686,7 +686,7 @@ export const EN = {
   // site notice publish confirm
   '未填寫（顯示中文）': 'Not provided (Chinese text will be shown)',
   '無（不自動撤下）': 'None (no automatic withdrawal)',
-  '發布後所有使用者將立即看到這則公告，確定要發布嗎？': 'Every user will see this notice right away. Publish it?',
+  '發布後，所有使用者將立即看到此公告。確定要發布嗎？': 'Every user will see this notice right away. Publish it?',
   '類型：{value}': 'Type: {value}',
   '中文內容：{value}': 'Chinese text: {value}',
   '英文內容：{value}': 'English text: {value}',
@@ -808,8 +808,8 @@ export const EN = {
   更新討論主題: 'Update discussion topic',
   刪除討論主題: 'Delete discussion topic',
   復原討論主題: 'Restore discussion topic',
-  刪除討論回覆: 'Delete discussion reply',
-  復原討論回覆: 'Restore discussion reply',
+  刪除討論留言: 'Delete discussion reply',
+  復原討論留言: 'Restore discussion reply',
   開啟課程訊息: 'Open course messages',
   關閉課程訊息: 'Close course messages',
   申請匯出課程資料: 'Request course export',
@@ -841,7 +841,7 @@ export const EN = {
   '點名排程#audit-target': 'Attendance schedule',
   '作業#audit-target': 'Assignment',
   '討論主題#audit-target': 'Discussion topic',
-  '討論回覆#audit-target': 'Discussion reply',
+  '討論留言#audit-target': 'Discussion reply',
   '課程公告#audit-target': 'Announcement',
   '匯出檔#audit-target': 'Export',
   '學習預警#audit-target': 'Learning alert',

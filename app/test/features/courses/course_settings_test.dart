@@ -34,7 +34,7 @@ void main() {
       me: meJson(role: 'student'),
     );
     await bootApp(tester, student, location: '/courses/c1/roster');
-    expect(find.text('只有教師與助教可以使用這個頁面'), findsOneWidget);
+    expect(find.text('僅教師與助教可使用此頁面'), findsOneWidget);
   });
 
   testWidgets('wide: the cards sit in two columns, delete on the right; compact stacks them', (tester) async {

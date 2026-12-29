@@ -65,7 +65,7 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
       return { title: en ? `Export complete: ${label}` : `匯出完成：${label}`, body: null };
     }
     case 'discussion_reply':
-      return { title: en ? `Discussion reply: ${text.topic}` : `討論回覆：${text.topic}`, body: text.body };
+      return { title: en ? `Discussion reply: ${text.topic}` : `討論留言：${text.topic}`, body: text.body };
     case 'peer_assigned':
       return { title: en ? `Peer review assigned: ${text.name}` : `互評指派：${text.name}`, body: null };
     case 'exam_open':

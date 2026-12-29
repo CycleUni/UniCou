@@ -138,11 +138,11 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('ta-email')), 'student@example.edu');
     await tester.tap(find.byKey(const ValueKey('ta-save')));
     await tester.pumpAndSettle();
-    expect(find.text('這個帳號不能擔任助教（限助教或教師帳號）'), findsOneWidget);
+    expect(find.text('此帳號無法擔任助教（限助教或教師帳號）'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('ta-email')), 'owner@example.edu');
     await tester.tap(find.byKey(const ValueKey('ta-save')));
     await tester.pumpAndSettle();
-    expect(find.text('主授教師不能同時擔任助教'), findsOneWidget);
+    expect(find.text('主授教師無法同時擔任助教'), findsOneWidget);
     // The dialog stays open for another try.
     expect(find.byKey(const ValueKey('ta-email')), findsOneWidget);
   });
@@ -164,7 +164,7 @@ void main() {
     await openTas(tester);
     await tester.tap(find.byKey(const ValueKey('remove-ta-t1')));
     await tester.pumpAndSettle();
-    expect(find.text('確定要移除助教「陳助教」嗎？移除後，該助教將無法管理本課程。'), findsOneWidget);
+    expect(find.text('移除後，該助教將無法管理本課程。確定要移除助教「陳助教」嗎？'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/courses/c1/tas/t1'), isEmpty);

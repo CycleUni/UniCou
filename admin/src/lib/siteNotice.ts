@@ -14,7 +14,7 @@ export function publishConfirmMessage(draft: NoticeDraft): string {
   const enText = draft.message_en || t('未填寫（顯示中文）');
   const endsText = draft.ends_at !== null ? fmtTime(draft.ends_at) : t('無（不自動撤下）');
   return [
-    t('發布後所有使用者將立即看到這則公告，確定要發布嗎？'),
+    t('發布後，所有使用者將立即看到此公告。確定要發布嗎？'),
     t('類型：{value}', { value: levelLabel }),
     t('中文內容：{value}', { value: draft.message_zh }),
     t('英文內容：{value}', { value: enText }),

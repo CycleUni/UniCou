@@ -6789,7 +6789,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou\'s own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.';
 
   @override
   String get examMonitorSettingLocked =>

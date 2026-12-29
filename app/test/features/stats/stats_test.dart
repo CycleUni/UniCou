@@ -197,7 +197,7 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
     }
     expect(reads(), statsMaxPolls);
-    expect(find.text('已停止自動更新。'), findsOneWidget);
+    expect(find.text('已停止自動更新'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('stats-refresh')));
     await tester.pump(const Duration(milliseconds: 100));
     expect(reads(), statsMaxPolls + 1);

@@ -46,7 +46,7 @@ void main() {
       expect(tester.widget<UButton>(key('report-send')).onPressed, isNull);
       await pickReasonAndSend(tester, 'harassment', note: ' 罵人 ');
       expect(bodyOf(api.calls('POST', '/reports').single), {'kind': 'reply', 'target_id': 'r1', 'reason': 'harassment', 'note': '罵人'});
-      expect(find.text('檢舉已送出。'), findsOneWidget);
+      expect(find.text('檢舉已送出'), findsOneWidget);
 
       await tester.tap(key('disc-reply-menu-r1'));
       await tester.pumpAndSettle();

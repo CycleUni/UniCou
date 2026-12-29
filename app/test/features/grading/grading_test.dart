@@ -161,7 +161,7 @@ void main() {
     expect(find.text('因為如此'), findsOneWidget);
 
     await typeIn(tester, 'grade-r2', '6');
-    expect(find.text('分數不能超過配分'), findsOneWidget);
+    expect(find.text('分數不可超過配分'), findsOneWidget);
     // Save goes to that score instead of sending anything.
     await tapKey(tester, 'grading-save');
     expect(bulks, isEmpty);

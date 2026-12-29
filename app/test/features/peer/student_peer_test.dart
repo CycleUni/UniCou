@@ -194,7 +194,7 @@ void main() {
     await slide(tester, 0, 5);
     await slide(tester, 1, 10);
     await tapKey(tester, 'peer-submit');
-    expect(find.text('目前不能為這個對象評分'), findsOneWidget);
+    expect(find.text('目前無法為此對象評分'), findsOneWidget);
 
     api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'p1', 'run_no': 1});
     await tester.pumpAndSettle();

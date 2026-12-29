@@ -267,11 +267,11 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
 
 const TEACHER_APPLICATION_TEXT = {
   approved: {
-    'zh-TW': '你的教師帳號申請已通過，現在可以建立課程了',
+    'zh-TW': '你的教師帳號申請已通過，現在可建立課程',
     en: 'Your teacher account request was approved: you can now create courses',
   },
   rejected: {
-    'zh-TW': '你的教師帳號申請未通過，請到「帳號」查看原因',
+    'zh-TW': '你的教師帳號申請未通過，請至「帳號」查看原因',
     en: 'Your teacher account request was not approved: see Account for the reason',
   },
 } as const;

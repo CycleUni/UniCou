@@ -81,7 +81,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('group-delete-g1')));
     await tester.pumpAndSettle();
-    expect(find.text('確定要刪除「第 01 組」嗎？組員將改為未分組。'), findsOneWidget);
+    expect(find.text('刪除後，組員將改為未分組。確定要刪除「第 01 組」嗎？'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/groups/g1'), hasLength(1));

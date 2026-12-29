@@ -164,7 +164,7 @@ void main() {
     // A later start than the end is refused before sending.
     await _pick(tester, 'course-start-date', 28);
     await _save(tester);
-    expect(find.text('結束日期不能早於開始日期'), findsOneWidget);
+    expect(find.text('結束日期不可早於開始日期'), findsOneWidget);
     expect(sent, isEmpty);
     await _pick(tester, 'course-start-date', 20);
     await _save(tester);

@@ -149,7 +149,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hw-save-draft')));
       await tester.pumpAndSettle();
       // D51: validated on submit, before anything is sent.
-      expect(find.text('此欄位為必填。'), findsOneWidget);
+      expect(find.text('此欄位為必填'), findsOneWidget);
       expect(bodies, isEmpty);
       await tester.enterText(find.byKey(const ValueKey('hw-title')), '草稿');
       await tester.tap(find.byKey(const ValueKey('hw-save-draft')));
