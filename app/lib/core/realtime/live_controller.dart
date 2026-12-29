@@ -10,6 +10,7 @@ import '../../features/activities/activities_repository.dart' show activitiesRep
 import '../../features/attendance/attendance_repository.dart' show attendanceRepositoryProvider;
 import '../../features/courses/courses_repository.dart' show courseProvider;
 import '../activity/activity_monitor.dart';
+import '../auth/auth_state.dart';
 import '../config/env.dart';
 import '../network/api_base.dart';
 import '../network/api_client.dart';
@@ -128,6 +129,8 @@ class LiveController extends Notifier<LiveState> {
 
   @override
   LiveState build() {
+    // A different account (or sign-out) must never inherit the previous user's socket.
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
     // Linger: the last page leaving starts the clock, a page coming back stops it.
     final keep = ref.keepAlive();
     final pool = ref.read(lingerPoolProvider);

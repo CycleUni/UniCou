@@ -459,6 +459,7 @@ class QuestionSource {
 }
 
 final foldersProvider = FutureProvider.family<List<Folder>, String>((ref, cid) {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   final repo = ref.watch(coursesRepositoryProvider);
   return ref.read(hintLedgerProvider((cid, 'folders'))).during(() => repo.folders(cid));
 }, retry: noRetry);

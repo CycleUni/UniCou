@@ -515,7 +515,11 @@ class _DeleteInAccountCenter extends ConsumerWidget {
         leading: Icon(AppIcons.trash2, color: danger),
         title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
         subtitle: Text(l10n.accountCenterDeleteHint),
-        onTap: () => openAccountPage(context, ref, deleteAccountUrl(url)),
+        onTap: () async {
+          // The app is not told when the account center deletes the account: note the intent for the clean-up.
+          await ref.read(sessionProvider).deletionRequested();
+          if (context.mounted) await openAccountPage(context, ref, deleteAccountUrl(url));
+        },
       ),
     );
   }
