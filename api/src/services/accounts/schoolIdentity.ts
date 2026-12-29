@@ -5,8 +5,8 @@
  * empty, never overwritten. A student the school calls staff becomes a teacher.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { createDb, schools, userSchoolIdentities, users, writtenRows } from '../../db';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { createDb, userSchoolIdentities, users, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { log } from '../../lib/log';
@@ -44,37 +44,6 @@ const CONSUMER_DOMAINS = new Set([
 function domainOfEmail(email: string): string {
   const at = email.lastIndexOf('@');
   return at === -1 ? '' : email.slice(at + 1).toLowerCase();
-}
-
-function parseDomains(raw: string | null): string[] {
-  if (raw === null) return [];
-  try {
-    const v: unknown = JSON.parse(raw);
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Match an address against local mirrored registry schools (exact or parent domain, longest match wins). */
-async function matchLocalSchoolByEmail(env: Env, domain: string): Promise<string | null> {
-  if (domain === '') return null;
-  const rows = await createDb(env.UNICOU_DB)
-    .select({ id: schools.id, domainsJson: schools.uniauthDomainsJson })
-    .from(schools)
-    .where(and(eq(schools.uniauthActive, true), isNotNull(schools.uniauthDomainsJson)));
-  let bestId: string | null = null;
-  let bestLen = -1;
-  for (const row of rows) {
-    for (const d of parseDomains(row.domainsJson)) {
-      const base = d.toLowerCase();
-      if (base !== '' && (domain === base || domain.endsWith(`.${base}`)) && base.length > bestLen) {
-        bestId = row.id;
-        bestLen = base.length;
-      }
-    }
-  }
-  return bestId;
 }
 
 /**
@@ -155,31 +124,20 @@ export async function applySchoolIdentity(env: Env, user: UserRow, ctx: UniAuthE
   try {
     if (ctx?.schoolId !== undefined) {
       changed = await fromSchoolSignIn(env, user, ctx.schoolId, ctx.schoolClaims ?? {});
-    } else if (user.school_id !== null || user.role === 'admin') {
-      changed = false;
     } else {
+      if (user.school_id !== null || user.role === 'admin') return user;
       const domain = domainOfEmail(user.email);
-      if (domain === '' || CONSUMER_DOMAINS.has(domain)) {
-        changed = false;
-      } else {
-        const localSchoolId = await matchLocalSchoolByEmail(env, domain);
-        if (localSchoolId !== null) {
-          changed = await adoptSchool(env, user, localSchoolId);
-        } else {
-          const match = unwrapAuth(
-            await callAuth(() => env.UNICOU_AUTH.matchSchoolByEmail({ email: user.email }), {
-              name: 'matchSchoolByEmail',
-              retries: READ_RETRIES,
-            }),
-          );
-          if (match === null) {
-            changed = false;
-          } else {
-            const school = await schoolForUniauthId(env, match.id);
-            changed = school === null ? false : await adoptSchool(env, user, school.id);
-          }
-        }
-      }
+      if (domain === '' || CONSUMER_DOMAINS.has(domain)) return user;
+      const match = unwrapAuth(
+        await callAuth(() => env.UNICOU_AUTH.matchSchoolByEmail({ email: user.email }), {
+          name: 'matchSchoolByEmail',
+          retries: READ_RETRIES,
+        }),
+      );
+      if (match === null) return user;
+      const school = await schoolForUniauthId(env, match.id);
+      if (school === null) return user;
+      await adoptSchool(env, user, school.id);
     }
   } catch (e) {
     log('warn', { msg: 'uniauth.school_identity_failed', err: e instanceof Error ? e.message : String(e) });

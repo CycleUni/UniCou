@@ -27,7 +27,6 @@ import { bulkGrade, gradeResponse, gradeTargetRead, readGrade } from '../service
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
-import { loadActivity } from '../services/activities/activities';
 import { activityOf, activityRowOf, signedInActivity, signedInActivityRow } from './activityReads';
 import { requestMeta } from './helpers';
 
@@ -109,12 +108,12 @@ export const examActivityRoutes = new Hono<AppEnv>()
     return c.json(getCourse(c).role === 'student' ? await myCorrections(c.env, aid, getAuth(c).userId) : await listCorrections(c.env, aid));
   })
   // T-EXAM-06. Staff view shared per course and stats_rev; the activity id is part of the cache route id.
-  .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
-    c.json(await examStats(c.env, await loadActivity(c.env, c.req.valid('param').aid))),
+  .get('/:aid/exam-stats', signedInActivity.guard, validate('param', aidParam), byActivity, examStatsCache, async (c) =>
+    c.json(await examStats(c.env, activityOf(c))),
   )
   // Item health check (SDD §22.35): per-question quality of the settled run; aggregates only, any activity kind.
-  .get('/:aid/item-analysis', requireAuth(), validate('param', aidParam), byActivity, itemAnalysisCache, async (c) =>
-    c.json(await itemAnalysis(c.env, await loadActivity(c.env, c.req.valid('param').aid))),
+  .get('/:aid/item-analysis', signedInActivity.guard, validate('param', aidParam), byActivity, itemAnalysisCache, async (c) =>
+    c.json(await itemAnalysis(c.env, activityOf(c))),
   )
   // Answers worth a look (SDD §22.55): names students, so never cached. Computed on request; changes nothing.
   .get('/:aid/answer-patterns', signedInActivity.guard, validate('param', aidParam), byActivity, async (c) => {

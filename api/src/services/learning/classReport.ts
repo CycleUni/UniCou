@@ -6,7 +6,7 @@
  */
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { activities, classSessions, courseMembers, createDb, peerReviews, responses, runBatch, type Database } from '../../db';
-import { read, runRead } from '../../db/read';
+import { read } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -69,7 +69,7 @@ function reviewersOf(env: Env, courseId: string, activityIds: readonly string[])
 }
 
 /** The session (undefined: not this course's), what was played in it and how many students count; rides the sign-in check. */
-const classReportRead = (db: Database, courseId: string, sessionId: string) =>
+export const classReportRead = (db: Database, courseId: string, sessionId: string) =>
   read(
     [
       db
@@ -97,10 +97,13 @@ const classReportRead = (db: Database, courseId: string, sessionId: string) =>
     ([[session], acts, [counted]]) => ({ session, acts, students: counted?.n ?? 0 }),
   );
 
-export async function classReport(env: Env, courseId: string, sessionId: string) {
-  const db = createDb(env.UNICOU_DB);
-  const { session, acts, students } = await runRead(db, classReportRead(db, courseId, sessionId));
+export async function classReport(
+  env: Env,
+  courseId: string,
+  { session, acts, students }: ReturnType<ReturnType<typeof classReportRead>['of']>,
+) {
   if (session === undefined) throw new AppError('common.errNotFound');
+  const db = createDb(env.UNICOU_DB);
   const actIds = acts.map((a) => a.id);
   const peerIds = acts.filter((a) => a.kind === 'peer').map((a) => a.id);
   const [answers, reviewers] =
