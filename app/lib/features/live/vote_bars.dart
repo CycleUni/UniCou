@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
@@ -12,7 +10,7 @@ import '../activities/activity_models.dart';
 import '../question_types/numeric.dart';
 import '../question_types/ordering.dart';
 
-/// The votes of a choice item (T-LIVE-04/05): one row per option with a dot a vote ([VoteDots]), count and share of the
+/// Horizontal vote chart for a choice item (T-LIVE-04/05): one bar per option, count and share of the
 /// people who answered the item. Correct options are marked only when [showCorrect] (T-LIVE-07).
 class VoteBars extends StatelessWidget {
   const VoteBars({
@@ -62,7 +60,6 @@ class VoteBars extends StatelessWidget {
     final options = [...this.options, if (otherCount != null) ActivityOption(id: otherId, label: l10n.liveOtherOption)];
     final counts = {...this.counts, otherId: ?otherCount};
     final mine = {...this.mine, if (mineOther) otherId};
-    final most = [for (final o in options) counts[o.id] ?? 0].fold(0, math.max);
     return Column(
       key: const ValueKey('vote-bars'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -78,10 +75,10 @@ class VoteBars extends StatelessWidget {
               final pct = answered == 0 ? 0 : (n * 100 / answered).round();
               final letter = Text(
                 isOther ? '…' : optionLetter(i),
-                style: (big ? theme.textTheme.headlineSmall : theme.textTheme.titleMedium)?.copyWith(color: c.ink),
+                style: (big ? theme.textTheme.headlineSmall : theme.textTheme.titleMedium)?.copyWith(color: chosen ? c.accent : c.ink),
               );
-              // One ruled row, no card: a thin line above, the votes as dots below. A screen reader gets one
-              // label per row ("A. text, 3 · 42%, your choice, correct"); the dots and the count are drawn, not read.
+              // One ruled row, no card: a thin line above, the share as a 4px bar below. A screen reader gets one
+              // label per row ("A. text, 3 · 42%, your choice, correct"); the bar and the count are drawn, not read.
               return Semantics(
                 container: true,
                 label: [
@@ -101,106 +98,119 @@ class VoteBars extends StatelessWidget {
                         bottom: i == options.length - 1 ? BorderSide(color: c.line, width: lw) : BorderSide.none,
                       ),
                     ),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: vpad),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    // A Stack, not IntrinsicHeight: a typeset formula cannot be asked for its intrinsic height.
+                    child: Stack(
+                      children: [
+                        // The viewer's own choice: a 3px accent line on the left.
+                        if (chosen) PositionedDirectional(start: 0, top: 0, bottom: 0, width: 3, child: ColoredBox(color: c.accent)),
+                        Padding(
+                          padding: EdgeInsetsDirectional.fromSTEB((chosen ? 9 : 12) + 3, vpad, 12, vpad),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              SizedBox(
-                                width: big ? 52 : 36,
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: correct
-                                      ? RedPenCircle(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3), child: letter)
-                                      : letter,
-                                ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // Reserved height: an option without text (image only) keeps one text line,
-                                    // and the choice / correct labels keep their line before they appear at
-                                    // reveal, so revealing the answer does not push the rows below it.
-                                    if (isOther ? o.label : optionText(o.label, i) case final text?)
-                                      MathText(
-                                        text,
-                                        style: (big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge)?.copyWith(
-                                          color: c.ink,
-                                          fontWeight: chosen ? FontWeight.w700 : null,
-                                        ),
-                                      )
-                                    else
-                                      SizedBox(height: MediaQuery.textScalerOf(context).scale(25)),
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(19)),
-                                      child: (chosen || correct)
-                                          ? Wrap(
-                                              spacing: 12,
-                                              crossAxisAlignment: WrapCrossAlignment.center,
-                                              children: [
-                                                if (chosen)
-                                                  Text(l10n.liveYourChoice, style: theme.textTheme.labelLarge?.copyWith(color: c.you)),
-                                                // Correct is marked with a circled letter, an icon and a label, never by color alone.
-                                                if (correct)
-                                                  Text.rich(
-                                                    TextSpan(
-                                                      children: [
-                                                        WidgetSpan(
-                                                          alignment: PlaceholderAlignment.middle,
-                                                          child: Icon(
-                                                            AppIcons.circleCheck,
-                                                            key: ValueKey('correct-$i'),
-                                                            size: 18,
-                                                            color: c.success,
-                                                          ),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: big ? 52 : 36,
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: correct
+                                          ? RedPenCircle(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3), child: letter)
+                                          : letter,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        // Reserved height: an option without text (image only) keeps one text line,
+                                        // and the choice / correct labels keep their line before they appear at
+                                        // reveal, so revealing the answer does not push the rows below it.
+                                        if (isOther ? o.label : optionText(o.label, i) case final text?)
+                                          MathText(
+                                            text,
+                                            style: (big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge)?.copyWith(
+                                              color: chosen ? c.accent : c.ink,
+                                            ),
+                                          )
+                                        else
+                                          SizedBox(height: MediaQuery.textScalerOf(context).scale(25)),
+                                        ConstrainedBox(
+                                          constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(19)),
+                                          child: (chosen || correct)
+                                              ? Wrap(
+                                                  spacing: 12,
+                                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                                  children: [
+                                                    if (chosen)
+                                                      Text(
+                                                        l10n.liveYourChoice,
+                                                        style: theme.textTheme.labelLarge?.copyWith(color: c.accent),
+                                                      ),
+                                                    // Correct is marked with a circled letter, an icon and a label, never by color alone.
+                                                    if (correct)
+                                                      Text.rich(
+                                                        TextSpan(
+                                                          children: [
+                                                            WidgetSpan(
+                                                              alignment: PlaceholderAlignment.middle,
+                                                              child: Icon(
+                                                                AppIcons.circleCheck,
+                                                                key: ValueKey('correct-$i'),
+                                                                size: 18,
+                                                                color: c.success,
+                                                              ),
+                                                            ),
+                                                            TextSpan(text: ' ${l10n.liveCorrectAnswer}'),
+                                                          ],
                                                         ),
-                                                        TextSpan(text: ' ${l10n.liveCorrectAnswer}'),
-                                                      ],
-                                                    ),
-                                                    style: theme.textTheme.labelLarge?.copyWith(color: c.onSuccessContainer),
-                                                  ),
-                                              ],
-                                            )
-                                          : const SizedBox.shrink(),
+                                                        style: theme.textTheme.labelLarge?.copyWith(color: c.onSuccessContainer),
+                                                      ),
+                                                  ],
+                                                )
+                                              : const SizedBox.shrink(),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  // Grows with the text scale (projector) instead of wrapping.
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(start: 12),
+                                    child: Text(
+                                      l10n.liveVotes(n, pct),
+                                      key: ValueKey('bar-count-$i'),
+                                      textAlign: TextAlign.end,
+                                      softWrap: false,
+                                      style: theme.textTheme.titleMedium?.copyWith(
+                                        fontFamily: null,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: big ? 20 : 15,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                height: 4,
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(child: ColoredBox(color: c.line)),
+                                    Positioned.fill(
+                                      child: FractionallySizedBox(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        widthFactor: answered == 0 ? 0 : (n / answered).clamp(0.0, 1.0),
+                                        child: ColoredBox(color: c.ink),
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                              // Grows with the text scale (projector) instead of wrapping.
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(start: 12),
-                                child: Text(
-                                  l10n.liveVotes(n, pct),
-                                  key: ValueKey('bar-count-$i'),
-                                  textAlign: TextAlign.end,
-                                  softWrap: false,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontFamily: null,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: big ? 20 : 15,
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
-                          // The reserved label line above already keeps the dots off the text.
-                          SizedBox(height: big ? 8 : 4),
-                          VoteDots(
-                            key: ValueKey('bar-dots-$i'),
-                            count: n,
-                            most: most,
-                            mine: chosen,
-                            color: showCorrect && !correct ? c.muted : c.ink,
-                            maxDot: big ? 18 : 12,
-                            maxHeight: big ? 60 : 44,
-                            gather: showCorrect,
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

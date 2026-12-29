@@ -87,14 +87,14 @@ void main() {
     }
   });
 
-  /// A single-choice question with [n] options, on the projector at [size]: revealed, or still [answering].
-  Future<void> manyOptions(WidgetTester tester, int n, Size size, {bool answering = false}) async {
+  /// A single-choice question with [n] options, on the projector at [size].
+  Future<void> manyOptions(WidgetTester tester, int n, Size size) async {
     final item = itemJson(options: [for (var i = 0; i < n; i++) optionJson('o$i', '選項 ${i + 1}')]);
     final a = await signedInApi(
       activityRoutes(
         list: [activityRow()],
         activity: {
-          ...activityJson(status: 'open', revealed: !answering),
+          ...activityJson(status: 'open'),
           'items': [item],
         },
         stats: statsJson(o1: 3, o2: 1),
@@ -105,26 +105,11 @@ void main() {
       tester,
       a,
       activities: [
-        liveActivity(items: [item], revealed: !answering),
+        liveActivity(items: [item]),
       ],
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('while the class answers, the options and everyone’s dots fit every shape', (tester) async {
-    for (final e in projectorSizes.entries) {
-      for (final n in [2, 4, 12]) {
-        await manyOptions(tester, n, e.value, answering: true);
-        expect(tester.takeException(), isNull, reason: '${e.key} $n');
-        final dots = tester.getRect(find.byKey(const ValueKey('class-dots')));
-        final figure = tester.getRect(find.byKey(const ValueKey('projector-answered')));
-        expect(dots.bottom, lessThanOrEqualTo(e.value.height), reason: '${e.key} $n');
-        expect(figure.right, lessThanOrEqualTo(e.value.width), reason: '${e.key} $n');
-        expect(dots.overlaps(figure), isFalse, reason: '${e.key} $n');
-        await tester.pumpWidget(const SizedBox());
-      }
-    }
-  });
 
   testWidgets('many options go into columns instead of shrinking away: every row stays on screen at a readable size', (tester) async {
     for (final e in projectorSizes.entries) {

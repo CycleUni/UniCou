@@ -21,8 +21,8 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
-  test('light, dark, class-time and projector themes build, flat and untinted', () {
-    for (final t in [AppTheme.light(), AppTheme.dark(), AppTheme.classTime(), AppTheme.projector()]) {
+  test('light, dark and projector themes build, flat and untinted', () {
+    for (final t in [AppTheme.light(), AppTheme.dark(), AppTheme.projector()]) {
       expect(t.useMaterial3, isTrue);
       expect(t.extension<AppColors>(), isNotNull);
       expect(t.colorScheme.surfaceTint, Colors.transparent);
@@ -42,9 +42,7 @@ void main() {
     expect(AppTheme.dark().brightness, Brightness.dark);
     expect(AppTheme.light().scaffoldBackgroundColor, const Color(0xFFF7F5F0));
     expect(AppTheme.dark().scaffoldBackgroundColor, const Color(0xFF181716));
-    expect(AppTheme.classTime().scaffoldBackgroundColor, const Color(0xFF17305A));
-    // Not lighter than it needs to be: a projector cannot darken the wall.
-    expect(AppTheme.projector().scaffoldBackgroundColor.computeLuminance(), lessThan(0.012));
+    expect(AppTheme.projector().scaffoldBackgroundColor, Colors.black);
     expect(AppTheme.projector().colorScheme.onSurface, Colors.white);
     expect(AppTheme.projector().filledButtonTheme.style?.minimumSize?.resolve({})?.height, AppTheme.projectorMinTarget);
     expect(AppTheme.projector().dividerTheme.thickness, 2);
@@ -153,12 +151,7 @@ void main() {
   });
 
   test('semantic colours: text on soft >= 4.5, colour on soft and paper >= 3 (icons / borders)', () {
-    for (final (name, c) in [
-      ('light', AppColors.light),
-      ('dark', AppColors.dark),
-      ('class time', AppColors.classTime),
-      ('projector', AppColors.projector),
-    ]) {
+    for (final (name, c) in [('light', AppColors.light), ('dark', AppColors.dark), ('projector', AppColors.projector)]) {
       final pairs = {
         'success': (c.successContainer, c.onSuccessContainer, c.success),
         'warning': (c.warningContainer, c.onWarningContainer, c.warning),
@@ -184,12 +177,7 @@ void main() {
   });
 
   test('palette contrast: text, accent, brick, interactive edges', () {
-    for (final (name, p) in [
-      ('light', AppTokens.light),
-      ('dark', AppTokens.dark),
-      ('class time', AppTokens.classTime),
-      ('projector', AppTokens.projector),
-    ]) {
+    for (final (name, p) in [('light', AppTokens.light), ('dark', AppTokens.dark), ('projector', AppTokens.projector)]) {
       for (final ground in [p.paper, p.card, p.raised]) {
         expect(contrast(p.ink, ground), greaterThanOrEqualTo(4.5), reason: '$name ink');
         expect(contrast(p.inkSoft, ground), greaterThanOrEqualTo(4.5), reason: '$name inkSoft');

@@ -70,7 +70,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
     expect(attendanceDot, findsNothing);
-    await tester.tap(find.byKey(const ValueKey('back-to-class')));
+    await tester.tap(find.text('即時').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('check-in-prompt')), findsNothing);
     await tester.pumpWidget(const SizedBox());

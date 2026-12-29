@@ -609,149 +609,9 @@
   "offlineNotice": "目前處於離線狀態。簽到紀錄將先儲存於此裝置，連線恢復後自動送出，並以伺服器接收時間判定。",
   "attLocating": "取得位置中…",
   "attCheckIn": "簽到",
-  "attHere": "你在這裡嗎？",
-  "attLateIn": "再 {time} 就算遲到",
-  "@attLateIn": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "attOnTimeBefore": "{time} 前準時",
-  "@attOnTimeBefore": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "attEndsIn": "再 {time} 截止",
-  "@attEndsIn": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "attLateNow": "現在簽到算遲到",
-  "attHereWaiting": "{n} 位同學到了，空著的橘圈是你",
-  "@attHereWaiting": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "attHereCounted": "{n} 位同學到了，橘色那一點是你",
-  "@attHereCounted": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "attArrived": "到了",
-  "attArrivedAt": "{time} {status}",
-  "@attArrivedAt": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      },
-      "status": {
-        "type": "String"
-      }
-    }
-  },
-  "attBackToClass": "回到課堂",
-  "attEnded": "點名結束了",
-  "liveClassTools": "提問與課堂回饋",
-  "liveSubmitChoice": "送出 {letter}",
-  "@liveSubmitChoice": {
-    "placeholders": {
-      "letter": {
-        "type": "String"
-      }
-    }
-  },
-  "livePickFirst": "先選一個答案",
-  "liveReceived": "收到你的答案了",
-  "liveYouChose": "你選 {answer}。",
-  "@liveYouChose": {
-    "placeholders": {
-      "answer": {
-        "type": "String"
-      }
-    }
-  },
-  "liveNoVerdictYet": "老師公布前都不會顯示對錯。",
-  "liveWaitForAnswer": "等老師公布答案。",
-  "liveAnsweredShare": "{n}／{total} 人已作答",
-  "@liveAnsweredShare": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "liveAnsweredGroupsShare": "{n}／{total} 組已作答",
-  "@liveAnsweredGroupsShare": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "liveAskTeacher": "問老師一個問題",
-  "liveShowQuestion": "看題目",
-  "liveHideQuestion": "收起題目",
-  "liveAnswerOut": "已公布",
-  "liveAnswerIs": "答案是{text}",
-  "@liveAnswerIs": {
-    "placeholders": {
-      "text": {
-        "type": "String"
-      }
-    }
-  },
-  "liveClassAnswers": "大家的答案",
-  "liveAnswerIsOut": "答案公布了",
-  "liveYouWereRight": "你答對了。",
-  "liveSameChoice": "有 {n, plural, other{{n}}} 位同學和你一樣選了 {letter}。",
-  "@liveSameChoice": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "letter": {
-        "type": "String"
-      }
-    }
-  },
-  "liveOnlyYou": "只有你選了 {letter}。",
-  "@liveOnlyYou": {
-    "placeholders": {
-      "letter": {
-        "type": "String"
-      }
-    }
-  },
-  "liveNoAnswerFromYou": "這題你沒有作答。",
-  "liveYou": "你",
-  "liveReviewWrong": "複習錯題",
-  "liveOver": "作答結束了",
-  "liveTimeIsUp": "時間到了",
   "attLiveTag": "點名中",
   "attTimeLeft": "距離點名結束",
   "attOnTimeLeft": "準時簽到剩餘時間",
-  "attInOf": "已簽到 {n} / {total}",
-  "classYourDot": "橘色那一點是你",
   "attLateTimeLeft": "遲到簽到剩餘時間",
   "attCodeEnterHint": "輸入教師投影的 {n} 位數字",
   "attStampChar": "到",
@@ -1064,16 +924,6 @@
     }
   },
   "@liveAnsweredOf": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@attInOf": {
     "placeholders": {
       "n": {
         "type": "int"
@@ -3734,6 +3584,7 @@
   },
   "decisionRepairNoCluster": "沒有可比對的迷思概念標籤，僅依答對率判定",
   "decisionProjectorConfirming": "教師確認中",
+  "decisionProjectorAnswering": "作答中",
   "decisionStudentHeld": "作答已結束，教師確認中",
   "decisionSuggested": "建議的驗證題",
   "decisionSharedIdea": "有相同的迷思概念標籤",

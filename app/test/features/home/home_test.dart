@@ -461,9 +461,9 @@ void main() {
       await tester.scrollUntilVisible(find.text('期中報告'), 200);
       expect(inRow('r1', find.text('線性代數 · 待查看繳交')), findsOneWidget);
       expect(inRow('r1', find.text('已繳交 12 / 40')), findsOneWidget);
-      final dots = tester.widget<ClassDots>(inRow('r1', find.byType(ClassDots)));
-      expect((dots.filled, dots.total), (12, 40));
-      expect(inRow('h1', find.byType(ClassDots)), findsNothing);
+      final bar = tester.widget<UProgressBar>(inRow('r1', find.byType(UProgressBar)));
+      expect(bar.value, closeTo(0.3, 0.001));
+      expect(inRow('h1', find.byType(UProgressBar)), findsNothing);
 
       await tester.ensureVisible(find.text('期中報告'));
       await tester.pump();

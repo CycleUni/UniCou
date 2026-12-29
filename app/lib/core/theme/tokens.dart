@@ -8,9 +8,6 @@ import 'package:material_ui/material_ui.dart';
 /// One blue-ink accent; brick red is reserved for
 /// "what is happening now" (in progress, countdown) and the stamp.
 ///
-/// Two grounds: paper for everything done alone, blue ([AppTokens.classTime]) for what the class does together. There every
-/// person is a dot (ClassDots) and the viewer's is the one in [AppPalette.you].
-///
 /// Sister product: UniBooks (client/src/styles.css) shares the paper / ink / line vocabulary.
 class AppRadius {
   const AppRadius._();
@@ -38,55 +35,6 @@ class AppSpacing {
   static const xl = 24.0;
 }
 
-/// The pages a class is on together (ClassPage): one large line, one thing to press, round shapes and wide gaps. They are
-/// read at arm's length in a few seconds, so they have their own, larger measures.
-class ClassMetrics {
-  const ClassMetrics._();
-
-  /// Beside a panel or a button, and beside text that stands on the page itself.
-  static const side = 20.0;
-  static const textSide = 28.0;
-  static const width = 480.0;
-
-  static const head = 52.0;
-  static const headInset = 12.0;
-  static const titleTop = 14.0;
-  static const lineTop = 6.0;
-  static const underQuestion = 26.0;
-  static const underLine = 22.0;
-
-  /// Under the last button; small ways on below it reach further down.
-  static const foot = 28.0;
-  static const footLinks = 12.0;
-
-  static const button = 64.0;
-  static const buttonLow = 56.0;
-
-  /// Panels: an option, a result, a field to type in.
-  static const panel = 20.0;
-  static const panelHeight = 76.0;
-  static const panelGap = 10.0;
-  static const panelSide = 18.0;
-  static const panelEnd = 14.0;
-
-  /// The ring around an option's letter.
-  static const letter = 36.0;
-
-  /// The class as dots, eight to a row.
-  static const dot = 32.0;
-  static const dotGap = 11.0;
-  static const dotRowGap = 24.0;
-  static const dotsHeight = 212.0;
-
-  /// The class in one line above the button.
-  static const lineDot = 8.0;
-  static const lineHeight = 28.0;
-  static const lineEnd = 14.0;
-
-  /// The votes of an option.
-  static const voteDot = 13.0;
-}
-
 /// Motion tokens (D39). Interface animation uses one of these durations and [curve]. Functional timing
 /// (countdowns, polling, debounce, exam clocks) is not interface motion and keeps its own duration.
 class AppMotion {
@@ -95,9 +43,6 @@ class AppMotion {
   static const fast = Duration(milliseconds: 120);
   static const base = Duration(milliseconds: 180);
   static const slow = Duration(milliseconds: 250);
-
-  /// The class gathering into its answers (VoteDots): the one movement meant to be watched.
-  static const gather = Duration(milliseconds: 900);
   static const curve = Curves.easeOutCubic;
 }
 
@@ -144,7 +89,6 @@ class AppPalette {
     required this.onBrickSoft,
     required this.inverse,
     required this.onInverse,
-    required this.you,
   });
 
   /// Page ground.
@@ -191,10 +135,6 @@ class AppPalette {
   final Color inverse;
   final Color onInverse;
 
-  /// The viewer's own dot among the class (ClassDots), and what stands for it: the logo's orange. Nothing else takes it, so
-  /// that orange on a page is always "you", or what you are about to do.
-  final Color you;
-
   static AppPalette lerp(AppPalette a, AppPalette b, double t) {
     Color l(Color x, Color y) => Color.lerp(x, y, t)!;
     return AppPalette(
@@ -216,7 +156,6 @@ class AppPalette {
       onBrickSoft: l(a.onBrickSoft, b.onBrickSoft),
       inverse: l(a.inverse, b.inverse),
       onInverse: l(a.onInverse, b.onInverse),
-      you: l(a.you, b.you),
     );
   }
 }
@@ -244,7 +183,6 @@ class AppTokens {
     onBrickSoft: Color(0xFF7E3519),
     inverse: Color(0xFF1F2933),
     onInverse: Color(0xFFF7F5F0),
-    you: Color(0xFFD2602A),
   );
 
   static const dark = AppPalette(
@@ -267,59 +205,28 @@ class AppTokens {
     onBrickSoft: Color(0xFFE8B79C),
     inverse: Color(0xFF262421),
     onInverse: Color(0xFFEDE8DE),
-    you: Color(0xFFF08A54),
   );
 
-  /// Text on [AppPalette.you] (6:1).
-  static const onYou = Color(0xFF0F2142);
-
-  /// Class time: while a class is answering or signing in, the page is the logo's blue with pure white on it. The one strong
-  /// colour is the logo's orange ([AppPalette.you]): the viewer's dot and the one thing to press. Everything else, links
-  /// included, is white or the pale blue of [AppPalette.muted].
-  static const classTime = AppPalette(
-    paper: Color(0xFF17305A),
-    card: Color(0xFF21406F),
-    raised: Color(0xFF21406F),
-    ink: Color(0xFFFFFFFF),
-    inkSoft: Color(0xFFBCCAE2),
-    muted: Color(0xFFBCCAE2),
-    line: Color(0xFF33548A),
-    lineStrong: Color(0xFF7C95C0),
-    rule: Color(0xFF33548A),
-    accent: Color(0xFFFFFFFF),
-    accentInk: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFF33548A),
-    onAccent: Color(0xFF17305A),
-    brick: Color(0xFFFFFFFF),
-    brickSoft: Color(0xFF33548A),
-    onBrickSoft: Color(0xFFFFFFFF),
-    inverse: Color(0xFFFFFFFF),
-    onInverse: Color(0xFF17305A),
-    you: Color(0xFFF47B45),
-  );
-
-  /// Projector: class time for the back row. A deeper ground (a projector cannot darken the wall, so every bit counts), purer
-  /// white and 2px lines.
+  /// Projector: pure black / white, 2px white lines, high-lit accents.
   static const projector = AppPalette(
-    paper: Color(0xFF0E1A2A),
-    card: Color(0xFF0E1A2A),
-    raised: Color(0xFF16263A),
+    paper: Color(0xFF000000),
+    card: Color(0xFF000000),
+    raised: Color(0xFF000000),
     ink: Color(0xFFFFFFFF),
-    inkSoft: Color(0xFFE6E8EA),
-    muted: Color(0xFFC9D0D8),
+    inkSoft: Color(0xFFE6E6E6),
+    muted: Color(0xFFCCCCCC),
     line: Color(0xFFFFFFFF),
-    lineStrong: Color(0xFFA9B6C6),
-    rule: Color(0xFF33455C),
-    accent: Color(0xFFFFFFFF),
-    accentInk: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFF22344C),
-    onAccent: Color(0xFF0E1A2A),
-    brick: Color(0xFFF0DDB6),
-    brickSoft: Color(0xFF22344C),
-    onBrickSoft: Color(0xFFF0DDB6),
+    lineStrong: Color(0xFFFFFFFF),
+    rule: Color(0xFF3A3A3A),
+    accent: Color(0xFF8DB8FF),
+    accentInk: Color(0xFFB5D0FF),
+    accentSoft: Color(0xFF16233F),
+    onAccent: Color(0xFF000000),
+    brick: Color(0xFFFF9A6B),
+    brickSoft: Color(0xFF2E1A10),
+    onBrickSoft: Color(0xFFFFB391),
     inverse: Color(0xFFFFFFFF),
-    onInverse: Color(0xFF0E1A2A),
-    you: Color(0xFFFF9A62),
+    onInverse: Color(0xFF000000),
   );
 }
 

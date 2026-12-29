@@ -28,8 +28,6 @@ class LiveAttendance {
     this.closesAt = 0,
     this.codeRequired = false,
     this.counts,
-    this.present,
-    this.roster,
     this.mine,
   });
 
@@ -43,8 +41,6 @@ class LiveAttendance {
     closesAt: liveInt(j['closes_at']),
     codeRequired: j['code_required'] == true,
     counts: j['counts'] is Map ? liveCounts(j['counts']) : null,
-    present: liveIntOrNull(j['present']),
-    roster: liveIntOrNull(j['roster']),
     mine: j['mine'] is Map ? MyCheckIn.fromJson(liveMap(j['mine'])) : null,
   );
 
@@ -60,10 +56,6 @@ class LiveAttendance {
   /// Staff only: on_time, late, leave, absent, out_of_range, roster.
   final Map<String, int>? counts;
 
-  /// Student only: how many are in (or excused), and of how many; null until the server said so.
-  final int? present;
-  final int? roster;
-
   /// Student only.
   final MyCheckIn? mine;
 
@@ -72,7 +64,7 @@ class LiveAttendance {
   /// Stopped but not settled yet (`closing` / `flushing` / `flush_failed`), as activities define it.
   bool get isSettling => const {'closing', 'flushing', 'flush_failed'}.contains(phase);
 
-  LiveAttendance copyWith({String? phase, Map<String, int>? counts, int? present, int? roster, MyCheckIn? mine}) => LiveAttendance(
+  LiveAttendance copyWith({String? phase, Map<String, int>? counts, MyCheckIn? mine}) => LiveAttendance(
     id: id,
     phase: phase ?? this.phase,
     mode: mode,
@@ -82,8 +74,6 @@ class LiveAttendance {
     closesAt: closesAt,
     codeRequired: codeRequired,
     counts: counts ?? this.counts,
-    present: present ?? this.present,
-    roster: roster ?? this.roster,
     mine: mine ?? this.mine,
   );
 }

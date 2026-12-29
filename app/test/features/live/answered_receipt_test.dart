@@ -7,7 +7,7 @@ import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
 void main() {
-  testWidgets('answered: said once on the page; the question opens again with the written answer as read-only text', (tester) async {
+  testWidgets('answered: a receipt above the question and the written answer as read-only text', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(
         role: 'student',
@@ -29,16 +29,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('submit-answer')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('answered')), findsOneWidget);
-    expect(find.byKey(const ValueKey('answer-prompt')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('show-question')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('answer-prompt')), findsOneWidget);
+    final receipt = find.byType(SubmittedReceipt);
+    expect(find.descendant(of: receipt, matching: find.byKey(const ValueKey('answered'))), findsOneWidget);
+    expect(tester.getTopLeft(receipt).dy, lessThan(tester.getTopLeft(find.byKey(const ValueKey('answer-prompt'))).dy));
     expect(find.byType(UTextField), findsNothing);
     expect(find.descendant(of: find.byType(ReadOnlyAnswer), matching: find.text('很有收穫')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('hide-question')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('answered')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

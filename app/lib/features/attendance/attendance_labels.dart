@@ -50,9 +50,6 @@ Color statusColor(BuildContext context, String s) {
 Color suspiciousColor(BuildContext context) => context.appColors.caution;
 
 String clockTime(int ms) => _clock(deviceTime(ms));
-
-/// As said in a sentence: 10:17.
-String hourMinute(int ms) => clockTime(ms).substring(0, 5);
 String dateTime(int ms) => _dateTime(deviceTime(ms));
 
 String _clock(DateTime t) {
