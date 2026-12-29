@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/class_time.dart';
 import '../../core/time/clock.dart';
 import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -72,8 +73,14 @@ class _LiveCard extends StatelessWidget {
   final int offsetMs;
   final VoidCallback onExpired;
 
+  /// On ink like the page it opens: a class is at it right now. Done with it, the card is paper again.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ClassTime(
+    on: item.activityKind != 'exam' && (item.role.isStaff || !item.done),
+    child: Builder(builder: _card),
+  );
+
+  Widget _card(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = context.appColors;
@@ -388,7 +395,13 @@ class _TimelineRow extends StatelessWidget {
                   children: [
                     // Alone, the tag ends the last line instead: a line of its own would be empty but for it.
                     if (tail != null) ...[
-                      Row(children: [tag, const Spacer(), tail]),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [tag, tail],
+                      ),
                       const SizedBox(height: 8),
                     ],
                     Text(
@@ -544,7 +557,6 @@ class _TodoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final c = context.appColors;
     final t = todo;
     final when = t.dueAt == null ? l10n.homeNoDue : relativeDue(l10n, t.dueAt!, now, zone);
     final variant = switch (dueUrgency(t.dueAt, now)) {
@@ -592,10 +604,14 @@ class _TodoRow extends StatelessWidget {
                   if (t.isReview) ...[
                     where,
                     const SizedBox(height: 8),
-                    UProgressBar(
+                    ClassDots(
                       key: ValueKey('home-todo-progress-${t.assignmentId}'),
-                      value: roster > 0 ? (t.submittedCount / roster).clamp(0.0, 1.0) : 0,
-                      color: c.ink,
+                      total: roster,
+                      filled: t.submittedCount,
+                      seed: t.assignmentId,
+                      scatter: false,
+                      maxDot: 8,
+                      maxHeight: 24,
                     ),
                     const SizedBox(height: 8),
                   ],

@@ -176,7 +176,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('switched off: no button on the console and the projector keeps its bars', (tester) async {
+  testWidgets('switched off: no button on the console; the projector still keeps the votes to itself while they answer', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(
         activity: activityJson(status: 'open'),
@@ -189,7 +189,8 @@ void main() {
     expect(find.byKey(const ValueKey('decision-ask')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('live-projector')));
     await tester.pumpAndSettle();
-    expect(find.text('3 票 · 75%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('projector-answering')), findsOneWidget);
+    expect(find.text('3 票 · 75%'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

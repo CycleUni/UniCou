@@ -5,11 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
-import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/ui_finders.dart';
 
 /// PNG magic bytes plus padding (the app sniffs images like the backend).
 final _png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...List.filled(200, 1)]);
@@ -84,9 +85,10 @@ void main() {
     answered = true;
     api.live.last.push('answer.accepted', seq: 2, data: {'activity_id': 'q1', 'item_id': 'i1', 'rev': 1, 'group_id': 'g1'});
     await tester.pumpAndSettle();
-    expect(find.text('已有組員代表全組送出答案'), findsOneWidget);
-    // the group's choice: the selected option shows the filled mark and the accent line
-    expect(find.descendant(of: find.byKey(const ValueKey('option-1')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
+    expect(find.textContaining('已有組員代表全組送出答案'), findsOneWidget);
+    await tapKey(tester, 'show-question');
+    // the group's choice: the viewer's dot is on the selected option
+    expect(isChosen(tester, 'option-1'), isTrue);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -129,8 +131,7 @@ void main() {
       extra: [pickPng],
     );
     expect(find.text('拍下你的作品'), findsOneWidget);
-    final submit = find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton));
-    expect(tester.widget<UButton>(submit).onPressed, isNull);
+    expect(tester.widget<ClassButton>(find.byKey(const ValueKey('submit-answer'))).onPressed, isNull);
 
     await tapKey(tester, 'answer-image-pick');
     await tapKey(tester, 'pick-gallery');
@@ -147,6 +148,7 @@ void main() {
     await tapKey(tester, 'submit-answer');
     expect(bodies, hasLength(2));
     expect(find.byKey(const ValueKey('answered')), findsOneWidget);
+    await tapKey(tester, 'show-question');
     expect(find.byKey(const ValueKey('my-image')), findsOneWidget);
     expect(find.text('第三版'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -203,7 +205,7 @@ void main() {
     });
     expect(api.calls('POST', '/activities/q1/submission').single.headers['Idempotency-Key'], isA<String>());
     expect(api.calls('POST', '/activities/q1/responses'), isEmpty);
-    expect(find.text('已作答 10:00:05'), findsOneWidget);
+    expect(find.byKey(const ValueKey('answered')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -244,7 +246,7 @@ void main() {
     api.live.last.push('submission.accepted', seq: 2, data: {'activity_id': 'q1', 'submission_id': 's', 'rev': 1, 'group_id': 'g1'});
     await tester.pumpAndSettle();
     expect(calls, 2);
-    expect(find.text('已有組員代表全組送出答案'), findsOneWidget);
+    expect(find.textContaining('已有組員代表全組送出答案'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

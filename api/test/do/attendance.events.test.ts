@@ -72,6 +72,24 @@ describe('attendance events', () => {
     await expect(student?.next('attendance.updated', 700)).rejects.toThrow(/timeout/);
   });
 
+  it('students hear how many are in, never who', async () => {
+    const lc = await liveCourse(3);
+    const [s1 = lc.teacher, s2 = lc.teacher, watching = lc.teacher] = lc.students;
+    const phone = (await connect(lc, watching)).socket;
+    await hello(phone);
+    const s = await openSheet(lc);
+    expect((await phone?.next('attendance.count'))?.data).toEqual({ attendance_id: s.id, present: 0, roster: 3 });
+    await checkIn(lc, s1, s.id);
+    await checkIn(lc, s2, s.id);
+    let told = await phone?.next('attendance.count');
+    while (told?.data.present !== 2) told = await phone?.next('attendance.count');
+    expect(told).toMatchObject({ seq: 0, data: { attendance_id: s.id, present: 2, roster: 3 } });
+    const again = (await connect(lc, watching)).socket;
+    again?.send('hello', {});
+    const snap = await again?.next('snapshot');
+    expect((snap?.data as { attendance: unknown[] }).attendance[0]).toMatchObject({ present: 2, roster: 3, mine: null });
+  });
+
   it('a code sheet on the projector arms no rotation alarm (codes come from REST, SDD §10.11)', async () => {
     const lc = await liveCourse(1);
     await openSheet(lc, { code_required: true });

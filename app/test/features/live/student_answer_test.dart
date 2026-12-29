@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/core/theme/app_icons.dart';
-import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/core/layout/theme.dart';
+import 'package:unicou_app/features/activities/media_image.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/ui_finders.dart';
 
 Map<String, Object?> receipt({int rev = 1, bool revise = false}) => {
   'response_id': 'r1',
@@ -32,8 +34,7 @@ Future<void> open(WidgetTester tester, FakeApi api, [List<Object> activities = c
   await connectLive(tester, api, activities: activities);
 }
 
-UButton submitButton(WidgetTester tester) =>
-    tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton)));
+ClassButton submitButton(WidgetTester tester) => tester.widget<ClassButton>(find.byKey(const ValueKey('submit-answer')));
 
 Finder submitLabel(String text) => find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.text(text));
 
@@ -65,6 +66,50 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the class is there while answering: how many are in, my own dot, and never what they chose', (tester) async {
+    final api = await studentApi({'POST /activities/q1/responses': (o) async => json(receipt())});
+    await open(tester, api, [liveActivity()]);
+    ClassDots dots() => tester.widget<ClassDots>(find.byKey(const ValueKey('class-dots')));
+    expect(find.byKey(const ValueKey('class-dots')), findsNothing, reason: 'the server has not said how many there are');
+    void count(int seq, int n) =>
+        api.live.last.push('stats.count', seq: seq, data: {'activity_id': 'q1', 'run_no': 1, 'answered_count': n, 'roster_count': 30});
+    count(0, 7);
+    await tester.pumpAndSettle();
+    // One line above the button: how many, and no name for the dot that is still to come.
+    expect((dots().filled, dots().total, dots().me), (7, 30, null));
+
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    expect(dots().me, MyDot.counted);
+    count(0, 8);
+    await tester.pumpAndSettle();
+    expect(dots().filled, 8);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('class-answered'))).data, contains('8'));
+    expect(find.byType(VoteDots), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a question asked in class turns the page to ink, bars and all; an exam stays on paper', (tester) async {
+    for (final (kind, ink) in [('question', true), ('exam', false)]) {
+      final api = await studentApi();
+      await open(tester, api);
+      Color paper() => Theme.of(tester.element(find.byKey(ValueKey(ink ? 'submit-answer' : 'course-title')))).scaffoldBackgroundColor;
+      api.live.last.push(
+        'activity.opened',
+        seq: 2,
+        data: {
+          ...liveActivity(kind: kind),
+          'activity_id': 'q1',
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(paper(), (ink ? AppTheme.classTime() : AppTheme.light()).scaffoldBackgroundColor, reason: kind);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a question named after the start of its own prompt is not written twice; a title of its own shows', (tester) async {
     for (final (title, shown) in [('1+1=?', false), ('Warm-up', true)]) {
       final api = await studentApi();
@@ -77,6 +122,24 @@ void main() {
       expect(find.text('Warm-up'), shown ? findsOneWidget : findsNothing);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('a picture takes the column, and every option is on the screen with it', (tester) async {
+    final api = await studentApi();
+    await open(tester, api, [
+      liveActivity(
+        items: [
+          {...itemJson(withKey: false), 'media_file_id': 'm1'},
+        ],
+      ),
+    ]);
+    final submit = tester.getRect(find.byKey(const ValueKey('submit-answer')));
+    final picture = tester.getRect(find.byType(MediaImage));
+    final last = tester.getRect(find.byKey(const ValueKey('option-1')));
+    expect(picture.width, last.width);
+    expect(picture.height, lessThanOrEqualTo(220));
+    expect(last.bottom, lessThan(submit.top));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {
@@ -112,7 +175,7 @@ void main() {
       },
     });
     expect(api.calls('POST', '/activities/q1/responses').single.headers['Idempotency-Key'], isA<String>());
-    expect(find.text('已作答 10:00:05'), findsOneWidget);
+    expect(find.byKey(const ValueKey('answered')), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     expect(find.byKey(const ValueKey('revise-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
@@ -170,7 +233,7 @@ void main() {
     expect(submitLabel('立即重送'), findsNothing);
     answer.complete(json(receipt()));
     await tester.pumpAndSettle();
-    expect(find.text('已作答 10:00:05'), findsOneWidget);
+    expect(find.byKey(const ValueKey('answered')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -241,10 +304,13 @@ void main() {
         ],
       ),
     ]);
-    expect(find.byKey(const ValueKey('anonymous-notice')), findsOneWidget);
     expect(find.byKey(const ValueKey('answered')), findsOneWidget);
-    // my choice is highlighted: the selected option shows the filled mark and the accent line
-    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('show-question')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('anonymous-notice')), findsOneWidget);
+    expect(find.text('已作答 10:00:05'), findsOneWidget);
+    // my choice is highlighted: the viewer's dot is on the selected option
+    expect(isChosen(tester, 'option-0'), isTrue);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -285,8 +351,8 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 4));
     expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
     expect(find.byKey(const ValueKey('correct-0')), findsOneWidget);
-    expect(find.text('20 票 · 80%'), findsOneWidget);
-    expect(find.text('你的選擇'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('bar-count-0'))).data, '20');
+    expect(tester.widget<ClassResult>(find.byKey(const ValueKey('bar-0'))).mine, isTrue);
     expect(find.byKey(const ValueKey('answer-correct')), findsOneWidget);
     // Every student hears the reveal at once: nothing is read again.
     expect(api.calls('GET', '/activities/q1/my-response'), hasLength(reads));
@@ -317,8 +383,8 @@ void main() {
       },
     );
     await tester.pumpAndSettle(const Duration(seconds: 4));
-    expect(find.byKey(const ValueKey('activity-closed')), findsOneWidget);
-    expect(find.text('20 票 · 80%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('bar-count-0'))).data, '20');
     expect(find.byKey(const ValueKey('answer-correct')), findsOneWidget);
     expect(api.calls('GET', '/activities/q1'), isEmpty);
     expect(api.calls('GET', '/activities/q1/my-response'), hasLength(reads));
@@ -352,6 +418,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked(1), isTrue);
     api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'closed_at': 2000, 'reason': 'manual'});
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const ValueKey('activity-closed')), matching: find.textContaining('A')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('show-question')));
     await tester.pumpAndSettle();
     expect(picked(0), isTrue);
     expect(picked(1), isFalse);

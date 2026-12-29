@@ -1451,6 +1451,138 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attCheckIn => 'Check in';
 
   @override
+  String get attHere => 'Are you here?';
+
+  @override
+  String attLateIn(String time) {
+    return 'Late in $time';
+  }
+
+  @override
+  String attOnTimeBefore(String time) {
+    return 'On time until $time';
+  }
+
+  @override
+  String attEndsIn(String time) {
+    return 'Closes in $time';
+  }
+
+  @override
+  String get attLateNow => 'Checking in now counts as late';
+
+  @override
+  String attHereWaiting(int n) {
+    return '$n here so far. The open orange ring is you';
+  }
+
+  @override
+  String attHereCounted(int n) {
+    return '$n here so far. The orange dot is you';
+  }
+
+  @override
+  String get attArrived => 'You\'re here';
+
+  @override
+  String attArrivedAt(String time, String status) {
+    return '$time, $status';
+  }
+
+  @override
+  String get attBackToClass => 'Back to class';
+
+  @override
+  String get attEnded => 'Attendance has ended';
+
+  @override
+  String get liveClassTools => 'Questions and class feedback';
+
+  @override
+  String liveSubmitChoice(String letter) {
+    return 'Submit $letter';
+  }
+
+  @override
+  String get livePickFirst => 'Choose an answer first';
+
+  @override
+  String get liveReceived => 'Got your answer';
+
+  @override
+  String liveYouChose(String answer) {
+    return 'You chose $answer.';
+  }
+
+  @override
+  String get liveNoVerdictYet => 'Whether it is right shows once your teacher shows the answer.';
+
+  @override
+  String get liveWaitForAnswer => 'Your teacher will show the answer.';
+
+  @override
+  String liveAnsweredShare(int n, int total) {
+    return '$n of $total have answered';
+  }
+
+  @override
+  String liveAnsweredGroupsShare(int n, int total) {
+    return '$n of $total groups have answered';
+  }
+
+  @override
+  String get liveAskTeacher => 'Ask your teacher a question';
+
+  @override
+  String get liveShowQuestion => 'See the question';
+
+  @override
+  String get liveHideQuestion => 'Hide the question';
+
+  @override
+  String get liveAnswerOut => 'Answer shown';
+
+  @override
+  String liveAnswerIs(String text) {
+    return 'The answer is $text';
+  }
+
+  @override
+  String get liveClassAnswers => 'How the class answered';
+
+  @override
+  String get liveAnswerIsOut => 'The answer is out';
+
+  @override
+  String get liveYouWereRight => 'You were right.';
+
+  @override
+  String liveSameChoice(int n, String letter) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n classmates', one: '1 classmate');
+    return '$_temp0 chose $letter like you.';
+  }
+
+  @override
+  String liveOnlyYou(String letter) {
+    return 'Only you chose $letter.';
+  }
+
+  @override
+  String get liveNoAnswerFromYou => 'You did not answer this one.';
+
+  @override
+  String get liveYou => 'You';
+
+  @override
+  String get liveReviewWrong => 'Review my mistakes';
+
+  @override
+  String get liveOver => 'Answering is over';
+
+  @override
+  String get liveTimeIsUp => 'Time is up';
+
+  @override
   String get attLiveTag => 'Attendance open';
 
   @override
@@ -1458,6 +1590,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attOnTimeLeft => 'left to check in on time';
+
+  @override
+  String attInOf(int n, int total) {
+    return 'Checked in $n / $total';
+  }
+
+  @override
+  String get classYourDot => 'The orange dot is you';
 
   @override
   String get attLateTimeLeft => 'left to check in late';
@@ -5800,9 +5940,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get decisionProjectorConfirming => 'Your teacher is checking';
-
-  @override
-  String get decisionProjectorAnswering => 'Answering';
 
   @override
   String get decisionStudentHeld => 'Answers are closed; awaiting teacher confirmation';

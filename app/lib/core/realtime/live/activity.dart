@@ -92,6 +92,7 @@ class LiveActivity {
     this.items = const [],
     this.mine = const {},
     this.answeredCount,
+    this.rosterCount,
     this.stats,
     this.kind = 'question',
     this.answerMode = 'individual',
@@ -134,6 +135,7 @@ class LiveActivity {
         if (m is Map) '${m['item_id']}': liveInt(m['rev']),
     },
     answeredCount: liveIntOrNull(j['answered_count']),
+    rosterCount: liveIntOrNull(j['roster_count']),
     kind: j['kind'] as String? ?? 'question',
     answerMode: j['answer_mode'] as String? ?? 'individual',
     group: j['group'] is Map ? liveMap(j['group']) : null,
@@ -179,6 +181,9 @@ class LiveActivity {
   /// item id → rev of my accepted answer.
   final Map<String, int> mine;
   final int? answeredCount;
+
+  /// How many could answer (students, or groups); null until the server said so.
+  final int? rosterCount;
 
   /// Latest `stats.update` payload.
   final Map<String, dynamic>? stats;
@@ -269,6 +274,7 @@ class LiveActivity {
     List<Map<String, dynamic>>? items,
     Map<String, int>? mine,
     int? answeredCount,
+    int? rosterCount,
     Map<String, dynamic>? stats,
     bool clearStats = false,
     int? submissionRev,
@@ -303,6 +309,7 @@ class LiveActivity {
     items: items ?? this.items,
     mine: mine ?? this.mine,
     answeredCount: answeredCount ?? this.answeredCount,
+    rosterCount: rosterCount ?? this.rosterCount,
     stats: clearStats ? null : (stats ?? this.stats),
     kind: kind,
     answerMode: answerMode,

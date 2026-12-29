@@ -11,9 +11,12 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveStop;
+import '../../core/realtime/live_state.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/class_time.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -196,6 +199,22 @@ class CourseShell extends ConsumerWidget {
     String labelOf(CourseTab t) =>
         t.hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : (isStudent ? t.label : t.staffLabel ?? t.label)(l10n);
     final blocked = isStudent && courseTabs[current].staffOnly;
+    // What the class does together (a question being asked, a sheet to sign) takes the student's whole screen: one page
+    // without the course's frame, and one way back to it.
+    final tab = courseTabs[current].path;
+    final together =
+        isStudent &&
+        ref.watch(
+          liveProvider(courseId).select(
+            (s) => switch (tab) {
+              'live' => _askingTheClass(s),
+              'attendance' => s.openOrSettlingAttendance != null,
+              _ => false,
+            },
+          ),
+        );
+    final asked = isStudent && tab != 'live' && ref.watch(liveProvider(courseId).select(_unansweredQuestion));
+    void leaveClass() => context.go('${Routes.courses}/$courseId/${compact ? 'hub' : 'activities'}');
     final frame = AdaptiveScaffold(
       documentTitle: course.value?.title,
       leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: behindHub ? toHub : () => context.go(Routes.courses)),
@@ -254,7 +273,7 @@ class CourseShell extends ConsumerWidget {
             icon: courseTabs[i].hubOnly && isStudent ? AppIcons.trendingUp : courseTabs[i].icon,
             label: labelOf(courseTabs[i]),
             badge: countOf(courseTabs[i].path),
-            dot: courseTabs[i].path == 'attendance' && checkInDue,
+            dot: courseTabs[i].path == 'attendance' ? checkInDue : courseTabs[i].path == 'live' && asked,
           ),
       ],
       body: Column(
@@ -299,11 +318,32 @@ class CourseShell extends ConsumerWidget {
     );
     // The system back takes the same way as the button.
     return PopScope(
-      canPop: !behindHub,
+      canPop: !behindHub && !together,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) toHub();
+        if (didPop) return;
+        together ? leaveClass() : toHub();
       },
-      child: frame,
+      child: ClassTime(
+        on: together,
+        child: together
+            // The shell moves over with its pages' state: it has a key of its own.
+            ? UPage(
+                documentTitle: course.value?.title,
+                body: ClassFocus(name: course.value?.title ?? '', onBack: leaveClass, child: shell),
+              )
+            : frame,
+      ),
     );
   }
 }
+
+/// A question the class is on, or was on a moment ago. A peer review and a paper behind Safe Exam Browser are done alone.
+bool _askingTheClass(LiveState s) {
+  final asked = [...s.activities.values, ...s.settled.values].where((a) => !a.isExam);
+  final now = asked.where((a) => a.isOpen);
+  bool ours(LiveActivity a) => a.kind != 'peer' && !a.sebLocked;
+  return now.isEmpty ? asked.any(ours) : ours(now.first);
+}
+
+bool _unansweredQuestion(LiveState s) =>
+    s.activities.values.any((a) => !a.isExam && a.kind != 'peer' && a.isOpen && a.mine.isEmpty && a.submissionRev == 0);

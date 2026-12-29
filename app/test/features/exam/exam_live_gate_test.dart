@@ -43,7 +43,7 @@ void main() {
     expect(currentPath(c), '/courses/c1/live');
   });
 
-  testWidgets('live page: two exams and a question at once: two cards, and the question stays answerable', (tester) async {
+  testWidgets('live page: two exams and a question at once: the question has the page, the exams are one step back', (tester) async {
     final api = await studentApi({});
     await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
     await connectLive(
@@ -56,9 +56,14 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('live-exam-q2')), findsOneWidget);
     expect(find.byKey(const ValueKey('answer-q3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('submit-answer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-exam-q1')), findsNothing);
+    // One step back: the course's tabs, with both exams open on theirs.
+    await tester.tap(find.byKey(const ValueKey('class-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('answer-q3')), findsNothing);
+    expect(find.text('2'), findsWidgets);
   });
 
   testWidgets('exam page: an exam without exam security shows the paper, full screen', (tester) async {
@@ -125,7 +130,7 @@ void main() {
       expect(currentPath(c), '/courses/c1/exam/old?from=exams');
     });
 
-    testWidgets('live tab: attendance or a question opening and an exam settling re-read no list; the ended exam stays', (tester) async {
+    testWidgets('live tab: attendance or a question opening and an exam settling re-read no list', (tester) async {
       final api = await studentApi({
         'GET /courses/c1/activities': (o) async => json({'results': <Object>[], 'next_cursor': null}),
       });
@@ -142,14 +147,17 @@ void main() {
       await tester.pumpAndSettle();
       // A class of 1000 sits on this tab: none of these may send it to the API.
       expect(api.calls('GET', '/courses/c1/activities'), hasLength(reads));
-      // The open question has the room; with nothing left to answer the ended exam is listed, to look at.
+      // The open question has the room.
       expect(find.byKey(const ValueKey('live-exam-q1')), findsNothing);
       api.live.last
         ..push('activity.closed', seq: 6, data: {'activity_id': 'q2', 'closed_at': 0, 'reason': 'manual'})
         ..push('activity.settled', seq: 7, data: {'activity_id': 'q2'})
         ..push('attendance.closed', seq: 8, data: {'attendance_id': 'a1', 'closed_at': 0});
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget);
+      // The question that just ended keeps the page (its answer may still come); the ended exam is on the exams tab.
+      expect(find.byKey(const ValueKey('activity-closed')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-exam-q1')), findsNothing);
+      expect(api.calls('GET', '/courses/c1/activities'), hasLength(reads));
     });
   });
 }

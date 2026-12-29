@@ -73,6 +73,10 @@ class AppTheme {
 
   static ThemeData dark() => _build(AppTokens.dark, Brightness.dark);
 
+  /// Ink ground for what the class does together (ClassTime), in the light and the dark appearance alike.
+  static ThemeData classTime() => _classTime;
+  static final _classTime = _build(AppTokens.classTime, Brightness.dark);
+
   static const projectorMinTarget = 56.0;
 
   static ThemeData projector() => _build(AppTokens.projector, Brightness.dark, lineWidth: 2, minTarget: projectorMinTarget);

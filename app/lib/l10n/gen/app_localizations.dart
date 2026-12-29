@@ -2828,6 +2828,216 @@ abstract class AppLocalizations {
   /// **'簽到'**
   String get attCheckIn;
 
+  /// No description provided for @attHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'你在這裡嗎？'**
+  String get attHere;
+
+  /// No description provided for @attLateIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'再 {time} 就算遲到'**
+  String attLateIn(String time);
+
+  /// No description provided for @attOnTimeBefore.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 前準時'**
+  String attOnTimeBefore(String time);
+
+  /// No description provided for @attEndsIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'再 {time} 截止'**
+  String attEndsIn(String time);
+
+  /// No description provided for @attLateNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在簽到算遲到'**
+  String get attLateNow;
+
+  /// No description provided for @attHereWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位同學到了，空著的橘圈是你'**
+  String attHereWaiting(int n);
+
+  /// No description provided for @attHereCounted.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 位同學到了，橘色那一點是你'**
+  String attHereCounted(int n);
+
+  /// No description provided for @attArrived.
+  ///
+  /// In zh, this message translates to:
+  /// **'到了'**
+  String get attArrived;
+
+  /// No description provided for @attArrivedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} {status}'**
+  String attArrivedAt(String time, String status);
+
+  /// No description provided for @attBackToClass.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到課堂'**
+  String get attBackToClass;
+
+  /// No description provided for @attEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名結束了'**
+  String get attEnded;
+
+  /// No description provided for @liveClassTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問與課堂回饋'**
+  String get liveClassTools;
+
+  /// No description provided for @liveSubmitChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出 {letter}'**
+  String liveSubmitChoice(String letter);
+
+  /// No description provided for @livePickFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'先選一個答案'**
+  String get livePickFirst;
+
+  /// No description provided for @liveReceived.
+  ///
+  /// In zh, this message translates to:
+  /// **'收到你的答案了'**
+  String get liveReceived;
+
+  /// No description provided for @liveYouChose.
+  ///
+  /// In zh, this message translates to:
+  /// **'你選 {answer}。'**
+  String liveYouChose(String answer);
+
+  /// No description provided for @liveNoVerdictYet.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師公布前都不會顯示對錯。'**
+  String get liveNoVerdictYet;
+
+  /// No description provided for @liveWaitForAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'等老師公布答案。'**
+  String get liveWaitForAnswer;
+
+  /// No description provided for @liveAnsweredShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n}／{total} 人已作答'**
+  String liveAnsweredShare(int n, int total);
+
+  /// No description provided for @liveAnsweredGroupsShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n}／{total} 組已作答'**
+  String liveAnsweredGroupsShare(int n, int total);
+
+  /// No description provided for @liveAskTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'問老師一個問題'**
+  String get liveAskTeacher;
+
+  /// No description provided for @liveShowQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'看題目'**
+  String get liveShowQuestion;
+
+  /// No description provided for @liveHideQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起題目'**
+  String get liveHideQuestion;
+
+  /// No description provided for @liveAnswerOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'已公布'**
+  String get liveAnswerOut;
+
+  /// No description provided for @liveAnswerIs.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案是{text}'**
+  String liveAnswerIs(String text);
+
+  /// No description provided for @liveClassAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'大家的答案'**
+  String get liveClassAnswers;
+
+  /// No description provided for @liveAnswerIsOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案公布了'**
+  String get liveAnswerIsOut;
+
+  /// No description provided for @liveYouWereRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'你答對了。'**
+  String get liveYouWereRight;
+
+  /// No description provided for @liveSameChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n, plural, other{{n}}} 位同學和你一樣選了 {letter}。'**
+  String liveSameChoice(int n, String letter);
+
+  /// No description provided for @liveOnlyYou.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有你選了 {letter}。'**
+  String liveOnlyYou(String letter);
+
+  /// No description provided for @liveNoAnswerFromYou.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題你沒有作答。'**
+  String get liveNoAnswerFromYou;
+
+  /// No description provided for @liveYou.
+  ///
+  /// In zh, this message translates to:
+  /// **'你'**
+  String get liveYou;
+
+  /// No description provided for @liveReviewWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'複習錯題'**
+  String get liveReviewWrong;
+
+  /// No description provided for @liveOver.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答結束了'**
+  String get liveOver;
+
+  /// No description provided for @liveTimeIsUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間到了'**
+  String get liveTimeIsUp;
+
   /// No description provided for @attLiveTag.
   ///
   /// In zh, this message translates to:
@@ -2845,6 +3055,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'準時簽到剩餘時間'**
   String get attOnTimeLeft;
+
+  /// No description provided for @attInOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'已簽到 {n} / {total}'**
+  String attInOf(int n, int total);
+
+  /// No description provided for @classYourDot.
+  ///
+  /// In zh, this message translates to:
+  /// **'橘色那一點是你'**
+  String get classYourDot;
 
   /// No description provided for @attLateTimeLeft.
   ///
@@ -10375,12 +10597,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'教師確認中'**
   String get decisionProjectorConfirming;
-
-  /// No description provided for @decisionProjectorAnswering.
-  ///
-  /// In zh, this message translates to:
-  /// **'作答中'**
-  String get decisionProjectorAnswering;
 
   /// No description provided for @decisionStudentHeld.
   ///

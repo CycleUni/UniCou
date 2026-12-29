@@ -1,6 +1,10 @@
 /// "Handout" shared widgets: course spine, tags, stamp... They read only theme tokens.
 library;
 
+export 'class_band.dart';
+export 'class_dots.dart';
+export 'class_page.dart';
+export 'class_panels.dart';
 export 'course_spine.dart';
 export 'dotted_line.dart';
 export 'paper_tag.dart';

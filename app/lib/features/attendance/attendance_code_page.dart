@@ -9,6 +9,7 @@ import '../../core/layout/theme.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/projector/projector_qr.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/projector/projector_window_scope.dart';
@@ -208,16 +209,43 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
     _shownSecond = slot == null ? -1 : (leftMs / 1000).ceil();
     final periodMs = slot == null ? 1 : slot.endsAt - slot.startsAt;
     final left = slot == null ? 0 : _shownSecond;
-    // Projector: white on black, serif numerals on 3px underlines, a 3px line running down the refresh time.
+    // Everyone sees themselves come in; the code and its QR keep the rest of the wall.
+    final counts = ref.watch(liveProvider(widget.courseId).select((s) => s.attendance[widget.attendanceId]?.counts)) ?? const {};
+    final present = (counts['on_time'] ?? 0) + (counts['late'] ?? 0) + (counts['leave'] ?? 0);
+    final roster = counts['roster'] ?? 0;
+    // Projector: white on ink, large numerals on underlines, a 3px line running down the refresh time.
     return ProjectorMode(
       child: Builder(
         builder: (context) {
           final c = context.appColors;
           final code = slot?.code ?? '······';
+          final screen = MediaQuery.sizeOf(context);
           return ProjectorShell(
             courseId: widget.courseId,
             title: l10n.attCode,
             fallbackLocation: '/courses/${widget.courseId}/attendance',
+            bottom: roster == 0 || screen.width < screen.height
+                ? null
+                : Row(
+                    children: [
+                      Expanded(
+                        child: ClassDots(
+                          key: const ValueKey('class-dots'),
+                          total: roster,
+                          filled: present,
+                          seed: widget.attendanceId,
+                          maxDot: 28,
+                          maxHeight: screen.height * 0.09,
+                        ),
+                      ),
+                      const SizedBox(width: 32),
+                      Text(
+                        l10n.attInOf(present, roster),
+                        key: const ValueKey('projector-present'),
+                        style: AppTypography.numeralStyle(20, c.ink),
+                      ),
+                    ],
+                  ),
             // Out of codes (every fetch failed for a whole batch) counts as a failed refresh too.
             sync: slot == null && _batch != null ? _sync.fail(retry: _retry) : _sync,
             // The QR opens the student's check-in screen with the code shown now; it changes when the code does.

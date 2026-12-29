@@ -38,6 +38,20 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('the class as dots over the tools; a low window gives their room to the answers and keeps the figure', (tester) async {
+    for (final (size, dots) in [(const Size(1280, 900), true), (const Size(951, 520), false)]) {
+      final api = await staffApi(const {}, activity: activityJson(status: 'open'));
+      await bootApp(tester, api, location: '/courses/c1/live', size: size, settle: false);
+      await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+      api.live.last.push('stats.update', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, ...statsJson(o1: 3, o2: 1)});
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('class-dots')), dots ? findsOneWidget : findsNothing, reason: '$size');
+      expect(find.text('已作答 4 / 30'), findsOneWidget, reason: '$size');
+      expect(tester.takeException(), isNull, reason: '$size');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('nothing playing: ready questions; play → the console of that question', (tester) async {
     final api = await staffApi({
       'POST /activities/q1/open': (o) async => json({'activity_id': 'q1', 'run_no': 1, 'phase': 'open', 'ends_at': null}),
