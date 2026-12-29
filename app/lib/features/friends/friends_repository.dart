@@ -192,7 +192,11 @@ final friendsSeedProvider = NotifierProvider<FriendsSeed, ({FriendsState state, 
 
 class FriendsSeed extends Notifier<({FriendsState state, DateTime at})?> {
   @override
-  ({FriendsState state, DateTime at})? build() => null;
+  ({FriendsState state, DateTime at})? build() {
+    // A seed belongs to one account; drop it when the account changes.
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    return null;
+  }
 
   void offer(FriendsState s) => state = (state: s, at: DateTime.now());
 

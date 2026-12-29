@@ -349,6 +349,64 @@ void main() {
       },
     );
 
+    test('an explicit logout drops the exam acknowledgement and started-run marks; a session end keeps them', () async {
+      SharedPreferences.setMockInitialValues({
+        'uc.v1.g.exam_monitor_ack.q1': 'u1:1',
+        'uc.v1.g.exam_monitor.q1': '{}',
+        'uc.v1.u.u1.exam_started.q1': '1',
+        'uc.v1.u.u1.class_reminders': '{}',
+      });
+      final api = FakeApi({'POST /auth/logout': (o) async => const FakeResponse(204)});
+      await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+      final c = containerFor(api);
+      c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.student, displayName: 'S'));
+      await c.read(sessionProvider).logout();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), {'uc.v1.g.exam_monitor.q1', 'uc.v1.u.u1.class_reminders'});
+    });
+
+    test('deleting in the account center: the session that ends afterwards takes the user\'s own data with it', () async {
+      SharedPreferences.setMockInitialValues({
+        'uc.v1.u.u1.class_reminders': '{}',
+        'uc.v1.u.u2.class_reminders': '{}',
+        'uc_exam_draft_u1_q1': '{}',
+      });
+      final api = FakeApi({
+        'GET /courses': (o) async => FakeResponse.error(401, 'auth.errTokenExpired'),
+        'POST /auth/refresh': (o) async => FakeResponse.error(401, 'auth.errSessionRevoked'),
+      });
+      await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+      final c = containerFor(api);
+      final s = c.read(sessionProvider);
+      c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.student, displayName: 'S'));
+      await s.deletionRequested();
+      await failureOf(c.read(apiClientProvider).dio.get<void>('/courses'));
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), {'uc.v1.u.u2.class_reminders'});
+    });
+
+    test('a session that ends without a deletion request keeps the user\'s own data', () async {
+      SharedPreferences.setMockInitialValues({'uc.v1.u.u1.class_reminders': '{}', 'uc_exam_draft_u1_q1': '{}'});
+      final api = FakeApi({
+        'GET /courses': (o) async => FakeResponse.error(401, 'auth.errTokenExpired'),
+        'POST /auth/refresh': (o) async => FakeResponse.error(401, 'auth.errSessionRevoked'),
+      });
+      await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+      final c = containerFor(api);
+      c.read(sessionProvider);
+      c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.student, displayName: 'S'));
+      await failureOf(c.read(apiClientProvider).dio.get<void>('/courses'));
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), {'uc.v1.u.u1.class_reminders', 'uc_exam_draft_u1_q1'});
+    });
+
     test('logout calls the API, clears tokens and signs out even if the call fails', () async {
       final api = FakeApi({'POST /auth/logout': (o) async => FakeResponse.error(503, 'common.errUnavailable')});
       await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));

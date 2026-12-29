@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/widgets.dart' show AppLifecycleListener;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, PaintingBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/exam/exam_draft_store.dart';
@@ -533,8 +533,21 @@ class SessionService {
       await outbox.clearAll();
       final drafts = _ref.read(examDraftStoreProvider);
       if (!keepExamDrafts) await (uid != null && uid.isNotEmpty ? drafts.clearForUser(uid) : drafts.clearAll());
+      if (!keepExamDrafts) {
+        // The exam's own marks go with its drafts (a session that ended mid-exam keeps both): the proctoring-notice
+        // acknowledgement and the started-run record would otherwise pile up for good.
+        final local = _ref.read(localStoreProvider);
+        await local.clearPrefix(LocalScope.global, 'exam_monitor_ack.');
+        if (uid != null && uid.isNotEmpty) await local.clearPrefix(LocalScope.user, 'exam_started.', userId: uid);
+      }
     } on Object {
       // Best effort: signing out must not fail on storage.
+    }
+    try {
+      // Pictures of the last person's course must not show to the next one.
+      PaintingBinding.instance.imageCache.clear();
+    } on Object {
+      // No binding (headless): nothing is cached.
     }
   }
 
@@ -580,10 +593,38 @@ class SessionService {
     }
   }
 
+  static final _deleteRequested = StoreKey.global('delete_requested');
+
+  /// The person went to the account center to delete the account. The app is not told when that succeeds, only that the
+  /// session ends, so the intent is noted here and [_wipeIfDeleted] finishes the clean-up once the session is gone.
+  Future<void> deletionRequested() async {
+    final me = _ref.read(authStateProvider);
+    if (me is SignedIn) await _ref.read(localStoreProvider).setString(_deleteRequested, me.userId);
+  }
+
+  /// When the session ends after [deletionRequested] for the same user, the account is treated as deleted: its own
+  /// settings, pending sends and exam drafts go too (as in [deleteAccount]). A person who changed their mind and merely
+  /// got signed out loses only what a sign-out would have kept, which the server holds anyway.
+  Future<void> _wipeIfDeleted(String? uid) async {
+    try {
+      final local = _ref.read(localStoreProvider);
+      final marked = await local.getString(_deleteRequested);
+      await local.remove(_deleteRequested);
+      if (uid == null || uid.isEmpty || marked != uid) return;
+      await _ref.read(outboxStoreProvider).clearAll(userId: uid);
+      await _ref.read(examDraftStoreProvider).clearForUser(uid);
+      await local.clearUser(uid);
+    } on Object {
+      // Best effort.
+    }
+  }
+
   Future<void> _signedOut() async {
     final me = _ref.read(authStateProvider);
     await _store.clear();
-    await _clearLocalData(userId: me is SignedIn ? me.userId : null, keepExamDrafts: true);
+    final uid = me is SignedIn ? me.userId : null;
+    await _clearLocalData(userId: uid, keepExamDrafts: true);
+    await _wipeIfDeleted(uid);
     _auth.set(const SignedOut());
   }
 
@@ -592,6 +633,7 @@ class SessionService {
     if (me is! SignedIn) return;
     await _store.clear();
     await _clearLocalData(userId: me.userId, keepExamDrafts: true);
+    await _wipeIfDeleted(me.userId);
     _ref.read(sessionNoticeProvider.notifier).show(me.examSession == null ? SessionNotice.ended : SessionNotice.examEnded);
     _auth.set(const SignedOut());
   }
