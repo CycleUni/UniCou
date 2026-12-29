@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/network/static_template.dart';
 import '../../shared/paging/paged.dart';
 
 /// `GET /courses/{cid}/members` row (T-ROS-03).
@@ -507,8 +508,12 @@ class RosterRepository {
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
 
-  /// Downloadable roster template (`format` csv / xlsx, `kind` full / numbers, `lang` zh / en).
+  /// Downloadable roster template (`format` csv / xlsx, `kind` full / numbers, `lang` zh / en): the site's static file
+  /// first (no Worker run), else the API route.
   Future<Uint8List> template(String cid, {String format = 'xlsx', String kind = 'full', String lang = 'zh'}) => apiCall(() async {
+    final stem = kind == 'numbers' ? 'roster-numbers-template' : 'roster-import-template';
+    final file = await staticTemplate(_api, '$stem${lang == 'en' ? '-en' : ''}.$format');
+    if (file != null) return file;
     final res = await _api.dio.get<List<int>>(
       '/courses/$cid/roster-imports/template',
       queryParameters: {'format': format, 'kind': kind, 'lang': lang},
