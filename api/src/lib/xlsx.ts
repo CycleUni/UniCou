@@ -1,11 +1,11 @@
 /**
  * Streaming xlsx (SpreadsheetML) writer on fflate (SDD §15, A-16). Inline strings only (no sharedStrings),
- * one worksheet, rows streamed through a deflate entry so memory stays flat regardless of row count.
+ * one worksheet, rows streamed as stored ZIP entries (no JS deflate) so CPU and memory stay low.
  * Text cells get the same formula-injection guard as CSV (SDD §7 #38). Style 1 is the Text number format (`@`):
  * with `textColumns` the first columns are formatted as text, so what a user types there later (1,2 · 3/4 · 50%)
  * stays as typed instead of becoming a number or a date (the question import template, SDD §22.27).
  */
-import { strToU8, Zip, ZipDeflate } from 'fflate';
+import { strToU8, Zip, ZipPassThrough } from 'fflate';
 
 const STATIC: Record<string, string> = {
   '[Content_Types].xml':
@@ -46,7 +46,7 @@ export function cellXml(v: unknown, style?: number): string {
 
 export class XlsxWriter {
   private readonly zip: Zip;
-  private readonly sheet: ZipDeflate;
+  private readonly sheet: ZipPassThrough;
   private readonly out: Uint8Array[] = [];
   private done = false;
   private error: Error | null = null;
@@ -61,11 +61,11 @@ export class XlsxWriter {
       if (final) this.done = true;
     });
     for (const [name, xml] of Object.entries(STATIC)) {
-      const f = new ZipDeflate(name, { level: 6 });
+      const f = new ZipPassThrough(name);
       this.zip.add(f);
       f.push(strToU8(xml), true);
     }
-    this.sheet = new ZipDeflate('xl/worksheets/sheet1.xml', { level: 6 });
+    this.sheet = new ZipPassThrough('xl/worksheets/sheet1.xml');
     this.zip.add(this.sheet);
     const cols =
       this.textColumns > 0 ? `<cols><col min="1" max="${this.textColumns}" width="18" style="${TEXT_STYLE}" customWidth="1"/></cols>` : '';

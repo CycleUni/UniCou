@@ -15,9 +15,29 @@ import type { McpTarget, Row } from './rules/types';
 export const isRow = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The same value whatever order its keys are in: a `jsonb` column does not keep it. */
-export const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
-const canonical = (v: unknown): string =>
-  JSON.stringify(v ?? null, (_k, x: unknown) => (isRow(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+export function same(a: unknown, b: unknown): boolean {
+  const x = a ?? null;
+  const y = b ?? null;
+  if (x === y) return true;
+  if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false;
+  if (Array.isArray(x)) {
+    if (!Array.isArray(y) || x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!same(x[i], y[i])) return false;
+    return true;
+  }
+  if (Array.isArray(y)) return false;
+  const ox = x as Record<string, unknown>;
+  const oy = y as Record<string, unknown>;
+  let countX = 0;
+  for (const k of Object.keys(ox)) {
+    if (ox[k] === undefined) continue;
+    countX++;
+    if (!Object.prototype.hasOwnProperty.call(oy, k) || oy[k] === undefined || !same(ox[k], oy[k])) return false;
+  }
+  let countY = 0;
+  for (const k of Object.keys(oy)) if (oy[k] !== undefined) countY++;
+  return countX === countY;
+}
 
 export const fresh = () => gt(aiChanges.createdAt, new Date(now() - POLICY.AI_CHANGE_RETENTION));
 

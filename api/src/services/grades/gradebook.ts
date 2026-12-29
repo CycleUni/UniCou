@@ -65,12 +65,12 @@ export interface GradebookChange {
 
 const unreadable = () => new AppError('grades.errGradebookUnreadable');
 
-function open(base64: string): Workbook {
+function open(base64: string, readOnly = false): Workbook {
   try {
     const bin = atob(base64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return openWorkbook(bytes);
+    return openWorkbook(bytes, { readOnly });
   } catch (e) {
     if (e instanceof XlsxReadError) throw unreadable();
     throw e;
@@ -89,7 +89,7 @@ const ID_HEADING = /學號|学号|student\s*_?\s*(id|no|number)/i;
 
 /** What the teacher needs to choose the mapping: the sheets, the first rows, and a guess at the student-number column. */
 export function inspectGradebook(input: { file: string; sheet?: string | undefined }) {
-  const wb = open(input.file);
+  const wb = open(input.file, true);
   const sheet = sheetOf(wb, input.sheet);
   const rows = rowsOf(wb, sheet);
   const top = Array.from({ length: Math.min(rows.length, PREVIEW_ROWS) }, (_, i) => rows[i] ?? []);
@@ -286,9 +286,9 @@ async function valuesFor(env: Env, courseId: string, sources: readonly string[],
   };
 }
 
-async function build(env: Env, courseId: string, input: { file: string; mapping: GradebookMapping }) {
+async function build(env: Env, courseId: string, input: { file: string; mapping: GradebookMapping }, readOnly = false) {
   const { mapping } = input;
-  const wb = open(input.file);
+  const wb = open(input.file, readOnly);
   const sheet = sheetOf(wb, mapping.sheet);
   const rows = rowsOf(wb, sheet);
   const formulas = formulaCells(wb, sheet);
@@ -386,7 +386,7 @@ async function build(env: Env, courseId: string, input: { file: string; mapping:
 }
 
 export async function preflightGradebook(env: Env, courseId: string, input: { file: string; mapping: GradebookMapping }) {
-  return (await build(env, courseId, input)).report;
+  return (await build(env, courseId, input, true)).report;
 }
 
 export async function fillGradebook(
@@ -396,7 +396,7 @@ export async function fillGradebook(
   input: { file: string; mapping: GradebookMapping; digest: string },
   meta: RequestMeta,
 ): Promise<Uint8Array> {
-  const { wb, sheet, writes, report } = await build(env, courseId, input);
+  const { wb, sheet, writes, report } = await build(env, courseId, input, false);
   if (report.digest !== input.digest) throw new AppError('grades.errReportStale');
   const out = writeNumbers(wb, sheet, writes);
   await auditInsert(createDb(env.UNICOU_DB), {
