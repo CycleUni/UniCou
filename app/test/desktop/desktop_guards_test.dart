@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/core/config/env.dart';
 import 'package:unicou_app/core/errors/app_error.dart';
 import 'package:unicou_app/features/attendance/scan_camera.dart';
 import 'package:unicou_app/features/exam/exam_native_protection.dart';
@@ -109,13 +110,15 @@ void main() {
     await pumpApp(
       tester,
       Builder(
-        builder: (context) =>
-            TextButton(onPressed: () => openDocument(context, 'https://help.example/terms', 'Terms'), child: const Text('open')),
+        builder: (context) => TextButton(
+          onPressed: () => openDocument(context, '${Env.aboutBase}/terms?embed&theme=dark', 'Terms'),
+          child: const Text('open'),
+        ),
       ),
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(launched, ['https://help.example/terms']);
+    expect(launched, ['${Env.aboutBase}/terms?theme=dark'], reason: 'a browser tab needs the site\'s own navigation');
     expect(find.text('open'), findsOneWidget, reason: 'no page was pushed');
   }, variant: _windows);
 

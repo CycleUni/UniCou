@@ -17,6 +17,20 @@ void main() {
     expect(sameSiteLink(page, Uri.parse('mailto:hi@example.com')), isNull);
   });
 
+  test('a link from the help centre to the app or the demo on its host goes out', () {
+    expect(sameSiteLink(page, Uri.parse('http://localhost:5173/')), isNull);
+    expect(sameSiteLink(page, Uri.parse('http://localhost:5173/demo/?lang=zh')), isNull);
+    expect(sameSiteLink(page, Uri.parse('http://localhost:5173/aboutus')), isNull);
+  });
+
+  test('a browser tab gets a help-centre page with its own navigation', () {
+    expect(browserUrl(page).toString(), 'http://localhost:5173/about/us?theme=dark');
+    final plain = Uri.parse('http://localhost:5173/about/terms');
+    expect(browserUrl(plain), plain);
+    final other = Uri.parse('https://legal.example/terms?embed');
+    expect(browserUrl(other), other);
+  });
+
   test('a page opened without a query passes links on untouched', () {
     final link = Uri.parse('https://legal.example/terms');
     expect(sameSiteLink(Uri.parse('https://legal.example/privacy'), link), link);

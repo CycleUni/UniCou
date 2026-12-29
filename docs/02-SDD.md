@@ -4405,6 +4405,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - 新 var `ABOUT_BASE`（說明中心網址），由 `app/tool/defines.dart` 傳給 App；空值時不傳。正式建置沒有它時，App 不顯示「關於」，沒有 `PRIVACY_URL`／`TERMS_URL` 的文件連結會提示無法開啟；不再指向 localhost。
 - `npm run deploy:check` 缺 `SITE_ORIGIN`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE` 任一即中止（`api/scripts/deploy-config.mjs`；測試 `test/lib/deployConfig.test.ts`）。原生正式建置缺後三項會失敗；Web 建置不擋（CI 用空值建置）。
+- `PRIVACY_URL`／`TERMS_URL` 是說明中心自己的頁面（`ABOUT_BASE` 加 `/privacy`、`/terms`）時，App 和「關於」一樣開：加上 `?embed`、目前的外觀與語言（英文走 `/en`）。改在瀏覽器分頁開啟時（Windows App、體驗版）拿掉 `?embed`，保留說明中心自己的選單。
 - 同意條款頁固定顯示「打不開文件？」與 `SUPPORT_EMAIL`。瀏覽器分頁與 iframe 裡的載入失敗偵測不到，所以不是出錯時才顯示。
 - passkey 的 RP ID 策略見 runbook §6。
 
