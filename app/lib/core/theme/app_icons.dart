@@ -25,6 +25,7 @@ abstract final class AppIcons {
   static const IconData checkCheck = LucideIcons.checkCheck;
   static const IconData chevronDown = LucideIcons.chevronDown;
   static const IconData chevronLeft = LucideIcons.chevronLeft;
+  static const IconData hand = LucideIcons.hand;
   static const IconData chevronRight = LucideIcons.chevronRight;
   static const IconData chevronUp = LucideIcons.chevronUp;
   static const IconData circle = LucideIcons.circle;

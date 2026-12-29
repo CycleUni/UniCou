@@ -42,7 +42,7 @@ void main() {
     expect(AppTheme.dark().brightness, Brightness.dark);
     expect(AppTheme.light().scaffoldBackgroundColor, const Color(0xFFF7F5F0));
     expect(AppTheme.dark().scaffoldBackgroundColor, const Color(0xFF181716));
-    expect(AppTheme.classTime().scaffoldBackgroundColor, const Color(0xFF17263A));
+    expect(AppTheme.classTime().scaffoldBackgroundColor, const Color(0xFF17305A));
     // Not lighter than it needs to be: a projector cannot darken the wall.
     expect(AppTheme.projector().scaffoldBackgroundColor.computeLuminance(), lessThan(0.012));
     expect(AppTheme.projector().colorScheme.onSurface, Colors.white);

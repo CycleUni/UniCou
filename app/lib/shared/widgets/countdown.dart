@@ -32,7 +32,11 @@ class Countdown extends StatefulWidget {
     this.urgentLabel,
     this.semanticsLabel,
     this.announcements = const [],
+    this.compact = false,
   });
+
+  /// [short] instead of mm:ss.
+  final bool compact;
 
   final int endsAt;
   final int offsetMs;
@@ -56,6 +60,12 @@ class Countdown extends StatefulWidget {
     final s = (ms / 1000).ceil().clamp(0, 359999);
     final m = s ~/ 60;
     return '${m.toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// As said in a sentence or a small corner: 2:38.
+  static String short(int ms) {
+    final t = format(ms);
+    return t.startsWith('0') ? t.substring(1) : t;
   }
 
   @override
@@ -114,7 +124,7 @@ class _CountdownState extends State<Countdown> {
       fontFeatures: [...?base.fontFeatures, const FontFeature.tabularFigures()],
       color: urgent || (within != null && widget.urgentColor != null && left <= 0) ? widget.urgentColor : base.color,
     );
-    final digits = Text(Countdown.format(left), key: const ValueKey('countdown'), style: style);
+    final digits = Text(widget.compact ? Countdown.short(left) : Countdown.format(left), key: const ValueKey('countdown'), style: style);
     final label = widget.semanticsLabel;
     final secs = (left / 1000).ceil().clamp(0, 359999);
     // A ticking clock is chrome, not content: never selectable, never I-beam.

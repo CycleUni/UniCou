@@ -103,24 +103,24 @@ class AppColors extends ThemeExtension<AppColors> {
     onInfoContainer: Color(0xFFB8CDEB),
   );
 
-  // Class time: soft, light values that sit with the paper white on ink.
+  // Class time: light values that sit with the white on blue; the soft grounds are steps of the blue itself.
   static const classTime = AppColors(
     palette: AppTokens.classTime,
-    success: Color(0xFF9CC9AE),
-    successContainer: Color(0xFF22403F),
-    onSuccessContainer: Color(0xFFBFDFCB),
-    warning: Color(0xFFD9B878),
-    warningContainer: Color(0xFF37382F),
-    onWarningContainer: Color(0xFFE8D5B0),
-    caution: Color(0xFFE3BD8C),
-    cautionContainer: Color(0xFF383733),
-    onCautionContainer: Color(0xFFEFD5B3),
-    danger: Color(0xFFF2A49B),
-    dangerContainer: Color(0xFF40313E),
-    onDangerContainer: Color(0xFFF7C3BC),
-    info: Color(0xFFB4C8E2),
-    infoContainer: Color(0xFF263B55),
-    onInfoContainer: Color(0xFFCFDDEF),
+    success: Color(0xFFA9DDBE),
+    successContainer: Color(0xFF1F4A66),
+    onSuccessContainer: Color(0xFFC4EBD3),
+    warning: Color(0xFFFFD59A),
+    warningContainer: Color(0xFF33497A),
+    onWarningContainer: Color(0xFFFFE3BC),
+    caution: Color(0xFFFFC9A3),
+    cautionContainer: Color(0xFF33497A),
+    onCautionContainer: Color(0xFFFFDCC4),
+    danger: Color(0xFFFFB3A8),
+    dangerContainer: Color(0xFF3B4171),
+    onDangerContainer: Color(0xFFFFCFC8),
+    info: Color(0xFFBCCAE2),
+    infoContainer: Color(0xFF2A4A7D),
+    onInfoContainer: Color(0xFFDCE5F3),
   );
 
   // Projector: high-lit accents; text and colour are the same lit value.

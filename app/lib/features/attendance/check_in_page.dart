@@ -17,11 +17,11 @@ import '../../core/platform/device_id.dart';
 import '../../core/platform/location.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/class_time.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
-import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
@@ -70,61 +70,45 @@ class CheckInPage extends ConsumerWidget {
     final live = ref.watch(liveProvider(courseId));
     // Settling sheets stay: the student's receipt must survive the teacher stopping attendance.
     final sheet = live.openOrSettlingAttendance;
-    final history = UButton.quiet(
-      key: const ValueKey('my-attendance'),
-      onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-      icon: AppIcons.history,
-      label: Text(l10n.myAttendance),
-    );
+    final notices = [
+      LiveBanner(courseId: courseId, state: live),
+      // Kept above the sheet: it must still say what happened once the sheet is gone.
+      OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+    ];
+    if (sheet != null) {
+      return OneSideOfFold(
+        child: _CheckInCard(
+          key: ValueKey('checkin-${sheet.id}'),
+          courseId: courseId,
+          sheet: sheet,
+          offsetMs: live.offsetMs,
+          autoSubmit: autoSheetId == sheet.id,
+          linkCode: autoSheetId == sheet.id ? linkCode : null,
+          linkExpiresAt: linkExpiresAt,
+          notices: notices,
+        ),
+      );
+    }
     return UHeadBody(
-      head: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LiveBanner(courseId: courseId, state: live),
-          // Kept above the sheet: it must still say what happened once the sheet is gone.
-          OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-        ],
-      ),
+      head: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: notices),
       body: ColoredBox(
         color: context.appColors.paper,
         child: OneSideOfFold(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: sheet == null
-                    ? (live.synced
-                          ? EmptyView(
-                              key: const ValueKey('no-open-attendance'),
-                              icon: AppIcons.calendarCheck,
-                              kind: EmptyKind.ended,
-                              message: l10n.attNoneOpen,
-                              // S-ATT-03: nothing to sign — the history is the useful thing here.
-                              action: UButton.secondary(
-                                key: const ValueKey('my-attendance'),
-                                onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-                                icon: AppIcons.history,
-                                label: Text(l10n.myAttendance),
-                              ),
-                            )
-                          : const ULoading())
-                    : _CheckInCard(
-                        key: ValueKey('checkin-${sheet.id}'),
-                        courseId: courseId,
-                        sheet: sheet,
-                        offsetMs: live.offsetMs,
-                        autoSubmit: autoSheetId == sheet.id,
-                        linkCode: autoSheetId == sheet.id ? linkCode : null,
-                        linkExpiresAt: linkExpiresAt,
-                      ),
-              ),
-              if (sheet != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Center(child: history),
-                ),
-            ],
-          ),
+          child: live.synced
+              ? EmptyView(
+                  key: const ValueKey('no-open-attendance'),
+                  icon: AppIcons.calendarCheck,
+                  kind: EmptyKind.ended,
+                  message: l10n.attNoneOpen,
+                  // S-ATT-03: nothing to sign — the history is the useful thing here.
+                  action: UButton.secondary(
+                    key: const ValueKey('my-attendance'),
+                    onPressed: () => context.push('/courses/$courseId/attendance/mine'),
+                    icon: AppIcons.history,
+                    label: Text(l10n.myAttendance),
+                  ),
+                )
+              : const ULoading(),
         ),
       ),
     );
@@ -132,7 +116,7 @@ class CheckInPage extends ConsumerWidget {
 }
 
 /// The check-in page as its own screen, for one-tap entry from Home (above the course shell).
-class CheckInRoutePage extends StatelessWidget {
+class CheckInRoutePage extends ConsumerWidget {
   const CheckInRoutePage({super.key, required this.courseId, this.autoSheetId, this.linkCode, this.linkExpiresAt});
   final String courseId;
   final String? autoSheetId;
@@ -140,13 +124,24 @@ class CheckInRoutePage extends StatelessWidget {
   final int? linkExpiresAt;
 
   @override
-  Widget build(BuildContext context) => ClassTime(
-    child: UPage(
-      topBar: const UTopBar(),
-      documentTitle: AppLocalizations.of(context).attCheckIn,
-      body: CheckInPage(courseId: courseId, autoSheetId: autoSheetId, linkCode: linkCode, linkExpiresAt: linkExpiresAt),
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = ref.watch(liveProvider(courseId).select((s) => s.openOrSettlingAttendance != null));
+    final page = CheckInPage(courseId: courseId, autoSheetId: autoSheetId, linkCode: linkCode, linkExpiresAt: linkExpiresAt);
+    return ClassTime(
+      on: open,
+      child: UPage(
+        topBar: open ? null : const UTopBar(),
+        documentTitle: AppLocalizations.of(context).attCheckIn,
+        body: open
+            ? ClassFocus(
+                name: AppLocalizations.of(context).attCheckIn,
+                onBack: () => context.canPop() ? context.pop() : context.go(Routes.home),
+                child: page,
+              )
+            : page,
+      ),
+    );
+  }
 }
 
 class _CheckInCard extends ConsumerStatefulWidget {
@@ -155,10 +150,14 @@ class _CheckInCard extends ConsumerStatefulWidget {
     required this.courseId,
     required this.sheet,
     required this.offsetMs,
+    this.notices = const [],
     this.autoSubmit = false,
     this.linkCode,
     this.linkExpiresAt,
   });
+
+  /// What went wrong with the connection or with an earlier send.
+  final List<Widget> notices;
   final String? linkCode;
   final int? linkExpiresAt;
   final String courseId;
@@ -408,7 +407,6 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final c = context.appColors;
     final s = widget.sheet;
     // A check-in that went through in the background.
@@ -429,14 +427,75 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     final scanning = _scanning(context, done: done, pending: pending);
     final fieldError = ErrorCodeMapper.fieldError(l10n, _error, 'code');
     final courseTitle = ref.watch(courseProvider(widget.courseId)).value?.title;
-    final sheetTitle = s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title;
     final roster = s.roster ?? 0;
+    final present = math.max(s.present ?? 0, done ? 1 : 0);
     final userId = switch (ref.watch(authStateProvider)) {
       SignedIn(:final userId) => userId,
       _ => '',
     };
-    Widget field(MyDot me) =>
-        _ClassHere(present: math.max(s.present ?? 0, me == MyDot.counted ? 1 : 0), roster: roster, seed: s.id, mySeed: userId, me: me);
+    final links = ClassLinks(
+      links: [
+        (
+          key: const ValueKey('my-attendance'),
+          label: l10n.myAttendance,
+          onPressed: () => context.push('/courses/${widget.courseId}/attendance/mine'),
+        ),
+      ],
+    );
+    ClassPage page({required List<Widget> children, required Widget foot}) => ClassPage(
+      links: links,
+      name: courseTitle ?? '',
+      state: Text(open ? l10n.attLiveTag : l10n.attPhaseClosed),
+      notices: widget.notices,
+      foot: foot,
+      children: children,
+    );
+    final toClass = ClassButton.outline(
+      key: const ValueKey('back-to-class'),
+      label: l10n.attBackToClass,
+      onPressed: () => context.go('/courses/${widget.courseId}/live'),
+    );
+    List<Widget> classHere() => [
+      if (roster > 0) ...[
+        const ClassGap(),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ClassMetrics.textSide),
+          child: ClassDots.field(
+            key: const ValueKey('class-dots'),
+            total: roster,
+            filled: present,
+            seed: s.id,
+            me: done ? MyDot.counted : MyDot.waiting,
+            mySeed: userId,
+          ),
+        ),
+        ClassLine(
+          done ? l10n.attHereCounted(present) : l10n.attHereWaiting(present),
+          key: const ValueKey('class-here'),
+          center: true,
+          top: 20,
+        ),
+        const SizedBox(height: 16),
+      ],
+    ];
+    if (done) {
+      return page(
+        children: [
+          _Result(mine: mine!),
+          ...classHere(),
+        ],
+        foot: toClass,
+      );
+    }
+    if (!open) {
+      return page(
+        children: [
+          ClassTitle(l10n.attEnded, size: 36),
+          Semantics(liveRegion: true, child: ClassLine(l10n.err_attendance_errClosed, key: const ValueKey('attendance-closed'), top: 8)),
+        ],
+        foot: toClass,
+      );
+    }
     // The camera keeps running when it moves between the page and the upper half.
     Widget cameraPanel({double? height}) => ScanPanel(
       key: _cameraKey,
@@ -447,74 +506,28 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       onClose: _closeCamera,
       height: height,
     );
-    Widget page({required bool withCamera}) => Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (courseTitle != null && courseTitle.isNotEmpty)
-                Text(courseTitle, style: theme.textTheme.labelLarge?.copyWith(color: c.muted, letterSpacing: 0.5)),
-              const SizedBox(height: 2),
-              // Side by side; under each other when they do not fit.
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.end,
-                spacing: 10,
+    Widget note(String text, {required Key key, Color? color}) => Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          text,
+          key: key,
+          textAlign: TextAlign.center,
+          style: ClassLine.style(context).copyWith(color: color ?? c.onCautionContainer),
+        ),
+      ),
+    );
+    final code = !s.codeRequired
+        ? const <Widget>[]
+        : [
+            SizedBox(height: scanning ? 16 : 32),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: ClassMetrics.side),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(l10n.attCheckIn, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      sheetTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (done) ...[
-                _Result(mine: mine!),
-                if (roster > 0) ...[const SizedBox(height: 28), field(MyDot.counted)],
-              ] else if (!open)
-                Row(
-                  children: [
-                    Icon(AppIcons.lockKeyhole, color: c.muted),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        l10n.err_attendance_errClosed,
-                        key: const ValueKey('attendance-closed'),
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                    ),
-                  ],
-                )
-              else ...[
-                if (withCamera) ...[cameraPanel(), const SizedBox(height: 12)],
-                _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
-                const SizedBox(height: 24),
-                // With the camera on there is no room to spare.
-                if (roster > 0 && !withCamera) ...[field(MyDot.waiting), const SizedBox(height: 24)],
-                if (s.codeRequired) ...[
-                  if (_linkExpired)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        l10n.qrCodeExpired,
-                        key: const ValueKey('qr-code-expired'),
-                        style: TextStyle(color: c.onCautionContainer),
-                      ),
-                    ),
-                  // The field carries the label for screen readers.
-                  ExcludeSemantics(
-                    child: Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                  ),
-                  const SizedBox(height: 4),
-                  _CodeBoxes(
+                  _CodeField(
                     controller: _code,
                     focusNode: _codeFocus,
                     length: digits,
@@ -523,95 +536,84 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                     autofocus: _typeFirst,
                     onChanged: _onCodeChanged,
                   ),
+                  if (_linkExpired) note(l10n.qrCodeExpired, key: const ValueKey('qr-code-expired')),
+                  if (_scanProblem != null) note(_scanProblem!, key: const ValueKey('att-scan-problem')),
+                  if (fieldError != null) note(fieldError, key: const ValueKey('att-code-error'), color: c.danger),
                   if (camera.available && !scanning) ...[
-                    const SizedBox(height: 12),
-                    UButton.secondary(
+                    const SizedBox(height: 20),
+                    ClassButton.outline(
                       key: const ValueKey('att-scan'),
+                      label: l10n.attScanButton,
                       onPressed: _busy || pending ? null : _openCamera,
-                      icon: AppIcons.scanQrCode,
-                      label: Text(l10n.attScanButton),
                     ),
                   ],
-                  if (_scanProblem != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          _scanProblem!,
-                          key: const ValueKey('att-scan-problem'),
-                          style: TextStyle(color: c.onCautionContainer),
-                        ),
-                      ),
-                    ),
-                  if (fieldError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          Icon(AppIcons.circleAlert, size: 18, color: c.danger),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(fieldError, style: TextStyle(color: c.danger)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 20),
                 ],
-                if (s.mode == 'gps')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      children: [
-                        Icon(AppIcons.mapPin, size: 18, color: c.info),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(l10n.attGpsNotice, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
-                ErrorBanner(error: _error),
-                if (!online)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      l10n.offlineNotice,
-                      key: const ValueKey('offline'),
-                      style: TextStyle(color: c.danger),
-                    ),
-                  ),
-                const SizedBox(height: 4),
-                UWidePrimary(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox(
-                    height: 52,
-                    child: SubmitButton(
-                      key: const ValueKey('check-in'),
-                      // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
-                      label: _locating
-                          ? l10n.attLocating
-                          : sending
-                          ? l10n.outboxSending
-                          : pending
-                          ? l10n.outboxRetryNow
-                          : l10n.attCheckIn,
-                      busy: sending,
-                      // Offline still presses (D1): the check-in queues and goes out when the connection returns.
-                      onPressed: pending
-                          ? () => unawaited(ref.read(outboxProvider.notifier).flush())
-                          : codeOk
-                          ? _submit
-                          : null,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ];
+    Widget body({required bool withCamera}) => page(
+      children: [
+        // With the camera on there is no room to spare.
+        if (withCamera)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: ClassMetrics.side),
+            child: cameraPanel(),
+          )
+        else
+          ClassTitle(l10n.attHere, size: 36),
+        _TimeLeft(sheet: s, offsetMs: widget.offsetMs),
+        if (s.codeRequired) ...code else ...classHere(),
+      ],
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (s.mode == 'gps')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(l10n.attGpsNotice, textAlign: TextAlign.center, style: ClassLine.style(context)),
+            ),
+          if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
+          ErrorBanner(error: _error),
+          if (!online)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                l10n.offlineNotice,
+                key: const ValueKey('offline'),
+                textAlign: TextAlign.center,
+                style: ClassLine.style(context).copyWith(color: c.danger),
+              ),
+            ),
+          // Typing the code takes the middle of the page: the class goes to one line above the button.
+          if (s.codeRequired && roster > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 0, ClassMetrics.lineEnd),
+              child: Semantics(
+                label: l10n.attInOf(present, roster),
+                child: ClassDots.line(key: const ValueKey('class-dots'), total: roster, filled: present, seed: s.id),
+              ),
+            ),
+          ClassButton(
+            key: const ValueKey('check-in'),
+            // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+            label: _locating
+                ? l10n.attLocating
+                : sending
+                ? l10n.outboxSending
+                : pending
+                ? l10n.outboxRetryNow
+                : l10n.attCheckIn,
+            busy: sending,
+            // Offline still presses (D1): the check-in queues and goes out when the connection returns.
+            onPressed: pending
+                ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                : codeOk
+                ? _submit
+                : null,
           ),
-        ),
+        ],
       ),
     );
     // Standing half open on a table: the picture fills the upper half, the code and the button lie on the lower one.
@@ -637,7 +639,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
             ),
           Expanded(
             key: const ValueKey('check-in-page'),
-            child: page(withCamera: scanning && cut == null),
+            child: body(withCamera: scanning && cut == null),
           ),
         ],
       ),
@@ -645,62 +647,18 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   }
 }
 
-/// Who is here: a dot each, the viewer's own among them, and the figure under it. Never who.
-class _ClassHere extends StatelessWidget {
-  const _ClassHere({required this.present, required this.roster, required this.seed, required this.mySeed, required this.me});
-  final int present;
-  final int roster;
-  final String seed;
-  final String mySeed;
-  final MyDot me;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClassDots(
-          key: const ValueKey('class-dots'),
-          total: roster,
-          filled: present,
-          seed: seed,
-          me: me,
-          mySeed: mySeed,
-          maxDot: 24,
-          maxHeight: 160,
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 16,
-          children: [
-            Text(l10n.attInOf(present, roster), key: const ValueKey('class-here'), style: theme.textTheme.titleMedium),
-            Text(l10n.classYourDot, style: theme.textTheme.bodySmall),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// The open sheet at a glance: live tag and on-time deadline, a large countdown, and the time-left bar.
-///
-/// The countdown runs to what the student has to make: the end of "on time", and once that is past, the end of the
-/// sheet. The bar turns amber once only "late" is left, with a notch where one turns into the
-/// other. A sheet that counts nobody as late has a single countdown to its end.
-class _StatusPanel extends StatefulWidget {
-  const _StatusPanel({required this.sheet, required this.offsetMs});
+/// How long there is, in one line: until it counts as late, then until the sheet closes. A sheet that counts nobody as late
+/// has only its end.
+class _TimeLeft extends StatefulWidget {
+  const _TimeLeft({required this.sheet, required this.offsetMs});
   final LiveAttendance sheet;
   final int offsetMs;
 
   @override
-  State<_StatusPanel> createState() => _StatusPanelState();
+  State<_TimeLeft> createState() => _TimeLeftState();
 }
 
-class _StatusPanelState extends State<_StatusPanel> {
+class _TimeLeftState extends State<_TimeLeft> {
   Timer? _timer;
 
   @override
@@ -720,87 +678,45 @@ class _StatusPanelState extends State<_StatusPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final c = context.appColors;
     final sheet = widget.sheet;
     final now = DateTime.now().millisecondsSinceEpoch + widget.offsetMs;
     final hasLate = sheet.onTimeUntil < sheet.closesAt;
     // On time up to and including the deadline, as the server counts it.
     final late = hasLate && now > sheet.onTimeUntil;
-    final total = sheet.closesAt - sheet.openedAt;
-    double share(int ms) => total > 0 ? (ms / total).clamp(0.0, 1.0) : 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Side by side; under each other when large text leaves no room.
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            PaperTag(l10n.attLiveTag, variant: PaperTagVariant.brick),
-            Text(
-              l10n.attOnTimeUntil(clockTime(math.min(sheet.onTimeUntil, sheet.closesAt))),
-              style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Countdown(
-              endsAt: hasLate && !late ? sheet.onTimeUntil : sheet.closesAt,
-              offsetMs: widget.offsetMs,
-              style: AppTypography.numeralStyle(64, c.ink, height: 1.1),
+    final left = Countdown.short((hasLate && !late ? sheet.onTimeUntil : sheet.closesAt) - now);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(ClassMetrics.textSide, ClassMetrics.lineTop, ClassMetrics.textSide, 0),
+      child: Wrap(
+        spacing: 16,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SelectionContainer.disabled(
+            child: Text(
+              hasLate && !late ? l10n.attLateIn(left) : l10n.attEndsIn(left),
+              key: const ValueKey('countdown'),
+              style: ClassLine.style(context, strong: true),
             ),
           ),
-        ),
-        // Read out when it changes: from then on a check-in counts as late.
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            !hasLate
-                ? l10n.attTimeLeft
-                : late
-                ? l10n.attLateTimeLeft
-                : l10n.attOnTimeLeft,
-            style: theme.textTheme.bodyMedium?.copyWith(color: late ? c.onCautionContainer : c.inkSoft),
-          ),
-        ),
-        const SizedBox(height: 12),
-        UProgressBar(
-          key: const ValueKey('remaining-line'),
-          value: share(sheet.closesAt - now),
-          mark: hasLate ? share(sheet.closesAt - sheet.onTimeUntil) : null,
-          height: 3,
-          color: late ? c.caution : c.ink,
-        ),
-        if (hasLate) ...[
-          const SizedBox(height: 4),
-          // The bar runs down from its end: the on-time part goes first, "late" is what is left.
-          Wrap(
-            key: const ValueKey('remaining-parts'),
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 12,
-            children: [
-              Text(l10n.attLate, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
-              Text(l10n.attOnTime, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
-            ],
-          ),
+          // Read out when it changes: from then on a check-in counts as late.
+          if (hasLate)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                late ? l10n.attLateNow : l10n.attOnTimeBefore(hourMinute(sheet.onTimeUntil)),
+                key: const ValueKey('on-time'),
+                style: ClassLine.style(context).copyWith(fontSize: 15),
+              ),
+            ),
         ],
-      ],
+      ),
     );
   }
 }
 
-/// One underlined digit cell per code digit (serif numerals, 2px underline: accent on the cell being typed,
-/// ink on the rest) over an invisible text field that does the real input. It takes focus on arrival (unless
-/// the camera is on) so the number pad is up at once. Cells grow with the text size and shrink a digit to fit, never clip it.
-class _CodeBoxes extends StatelessWidget {
-  const _CodeBoxes({
+/// The code as dots to fill ([ClassCode]) over an invisible text field that does the real input. It takes focus on arrival
+/// (unless the camera is on) so the number pad is up at once.
+class _CodeField extends StatelessWidget {
+  const _CodeField({
     required this.controller,
     required this.focusNode,
     required this.length,
@@ -820,41 +736,11 @@ class _CodeBoxes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
-    final text = controller.text;
-    final style = AppTypography.numeralStyle(40, c.ink, height: 1.2);
     return Stack(
       children: [
         // What was typed is the field's value; the cells only draw it.
         ExcludeSemantics(
-          child: Row(
-            children: [
-              for (var i = 0; i < length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: ConstrainedBox(
-                    key: ValueKey('code-cell-$i'),
-                    constraints: const BoxConstraints(minHeight: 64),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: i == text.length ? c.accent : c.ink, width: 2)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            // Cells only draw the overlay field's value; excluded from selection so drags belong to that field.
-                            child: SelectionContainer.disabled(child: Text(i < text.length ? text[i] : ' ', style: style)),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+          child: ClassCode(text: controller.text, length: length),
         ),
         // The real input lies over the cells, unpainted (no text, cursor or underline of its own): taps and
         // the keyboard reach it, screen readers still find it, and the cells above show what was typed.
@@ -889,6 +775,7 @@ class _CodeBoxes extends StatelessWidget {
   }
 }
 
+/// In: the word itself, when, and as what.
 class _Result extends StatelessWidget {
   const _Result({required this.mine});
   final MyCheckIn mine;
@@ -896,67 +783,20 @@ class _Result extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final c = context.appColors;
+    final status = attStatusLabel(l10n, mine.status);
+    final here = mine.status == 'on_time' || mine.status == 'late';
+    final at = mine.checkedInAt;
     final suspicious = mine.gpsFlag == 'out_of_range' || mine.gpsFlag == 'low_accuracy';
-    // The stamp animates itself (200ms, skipped when the system disables animations).
-    return Padding(
+    return Semantics(
       key: const ValueKey('check-in-result'),
-      padding: const EdgeInsets.only(top: 8),
+      liveRegion: true,
+      container: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              StampMark(
-                l10n.attStampChar,
-                size: 92,
-                color: c.you,
-                subtitle: mine.checkedInAt == null ? null : clockTime(mine.checkedInAt!),
-              ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      attStatusLabel(l10n, mine.status),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: switch (mine.status) {
-                          'on_time' => c.success,
-                          'late' => c.caution,
-                          'absent' => c.danger,
-                          _ => c.ink,
-                        },
-                      ),
-                    ),
-                    if (mine.checkedInAt != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.attCheckedInAt(clockTime(mine.checkedInAt!)),
-                        style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (suspicious) ...[
-            const SizedBox(height: 14),
-            Row(
-              key: const ValueKey('gps-pending'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(AppIcons.info, size: 18, color: c.caution),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(l10n.attSubmittedTeacherWillCheck, style: TextStyle(color: c.onCautionContainer)),
-                ),
-              ],
-            ),
-          ],
+          ClassTitle(here ? l10n.attArrived : status, size: 36),
+          if (here) ClassLine(at == null ? status : l10n.attArrivedAt(hourMinute(at), status), strong: true, top: ClassMetrics.lineTop),
+          if (suspicious) ClassLine(l10n.attSubmittedTeacherWillCheck, key: const ValueKey('gps-pending'), top: 8),
         ],
       ),
     );

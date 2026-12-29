@@ -55,7 +55,7 @@ void main() {
     // The count is a moment behind.
     await tester.pumpWidget(field(0, MyDot.counted));
     expect(_mine(tester), at);
-    expect(_circles(tester), hasLength(31), reason: 'the ring and its core');
+    expect(_circles(tester), hasLength(30), reason: 'one full dot');
   });
 
   testWidgets('a class of any size stays one dot a person, inside the height it was given', (tester) async {

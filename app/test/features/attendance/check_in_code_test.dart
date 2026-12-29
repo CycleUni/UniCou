@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/features/attendance/check_in_page.dart';
-import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/course_fixtures.dart' show homeJson;
@@ -69,6 +68,8 @@ void main() {
       await tester.enterText(codeField, '1234');
       await tester.pump();
       expect(codeText(tester), '123456');
+      expect(find.text('送出中…'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       final calls = api.calls('POST', '/attendance/a1/check-in');
       expect(calls, hasLength(1));
@@ -116,7 +117,7 @@ void main() {
       final calls = api.calls('POST', '/attendance/a1/check-in');
       expect(calls.map((r) => bodyOf(r)['code']), ['111111', '222222']);
       expect(calls.map((r) => r.headers['Idempotency-Key']).toSet(), hasLength(1));
-      expect(find.text('遲到'), findsOneWidget);
+      expect(find.text('09:03 遲到'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -171,8 +172,9 @@ void main() {
           final cell = tester.getRect(find.byKey(ValueKey('code-cell-$i')));
           final digit = tester.getRect(find.descendant(of: find.byKey(ValueKey('code-cell-$i')), matching: find.text('8')));
           expect(cell.contains(digit.topLeft) && cell.contains(digit.bottomRight - const Offset(0.01, 0.01)), isTrue, reason: 'cell $i');
-          expect(digit.height, greaterThan(40), reason: 'scaled up, not shrunk back to 1×');
+          expect(digit.height, greaterThan(26 * 1.2), reason: 'scaled up, not shrunk back to 1×');
         }
+        await tester.pump(const Duration(seconds: 1));
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox());
       });
@@ -205,7 +207,7 @@ void main() {
       expect(bodyOf(req), containsPair('lat', 25.0173));
       expect(req.headers['Idempotency-Key'], isA<String>());
       expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
-      await tester.tap(find.byType(UBackButton));
+      await tester.tap(find.byKey(const ValueKey('class-back')));
       await tester.pumpAndSettle();
       expect(find.byType(CheckInRoutePage), findsNothing);
       expect(find.byKey(const ValueKey('home-live')), findsOneWidget);

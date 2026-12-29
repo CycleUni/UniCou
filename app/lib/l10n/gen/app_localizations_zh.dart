@@ -1424,6 +1424,138 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attCheckIn => '簽到';
 
   @override
+  String get attHere => '你在這裡嗎？';
+
+  @override
+  String attLateIn(String time) {
+    return '再 $time 就算遲到';
+  }
+
+  @override
+  String attOnTimeBefore(String time) {
+    return '$time 前準時';
+  }
+
+  @override
+  String attEndsIn(String time) {
+    return '再 $time 截止';
+  }
+
+  @override
+  String get attLateNow => '現在簽到算遲到';
+
+  @override
+  String attHereWaiting(int n) {
+    return '$n 位同學到了，空著的橘圈是你';
+  }
+
+  @override
+  String attHereCounted(int n) {
+    return '$n 位同學到了，橘色那一點是你';
+  }
+
+  @override
+  String get attArrived => '到了';
+
+  @override
+  String attArrivedAt(String time, String status) {
+    return '$time $status';
+  }
+
+  @override
+  String get attBackToClass => '回到課堂';
+
+  @override
+  String get attEnded => '點名結束了';
+
+  @override
+  String get liveClassTools => '提問與課堂回饋';
+
+  @override
+  String liveSubmitChoice(String letter) {
+    return '送出 $letter';
+  }
+
+  @override
+  String get livePickFirst => '先選一個答案';
+
+  @override
+  String get liveReceived => '收到你的答案了';
+
+  @override
+  String liveYouChose(String answer) {
+    return '你選 $answer。';
+  }
+
+  @override
+  String get liveNoVerdictYet => '老師公布前都不會顯示對錯。';
+
+  @override
+  String get liveWaitForAnswer => '等老師公布答案。';
+
+  @override
+  String liveAnsweredShare(int n, int total) {
+    return '$n／$total 人已作答';
+  }
+
+  @override
+  String liveAnsweredGroupsShare(int n, int total) {
+    return '$n／$total 組已作答';
+  }
+
+  @override
+  String get liveAskTeacher => '問老師一個問題';
+
+  @override
+  String get liveShowQuestion => '看題目';
+
+  @override
+  String get liveHideQuestion => '收起題目';
+
+  @override
+  String get liveAnswerOut => '已公布';
+
+  @override
+  String liveAnswerIs(String text) {
+    return '答案是$text';
+  }
+
+  @override
+  String get liveClassAnswers => '大家的答案';
+
+  @override
+  String get liveAnswerIsOut => '答案公布了';
+
+  @override
+  String get liveYouWereRight => '你答對了。';
+
+  @override
+  String liveSameChoice(int n, String letter) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n');
+    return '有 $_temp0 位同學和你一樣選了 $letter。';
+  }
+
+  @override
+  String liveOnlyYou(String letter) {
+    return '只有你選了 $letter。';
+  }
+
+  @override
+  String get liveNoAnswerFromYou => '這題你沒有作答。';
+
+  @override
+  String get liveYou => '你';
+
+  @override
+  String get liveReviewWrong => '複習錯題';
+
+  @override
+  String get liveOver => '作答結束了';
+
+  @override
+  String get liveTimeIsUp => '時間到了';
+
+  @override
   String get attLiveTag => '點名中';
 
   @override

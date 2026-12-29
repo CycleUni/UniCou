@@ -12,7 +12,7 @@ enum MyDot {
   /// Not in yet: an open ring in [AppPalette.you].
   waiting,
 
-  /// In: the ring with a core.
+  /// In: full, in the same colour.
   counted,
 }
 
@@ -22,8 +22,8 @@ enum _Mark { open, full, late, mineOpen, mine }
 /// dots fill in an order drawn from [seed], the same on every screen of the class, not in the order people came. Without
 /// [scatter] they fill from the start, as a small figure that is read at a glance.
 ///
-/// The viewer's own dot ([me]) keeps its place, drawn from [mySeed]. It is the only thing on the page in [AppPalette.you],
-/// and has a shape of its own (a core in a ring), so it can be found without the colour.
+/// The viewer's own dot ([me]) keeps its place, drawn from [mySeed], in [AppPalette.you]; its ring is heavier than the
+/// others' while it is open.
 ///
 /// Drawn only; the figure stands next to it as text, which is what a screen reader reads.
 class ClassDots extends StatefulWidget {
@@ -38,7 +38,34 @@ class ClassDots extends StatefulWidget {
     this.scatter = true,
     this.maxDot = 16,
     this.maxHeight = 120,
-  });
+  }) : airy = false,
+       line = false;
+
+  /// The class as the picture of the page: eight to a row in the middle, wide apart, closer only when the class is too large.
+  const ClassDots.field({
+    super.key,
+    required this.total,
+    required this.filled,
+    required this.seed,
+    this.late = 0,
+    this.me,
+    this.mySeed = '',
+  }) : scatter = true,
+       maxDot = ClassMetrics.dot,
+       maxHeight = ClassMetrics.dotsHeight,
+       airy = true,
+       line = false;
+
+  /// The class in one line from edge to edge, filled from the start; a large class takes a second and a third.
+  const ClassDots.line({super.key, required this.total, required this.filled, required this.seed})
+    : scatter = false,
+      late = 0,
+      me = null,
+      mySeed = '',
+      maxDot = ClassMetrics.lineDot,
+      maxHeight = ClassMetrics.lineHeight,
+      airy = false,
+      line = true;
 
   final int total;
 
@@ -55,6 +82,8 @@ class ClassDots extends StatefulWidget {
 
   /// The dots get smaller until the whole class fits in this height, so one dot stays one person in a class of any size.
   final double maxHeight;
+  final bool airy;
+  final bool line;
 
   @override
   State<ClassDots> createState() => _ClassDotsState();
@@ -114,7 +143,9 @@ class _ClassDotsState extends State<ClassDots> with SingleTickerProviderStateMix
         t: AppMotion.curve.transform(_fill.value),
         fitFor: _marks.length,
         even: true,
-        gap: 0.45,
+        gap: widget.line ? 0.4 : 0.45,
+        airy: widget.airy,
+        line: widget.line,
         maxDot: widget.maxDot,
         maxHeight: widget.maxHeight,
         colors: context.appColors,
@@ -220,6 +251,8 @@ class _Dots extends LeafRenderObjectWidget {
     required this.colors,
     this.gathered = 1,
     this.full,
+    this.airy = false,
+    this.line = false,
   });
 
   final Uint8List marks;
@@ -237,6 +270,8 @@ class _Dots extends LeafRenderObjectWidget {
   final double maxHeight;
   final AppColors colors;
   final Color? full;
+  final bool airy;
+  final bool line;
 
   @override
   _RenderDots createRenderObject(BuildContext context) => _RenderDots(this);
@@ -252,7 +287,11 @@ class _RenderDots extends RenderBox {
   set spec(_Dots v) {
     final old = _spec;
     _spec = v;
-    if (old.marks.length != v.marks.length || old.fitFor != v.fitFor || old.maxDot != v.maxDot || old.maxHeight != v.maxHeight) {
+    if (old.marks.length != v.marks.length ||
+        old.fitFor != v.fitFor ||
+        old.maxDot != v.maxDot ||
+        old.maxHeight != v.maxHeight ||
+        old.airy != v.airy) {
       markNeedsLayout();
     } else {
       markNeedsPaint();
@@ -261,16 +300,43 @@ class _RenderDots extends RenderBox {
 
   static const _smallest = 2.0;
 
-  /// The largest dots with which [_Dots.fitFor] of them fit, and how many go in a row.
-  ({double dot, int columns}) _grid(double width) {
+  /// The largest dots with which [_Dots.fitFor] of them fit, how many go in a row, and the steps from one to the next.
+  ({double dot, int columns, double across, double down}) _grid(double width) {
     final n = math.max(1, _spec.fitFor);
+    if (_spec.airy) {
+      const share = ClassMetrics.dotGap / ClassMetrics.dot;
+      for (var columns = 8; ; columns++) {
+        final dot = math.min(_spec.maxDot, width / (columns + share * (columns - 1)));
+        final rows = (n / columns).ceil();
+        final free = rows < 2 ? 0.0 : (_spec.maxHeight - rows * dot) / (rows - 1);
+        if (free >= dot * share || rows < 2 || dot <= _smallest) {
+          return (
+            dot: dot,
+            columns: columns,
+            across: dot * (1 + share),
+            down: dot + math.min(free, dot * ClassMetrics.dotRowGap / ClassMetrics.dot),
+          );
+        }
+      }
+    }
+    if (_spec.line) {
+      final dot = math.min(_spec.maxDot, width / (n + _spec.gap * (n - 1)));
+      if (dot >= 5) {
+        // A small class does not drift apart.
+        final across = n < 2 ? 0.0 : math.min((width - dot) / (n - 1), dot * 2);
+        return (dot: dot, columns: n, across: across, down: dot);
+      }
+    }
     var dot = _spec.maxDot;
     while (true) {
       final step = dot * (1 + _spec.gap);
       final columns = math.max(1, ((width + dot * _spec.gap) / step).floor());
       final rows = (n / columns).ceil();
       if (rows * step - dot * _spec.gap <= _spec.maxHeight || dot <= _smallest) {
-        return (dot: dot, columns: _spec.even ? (n / rows).ceil() : columns);
+        final even = _spec.even ? (n / rows).ceil() : columns;
+        // A field of several rows reaches from edge to edge, like the text above and below it; the dots never drift far apart.
+        final across = _spec.even && even > 1 && _spec.marks.length > even ? math.min(step * 1.35, (width - dot) / (even - 1)) : step;
+        return (dot: dot, columns: even, across: across, down: step);
       }
       dot = math.max(_smallest, dot - 0.5);
     }
@@ -279,7 +345,7 @@ class _RenderDots extends RenderBox {
   double _heightFor(double width) {
     final g = _grid(width);
     final rows = math.max(1, (_spec.marks.length / g.columns).ceil());
-    return rows * g.dot * (1 + _spec.gap) - g.dot * _spec.gap;
+    return (rows - 1) * g.down + g.dot;
   }
 
   double _naturalWidth() => _spec.fitFor * _spec.maxDot * (1 + _spec.gap);
@@ -307,25 +373,22 @@ class _RenderDots extends RenderBox {
     final g = _grid(size.width);
     final canvas = context.canvas;
     final c = _spec.colors;
-    final step = g.dot * (1 + _spec.gap);
-    // A field of several rows reaches from edge to edge, like the text above and below it; the dots never drift far apart.
-    final across = _spec.even && g.columns > 1 && _spec.marks.length > g.columns
-        ? math.min(step * 1.35, (size.width - g.dot) / (g.columns - 1))
-        : step;
+    final n = _spec.marks.length;
+    // The picture of the page stands in its middle.
+    final left = _spec.airy ? (size.width - (math.min(n, g.columns) - 1) * g.across - g.dot) / 2 : 0.0;
     final r = g.dot / 2;
-    final line = math.max(1.0, g.dot * 0.09);
+    final line = math.max(1.0, g.dot * 0.07);
     final open = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = line
       ..color = c.lineStrong;
     final mineLine = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.5, g.dot * 0.16)
+      ..strokeWidth = math.max(1.5, line * 1.7)
       ..color = c.you;
     final fill = Paint();
-    final n = _spec.marks.length;
     for (var i = 0; i < n; i++) {
-      var at = offset + Offset(r + (i % g.columns) * across, r + (i ~/ g.columns) * step);
+      var at = offset + Offset(left + r + (i % g.columns) * g.across, r + (i ~/ g.columns) * g.down);
       var seen = 1.0;
       if (_spec.gathered < 1) {
         // Each dot sets out from its own place in a loose field below, a little after the one before it.
@@ -351,8 +414,8 @@ class _RenderDots extends RenderBox {
         case _Mark.mineOpen:
           canvas.drawCircle(at, r - mineLine.strokeWidth / 2, mineLine);
         case _Mark.mine:
-          canvas.drawCircle(at, r - mineLine.strokeWidth / 2, mineLine);
-          canvas.drawCircle(at, math.max(0, r - mineLine.strokeWidth * 1.9) * grown, fill..color = c.you);
+          if (grown < 1) canvas.drawCircle(at, r - mineLine.strokeWidth / 2, mineLine);
+          canvas.drawCircle(at, r * grown, fill..color = c.you.withValues(alpha: seen));
       }
     }
   }

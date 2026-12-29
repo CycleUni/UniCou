@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -72,8 +72,7 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
-UButton submitButton(WidgetTester tester) =>
-    tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton)));
+ClassButton submitButton(WidgetTester tester) => tester.widget<ClassButton>(find.byKey(const ValueKey('submit-answer')));
 
 void main() {
   testWidgets('student: confidence is required, nobody answers during the discussion, then one more vote', (tester) async {
