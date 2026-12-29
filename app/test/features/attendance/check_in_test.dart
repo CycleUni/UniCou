@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/platform/location.dart';
 import 'package:unicou_app/core/routing/router.dart';
-import 'package:unicou_app/shared/paper/paper.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -58,21 +58,8 @@ void main() {
     expect(req.headers['Idempotency-Key'], isA<String>());
     expect(bodyOf(req), {'device_id': 'device-1'});
     expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
-    expect(find.text('09:03 準時'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('the class comes in as dots, my own among them; how many, never who', (tester) async {
-    final api = await studentApi({'POST /attendance/a1/check-in': (o) async => json(result('on_time'))});
-    await open(tester, api, liveSheet());
-    ClassDots dots() => tester.widget<ClassDots>(find.byKey(const ValueKey('class-dots')));
-    api.live.last.push('attendance.count', seq: 0, data: {'attendance_id': 'a1', 'present': 11, 'roster': 30});
-    await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byKey(const ValueKey('class-here')), matching: find.textContaining('11')), findsOneWidget);
-    expect((dots().filled, dots().total, dots().me), (11, 30, MyDot.waiting));
-    await tester.tap(find.byKey(const ValueKey('check-in')));
-    await tester.pumpAndSettle();
-    expect(dots().me, MyDot.counted);
+    expect(find.text('準時'), findsOneWidget);
+    expect(find.text('簽到時間 09:03:12'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -91,15 +78,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  group('how long there is', () {
-    String line(WidgetTester tester) => tester.widget<Text>(find.byKey(const ValueKey('countdown'))).data!;
-
+  group('the large countdown', () {
     int shown(WidgetTester tester) {
-      final [m, s] = RegExp(r'\d+').allMatches(line(tester)).map((d) => int.parse(d[0]!)).toList();
+      final [m, s] = tester.widget<Text>(find.byKey(const ValueKey('countdown'))).data!.split(':').map(int.parse).toList();
       return m * 60 + s;
     }
-
-    String side(WidgetTester tester) => tester.widget<Text>(find.byKey(const ValueKey('on-time'))).data!;
 
     /// Opened [openedAgo] minutes ago: on time for [onTime] minutes, then late for [late].
     Future<void> openAt(WidgetTester tester, {required int openedAgo, int onTime = 3, int late = 5}) async {
@@ -116,16 +99,18 @@ void main() {
     testWidgets('runs to the end of on time first, and says so', (tester) async {
       await openAt(tester, openedAgo: 1);
       expect(shown(tester), inInclusiveRange(100, 120));
-      expect(line(tester), endsWith('就算遲到'));
-      expect(side(tester), endsWith('前準時'));
+      expect(find.text('準時簽到剩餘時間'), findsOneWidget);
+      expect(find.text('距離點名結束'), findsNothing);
+      // The bar says where "late" begins.
+      expect(find.byKey(const ValueKey('remaining-parts')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('past on time: runs to the end, and says that it is late', (tester) async {
       await openAt(tester, openedAgo: 4);
       expect(shown(tester), inInclusiveRange(220, 240));
-      expect(line(tester), isNot(contains('遲到')));
-      expect(side(tester), '現在簽到算遲到');
+      expect(find.text('遲到簽到剩餘時間'), findsOneWidget);
+      expect(find.text('準時簽到剩餘時間'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -133,10 +118,10 @@ void main() {
       final now = DateTime.now().millisecondsSinceEpoch;
       final api = await studentApi();
       await open(tester, api, {...liveSheet(), 'opened_at': now - 60000, 'on_time_until': now + 1500, 'closes_at': now + 300000});
-      expect(line(tester), endsWith('就算遲到'));
+      expect(find.text('準時簽到剩餘時間'), findsOneWidget);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1600)));
       await tester.pump(const Duration(seconds: 1));
-      expect(side(tester), '現在簽到算遲到');
+      expect(find.text('遲到簽到剩餘時間'), findsOneWidget);
       expect(shown(tester), greaterThan(280));
       await tester.pumpWidget(const SizedBox());
     });
@@ -144,8 +129,8 @@ void main() {
     testWidgets('nobody is late on this sheet: one countdown to its end, no word of late', (tester) async {
       await openAt(tester, openedAgo: 1, onTime: 8, late: 0);
       expect(shown(tester), inInclusiveRange(400, 420));
-      expect(line(tester), isNot(contains('遲到')));
-      expect(find.byKey(const ValueKey('on-time')), findsNothing);
+      expect(find.text('距離點名結束'), findsOneWidget);
+      expect(find.byKey(const ValueKey('remaining-parts')), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   });
@@ -161,7 +146,7 @@ void main() {
       'accuracy_m': 12.0,
       'device_id': 'device-1',
     });
-    expect(find.text('09:03 遲到'), findsOneWidget);
+    expect(find.text('遲到'), findsOneWidget);
     expect(find.byKey(const ValueKey('gps-pending')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -192,7 +177,7 @@ void main() {
     final api = await studentApi({'POST /attendance/a1/check-in': (o) async => FakeResponse.error(400, 'attendance.errCodeInvalid')});
     await open(tester, api, liveSheet(code: true));
     final button = find.byKey(const ValueKey('check-in'));
-    expect(tester.widget<ClassButton>(button).onPressed, isNull);
+    expect(tester.widget<UButton>(find.descendant(of: button, matching: find.byType(UButton))).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('attend-code')), '123456');
     await tester.pump();
     await tester.tap(button);
@@ -317,7 +302,10 @@ void main() {
     api.connectivity.add([ConnectivityResult.none]);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('offline')), findsOneWidget);
-    expect(tester.widget<ClassButton>(find.byKey(const ValueKey('check-in'))).onPressed, isNotNull);
+    expect(
+      tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('check-in')), matching: find.byType(UButton))).onPressed,
+      isNotNull,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 

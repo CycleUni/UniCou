@@ -7,7 +7,7 @@ import 'package:unicou_app/features/grading/grading_page.dart';
 import 'package:unicou_app/features/live/vote_bars.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_en.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
-import 'package:unicou_app/shared/paper/paper.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -22,7 +22,8 @@ Map<String, Object?> receipt() => {
   'revise_allowed': false,
 };
 
-ClassButton submitButton(WidgetTester tester) => tester.widget<ClassButton>(find.byKey(const ValueKey('submit-answer')));
+UButton submitButton(WidgetTester tester) =>
+    tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton)));
 
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 5; i++) {
@@ -105,8 +106,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
-    expect(tester.widget<ClassResult>(find.byKey(const ValueKey('bar-2'))).mine, isTrue);
-    expect(find.textContaining('其他：騎腳踏車'), findsOneWidget);
+    expect(find.text('你的選擇'), findsOneWidget);
+    expect(find.text('其他：騎腳踏車'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -393,7 +394,7 @@ void main() {
     final api = await signedInApi({
       ...activityRoutes(
         activity: {
-          ...activityJson(status: 'open', anonymous: true, revealed: true),
+          ...activityJson(status: 'open', anonymous: true),
           'items': [otherItem()],
         },
         anonymous: true,
@@ -405,7 +406,7 @@ void main() {
       tester,
       api,
       activities: [
-        liveActivity(anonymous: true, revealed: true, answered: 0, items: [otherItem()]),
+        liveActivity(anonymous: true, answered: 0, items: [otherItem()]),
       ],
     );
     await tester.tap(find.byKey(const ValueKey('live-projector')));

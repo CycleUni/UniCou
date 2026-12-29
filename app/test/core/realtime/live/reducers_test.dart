@@ -115,26 +115,6 @@ void main() {
       expect(identical(reduceActivities(settled, ev('attendance.settled', {'attendance_id': 'a1'})), settled), isTrue);
     });
 
-    test('the bare counts students hear move the figures of that run and that sheet only', () {
-      var s = reduceLive(const LiveState(), ev('activity.opened', {'activity_id': 'q1', 'run_no': 2, 'kind': 'question'}));
-      s = reduceLive(s, ev('stats.count', {'activity_id': 'q1', 'run_no': 2, 'answered_count': 7, 'roster_count': 30}));
-      expect((s.activities['q1']!.answeredCount, s.activities['q1']!.rosterCount), (7, 30));
-      expect(s.activities['q1']!.stats, isNull, reason: 'a count, not a distribution');
-      expect(
-        identical(reduceLive(s, ev('stats.count', {'activity_id': 'q1', 'run_no': 1, 'answered_count': 30})).activities, s.activities),
-        isTrue,
-        reason: 'an earlier run',
-      );
-      // Asked again: everyone is out once more.
-      s = reduceLive(s, ev('activity.reset', {'activity_id': 'q1', 'run_no': 3}));
-      expect(s.activities['q1']!.answeredCount, 0);
-
-      s = reduceLive(s, ev('attendance.opened', {'attendance_id': 'a1', 'ends_at': 9}));
-      s = reduceLive(s, ev('attendance.count', {'attendance_id': 'a1', 'present': 12, 'roster': 30}));
-      expect((s.attendance['a1']!.present, s.attendance['a1']!.roster), (12, 30));
-      expect(reduceLive(s, ev('attendance.count', {'attendance_id': 'a2', 'present': 1, 'roster': 1})).attendance.keys, ['a1']);
-    });
-
     test('a second snapshot bumps the resync revision', () {
       var s = reduceLive(const LiveState(), ev('snapshot'));
       expect(s.synced, isTrue);

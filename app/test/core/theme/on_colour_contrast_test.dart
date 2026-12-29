@@ -18,8 +18,8 @@ double contrast(Color a, Color b) {
   return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
 }
 
-final _themes = {'light': AppTheme.light(), 'dark': AppTheme.dark(), 'class time': AppTheme.classTime(), 'projector': AppTheme.projector()};
-final _palettes = {'light': AppTokens.light, 'dark': AppTokens.dark, 'class time': AppTokens.classTime, 'projector': AppTokens.projector};
+final _themes = {'light': AppTheme.light(), 'dark': AppTheme.dark(), 'projector': AppTheme.projector()};
+final _palettes = {'light': AppTokens.light, 'dark': AppTokens.dark, 'projector': AppTokens.projector};
 
 Future<void> _pump(WidgetTester tester, ThemeData theme, Widget child) => tester.pumpWidget(
   MaterialApp(

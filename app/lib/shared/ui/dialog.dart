@@ -297,7 +297,7 @@ Future<T?> showUSheet<T>({
       anchorPoint: _sideOf(context),
       barrierDismissible: isDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Theme.of(context).brightness == Brightness.dark ? Colors.black.withValues(alpha: 0.6) : c.ink.withValues(alpha: 0.4),
+      barrierColor: c.ink.withValues(alpha: 0.4),
       transitionDuration: _motion(context, 220),
       pageBuilder: (_, _, _) => captured.wrap(
         _Surface(

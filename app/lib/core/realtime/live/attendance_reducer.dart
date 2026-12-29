@@ -102,14 +102,6 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
                 serial: (s.lastChange?.serial ?? 0) + 1,
               ),
       );
-    // What students hear: how many are in, never who.
-    case 'attendance.count' when attId != null:
-      final cur = s.attendance[attId];
-      return cur == null
-          ? s
-          : s.copyWith(
-              attendance: att((m) => m[attId] = cur.copyWith(present: liveIntOrNull(d['present']), roster: liveIntOrNull(d['roster']))),
-            );
     case 'attendance.closed' when attId != null:
       final cur = s.attendance[attId];
       if (cur == null) return s;

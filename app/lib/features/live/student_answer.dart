@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +14,6 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/class_time.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -79,7 +77,6 @@ class StudentLivePage extends ConsumerStatefulWidget {
 
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
-  final _examsKey = GlobalKey();
 
   @override
   void initState() {
@@ -126,7 +123,6 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     current ??= others.containsKey(_last) || kept ? _last : (others.isEmpty ? null : others.keys.first);
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
-    if (ClassFocus.maybeOf(context) != null) return _inClass(live, current);
     return UHeadBody(
       head: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -134,7 +130,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
           LiveBanner(courseId: widget.courseId, state: live),
           if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
           OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-          _exams(openOnly: live.activities[current]?.isOpen ?? false),
+          TodayExams(courseId: widget.courseId, openOnly: live.activities[current]?.isOpen ?? false),
         ],
       ),
       body: Column(
@@ -170,62 +166,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
       ),
     );
   }
-
-  /// One and the same list through a question and after it: a list built anew would be read again, by the whole class at
-  /// once.
-  Widget _exams({required bool openOnly}) => TodayExams(key: _examsKey, courseId: widget.courseId, openOnly: openOnly);
-
-  /// The class's question has the whole screen ([ClassPage]); exams running beside it are on their own tab.
-  Widget _inClass(LiveState live, String? current) {
-    final l10n = AppLocalizations.of(context);
-    final notices = [
-      LiveBanner(courseId: widget.courseId, state: live),
-      if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
-      _exams(openOnly: true),
-      OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(20, 8, 20, 0)),
-    ];
-    if (current != null && !_peer.contains(current) && !(live.activities[current]?.sebLocked ?? false)) {
-      return StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current, notices: notices);
-    }
-    return ClassPage.around(
-      whole: UHeadBody(
-        head: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: notices),
-        body: current == null
-            ? (live.synced
-                  ? EmptyView(
-                      key: const ValueKey('no-open-activity'),
-                      icon: AppIcons.fileQuestionMark,
-                      kind: EmptyKind.ended,
-                      message: l10n.liveNoneOpen,
-                    )
-                  : const ULoading())
-            : _peer.contains(current)
-            ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
-            : SebGate(
-                key: ValueKey('seb-$current'),
-                activityId: current,
-                child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-              ),
-      ),
-    );
-  }
 }
-
-/// The question wall and "I am lost", behind the hand on a class page.
-Future<void> _openClassTools(BuildContext context, String courseId) => showUSheet<void>(
-  context: context,
-  builder: (context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StudentQaBar(courseId: courseId),
-        StudentFeedbackBar(courseId: courseId),
-      ],
-    ),
-  ),
-);
 
 /// The answer being composed for one item.
 class _ItemInput {
@@ -332,12 +273,9 @@ const otherTextMaxChars = 200;
 /// distribution (S-LIVE-09, also from the history). Works from the live state while the activity is
 /// played and from REST afterwards.
 class StudentActivityView extends ConsumerStatefulWidget {
-  const StudentActivityView({super.key, required this.courseId, required this.activityId, this.notices = const []});
+  const StudentActivityView({super.key, required this.courseId, required this.activityId});
   final String courseId;
   final String activityId;
-
-  /// On a class page, under its head: what went wrong or cannot wait.
-  final List<Widget> notices;
 
   @override
   ConsumerState<StudentActivityView> createState() => _StudentActivityViewState();
@@ -361,9 +299,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   MyGroup? _myGroup;
   bool _groupKnown = false;
   bool _editing = false;
-
-  /// On a class page, after sending: the question is shown again.
-  bool _reading = false;
   bool _busy = false;
   Object? _error;
 
@@ -782,7 +717,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     required bool canEdit,
     required bool revealed,
     required ItemStats? itemStats,
-    bool inClass = false,
   }) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
@@ -799,37 +733,16 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
           ),
-        if (inClass)
-          // Out of the panels' edge: the page's own text stands a little further in.
-          ClassTitle(
-            item.prompt,
-            textKey: ValueKey(_k(index, 'answer-prompt')),
-            question: true,
-            // A picture needs the room, and the options are to be seen with it.
-            largest: isSet || (item.mediaFileId != null && !item.isHotspot) ? 22 : 33,
-            side: AppSpacing.xs,
-          )
-        else
-          MathText(item.prompt, textKey: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
+        MathText(item.prompt, textKey: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
         // A hotspot's picture is where the answer goes (below).
         if (item.mediaFileId != null && !item.isHotspot) ...[
-          SizedBox(height: inClass ? 16 : 8),
-          if (inClass)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(ClassMetrics.panel),
-              // White, as the paper most diagrams are drawn on.
-              child: ColoredBox(
-                color: context.appColors.ink,
-                child: MediaImage(fileId: item.mediaFileId!, wide: true, height: (MediaQuery.sizeOf(context).height * 0.2).clamp(120, 220)),
-              ),
-            )
-          else
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: MediaImage(fileId: item.mediaFileId!),
-            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MediaImage(fileId: item.mediaFileId!),
+          ),
         ],
-        SizedBox(height: inClass ? ClassMetrics.underQuestion : 12),
+        const SizedBox(height: 12),
         if (item.isUnsupported)
           const UpdateNeeded()
         else if (item.isNumeric)
@@ -867,18 +780,15 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             onTap: canEdit && !_busy ? (p, _) => _changed(() => input.point = p) : null,
           ),
         ] else if (revealed && item.isChoice && itemStats != null) ...[
-          if (inClass)
-            ..._classResults(item, itemStats, mine)
-          else
-            VoteBars(
-              options: item.options,
-              counts: itemStats.optionCounts,
-              answered: itemStats.answeredCount,
-              showCorrect: true,
-              mine: mineOptions,
-              otherCount: item.allowOther ? (itemStats.otherCount ?? 0) : null,
-              mineOther: mine?.answer.isOther ?? false,
-            ),
+          VoteBars(
+            options: item.options,
+            counts: itemStats.optionCounts,
+            answered: itemStats.answeredCount,
+            showCorrect: true,
+            mine: mineOptions,
+            otherCount: item.allowOther ? (itemStats.otherCount ?? 0) : null,
+            mineOther: mine?.answer.isOther ?? false,
+          ),
           // T-QST-13: the student's own "Other" answer stays visible next to the class results (and in the history).
           if (mine?.answer.other case final other?)
             Padding(
@@ -887,10 +797,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             ),
         ] else if (item.isChoice) ...[
           for (var i = 0; i < item.options.length; i++)
-            (inClass ? _ClassOptionTile.new : _OptionTile.new)(
+            _OptionTile(
               key: ValueKey(_k(index, 'option-$i')),
               caption: optionCaption(item.options[i].label, i),
-              letter: optionLetter(i),
               option: item.options[i],
               multi: item.type == 'multi',
               selected: input.chosen.contains(item.options[i].id),
@@ -911,10 +820,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             ),
           // T-QST-13: "Other" with the student's own words.
           if (item.type == 'single' && item.allowOther) ...[
-            (inClass ? _ClassOptionTile.new : _OptionTile.new)(
+            _OptionTile(
               key: ValueKey(_k(index, 'option-other')),
               caption: l10n.liveOtherOption,
-              letter: '…',
               option: ActivityOption(label: l10n.liveOtherOption),
               multi: false,
               selected: input.other,
@@ -997,8 +905,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             key: ValueKey(_k(index, 'answer-field-error')),
             style: TextStyle(color: theme.colorScheme.error),
           ),
-        // On a class page the one question's verdict stands under the title.
-        if (revealed && mine?.isCorrect != null && !(inClass && !isSet))
+        if (revealed && mine?.isCorrect != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
@@ -1019,9 +926,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     on: ref.watch(liveProvider(widget.courseId).select((s) => s.activities[_aid]?.isOpen ?? false)),
     child: _content(context),
   );
-
-  /// Not the question itself (loading, ended, an exam): on a class page it stands under the page's head.
-  Widget _bare(Widget child) => ClassFocus.maybeOf(context) == null ? child : ClassPage.around(whole: child);
 
   Widget _content(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -1046,47 +950,41 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
     _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
     if (_isExam) {
-      return _bare(
-        ExamAnswerView(
-          key: ValueKey('exam-$_aid'),
-          courseId: widget.courseId,
-          activityId: _aid,
-          paper: rest,
-          mine: _mineRead,
-          onWithheld: _forgetPaper,
-        ),
+      return ExamAnswerView(
+        key: ValueKey('exam-$_aid'),
+        courseId: widget.courseId,
+        activityId: _aid,
+        paper: rest,
+        mine: _mineRead,
+        onWithheld: _forgetPaper,
       );
     }
     final kind = live?.kind ?? rest?.kind;
     if (kind != null && !knownActivityKinds.contains(kind)) {
-      return _bare(const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity()));
+      return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
     }
     if (live == null && rest == null) {
-      return _bare(
-        _restFailed
-            ? EmptyView(
-                key: const ValueKey('activity-ended'),
-                icon: AppIcons.circleCheckBig,
-                kind: EmptyKind.ended,
-                message: l10n.liveEnded,
-                hint: l10n.emptyEndedHint,
-              )
-            : const ULoading(),
-      );
+      return _restFailed
+          ? EmptyView(
+              key: const ValueKey('activity-ended'),
+              icon: AppIcons.circleCheckBig,
+              kind: EmptyKind.ended,
+              message: l10n.liveEnded,
+              hint: l10n.emptyEndedHint,
+            )
+          : const ULoading();
     }
     final locked = live?.needsRest ?? false;
-    if (locked && rest == null && !_restFailed) return _bare(const ULoading());
+    if (locked && rest == null && !_restFailed) return const ULoading();
     if (locked && rest == null) {
-      return _bare(
-        ErrorView(
-          key: const ValueKey('activity-load-failed'),
-          error: StateError('activity'),
-          subject: l10n.tabActivities,
-          onRetry: () {
-            setState(() => _restFailed = false);
-            _fetchRest();
-          },
-        ),
+      return ErrorView(
+        key: const ValueKey('activity-load-failed'),
+        error: StateError('activity'),
+        subject: l10n.tabActivities,
+        onRetry: () {
+          setState(() => _restFailed = false);
+          _fetchRest();
+        },
       );
     }
     final allItems = live != null && !locked
@@ -1097,7 +995,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       for (final i in isSet ? allItems : allItems.take(1))
         if (i.id != null) i,
     ];
-    if (items.isEmpty) return _bare(EmptyView(key: const ValueKey('activity-no-items'), message: l10n.itemAnalysisNoItems));
+    if (items.isEmpty) return EmptyView(key: const ValueKey('activity-no-items'), message: l10n.itemAnalysisNoItems);
     final phase = live?.phase ?? rest!.status;
     final title = live?.title ?? rest!.title;
     final anonymous = live?.anonymous ?? rest!.anonymous;
@@ -1140,40 +1038,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       if (latest == null || m.submittedAt > latest.submittedAt) latest = m;
     }
     final byMate = group && latest != null && !latest.submittedByMe;
-
-    final canRevise = !canEdit && answered && open && !timeUp && !discussing && !held && allowRevise && !revealed && !noGroup;
-    if (ClassFocus.maybeOf(context) != null) {
-      return _classPage((
-        live: live,
-        offsetMs: liveState.offsetMs,
-        items: items,
-        isSet: isSet,
-        title: isSet || !titleRepeatsPrompt(title, items.first.prompt) ? title : null,
-        open: open,
-        timeUp: timeUp,
-        endsAt: endsAt,
-        revealed: revealed,
-        answered: answered,
-        canEdit: canEdit,
-        canRevise: canRevise,
-        anonymous: anonymous,
-        group: group,
-        myGroup: myGroup,
-        noGroup: noGroup,
-        byMate: byMate,
-        discussEnd: discussing ? discussEnd : null,
-        held: held,
-        revote: revote,
-        askConfidence: askConfidence,
-        askReason: askReason,
-        online: online,
-        pending: pending,
-        sending: sending,
-        ready: ready,
-        latest: latest,
-        stats: stats,
-      ));
-    }
 
     // Top-aligned: a one-question page starts where the eye does instead of floating mid-screen.
     return Align(
@@ -1388,7 +1252,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                           }),
                     label: Text(l10n.cancel),
                   ),
-              ] else if (canRevise)
+              ] else if (answered && open && !timeUp && !discussing && !held && allowRevise && !revealed && !noGroup)
                 UButton.secondary(
                   key: const ValueKey('revise-answer'),
                   onPressed: () => setState(() => _editing = true),
@@ -1401,591 +1265,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       ),
     );
   }
-
-  /// The question as the class is on it (ClassPage): answering, sent, over, or the answer out, one thing at a time.
-  Widget _classPage(_Now q) {
-    final l10n = AppLocalizations.of(context);
-    final name = q.isSet ? l10n.actSetCount(q.items.length) : actTypeLabel(l10n, q.items.first.type);
-    final endsAt = q.endsAt;
-    final state = q.revealed
-        ? Text(l10n.liveAnswerOut)
-        : !q.open || q.timeUp
-        ? Text(l10n.attPhaseClosed)
-        : endsAt == null
-        ? null
-        : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt, offsetMs: q.offsetMs, compact: true);
-    final over = !q.open || q.timeUp;
-    final question = q.canEdit || q.held || q.discussEnd != null || q.noGroup || _reading;
-    final (children, foot, links) = q.revealed
-        ? _classRevealed(q)
-        : question
-        ? _classQuestion(q)
-        : _classWaiting(q, over: over);
-    return ClassPage(
-      name: name,
-      state: state,
-      notices: widget.notices,
-      scroll: _scroll,
-      foot: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          StudentPulseCard(courseId: widget.courseId),
-          ErrorBanner(error: _error),
-          ...foot,
-        ],
-      ),
-      links: links,
-      children: children,
-    );
-  }
-
-  List<Widget> _classItems(_Now q) => [
-    for (var i = 0; i < q.items.length; i++)
-      Padding(
-        padding: EdgeInsets.fromLTRB(ClassMetrics.side, i > 0 ? 24 : 0, ClassMetrics.side, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (q.isSet) ?PartHeading.above(q.items, i),
-            _itemView(
-              context,
-              index: i,
-              item: q.items[i],
-              isSet: q.isSet,
-              canEdit: q.canEdit,
-              revealed: q.revealed,
-              itemStats: q.stats?.item(q.items[i].id),
-              inClass: true,
-            ),
-          ],
-        ),
-      ),
-  ];
-
-  (List<Widget>, List<Widget>, ClassLinks?) _classQuestion(_Now q) {
-    final l10n = AppLocalizations.of(context);
-    final soft = ClassLine.style(context);
-    final text = soft.copyWith(fontSize: 15);
-    final roster = q.live?.rosterCount ?? 0;
-    final answered = math.max(q.live?.answeredCount ?? 0, q.answered ? 1 : 0);
-    final first = q.items.first;
-    final picked = !q.isSet && first.type == 'single' && !q.revote && !_editing
-        ? first.options.indexWhere((o) => _input(first.id!).chosen.contains(o.id))
-        : -1;
-    // A tap on an option is as good as kept; what was written says that it is kept, and that it is not sent.
-    final wrote = q.isSet || !first.isChoice || _input(first.id!).other;
-    final submit = q.sending
-        ? l10n.outboxSending
-        : q.pending
-        ? l10n.outboxRetryNow
-        : q.revote
-        ? l10n.learnSubmitSecond
-        : _editing
-        ? l10n.liveSubmitRevision
-        : q.isSet
-        ? l10n.liveSubmitSet
-        : picked >= 0
-        ? l10n.liveSubmitChoice(optionLetter(picked))
-        : first.isChoice && !q.ready && !_input(first.id!).touched(first)
-        ? l10n.livePickFirst
-        : l10n.liveSubmit;
-    return (
-      [
-        if (q.title != null) ClassLine(q.title!, strong: true, top: 12),
-        if (q.revote)
-          Semantics(liveRegion: true, child: ClassLine(l10n.learnRevoteHint, key: const ValueKey('revote-hint'), strong: true, top: 12)),
-        if (_reading && q.latest != null && q.latest!.submittedAt > 0)
-          ClassLine(l10n.liveAnsweredAt(clockTime(q.latest!.submittedAt)), key: const ValueKey('answered-at'), top: 12),
-        ..._classItems(q),
-        if (q.canEdit && (q.askConfidence || q.askReason))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(ClassMetrics.side, 8, ClassMetrics.side, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                if (q.askConfidence) ConfidencePicker(value: _confidence, onChanged: _busy ? null : (v) => _changed(() => _confidence = v)),
-                if (q.askReason)
-                  UTextField(
-                    key: const ValueKey('answer-reason'),
-                    controller: _reason,
-                    enabled: !_busy,
-                    maxLength: reasonMaxChars,
-                    label: l10n.reasonLabel,
-                    helper: l10n.reasonHelper,
-                    helperMaxLines: 3,
-                    onChanged: (_) => _changed(() {}),
-                  ),
-              ],
-            ),
-          ),
-        if (q.anonymous) ClassLine(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), top: 8),
-        if (q.group && q.myGroup != null) ...[
-          ClassLine(l10n.liveMyGroup(q.myGroup!.name), key: const ValueKey('my-group'), top: 8),
-          if (!q.answered) ClassLine(l10n.liveGroupHint, key: const ValueKey('group-hint'), top: 4),
-        ],
-        const SizedBox(height: 16),
-      ],
-      [
-        if (!q.canEdit) ...[
-          if (q.held)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                l10n.decisionStudentHeld,
-                key: const ValueKey('answer-held'),
-                textAlign: TextAlign.center,
-                style: ClassLine.style(context, strong: true),
-              ),
-            )
-          else if (q.discussEnd case final end?)
-            DiscussionNotice(endsAt: end, offsetMs: q.offsetMs, onDone: () => setState(() {}))
-          else if (q.noGroup)
-            Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group'), textAlign: TextAlign.center, style: soft)
-          else ...[
-            ClassButton.outline(key: const ValueKey('hide-question'), label: l10n.liveHideQuestion, onPressed: () => _read(false)),
-          ],
-        ] else ...[
-          // D10: a saved draft is not a sent answer, and says so next to the button.
-          ValueListenableBuilder<DraftStatus>(
-            valueListenable: _drafts.status,
-            builder: (context, st, _) {
-              final at = st.savedAt;
-              if (!st.failed && (at == null || q.pending || !wrote)) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    st.failed ? l10n.liveDraftSaveFailed : l10n.liveDraftSavedAt(_hourMinute(at!)),
-                    key: ValueKey(st.failed ? 'live-draft-failed' : 'live-draft-saved'),
-                    style: st.failed ? text.copyWith(color: context.appColors.danger) : text,
-                  ),
-                ),
-              );
-            },
-          ),
-          if (!q.online)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Semantics(
-                liveRegion: true,
-                container: true,
-                child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), style: text),
-              ),
-            ),
-          if (q.live != null && roster > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 0, ClassMetrics.lineEnd),
-              child: Semantics(
-                label: q.group ? l10n.liveAnsweredGroupsShare(answered, roster) : l10n.liveAnsweredShare(answered, roster),
-                child: ClassDots.line(key: const ValueKey('class-dots'), total: roster, filled: answered, seed: '$_aid/$_runNo'),
-              ),
-            ),
-          Row(
-            spacing: ClassMetrics.panelGap,
-            children: [
-              Expanded(
-                child: ClassButton(
-                  key: const ValueKey('submit-answer'),
-                  height: 60,
-                  // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
-                  label: submit,
-                  busy: q.sending,
-                  // Offline still presses (D1): the answer goes into the outbox and out when the connection returns.
-                  onPressed: q.pending
-                      ? () => unawaited(_outbox.flush())
-                      : q.ready
-                      ? () => q.isSet ? _submitSet(q.items) : _submitOne(first, askConfidence: q.askConfidence, askReason: q.askReason)
-                      : null,
-                ),
-              ),
-              if (_classTools)
-                ClassRoundButton(
-                  key: const ValueKey('answer-more'),
-                  icon: AppIcons.hand,
-                  tooltip: l10n.liveClassTools,
-                  onPressed: () => unawaited(_openClassTools(context, widget.courseId)),
-                ),
-            ],
-          ),
-        ],
-      ],
-      ClassLinks(
-        links: [
-          if (_editing)
-            (
-              key: const ValueKey('cancel-revise'),
-              label: l10n.cancel,
-              onPressed: _busy
-                  ? null
-                  : () => setState(() {
-                      _editing = false;
-                      for (final m in _mine.values) {
-                        _input(m.itemId).fill(m.answer);
-                      }
-                    }),
-            )
-          else if (q.canRevise)
-            _revise(q),
-        ],
-      ),
-    );
-  }
-
-  /// Sent, or too late to send: the class as it comes in, and nothing to do.
-  (List<Widget>, List<Widget>, ClassLinks?) _classWaiting(_Now q, {required bool over}) {
-    final l10n = AppLocalizations.of(context);
-    final (ways, links) = _classWays(q);
-    final roster = q.live?.rosterCount ?? 0;
-    final answered = math.max(q.live?.answeredCount ?? 0, q.answered ? 1 : 0);
-    final chosen = _chosen(q.items.first, isSet: q.isSet, words: true);
-    final said = [
-      if (!q.answered)
-        l10n.liveNoAnswerFromYou
-      else if (q.byMate)
-        l10n.liveAnsweredByGroup
-      else if (chosen != null)
-        l10n.liveYouChose(chosen),
-      if (q.answered && !over && q.items.any((i) => i.isChoice || i.isNumeric)) l10n.liveNoVerdictYet else if (over) l10n.liveWaitForAnswer,
-    ].join(l10n.localeName.startsWith('zh') ? '' : ' ');
-    final title = !over
-        ? l10n.liveReceived
-        : q.open
-        ? l10n.liveTimeIsUp
-        : l10n.liveOver;
-    return (
-      [
-        Semantics(
-          key: ValueKey(
-            over
-                ? q.open
-                      ? 'time-up'
-                      : 'activity-closed'
-                : 'answered',
-          ),
-          liveRegion: true,
-          container: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [ClassTitle(title), if (said.isNotEmpty) ClassLine(said, top: 8)],
-          ),
-        ),
-        if (roster > 0) ...[
-          const ClassGap(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: ClassMetrics.textSide),
-            child: ClassDots.field(
-              key: const ValueKey('class-dots'),
-              total: roster,
-              filled: answered,
-              seed: '$_aid/$_runNo',
-              me: q.noGroup
-                  ? null
-                  : q.answered
-                  ? MyDot.counted
-                  : MyDot.waiting,
-              mySeed: q.group ? q.myGroup?.id ?? '' : _userId,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(ClassMetrics.textSide, 20, ClassMetrics.textSide, 16),
-            child: Text(
-              q.group ? l10n.liveAnsweredGroupsShare(answered, roster) : l10n.liveAnsweredShare(answered, roster),
-              key: const ValueKey('class-answered'),
-              textAlign: TextAlign.center,
-              style: ClassLine.style(context, strong: true).copyWith(fontSize: 16),
-            ),
-          ),
-        ],
-      ],
-      ways,
-      links,
-    );
-  }
-
-  (List<Widget>, List<Widget>, ClassLinks?) _classRevealed(_Now q) {
-    final l10n = AppLocalizations.of(context);
-    final (ways, links) = _classWays(q);
-    final first = q.items.first;
-    final stats = q.stats?.item(first.id);
-    final mine = _mine[first.id];
-    if (q.isSet || !first.isChoice) {
-      return (
-        [
-          Semantics(liveRegion: true, child: ClassTitle(l10n.liveAnswerIsOut)),
-          if (!q.answered) ClassLine(l10n.liveNoAnswerFromYou, top: 8),
-          ..._classItems(q),
-          const SizedBox(height: 16),
-        ],
-        ways,
-        links,
-      );
-    }
-    final right = [
-      for (var i = 0; i < first.options.length; i++)
-        if (first.options[i].isCorrect == true) i,
-    ];
-    final only = right.length == 1 ? splitGloss(optionText(first.options[right.single].label, right.single) ?? '').text : '';
-    final title = right.isEmpty
-        ? l10n.liveClassAnswers
-        : _answerIs(
-            only.isNotEmpty && only.runes.length <= 10 && !mayHaveMath(only) ? only : right.map(optionLetter).join(l10n.listSeparator),
-          );
-    final chosen = _chosen(first, isSet: false, words: false);
-    final same = stats == null || mine == null || mine.answer.options.length != 1
-        ? null
-        : (stats.optionCounts[mine.answer.options.single] ?? 1) - 1;
-    final said = [
-      if (mine?.isCorrect ?? false) l10n.liveYouWereRight,
-      if (!q.answered)
-        l10n.liveNoAnswerFromYou
-      else if (chosen != null)
-        same == null
-            ? l10n.liveYouChose(chosen)
-            : same > 0
-            ? l10n.liveSameChoice(same, chosen)
-            : l10n.liveOnlyYou(chosen),
-    ].join(l10n.localeName.startsWith('zh') ? '' : ' ');
-    return (
-      [
-        Semantics(
-          liveRegion: true,
-          container: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClassTitle(title, side: ClassMetrics.side + AppSpacing.xs),
-              if (said.isNotEmpty)
-                Padding(
-                  key: mine?.isCorrect == null ? null : ValueKey(mine!.isCorrect! ? 'answer-correct' : 'answer-wrong'),
-                  padding: const EdgeInsets.fromLTRB(ClassMetrics.side + AppSpacing.xs, ClassMetrics.lineTop, ClassMetrics.side, 0),
-                  child: Text(said, style: ClassLine.style(context)),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: ClassMetrics.underLine),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: ClassMetrics.side),
-          child: Column(
-            key: const ValueKey('vote-bars'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: stats == null
-                ? [
-                    for (var i = 0; i < first.options.length; i++)
-                      _ClassOptionTile(
-                        caption: optionCaption(first.options[i].label, i),
-                        letter: optionLetter(i),
-                        option: first.options[i],
-                        multi: first.type == 'multi',
-                        selected: mine?.answer.options.contains(first.options[i].id) ?? false,
-                        showCorrect: true,
-                        onTap: null,
-                      ),
-                  ]
-                : _classResults(first, stats, mine),
-          ),
-        ),
-        if (mine case MyAnswer(:final confidence?, :final isCorrect?))
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: ClassMetrics.side),
-            child: CalibrationNote(
-              confidence: confidence,
-              correct: isCorrect,
-              onHistory: () => showMyCalibration(context, ref, widget.courseId),
-            ),
-          ),
-        const SizedBox(height: 16),
-      ],
-      ways,
-      links,
-    );
-  }
-
-  List<Widget> _classResults(ActivityItem item, ItemStats stats, MyAnswer? mine) {
-    final l10n = AppLocalizations.of(context);
-    final others = item.allowOther ? stats.otherCount ?? 0 : null;
-    final counts = [for (final o in item.options) stats.optionCounts[o.id] ?? 0, ?others];
-    final most = counts.fold(0, math.max);
-    return [
-      for (var i = 0; i < counts.length; i++)
-        () {
-          final option = i < item.options.length ? item.options[i] : null;
-          final chosen = option == null ? mine?.answer.isOther ?? false : mine?.answer.options.contains(option.id) ?? false;
-          final correct = option?.isCorrect == true;
-          final n = counts[i];
-          return ClassResult(
-            key: ValueKey('bar-$i'),
-            letter: option == null ? '…' : optionLetter(i),
-            text: option == null ? l10n.liveOtherOption : optionText(option.label, i),
-            spoken: [
-              if (option == null) l10n.liveOtherOption else optionCaption(option.label, i),
-              l10n.liveVotes(n, stats.answeredCount == 0 ? 0 : (n * 100 / stats.answeredCount).round()),
-              if (chosen) l10n.liveYourChoice,
-              if (correct) l10n.liveCorrectAnswer,
-            ].join(', '),
-            count: n,
-            most: most,
-            correct: correct,
-            mine: chosen,
-            yours: l10n.liveYou,
-            countKey: ValueKey('bar-count-$i'),
-            correctKey: ValueKey('correct-$i'),
-          );
-        }(),
-    ];
-  }
-
-  /// Chinese and Latin letters stand a space apart.
-  String _answerIs(String text) {
-    final l10n = AppLocalizations.of(context);
-    final latin = l10n.localeName.startsWith('zh') && text.codeUnitAt(0) < 0x2e80;
-    return l10n.liveAnswerIs(latin ? ' $text' : text);
-  }
-
-  /// What I chose, by letter and, where [words] and short, by its text: "C 交易".
-  String? _chosen(ActivityItem item, {required bool isSet, required bool words}) {
-    final a = _mine[item.id]?.answer;
-    if (isSet || !item.isChoice || a == null) return null;
-    if (a.isOther) {
-      final l10n = AppLocalizations.of(context);
-      final own = a.other?.trim() ?? '';
-      return own.isEmpty || own.runes.length > 24 ? l10n.liveOtherOption : l10n.liveOtherWithText(own);
-    }
-    final at = [
-      for (var i = 0; i < item.options.length; i++)
-        if (a.options.contains(item.options[i].id)) i,
-    ];
-    if (at.isEmpty) return null;
-    if (at.length > 1 || !words) return at.map(optionLetter).join(AppLocalizations.of(context).listSeparator);
-    final text = splitGloss(optionText(item.options[at.single].label, at.single) ?? '').text;
-    return text.isEmpty || text.runes.length > 12 || mayHaveMath(text) ? optionLetter(at.single) : '${optionLetter(at.single)} $text';
-  }
-
-  bool get _classTools => ref.watch(liveProvider(widget.courseId).select((s) => s.qa.open || s.qa.questions.isNotEmpty || s.feedback.open));
-
-  ({Key key, String label, VoidCallback? onPressed}) _revise(_Now q) => (
-    key: const ValueKey('revise-answer'),
-    label: AppLocalizations.of(context).liveRevise,
-    onPressed: () => setState(() {
-      _editing = true;
-      _reading = false;
-    }),
-  );
-
-  void _read(bool on) {
-    setState(() => _reading = on);
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-  }
-
-  /// Where to go from a page with nothing left to do: practise what was wrong, else ask.
-  (List<Widget>, ClassLinks) _classWays(_Now q) {
-    final l10n = AppLocalizations.of(context);
-    final (:wall, :feedback) = ref.watch(
-      liveProvider(widget.courseId).select((s) => (wall: s.qa.open || s.qa.questions.isNotEmpty, feedback: s.feedback.open)),
-    );
-    final history = ref.watch(courseProvider(widget.courseId)).value?.studentHistoryEnabled ?? false;
-    final wrong = q.revealed && history && !q.anonymous && _mine.values.any((m) => m.isCorrect == false);
-    final ask = (
-      key: const ValueKey('ask-teacher'),
-      label: wall ? l10n.liveAskTeacher : l10n.feedbackTitle,
-      // With both open, the sheet has them side by side.
-      onPressed: () =>
-          unawaited(feedback ? _openClassTools(context, widget.courseId) : context.push('/courses/${widget.courseId}/live/qa')),
-    );
-    final read = (key: const ValueKey('show-question'), label: l10n.liveShowQuestion, onPressed: () => setState(() => _reading = true));
-    final offered = wall || feedback;
-    return (
-      [
-        if (wrong)
-          ClassButton(
-            key: const ValueKey('review-wrong'),
-            height: ClassMetrics.buttonLow,
-            label: l10n.liveReviewWrong,
-            onPressed: () => context.push(Routes.study),
-          )
-        else if (offered)
-          ClassButton.outline(key: ask.key, label: ask.label, onPressed: ask.onPressed)
-        else if (!q.revealed)
-          ClassButton.outline(key: read.key, label: read.label, onPressed: read.onPressed),
-      ],
-      ClassLinks(links: [if (q.canRevise) _revise(q), if (!q.revealed && offered) read, if (wrong && offered) ask]),
-    );
-  }
-}
-
-/// A question as it stands, for [_StudentActivityViewState._classPage].
-typedef _Now = ({
-  LiveActivity? live,
-  int offsetMs,
-  List<ActivityItem> items,
-  bool isSet,
-  String? title,
-  bool open,
-  bool timeUp,
-  int? endsAt,
-  bool revealed,
-  bool answered,
-  bool canEdit,
-  bool canRevise,
-  bool anonymous,
-  bool group,
-  MyGroup? myGroup,
-  bool noGroup,
-  bool byMate,
-  int? discussEnd,
-  bool held,
-  bool revote,
-  bool askConfidence,
-  bool askReason,
-  bool online,
-  bool pending,
-  bool sending,
-  bool ready,
-  MyAnswer? latest,
-  ActivityStats? stats,
-});
-
-/// [ClassOption] with what an [_OptionTile] is given.
-class _ClassOptionTile extends StatelessWidget {
-  const _ClassOptionTile({
-    super.key,
-    required this.caption,
-    required this.letter,
-    required this.option,
-    required this.multi,
-    required this.selected,
-    required this.showCorrect,
-    required this.onTap,
-  });
-
-  final String caption;
-  final String letter;
-  final ActivityOption option;
-  final bool multi;
-  final bool selected;
-  final bool showCorrect;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => ClassOption(
-    letter: letter,
-    text: option.label.trim() == letter ? null : option.label,
-    spoken: showCorrect && option.isCorrect == true ? '$caption, ${AppLocalizations.of(context).liveCorrectAnswer}' : caption,
-    selected: selected,
-    multi: multi,
-    picture: option.mediaFileId == null ? null : MediaImage(fileId: option.mediaFileId!, height: 52),
-    onTap: onTap,
-  );
 }
 
 class _OptionTile extends StatelessWidget {
   const _OptionTile({
     super.key,
     required this.caption,
-    String? letter,
     required this.option,
     required this.multi,
     required this.selected,
@@ -2058,66 +1343,37 @@ class _OptionTile extends StatelessWidget {
 }
 
 /// Compact page for one activity from the student's list (`/courses/{cid}/activities/{aid}`).
-class StudentActivityPage extends ConsumerStatefulWidget {
+class StudentActivityPage extends StatelessWidget {
   const StudentActivityPage({super.key, required this.courseId, required this.activityId});
   final String courseId;
   final String activityId;
 
   @override
-  ConsumerState<StudentActivityPage> createState() => _StudentActivityPageState();
-}
-
-class _StudentActivityPageState extends ConsumerState<StudentActivityPage> {
-  /// Asked right now, it is the class's question, whichever way the student came to it, and stays so on this page.
-  bool _asked = false;
-  final _view = GlobalKey();
-
-  @override
-  Widget build(BuildContext context) {
-    final StudentActivityPage(:courseId, :activityId) = widget;
-    _asked =
-        _asked ||
-        ref.watch(
-          liveProvider(courseId).select((s) {
-            final a = s.activities[activityId];
-            return a != null && !a.isExam && a.kind != 'peer' && !a.sebLocked;
-          }),
-        );
-    void leave() => context.canPop() ? context.pop() : context.go(Routes.courseTab(courseId, 'activities'));
-    // An exam shows its own notice inside its paper.
-    final notices = Consumer(
-      builder: (context, ref, _) => ref.watch(outboxProvider.select((m) => m[activityId]?.send.kind == SendKind.exam))
-          ? const SizedBox.shrink()
-          : OutboxNotices(targetId: activityId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-    );
+  Widget build(BuildContext context) => ExamHeadPage(
+    name: AppLocalizations.of(context).tabActivities,
     // An exam that asks for Safe Exam Browser shows the "open in SEB" screen instead until the request comes from SEB.
-    final content = SebGate(
+    body: SebGate(
       activityId: activityId,
       child: Column(
         children: [
-          if (!_asked) notices,
+          // An exam shows its own notice inside its paper.
+          Consumer(
+            builder: (context, ref, _) => ref.watch(outboxProvider.select((m) => m[activityId]?.send.kind == SendKind.exam))
+                ? const SizedBox.shrink()
+                : OutboxNotices(targetId: activityId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+          ),
           Expanded(
             child: ExamEntryGate(
               courseId: courseId,
               activityId: activityId,
-              onLeave: leave,
-              child: StudentActivityView(key: _view, courseId: courseId, activityId: activityId, notices: [notices]),
+              onLeave: () => context.canPop() ? context.pop() : context.go(Routes.courseTab(courseId, 'activities')),
+              child: StudentActivityView(courseId: courseId, activityId: activityId),
             ),
           ),
         ],
       ),
-    );
-    final name = AppLocalizations.of(context).tabActivities;
-    return ClassTime(
-      on: _asked,
-      child: _asked
-          ? UPage(
-              documentTitle: name,
-              body: ClassFocus(name: name, onBack: leave, child: content),
-            )
-          : ExamHeadPage(name: name, body: content),
-    );
-  }
+    ),
+  );
 }
 
 /// "Attendance is open" prompt on the student's Live page: a sheet hidden from Home is otherwise easy to miss.
@@ -2128,15 +1384,6 @@ class _CheckInPrompt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (ClassFocus.maybeOf(context) != null) {
-      return ClassNotice(
-        key: const ValueKey('check-in-prompt'),
-        buttonKey: const ValueKey('go-check-in'),
-        text: l10n.liveCheckInPrompt,
-        action: l10n.liveGoCheckIn,
-        onPressed: () => context.go('/courses/$courseId/attendance'),
-      );
-    }
     final c = context.appColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

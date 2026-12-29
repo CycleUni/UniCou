@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -11,7 +12,6 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/projector_scale.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/math/math_text.dart';
-import '../../shared/paper/paper.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projector_chrome.dart';
@@ -448,10 +448,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final revealedNow = liveAct?.revealed ?? a?.revealed ?? false;
     final betweenVotes = phase == 'open' && discussEnd != null && !revealedNow;
     final peerQuestion = a != null && !a.isMultiItem && !a.isExam && !a.isGroup && (item?.isChoice ?? false);
-    // While a choice question takes answers the wall says how many are in, never what they chose (nobody follows the crowd);
-    // the votes come with the reveal or the close. SDD §22.57.2: a neutral screen while the teacher reads the decision card.
+    // SDD §22.57.2: with the decision card on, a question with a key shows no bars while it takes answers (nobody
+    // follows the crowd), and a neutral screen while the teacher reads the card.
+    final carded = ref.watch(appConfigProvider).decisionCardEnabled && peerQuestion && (item?.hasKey ?? false);
     final confirming = phase == 'open' && (liveAct?.held ?? false) && !revealedNow;
-    final gathering = phase == 'open' && !revealedNow && !examOpen && !windowsPending && (item?.isChoice ?? false);
+    final hideBars = carded && phase == 'open' && !revealedNow;
     // A quick question's title is its prompt: say it once.
     final title = a?.title.trim() ?? '';
     final held = widget.holdUntilOpen && a != null && const {'draft', 'ready', 'scheduled'}.contains(phase);
@@ -546,14 +547,12 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                     const SizedBox(height: 12),
                                     ProjectorMedia(fileId: item.mediaFileId!, maxHeight: height * 0.3, maxWidth: box.maxWidth),
                                   ],
-                                  if (!gathering || betweenVotes || confirming) ...[
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      answeredText,
-                                      key: const ValueKey('projector-answered'),
-                                      style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                                    ),
-                                  ],
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    answeredText,
+                                    key: const ValueKey('projector-answered'),
+                                    style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                                  ),
                                   if (multi)
                                     Text(
                                       l10n.liveItemAnswered(itemStats?.answeredCount ?? 0),
@@ -574,14 +573,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                             discussing: live.serverNow() < discussEnd,
                                             onDone: () => setState(() {}),
                                           )
-                                        : gathering
-                                        ? _ClassAnswering(
+                                        : hideBars
+                                        ? ProjectorStage(
                                             key: const ValueKey('projector-answering'),
-                                            item: item,
-                                            answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
-                                            roster: stats?.rosterCount ?? liveAct?.rosterCount ?? 0,
-                                            seed: '${widget.activityId}/${liveAct?.runNo ?? a?.runNo ?? 1}',
-                                            controller: _wallScroll,
+                                            title: l10n.decisionProjectorAnswering,
+                                            big: answeredText,
                                           )
                                         : _results(
                                             context,
@@ -610,90 +606,6 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 }
 
-/// A choice question while the class answers: the options as they stand, and below them everyone as a dot, lighting up as
-/// their answers come in, with the figure beside them. On the reveal the same dots gather into their options ([_BarsGrid]).
-class _ClassAnswering extends StatelessWidget {
-  const _ClassAnswering({super.key, required this.item, required this.answered, required this.roster, required this.seed, this.controller});
-
-  final ActivityItem item;
-  final int answered;
-  final int roster;
-  final String seed;
-  final ScrollController? controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final c = context.appColors;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final wide = box.maxWidth >= 720;
-        final figure = Semantics(
-          label: l10n.liveAnsweredOf(answered, roster),
-          excludeSemantics: true,
-          child: Text.rich(
-            key: const ValueKey('projector-answered'),
-            TextSpan(
-              text: '$answered',
-              style: theme.textTheme.displayLarge?.numerals.copyWith(height: 1),
-              children: [
-                if (roster > 0)
-                  TextSpan(
-                    text: ' / $roster',
-                    style: theme.textTheme.titleLarge?.copyWith(color: c.muted, fontWeight: FontWeight.w400),
-                  ),
-              ],
-            ),
-          ),
-        );
-        final dots = ClassDots(
-          key: const ValueKey('class-dots'),
-          total: roster,
-          filled: answered,
-          seed: seed,
-          maxDot: 44,
-          maxHeight: box.maxHeight * (wide ? 0.36 : 0.28),
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: _BarsGrid(
-                key: ValueKey('projector-options-${item.id}'),
-                options: [
-                  ...item.options,
-                  if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
-                ],
-                counts: const {},
-                answered: 0,
-                showCorrect: false,
-                showVotes: false,
-                controller: controller,
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(child: dots),
-                  const SizedBox(width: 48),
-                  figure,
-                ],
-              )
-            else ...[
-              figure,
-              const SizedBox(height: 16),
-              dots,
-            ],
-          ],
-        );
-      },
-    );
-  }
-}
-
 /// The bars of a choice question in the room left for them. Few options: one column, scaled down together when the
 /// room is short. Many: split into two or three equal columns ([projectorColumns]) so the rows stay at a readable
 /// size instead of shrinking away. Only when even three columns would shrink below the floor does the area scroll,
@@ -705,7 +617,6 @@ class _BarsGrid extends StatelessWidget {
     required this.counts,
     required this.answered,
     required this.showCorrect,
-    this.showVotes = true,
     this.controller,
   });
 
@@ -713,9 +624,6 @@ class _BarsGrid extends StatelessWidget {
   final Map<String, int> counts;
   final int answered;
   final bool showCorrect;
-
-  /// False while the class still answers: the options alone.
-  final bool showVotes;
 
   /// Pages the area with the projector keys when it has to scroll.
   final ScrollController? controller;
@@ -742,7 +650,7 @@ class _BarsGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final rowHeight = _ProjectorBars.rowHeight(context, options, showCorrect: showCorrect, showVotes: showVotes);
+        final rowHeight = _ProjectorBars.rowHeight(context, options, showCorrect: showCorrect);
         final cols = projectorColumns(
           count: options.length,
           availableHeight: box.maxHeight,
@@ -764,8 +672,6 @@ class _BarsGrid extends StatelessWidget {
                   counts: counts,
                   answered: answered,
                   showCorrect: showCorrect,
-                  showVotes: showVotes,
-                  most: options.map((o) => counts[o.id] ?? 0).fold(0, math.max),
                 ),
               ),
             ],
@@ -789,7 +695,7 @@ class _BarsGrid extends StatelessWidget {
 }
 
 /// The vote chart for the room: per option a framed letter (the option text beside it only when it says more
-/// than the letter, so quick questions read "A", not "A A"), a dot a vote and "n votes · p%". After the reveal
+/// than the letter, so quick questions read "A", not "A A"), a thick bar and "n votes · p%". After the reveal
 /// the correct options turn green with a check and the others dim; correct is never shown by color alone.
 class _ProjectorBars extends StatelessWidget {
   const _ProjectorBars({
@@ -798,8 +704,6 @@ class _ProjectorBars extends StatelessWidget {
     required this.counts,
     required this.answered,
     required this.showCorrect,
-    required this.showVotes,
-    required this.most,
     this.startIndex = 0,
   });
 
@@ -807,10 +711,6 @@ class _ProjectorBars extends StatelessWidget {
   final Map<String, int> counts;
   final int answered;
   final bool showCorrect;
-  final bool showVotes;
-
-  /// The largest count of all the options: the dots are the same size in every row.
-  final int most;
 
   /// The position of the first of [options] among all the options (the letters and keys of a later column go on).
   final int startIndex;
@@ -828,7 +728,7 @@ class _ProjectorBars extends StatelessWidget {
 
   /// About how tall one row is at the current text scale (above the bar a one-line label or a picture when
   /// any option has one, and the correct-answer mark). Only used to choose the number of columns; layout does the rest.
-  static double rowHeight(BuildContext context, List<ActivityOption> options, {required bool showCorrect, required bool showVotes}) {
+  static double rowHeight(BuildContext context, List<ActivityOption> options, {required bool showCorrect}) {
     final theme = Theme.of(context);
     final style = theme.textTheme.titleLarge;
     final line = (style?.fontSize ?? 18) * MediaQuery.textScalerOf(context).scale(1) * (style?.height ?? 1.35);
@@ -841,7 +741,7 @@ class _ProjectorBars extends StatelessWidget {
       final own = (o.mediaFileId != null ? 96.0 : (hasLabel ? line : 0.0)) + (correct ? math.max(28, line) + 4 : 0);
       labelRow = math.max(labelRow, own);
     }
-    return math.max(_letterBox, showVotes ? (labelRow > 0 ? labelRow + 8 : 0) + _barHeight : labelRow) + _rowGap;
+    return math.max(_letterBox, (labelRow > 0 ? labelRow + 8 : 0) + _barHeight) + _rowGap;
   }
 
   @override
@@ -855,7 +755,7 @@ class _ProjectorBars extends StatelessWidget {
       columnWidths: {
         0: const FixedColumnWidth(letterColumn),
         1: const FlexColumnWidth(),
-        if (showVotes && !_phone(context)) 2: const IntrinsicColumnWidth(),
+        if (!_phone(context)) 2: const IntrinsicColumnWidth(),
       },
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       children: [for (var i = 0; i < options.length; i++) _row(context, i, startIndex + i, l10n, theme, c)],
@@ -866,13 +766,15 @@ class _ProjectorBars extends StatelessWidget {
   TableRow _row(BuildContext context, int i, int at, AppLocalizations l10n, ThemeData theme, AppColors c) {
     final o = options[i];
     final n = counts[o.id] ?? 0;
-    final pct = answered == 0 ? 0 : (n / answered * 100).clamp(0, 100).round();
+    final share = answered == 0 ? 0.0 : (n / answered).clamp(0.0, 1.0);
+    final pct = (share * 100).round();
     final correct = showCorrect && o.isCorrect == true;
     final dimmed = showCorrect && !correct;
     final isOther = o.id == VoteBars.otherId;
     final letter = isOther ? '…' : optionLetter(at);
     final label = isOther ? o.label : (optionText(o.label, at) ?? '');
     final hasLabel = label.isNotEmpty;
+    final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
     final phone = _phone(context);
     final count = Text(
       l10n.liveVotes(n, pct),
@@ -950,29 +852,32 @@ class _ProjectorBars extends StatelessWidget {
                     ],
                   ],
                 ),
-                if (showVotes) const SizedBox(height: 8),
+                const SizedBox(height: 8),
               ],
-              if (showVotes)
-                SizedBox(
-                  key: ValueKey('bar-track-$at'),
+              ClipRRect(
+                key: ValueKey('bar-track-$at'),
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
                   height: _barHeight,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: VoteDots(
-                      key: ValueKey('bar-dots-$at'),
-                      count: n,
-                      most: most,
-                      color: dimmed ? c.lineStrong : c.ink,
-                      maxDot: 28,
-                      maxHeight: _barHeight,
-                    ),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: ColoredBox(color: c.rule.withValues(alpha: 0.6))),
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: share,
+                          child: ColoredBox(color: tone),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              if (showVotes && phone) ...[const SizedBox(height: 4), count],
+              ),
+              if (phone) ...[const SizedBox(height: 4), count],
             ],
           ),
         ),
-        if (showVotes && !phone) Padding(padding: gap.add(const EdgeInsetsDirectional.only(start: 20)), child: count),
+        if (!phone) Padding(padding: gap.add(const EdgeInsetsDirectional.only(start: 20)), child: count),
       ],
     );
   }
@@ -1048,9 +953,10 @@ class _AnswerWall extends StatelessWidget {
 
 /// A neutral screen where the bars would be: a few words, large, readable from the back of the room.
 class ProjectorStage extends StatelessWidget {
-  const ProjectorStage({super.key, required this.title});
+  const ProjectorStage({super.key, required this.title, this.big});
 
   final String title;
+  final String? big;
 
   @override
   Widget build(BuildContext context) {
@@ -1060,7 +966,10 @@ class ProjectorStage extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [Text(title, style: theme.textTheme.displayMedium)],
+          children: [
+            Text(title, style: theme.textTheme.displayMedium),
+            if (big != null) ...[const SizedBox(height: 16), Text(big!, style: theme.textTheme.headlineLarge?.numerals)],
+          ],
         ),
       ),
     );

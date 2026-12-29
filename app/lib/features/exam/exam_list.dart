@@ -10,7 +10,6 @@ import '../../core/theme/app_icons.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
-import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -134,8 +133,6 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
         a.id: _ExamEntry(id: a.id, title: a.title, open: true, endsAt: a.studentEndsAt, handedIn: examHandedIn(a)),
     };
     if (widget.openOnly) entries.removeWhere((_, e) => !e.open);
-    // The class's question has the page to itself. This stays below it unseen, so that nothing is read again afterwards.
-    if (ClassFocus.maybeOf(context) != null) return const SizedBox.shrink();
     if (entries.isEmpty) return const SizedBox.shrink();
     final list = entries.values.toList()..sort((a, b) => (a.open == b.open) ? 0 : (a.open ? -1 : 1));
     return Padding(

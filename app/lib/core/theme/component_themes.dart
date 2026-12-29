@@ -196,8 +196,7 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     // every palette while ink on the wash stays above 6.5:1 (on_colour_contrast_test).
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: p.accent,
-      // White on blue needs less of it.
-      selectionColor: p.accent.withValues(alpha: identical(p, AppTokens.classTime) ? 0.26 : 0.32),
+      selectionColor: p.accent.withValues(alpha: 0.32),
       selectionHandleColor: p.accent,
     ),
     extensions: [

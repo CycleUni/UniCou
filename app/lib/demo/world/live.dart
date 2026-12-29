@@ -312,12 +312,6 @@ class LiveDesk {
     return c;
   }
 
-  /// What the server tells students of a sheet: how many are in, never who.
-  Map<String, int> _presence(_Sheet s) {
-    final c = _sheetCounts(s);
-    return {'present': c['on_time']! + c['late']! + c['leave']!, 'roster': c['roster']!};
-  }
-
   DemoJson _sheetSummary(_Sheet s) {
     final mine = s.records[_meId];
     return {
@@ -329,8 +323,9 @@ class LiveDesk {
       'on_time_until': s.data['on_time_until'],
       'closes_at': s.data['closes_at'],
       'code_required': s.data['code_required'],
-      if (!w.student) 'counts': _sheetCounts(s) else ..._presence(s),
-      if (w.student && mine != null && mine['status'] != 'absent')
+      if (!w.student)
+        'counts': _sheetCounts(s)
+      else if (mine != null && mine['status'] != 'absent')
         'mine': {'status': mine['status'], 'checked_in_at': mine['checked_in_at'], 'gps_flag': mine['gps_flag'] ?? 'none'},
     };
   }
@@ -472,10 +467,7 @@ class LiveDesk {
           ..['source'] = 'student'
           ..['gps'] = gps
           ..['gps_flag'] = gpsFlag;
-        if (w.student) {
-          w.push(cid, 'attendance.count', {'attendance_id': id, ..._presence(sheet)});
-          continue;
-        }
+        if (w.student) continue;
         w.push(cid, 'attendance.updated', {
           'attendance_id': id,
           'counts': _sheetCounts(sheet),
@@ -1708,7 +1700,6 @@ class LiveDesk {
       'opened_at': a['opened_at'],
       'ends_at': a['ends_at'],
       'answered_count': respondents,
-      if (w.student && a['kind'] != 'exam') 'roster_count': _rosterOf(a),
       'items': [
         for (final it in _asMaps(a['items'])) _serializeItem(it, a, staff: false, showKey: showKey, studentId: w.student ? uid : null),
       ],
@@ -1770,12 +1761,6 @@ class LiveDesk {
       ];
     }
     return base;
-  }
-
-  /// How many could answer: the students, or their groups.
-  int _rosterOf(DemoJson a) {
-    final cid = a['course_id'] as String;
-    return a['answer_mode'] == 'group' ? _groupsOf(cid).length : w.studentsOf(cid).length;
   }
 
   int _distinctRespondents(DemoJson a, _ActivityRun? run) {
@@ -1942,7 +1927,7 @@ class LiveDesk {
           });
         }
       }
-      _pushStats(a, run);
+      if (!w.student) _pushStats(a, run);
     });
   }
 
@@ -2056,7 +2041,7 @@ class LiveDesk {
           ..remove('reason')
           ..addAll(_besides(a, r['is_correct'] as bool?));
       }
-      _pushStats(a, run);
+      if (!w.student) _pushStats(a, run);
     });
   }
 
@@ -3573,14 +3558,6 @@ class LiveDesk {
     final cid = a['course_id'] as String;
     if (w.student) {
       if (_showKeyForStudent(a)) w.push(cid, 'stats.update', _computeStats(a, run.answers, students: true, diagnose: diagnose));
-      if (a['kind'] != 'exam' && a['kind'] != 'peer') {
-        w.push(cid, 'stats.count', {
-          'activity_id': a['id'],
-          'run_no': run.runNo,
-          'answered_count': _distinctRespondents(a, run),
-          'roster_count': _rosterOf(a),
-        });
-      }
       return;
     }
     w.push(cid, 'stats.update', _computeStats(a, run.answers, diagnose: diagnose));
