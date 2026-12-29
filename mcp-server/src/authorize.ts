@@ -105,12 +105,15 @@ export async function flow(
 /** In front of the `state`: how the shared address knows the answer is for us (api/src/lib/signInCallback.ts). Not part of the library's. */
 const STATE_PREFIX = 'mcp.';
 
+/** The mark a sign-out from the App or the console leaves in the browser, on the same origin (api/src/lib/signedOut.ts). */
+const SIGNED_OUT = /(?:^|;\s*)uc_signed_out=\d/;
+
 /** Off to CycleUni. */
 async function toCycleUni(
   env: Env,
   helpers: OAuthHelpers,
   authRequest: AuthRequest,
-  next: { step: 'identify' } | { step: 'confirm'; userId: string; kinds: McpKind[]; passkey: boolean },
+  next: { step: 'identify'; fresh: boolean } | { step: 'confirm'; userId: string; kinds: McpKind[]; passkey: boolean },
   headers = new Headers(),
 ): Promise<Response> {
   const { verifier, challenge } = await pkce();
@@ -126,6 +129,10 @@ async function toCycleUni(
   if (next.step === 'confirm') {
     to.searchParams.set('prompt', 'login');
     if (next.passkey) to.searchParams.set('require', 'passkey');
+  } else if (next.fresh) {
+    // Signed out of UniCou in this browser: whoever is still signed in at CycleUni must not answer (SIGNED_OUT).
+    to.searchParams.set('prompt', 'login');
+    to.searchParams.set('fresh', '1');
   }
   return redirect(to.href, upstream.headers);
 }
@@ -148,7 +155,8 @@ export async function startSignIn(request: Request, env: Env, helpers: OAuthHelp
   if (!authRequest.codeChallenge || authRequest.codeChallengeMethod !== 'S256') {
     return redirect(authorizationErrorRedirect(authRequest, 'invalid_request', 'PKCE with S256 is required'));
   }
-  return toCycleUni(env, helpers, authRequest, { step: 'identify' });
+  const fresh = SIGNED_OUT.test(request.headers.get('Cookie') ?? '');
+  return toCycleUni(env, helpers, authRequest, { step: 'identify', fresh });
 }
 
 /** GET /mcp/callback: back from CycleUni (by way of the shared address), to the consent page or, when that is behind us, to the AI app. */

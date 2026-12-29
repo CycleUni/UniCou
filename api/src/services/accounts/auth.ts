@@ -690,14 +690,22 @@ export async function logoutAll(env: Env, userId: string, homeLiveUntil: number 
 }
 
 // ── through UniAuth (AUTH_BACKEND=uniauth, see uniauth.ts) ──
-/** Redeem a one-time code from CycleUni's page: the account here (created or refreshed, its school applied). */
-export async function redeemUniauthCode(env: Env, input: { code: string; codeVerifier: string; redirectUri: string }) {
+/**
+ * Redeem a one-time code from CycleUni's page: the account here (created or refreshed, its school applied).
+ * [signedOutAt]: when this browser signed out of UniCou (lib/signedOut.ts). A sign-in at CycleUni from before that is the last
+ * person's, so it opens nothing.
+ */
+export async function redeemUniauthCode(
+  env: Env,
+  input: { code: string; codeVerifier: string; redirectUri: string; signedOutAt?: number | undefined },
+) {
   const res = unwrapAuth(
     await callAuth(
       () => env.UNICOU_AUTH.exchangeCode({ code: input.code, codeVerifier: input.codeVerifier, redirectUri: input.redirectUri }),
       { name: 'exchangeCode' },
     ),
   );
+  if (input.signedOutAt !== undefined && (res.ctx?.authTime ?? 0) <= input.signedOutAt) throw new AppError('auth.errSignInCodeInvalid');
   return { res, ...(await mirrorSignIn(env, res)) };
 }
 
@@ -826,7 +834,14 @@ export async function passkeySignIn(
  */
 export async function uniauthCodeSignIn(
   env: Env,
-  input: { code: string; codeVerifier: string; redirectUri: string; client: ClientKind; deviceLabel?: string | undefined },
+  input: {
+    code: string;
+    codeVerifier: string;
+    redirectUri: string;
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+    signedOutAt?: number | undefined;
+  },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
   const { res, user, created } = await redeemUniauthCode(env, input);

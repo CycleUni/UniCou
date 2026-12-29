@@ -31,6 +31,17 @@ describe('signing in at CycleUni', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({ code: 'one-time', redirect_uri: 'https://unicou.app/auth/callback' });
   });
 
+  it('asks for a new sign-in whoever is signed in there, after a sign-out in this browser', async () => {
+    expect((await leave()).get('fresh')).toBeNull();
+    assign.mockClear();
+    document.cookie = `uc_signed_out=${Date.now()}; path=/`;
+    try {
+      expect(Object.fromEntries(await leave())).toMatchObject({ prompt: 'login', fresh: '1' });
+    } finally {
+      document.cookie = 'uc_signed_out=; path=/; max-age=0';
+    }
+  });
+
   it('exchanges nothing for a state this tab did not send', async () => {
     await leave();
     expect(await finishAccountCenterSignIn(new URLSearchParams({ code: 'one-time', state: 'admin.other' }))).toBeNull();

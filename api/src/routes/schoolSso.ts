@@ -16,6 +16,8 @@ import { cached } from '../lib/cache';
 import { AppError } from '../lib/errors';
 import { getOriginConfig, selfOrigin } from '../lib/origins';
 import { setWebSession } from '../lib/session';
+import { signedOutAt } from '../lib/signedOut';
+import { now } from '../lib/time';
 import { ipRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { params } from '../schemas/common';
@@ -36,6 +38,8 @@ function origin(c: Context<AppEnv>): string {
   if (o === null) throw new AppError('common.errForbiddenOrigin');
   return o;
 }
+
+const signedOutHere = (c: Context<AppEnv>): number | undefined => signedOutAt(c.req.header('Cookie'), now());
 
 function noStore(c: Context<AppEnv>): void {
   c.header('Cache-Control', 'no-store');
@@ -66,7 +70,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
     const binding = getCookie(c, COOKIE_BINDING);
     deleteCookie(c, COOKIE_BINDING, { secure: true, path: '/' });
     try {
-      const res = await finishSchoolSignIn(c.env, origin(c), { ...q, binding }, requestMeta(c));
+      const res = await finishSchoolSignIn(c.env, origin(c), { ...q, binding, signedOutAt: signedOutHere(c) }, requestMeta(c));
       if (res.client === 'native') return c.redirect(`${res.redirect}?code=${encodeURIComponent(res.code)}`, 302);
       const s = res.signIn.session;
       setWebSession(c, {
@@ -125,6 +129,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
         returnTo: q.return_to,
         codeChallenge: q.code_challenge,
         port: q.port,
+        fresh: signedOutHere(c) !== undefined,
       });
       if (binding !== null) {
         setCookie(c, COOKIE_BINDING, binding, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: BINDING_MAX_AGE });

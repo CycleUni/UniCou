@@ -9,6 +9,7 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/providers.dart';
 import '../../core/platform/capabilities.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -125,7 +126,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   /// Show who is signed in at CycleUni, to continue with one click. Whatever comes of it, the buttons stay usable.
   Future<void> _promptAccountCenter() async {
     final center = ref.read(appConfigProvider).accountCenterUrl;
-    if (center.isEmpty) return;
+    // Signed out here: the account it would offer is the last person's.
+    if (center.isEmpty || ref.read(signedOutHereProvider)() || ref.read(sessionNoticeProvider) == SessionNotice.signOutOwed) return;
     final prompt = _prompt = ref.read(accountCenterPromptProvider)(center);
     final chosen = await prompt?.result;
     if (chosen == null || !mounted || _busy || _prompt != prompt) return;
@@ -167,7 +169,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _beginAttempt();
     });
     try {
-      await goToAccountCenter(center, method: method);
+      // A sign-out the server has not heard of goes first: it leaves the mark, and later it would refuse the new sign-in.
+      await ref.read(sessionProvider).beforeSignInElsewhere();
+      if (!mounted) return;
+      final demand = ref.read(signedOutHereProvider)() ? AccountCenterDemand.afresh : AccountCenterDemand.any;
+      await ref.read(accountCenterTripProvider)(center, method: method, demand: demand);
     } on Object catch (e) {
       if (mounted) {
         setState(() {
