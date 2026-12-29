@@ -63,13 +63,15 @@ export async function examStats(env: Env, a: FullActivity) {
     db
       .select({
         item_id: responses.itemId,
-        user_id: responses.userId,
-        is_correct: responses.isCorrect,
-        score: responses.score,
-        graded_at: responses.gradedAt,
+        answered_count: sql<number>`COUNT(*)::int`,
+        scored_count: sql<number>`COUNT(${responses.score})::int`,
+        score_sum: sql<number | null>`SUM(${responses.score})`,
+        correct_count: sql<number>`COUNT(*) FILTER (WHERE ${responses.isCorrect} = 1)::int`,
+        manual_count: sql<number>`COUNT(${responses.gradedAt})::int`,
       })
       .from(responses)
-      .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), notAuditor(r.course_id, responses.userId))),
+      .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), notAuditor(r.course_id, responses.userId)))
+      .groupBy(responses.itemId),
     db
       .select({
         user_id: courseMembers.userId,
@@ -97,24 +99,29 @@ export async function examStats(env: Env, a: FullActivity) {
   const scores = handedIn.map((s) => s.total_score ?? 0);
   const mean = scores.length === 0 ? null : roundScore(scores.reduce((x, y) => x + y, 0) / scores.length);
   const stdev = mean === null ? null : roundScore(Math.sqrt(scores.reduce((acc, x) => acc + (x - mean) ** 2, 0) / scores.length));
+  const statsByItem = new Map(resps.map((x) => [x.item_id, x]));
 
   const items = a.items.map((i) => {
-    const rs = resps.filter((x) => x.item_id === i.id);
+    const stat = statsByItem.get(i.id);
+    const answeredCount = stat?.answered_count ?? 0;
+    const scoredCount = stat?.scored_count ?? 0;
+    const scoreSum = stat?.score_sum ?? 0;
+    const correctCount = stat?.correct_count ?? 0;
+    const manualCount = stat?.manual_count ?? 0;
     const drawnBy = papers.filter((p) => drew(i.id, i.draw_group, p));
     const drawnSubmitted = drawnBy.filter((p) => p.s.status !== 'in_progress').length;
     const manual = isManualType(i.type);
     // T-EXAM-07: a keyed text item is scored automatically (and may be overridden by hand); it has a correct rate.
     const keyed = isKeyedText(i);
-    const scored = rs.filter((x) => x.score !== null);
-    const avg = scored.length === 0 ? null : roundScore(scored.reduce((s, x) => s + (x.score ?? 0), 0) / scored.length);
-    const correct = manual && !keyed ? null : rs.filter((x) => x.is_correct === true).length;
+    const avg = scoredCount === 0 ? null : roundScore(scoreSum / scoredCount);
+    const correct = manual && !keyed ? null : correctCount;
     return {
       item_id: i.id,
       sort: i.sort,
       type: i.type,
       prompt: i.prompt,
       points: i.points,
-      answered_count: rs.length,
+      answered_count: answeredCount,
       // Choice and keyed text items (T-EXAM-03/07): correct count / rate over hand-ins; text / image items: grading
       // progress, where an automatic score counts as graded and manual_count is how many were graded by hand.
       keyed,
@@ -124,9 +131,9 @@ export async function examStats(env: Env, a: FullActivity) {
       drawn_count: drawnBy.length,
       assigned_submitted_count: drawnSubmitted,
       correct_rate: correct === null || drawnSubmitted === 0 ? null : roundScore(correct / drawnSubmitted),
-      graded_count: manual ? scored.length : null,
-      ungraded_count: manual ? rs.length - scored.length : null,
-      manual_count: manual ? rs.filter((x) => x.graded_at !== null).length : null,
+      graded_count: manual ? scoredCount : null,
+      ungraded_count: manual ? answeredCount - scoredCount : null,
+      manual_count: manual ? manualCount : null,
       average_score: avg,
       score_rate: avg === null || !i.points ? null : roundScore(avg / i.points),
     };

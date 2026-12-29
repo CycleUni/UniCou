@@ -35,5 +35,11 @@ export const questionSets = pgTable(
     uniqueIndex('ux_question_sets_share')
       .on(t.shareToken)
       .where(sql`${t.shareToken} IS NOT NULL`),
+    index('ix_qs_clear_notified')
+      .on(t.clearNotifiedAt)
+      .where(sql`${t.clearNotifiedAt} IS NOT NULL`),
+    index('ix_qs_last_viewed')
+      .on(t.lastViewedAt)
+      .where(sql`${t.clearNotifiedAt} IS NULL`),
   ],
 );
