@@ -38,6 +38,7 @@ import {
   personalTimetableHistory,
   responses,
   schools,
+  selfTeachers,
   submissions,
   teacherApplications,
   userConsents,
@@ -75,7 +76,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) throw new AppError('common.errUnauthorized');
 
-  const [school, timetable, consents, devices, feed, applications, memberships] = await runBatch(db, [
+  const [school, timetable, consents, devices, feed, applications, selfTeacher, memberships] = await runBatch(db, [
     db
       .select({ name: schools.name })
       .from(schools)
@@ -119,6 +120,10 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       })
       .from(teacherApplications)
       .where(eq(teacherApplications.userId, userId)),
+    db
+      .select({ since: selfTeachers.since, notified_at: selfTeachers.notifiedAt })
+      .from(selfTeachers)
+      .where(eq(selfTeachers.userId, userId)),
     db
       .select({
         course_id: courses.id,
@@ -612,6 +617,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     question_set_pictures: setPictures,
     terms_accepted: consents,
     teacher_applications: applications,
+    /** Made themselves a teacher and has no course yet (§22.108). */
+    self_teacher: selfTeacher[0] ?? null,
     courses: memberships.map(({ history_enabled, course_deleted_at, ...m }) => ({
       ...m,
       deleted: course_deleted_at !== null,

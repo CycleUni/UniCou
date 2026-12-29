@@ -2,20 +2,22 @@
  * What a sign-in through UniAuth tells UniCou about the person's school (SDD §22.42; AUTH_BACKEND=uniauth only). A
  * school sign-in names the school and may give a student number and an affiliation; any other sign-in leaves only the
  * confirmed address, matched to a school by its domain. The account's school and student number are filled in when
- * empty, never overwritten. A student the school calls staff becomes a teacher.
+ * empty, never overwritten. A student the school calls staff becomes a teacher, and one who made themselves a teacher is confirmed.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, userSchoolIdentities, users, writtenRows } from '../../db';
+import { createDb, selfTeachers, userSchoolIdentities, users, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { log } from '../../lib/log';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import type { UniAuthExchange } from '../../lib/uniauth';
 import { auditInsert } from '../admin/audit';
 import { schoolForUniauthId } from '../schools/registry';
 import { setUserSchool } from '../schools/schools';
 import { isStaffAffiliation } from '../schools/staffRules';
+import { settleSelfTeacher } from './selfTeachers';
 import { approvedBySchoolSignIn } from './teacherApplications';
 import { unwrapAuth } from './uniauth';
 import { findUserById, type UserRow } from './users';
@@ -64,18 +66,18 @@ async function fromSchoolSignIn(
   const school = await schoolForUniauthId(env, uniauthSchoolId);
   if (school === null) return changed;
   if (await adoptSchool(env, user, school.id)) changed = true;
-  if (user.role !== 'student' || school.uniauthActive === false || !isStaffAffiliation(claims.affiliation, school)) return changed;
-  const res = await db
-    .update(users)
-    .set({ role: 'teacher', updatedAt: now() })
-    .where(
-      and(
-        eq(users.id, user.id),
-        eq(users.role, 'student'),
-        isNull(users.deletedAt),
-        sql`NOT EXISTS (SELECT 1 FROM user_school_identities i WHERE i.user_id = ${user.id} AND i.auto_teacher_blocked_at IS NOT NULL)`,
-      ),
-    );
+  if (school.uniauthActive === false || !isStaffAffiliation(claims.affiliation, school)) return changed;
+  // An admin's "not a teacher" outranks the school's word, for a promotion and as a confirmation alike.
+  const notBlocked = sql`NOT EXISTS (SELECT 1 FROM user_school_identities i WHERE i.user_id = ${user.id} AND i.auto_teacher_blocked_at IS NOT NULL)`;
+  if (user.role === 'teacher') await db.delete(selfTeachers).where(and(eq(selfTeachers.userId, user.id), notBlocked));
+  if (user.role !== 'student') return changed;
+  const res = await writeTogether(db, [
+    settleSelfTeacher(db, user.id),
+    db
+      .update(users)
+      .set({ role: 'teacher', updatedAt: now() })
+      .where(and(eq(users.id, user.id), eq(users.role, 'student'), isNull(users.deletedAt), notBlocked)),
+  ]);
   if (writtenRows(res) === 0) return changed;
   await auditInsert(db, {
     actorId: null,

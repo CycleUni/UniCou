@@ -504,6 +504,17 @@ export const userSchoolIdentities = pgTable('user_school_identities', {
   autoTeacherBlockedAt: integer('auto_teacher_blocked_at'),
 });
 
+/** Teachers who made themselves one and are not proven yet (SDD §22.108, migration 0036); no row = nothing to prove. */
+export const selfTeachers = pgTable('self_teachers', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** When they became a teacher, in ms like the application it comes from. */
+  since: integer('since').notNull(),
+  /** When they were told that they go back to student; NULL = not yet. */
+  notifiedAt: integer('notified_at'),
+});
+
 /** Teacher applications (A-07, SDD §22.33, migration 0001_init.sql; 0142 dropped unit_title / note): at most one pending row per user. */
 export const teacherApplications = pgTable(
   'teacher_applications',
@@ -1645,6 +1656,7 @@ export const allTables = {
   userConsents,
   uniauthTerms,
   teacherApplications,
+  selfTeachers,
   idempotencyKeys,
   notifications,
   userNotificationPrefs,

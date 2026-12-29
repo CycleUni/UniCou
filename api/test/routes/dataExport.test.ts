@@ -418,4 +418,12 @@ describe('POST /me/data-export: study data, school identity and saved layouts', 
     expect(text).not.toContain('OLD-TITLE');
     expect(text).not.toContain('OLD-NOTE');
   });
+
+  it('says when they made themselves a teacher, while that is on record (SDD §22.108)', async () => {
+    const me = await createUser({ role: 'teacher' });
+    const own = async () => (await (await download(me)).json<{ self_teacher: unknown }>()).self_teacher;
+    expect(await own()).toBeNull();
+    await d1.prepare('INSERT INTO self_teachers (user_id, since) VALUES (?, 1000)').bind(me.id).run();
+    expect(await own()).toEqual({ since: 1000, notified_at: null });
+  });
 });

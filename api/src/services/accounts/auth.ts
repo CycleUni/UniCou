@@ -32,6 +32,7 @@ import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKindRead, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
 import { kickUserLiveIfOpen } from '../live/homePresence';
+import { settleSelfTeacher } from './selfTeachers';
 import { closePendingApplication } from './teacherApplications';
 import { findUserByEmail, findUserById, normaliseEmail, userRead, type UserRow } from './users';
 
@@ -420,6 +421,8 @@ async function applySchoolProfile(env: Env, user: UserRow, school: SchoolProfile
       .update(users)
       .set({ ...set, updatedAt: now() })
       .where(eq(users.id, user.id));
+  // Also one who had made themselves a teacher: confirmed from here on (SDD §22.108).
+  if (school.teacher) await settleSelfTeacher(createDb(env.UNICOU_DB), user.id);
   // The school vouches for the person (SDD §22.33): a pending teacher application has nothing left to review.
   if (set.role === 'teacher') await closePendingApplication(env, user.id, { outcome: 'approved', via: 'sso', actorId: null });
 }

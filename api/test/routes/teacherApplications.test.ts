@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
 import { handleUniAuthEvents } from '../../src/queues/uniauthEvents';
 import { resolveProviderAccount } from '../../src/services/accounts/auth';
+import { mergeData } from '../../src/services/accounts/linking';
 import { pushContent } from '../../src/services/notify/push';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
@@ -508,5 +509,142 @@ describe('self-service (TEACHER_REVIEW=0)', () => {
     const u = await createUser();
     await call('POST', '/me/teacher-application', { headers: await bearer(u), body: body(null) });
     expect(await role(u.id)).toBe('student');
+  });
+});
+
+describe('self-made teachers who are not proven yet (SDD §22.108)', () => {
+  const unproven = (id: string) =>
+    d1
+      .prepare('SELECT since, notified_at FROM self_teachers WHERE user_id = ?')
+      .bind(id)
+      .first<{ since: number; notified_at: number | null }>();
+  /** Somebody who made themselves a teacher, and has been told that it ends. */
+  async function selfMade(o: Parameters<typeof createUser>[0] = {}, since = 1000) {
+    const u = await createUser({ role: 'teacher', ...o });
+    await d1.prepare('INSERT INTO self_teachers (user_id, since, notified_at) VALUES (?, ?, 2000)').bind(u.id, since).run();
+    return u;
+  }
+  const patch = async (id: string, change: Record<string, unknown>) => {
+    const at = await d1.prepare('SELECT updated_at FROM users WHERE id = ?').bind(id).first<{ updated_at: number }>();
+    return call('PATCH', `/admin/users/${id}`, {
+      headers: await bearer(await createUser({ role: 'admin' })),
+      body: { expected_updated_at: at?.updated_at, ...change },
+    });
+  };
+
+  it('the own claim is remembered with its time; a leftover row starts over', async () => {
+    const u = await createUser();
+    await d1.prepare('INSERT INTO self_teachers (user_id, since, notified_at) VALUES (?, 1, 2)').bind(u.id).run();
+    const t = Date.now();
+    await call('POST', '/me/teacher-application', { headers: await bearer(u), body: body(null), env: testEnv({ TEACHER_REVIEW: '0' }) });
+    const row = await unproven(u.id);
+    expect(row?.since).toBeGreaterThanOrEqual(t);
+    expect(row?.notified_at).toBeNull();
+  });
+
+  it('a reviewed teacher has nothing to prove, also one who had made themselves a teacher', async () => {
+    const admin = await bearer(await createUser({ role: 'admin' }));
+    const a = await applicant();
+    await call('POST', `/admin/teacher-applications/${a.appId}/approve`, { headers: admin });
+    expect([await role(a.u.id), await unproven(a.u.id)]).toEqual(['teacher', null]);
+
+    const b = await applicant();
+    await d1.prepare(`UPDATE users SET role = 'teacher' WHERE id = ?`).bind(b.u.id).run();
+    await d1.prepare('INSERT INTO self_teachers (user_id, since) VALUES (?, 1)').bind(b.u.id).run();
+    await call('POST', `/admin/teacher-applications/${b.appId}/approve`, { headers: admin });
+    expect(await unproven(b.u.id)).toBeNull();
+  });
+
+  it('school sign-in confirms them when it calls them staff, and not otherwise', async () => {
+    const school = await createSchool();
+    const u = await selfMade();
+    const signIn = (teacher: boolean) =>
+      resolveProviderAccount(
+        testEnv(),
+        {
+          provider: 'school',
+          subject: `${school}:${u.id}`,
+          email: u.email,
+          displayName: 'X',
+          linkByEmail: true,
+          school: { schoolId: school, teacher, studentNo: null },
+        },
+        true,
+      );
+    await signIn(false);
+    expect(await unproven(u.id)).not.toBeNull();
+    await signIn(true);
+    expect([await role(u.id), await unproven(u.id)]).toEqual(['teacher', null]);
+  });
+
+  it('the school roster confirms them as a teacher, not as an assistant', async () => {
+    const school = await createSchool();
+    const sa = await bearer(await createUser({ role: 'admin', adminScope: 'school', schoolId: school }));
+    const [teacher, ta, student] = [await selfMade(), await selfMade(), await createUser()];
+    const row = (r: string, email: string) => ({ course_code: 'CS1', course_title: 'X', role: r, email });
+    const lead = await createUser({ role: 'teacher' });
+    const res = await call('POST', `/admin/schools/${school}/roster-sync`, {
+      headers: sa,
+      body: {
+        term: '1151',
+        rows: [row('teacher', lead.email), row('teacher', teacher.email), row('teacher', student.email), row('ta', ta.email)],
+      },
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect([await role(student.id), await unproven(teacher.id), await unproven(student.id)]).toEqual(['teacher', null, null]);
+    expect(await unproven(ta.id)).not.toBeNull();
+  });
+
+  it.each(['teacher', 'student', 'ta'])('an admin setting the role to %s decides it', async (to) => {
+    const u = await selfMade();
+    expect((await patch(u.id, { role: to })).status).toBe(200);
+    expect([await role(u.id), await unproven(u.id)]).toEqual([to, null]);
+  });
+
+  it('an admin changing something else, or refused for a stale version, does not', async () => {
+    const u = await selfMade();
+    expect((await patch(u.id, { is_banned: true })).status).toBe(200);
+    expect(await unproven(u.id)).not.toBeNull();
+    const v = await selfMade();
+    expect((await patch(v.id, { role: 'teacher', expected_updated_at: 5 })).status).toBe(409);
+    expect(await unproven(v.id)).not.toBeNull();
+  });
+
+  it('deleting the account forgets it', async () => {
+    const u = await selfMade();
+    expect((await call('DELETE', '/me', { headers: await bearer(u) })).status).toBe(204);
+    expect(await unproven(u.id)).toBeNull();
+  });
+
+  describe('account merge', () => {
+    const kept = async (me: { id: string }, other: { id: string }) => {
+      await mergeData(testEnv(), me.id, other.id, {});
+      expect(await unproven(other.id)).toBeNull();
+      return [await role(me.id), await unproven(me.id)];
+    };
+
+    it('a teacher only through the other, self-made account: the time moves along, the notice does not', async () => {
+      for (const r of ['student', 'ta'] as const)
+        expect(await kept(await createUser({ role: r }), await selfMade())).toEqual(['teacher', { since: 1000, notified_at: null }]);
+    });
+
+    it('a confirmed teacher on either side leaves nothing to prove', async () => {
+      const confirmed = () => createUser({ role: 'teacher' });
+      expect(await kept(await confirmed(), await selfMade())).toEqual(['teacher', null]);
+      expect(await kept(await selfMade(), await confirmed())).toEqual(['teacher', null]);
+      expect(await kept(await createUser(), await confirmed())).toEqual(['teacher', null]);
+    });
+
+    it('both self-made: this account keeps its own time and notice', async () => {
+      expect(await kept(await selfMade(), await selfMade({}, 5))).toEqual(['teacher', { since: 1000, notified_at: 2000 }]);
+    });
+
+    it('a student merged into a self-made teacher proves nothing', async () => {
+      expect(await kept(await selfMade(), await createUser())).toEqual(['teacher', { since: 1000, notified_at: 2000 }]);
+    });
+
+    it('an admin has nothing to prove', async () => {
+      expect(await kept(await createUser({ role: 'admin' }), await selfMade())).toEqual(['admin', null]);
+    });
   });
 });

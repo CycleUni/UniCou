@@ -151,8 +151,9 @@ function checkUploadQuota(
     throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
   if ((row?.count ?? 0) + adding > POLICY.UPLOAD_USER_COURSE_FILES_MAX)
     throw limitReached('course_files', POLICY.UPLOAD_USER_COURSE_FILES_MAX);
-  if (mine + size > POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES || course + size > POLICY.UPLOAD_COURSE_QUOTA_BYTES)
-    throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: Math.max(0, POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - mine) } });
+  // What still fits: in this person's share and in the course.
+  const left = Math.min(POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - mine, POLICY.UPLOAD_COURSE_QUOTA_BYTES - course);
+  if (size > left) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: Math.max(0, left) } });
 }
 
 export interface PendingSetMediaSpec {

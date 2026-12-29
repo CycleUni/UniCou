@@ -147,6 +147,12 @@ export const POLICY = {
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
   /** SDD §22.42: a pending application older than this is marked overdue in the admin queue. */
   TEACHER_REVIEW_SLA: 48 * HOUR,
+  /**
+   * Somebody who made themselves a teacher (TEACHER_REVIEW=0) and has no course is a student again this long after, once they were
+   * told SELF_TEACHER_NOTICE before (SDD §22.108).
+   */
+  SELF_TEACHER_UNUSED_AFTER: 30 * DAY,
+  SELF_TEACHER_NOTICE: 7 * DAY,
   /** /auth/reauth: DO fail:5/15 min (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },

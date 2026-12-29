@@ -5,7 +5,19 @@
  * refresh families are revoked in the same batch.
  */
 import { and, desc, eq, exists, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
-import { auditEvents, createDb, deviceTokens, guests, refreshTokens, schools, users, type Database, runBatch, writtenRows } from '../../db';
+import {
+  auditEvents,
+  createDb,
+  deviceTokens,
+  guests,
+  refreshTokens,
+  schools,
+  selfTeachers,
+  users,
+  type Database,
+  runBatch,
+  writtenRows,
+} from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -189,6 +201,23 @@ export async function updateUser(
     is_banned: input.is_banned,
     is_active: input.is_active,
   };
+  // An admin's word on the role, whatever it is, leaves nothing to prove (SDD §22.108); like the revocations only if the UPDATE applied.
+  const settle =
+    role === undefined
+      ? []
+      : [
+          db.delete(selfTeachers).where(
+            and(
+              eq(selfTeachers.userId, userId),
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(users)
+                  .where(and(eq(users.id, userId), eq(users.updatedAt, t))),
+              ),
+            ),
+          ),
+        ];
   // The session revocations are guarded by `updated_at = t`, so they only apply if the optimistic UPDATE did.
   const [res] = losesAccess
     ? await runBatch(db, [
@@ -224,8 +253,9 @@ export async function updateUser(
             ),
           ),
         ),
+        ...settle,
       ])
-    : await runBatch(db, [update]);
+    : await runBatch(db, [update, ...settle]);
   if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   if (losesAccess) await kickUserLiveIfOpen(env, userId, homePresence, 4003);
   await audit(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta });
