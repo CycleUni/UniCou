@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/selection_gate.dart';
 import '../../core/realtime/changed_reader.dart';
 import '../../core/realtime/course_changed.dart' show leastBetweenReads;
 import '../../core/realtime/live_controller.dart' show liveProvider;
@@ -183,9 +184,13 @@ class _StatsTabState extends ConsumerState<StatsTab> {
           children: [
             for (var i = 0; i < views.length; i++)
               _opened.contains(i)
-                  ? TickerMode(
-                      enabled: visible && i == _tab,
-                      child: views[i](i == _tab ? tools : SizedBox(height: _toolsHeight)),
+                  ? SelectionGate(
+                      enabled: i == _tab,
+                      offstage: i != _tab,
+                      child: TickerMode(
+                        enabled: visible && i == _tab,
+                        child: views[i](i == _tab ? tools : SizedBox(height: _toolsHeight)),
+                      ),
                     )
                   : const SizedBox.shrink(),
           ],

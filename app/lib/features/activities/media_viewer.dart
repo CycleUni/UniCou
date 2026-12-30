@@ -66,7 +66,9 @@ class _ZoomableState extends State<Zoomable> {
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       transitionDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
-      pageBuilder: (_, _, _) => themes.wrap(MediaViewer(data: data, label: label, overlay: overlay)),
+      pageBuilder: (_, _, _) => SelectionContainer.disabled(
+        child: themes.wrap(MediaViewer(data: data, label: label, overlay: overlay)),
+      ),
       transitionBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
     );
     _route = route;

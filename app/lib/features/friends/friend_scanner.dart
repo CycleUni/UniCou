@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../core/layout/selection_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -28,7 +29,11 @@ Future<String?> _openScanner(BuildContext context) {
 Future<String?> openQrScanner(BuildContext context, {required String title, required String hint}) =>
     Navigator.of(context, rootNavigator: true).push<String>(
       PageRouteBuilder(
-        pageBuilder: (_, _, _) => _ScannerPage(title: title, hint: hint),
+        pageBuilder: (_, animation, secondaryAnimation) => RouteSelectionGate(
+          animation: animation,
+          secondaryAnimation: secondaryAnimation,
+          child: _ScannerPage(title: title, hint: hint),
+        ),
       ),
     );
 

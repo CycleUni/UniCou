@@ -102,8 +102,8 @@ class _RootSelectionOverlay extends StatefulWidget {
 
 class _RootSelectionOverlayState extends State<_RootSelectionOverlay> {
   late final OverlayEntry _entry = OverlayEntry(
-    builder: (context) => UPageSelection(
-      child: SiteNoticeFrame(child: UpdateRequiredGate(child: _RootSelectionScope.of(context))),
+    builder: (context) => SiteNoticeFrame(
+      child: UPageSelection(child: UpdateRequiredGate(child: _RootSelectionScope.of(context))),
     ),
   );
 
