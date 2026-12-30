@@ -7,7 +7,7 @@ import 'package:unicou_app/demo/demo_exams.dart';
 import 'package:unicou_app/demo/demo_welcome.dart';
 import 'package:unicou_app/features/auth/teacher_application.dart';
 import 'package:unicou_app/features/onboarding/welcome_page.dart';
-import 'package:unicou_app/features/onboarding/welcome_scene.dart';
+import 'package:unicou_app/shared/welcome/welcome_scene.dart';
 
 import '../layout/layout_matrix.dart' show loadLayoutFonts;
 
