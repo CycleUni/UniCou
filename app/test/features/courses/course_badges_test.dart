@@ -9,6 +9,8 @@ import 'package:unicou_app/features/courses/courses_repository.dart' show startO
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 
+import '../../helpers/activity_fixtures.dart';
+import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../../helpers/pump.dart';
@@ -73,6 +75,55 @@ void main() {
     unawaited(c.read(courseBadgesProvider('c1').notifier).refreshIfStale(Duration.zero));
     await pumpFrames(tester);
     expect(api.calls('GET', '/courses/c1/badges'), hasLength(1));
+  });
+
+  testWidgets('staff: news and discussion counts both on the group and each on the strip; only the discussions read theirs', (
+    tester,
+  ) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1/badges': (o) async => json({'announcements': 2, 'assignments': null, 'discussions': 3}),
+      'GET /courses/c1/announcements': (o) async => json({'results': <Object>[], 'next_cursor': null, 'unread_count': 2}),
+      'GET /courses/c1/discussions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+      'PUT /courses/c1/discussions/seen': (o) async => const FakeResponse(204, null),
+    });
+    await bootApp(tester, api, location: '/courses/c1/settings', settle: false);
+    await pumpFrames(tester);
+    int? count(String label) {
+      final f = find.byKey(ValueKey('nav-badge-$label'));
+      return f.evaluate().isEmpty ? null : tester.widget<UBadge>(f).count;
+    }
+
+    expect(count('公告與討論'), 5);
+    await tester.tap(find.byKey(const ValueKey('nav-公告與討論')));
+    await pumpFrames(tester);
+    expect([count('公告與討論'), count('公告'), count('討論')], [5, 2, 3]);
+    expect(api.calls('PUT', '/courses/c1/discussions/seen'), isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('strip-討論')));
+    await pumpFrames(tester);
+    expect(api.calls('PUT', '/courses/c1/discussions/seen'), hasLength(1));
+    expect([count('公告與討論'), count('公告'), count('討論')], [2, 2, null]);
+  });
+
+  testWidgets('staff: in class has a dot while attendance or a question is open and the teacher is elsewhere', (tester) async {
+    for (final (what, on, activities, attendance) in [
+      ('a question', true, [liveActivity()], <Map<String, Object?>>[]),
+      ('attendance', true, <Map<String, dynamic>>[], [liveSheet()]),
+      ('a closed question', false, [liveActivity(phase: 'closed')], <Map<String, Object?>>[]),
+      ('an exam', false, [liveActivity(kind: 'exam')], <Map<String, Object?>>[]),
+    ]) {
+      final api = await signedInApi(courseRoutes());
+      await bootApp(tester, api, location: '/courses/c1/settings', settle: false);
+      await connectLive(tester, api, activities: activities, attendance: attendance);
+      await pumpFrames(tester);
+      final dot = find.byKey(const ValueKey('nav-dot-上課'));
+      expect(dot, on ? findsOneWidget : findsNothing, reason: what);
+      await tester.tap(find.byKey(const ValueKey('nav-上課')));
+      await pumpFrames(tester);
+      expect(dot, findsNothing, reason: '$what, on 上課 itself');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('counts above 9 read 9+', (tester) async {

@@ -1028,9 +1028,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabAttendance => '點名';
 
   @override
-  String get tabRoster => '名單';
-
-  @override
   String get tabStats => '統計';
 
   @override
@@ -1040,7 +1037,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabHubStudent => '紀錄';
 
   @override
-  String get tabHubStaff => '管理';
+  String get groupTeach => '上課';
+
+  @override
+  String get groupWork => '作業與考試';
+
+  @override
+  String get groupNews => '公告與討論';
+
+  @override
+  String get groupStudents => '學生與成績';
+
+  @override
+  String get tabLiveStaff => '課堂互動';
 
   @override
   String get hubActivityResults => '作答結果';
@@ -1049,16 +1058,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hubMyAttendance => '我的出席紀錄';
 
   @override
-  String get hubQuestionBank => '題目與考卷';
+  String get hubRoster => '學生名單';
 
   @override
-  String get hubRoster => '名單';
-
-  @override
-  String get hubStats => '統計';
+  String get hubStats => '作答統計';
 
   @override
   String get hubSettings => '設定';
+
+  @override
+  String get hubRosterHint => '加入、匯入學生，管理助教';
+
+  @override
+  String get hubGroupsHint => '分組作答與同儕互評使用';
+
+  @override
+  String get hubAttendanceHint => '每位學生的出席、遲到與缺席';
+
+  @override
+  String get hubGradesHint => '設定權重，查看總分';
+
+  @override
+  String get hubStatsHint => '答題率、答對率與課後報告';
+
+  @override
+  String get hubAlertsHint => '需要關懷的學生';
+
+  @override
+  String get hubExports => '匯出';
+
+  @override
+  String get hubExportsHint => '下載 CSV 或 Excel';
 
   @override
   String get backToCourses => '回到我的課程';

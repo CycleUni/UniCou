@@ -76,14 +76,15 @@ StatefulShellBranch coursesBranch(GlobalKey<NavigatorState> rootNavigatorKey) =>
             StatefulShellRoute(
               navigatorContainerBuilder: selectionGatedBranches,
               parentNavigatorKey: rootNavigatorKey,
-              builder: (context, state, shell) => CourseShell(courseId: state.pathParameters['cid']!, shell: shell),
+              builder: (context, state, shell) =>
+                  CourseShell(courseId: state.pathParameters['cid']!, shell: shell, statsView: state.uri.queryParameters['view']),
               branches: [
                 for (final t in courseTabs)
                   StatefulShellBranch(
                     routes: [
                       KeyedRoute(
                         path: t.path,
-                        builder: (context, state) => _coursePage(context, t, state.pathParameters['cid']!),
+                        builder: (context, state) => _coursePage(context, t, state),
                         // Every page below a tab opens full screen above the course frame: one app bar, one back
                         // button (a page inside the frame showed the course bar and its own on phones).
                         routes: [...?_tabRoutes[t.path]?.call(rootNavigatorKey)],
@@ -112,17 +113,20 @@ final _tabRoutes = <String, List<RouteBase> Function(GlobalKey<NavigatorState>)>
   'attendance': attendanceRoutes,
 };
 
-Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (tab.path) {
-  'settings' => CourseSettingsPage(courseId: cid),
-  'roster' => RosterPage(courseId: cid),
-  'attendance' => AttendanceTab(courseId: cid),
-  'assignments' => AssignmentsTab(courseId: cid),
-  'live' => LiveTab(courseId: cid),
-  'activities' => ActivitiesTab(courseId: cid),
-  'exams' => ExamsTab(courseId: cid),
-  'stats' => StatsTab(courseId: cid),
-  'announcements' => AnnouncementsTab(courseId: cid),
-  'discussions' => DiscussionsTab(courseId: cid),
-  'hub' => CourseHubPage(courseId: cid),
-  _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
-};
+Widget _coursePage(BuildContext context, CourseTab tab, GoRouterState state) {
+  final cid = state.pathParameters['cid']!;
+  return switch (tab.path) {
+    'settings' => CourseSettingsPage(courseId: cid),
+    'roster' => RosterPage(courseId: cid),
+    'attendance' => AttendanceTab(courseId: cid),
+    'assignments' => AssignmentsTab(courseId: cid),
+    'live' => LiveTab(courseId: cid),
+    'activities' => ActivitiesTab(courseId: cid),
+    'exams' => ExamsTab(courseId: cid),
+    'stats' => StatsTab(courseId: cid, view: state.uri.queryParameters['view']),
+    'announcements' => AnnouncementsTab(courseId: cid),
+    'discussions' => DiscussionsTab(courseId: cid),
+    'hub' => CourseHubPage(courseId: cid),
+    _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
+  };
+}

@@ -8,6 +8,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/adaptive_scaffold.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/layout/section_strip.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveStop;
@@ -27,10 +28,12 @@ import '../exam/exam_list.dart' show examHandedIn;
 import '../onboarding/sample_course.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import '../roster/member_status.dart' show MyStudentNoBanner;
+import '../stats/stats_tab.dart' show StatsTab;
 import 'course_archive.dart';
 import 'course_badges.dart';
 import 'course_content_sync.dart';
-import 'course_hub_page.dart' show hubBranchPaths;
+import 'course_groups.dart';
+import 'course_hub_page.dart' show hubBranchPaths, staffHubPaths;
 import 'course_models.dart';
 import 'courses_repository.dart';
 import 'join_code_card.dart';
@@ -60,38 +63,43 @@ class CourseTab {
   /// Only students' (their exams); staff build and run exams from Activities.
   final bool studentOnly;
 
-  /// The phone-only directory branch: never listed on tablet/desktop.
+  /// The directory branch: behind it are a student's records on a phone and, at every width, the staff's list of pages about
+  /// their students.
   final bool hubOnly;
 }
 
 final courseTabs = [
-  CourseTab('live', AppIcons.zap, (l) => l.tabLive),
+  CourseTab('live', AppIcons.zap, (l) => l.tabLive, staffLabel: (l) => l.tabLiveStaff),
   CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities, staffLabel: (l) => l.tabActivitiesStaff),
   CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
   CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
   CourseTab('exams', AppIcons.fileCheck, (l) => l.examsTitle, studentOnly: true),
   CourseTab('announcements', AppIcons.megaphone, (l) => l.tabAnnouncements),
   CourseTab('discussions', AppIcons.messageSquareText, (l) => l.tabDiscussions),
-  CourseTab('roster', AppIcons.users, (l) => l.tabRoster, staffOnly: true),
+  CourseTab('roster', AppIcons.users, (l) => l.hubRoster, staffOnly: true),
   // Students see their own statistics here (S-GRD-01).
-  CourseTab('stats', AppIcons.chartColumn, (l) => l.tabStats),
+  CourseTab('stats', AppIcons.chartColumn, (l) => l.tabStats, staffLabel: (l) => l.hubStats),
   // Staff: the course's settings; students: the course's details and leaving it.
   CourseTab('settings', AppIcons.settings, (l) => l.tabSettings),
   // Appended last so the other branch indexes stay put; the label depends on the role (see the shell).
   CourseTab('hub', AppIcons.layoutDashboard, (l) => l.tabHubStudent, hubOnly: true),
 ];
 
-/// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
+/// A student's tabs kept as their own slot on a phone; everything else sits behind the hub slot.
 const _phonePrimary = ['live', 'attendance', 'assignments', 'exams', 'announcements', 'discussions'];
 
-/// Course frame: title from the course, tabs filtered by the course role. D26: until the role is known
+/// Course frame: title from the course, navigation by the course role: a student's tabs, or the staff's groups
+/// ([courseGroups]) with a strip for the pages of the open one. D26: until the role is known
 /// no tabs are shown (a skeleton holds their place), so the frame never flashes the staff tabs at a
 /// student or the student tabs at staff before settling.
 class CourseShell extends ConsumerWidget {
-  const CourseShell({super.key, required this.courseId, required this.shell});
+  const CourseShell({super.key, required this.courseId, required this.shell, this.statsView});
 
   final String courseId;
   final StatefulNavigationShell shell;
+
+  /// The view of the statistics the address names (`?view=grades`): it has an entry, and so a name, of its own.
+  final String? statsView;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -162,39 +170,52 @@ class CourseShell extends ConsumerWidget {
       'assignments' => badges?.assignments,
       'exams' => openExams,
       'discussions' => badges?.discussions,
-      // On phones Roster sits inside the hub, so its slot carries the count.
-      'roster' || 'hub' => invitesExpiring,
+      // The roster sits inside the hub, whose entry carries the count.
+      'hub' => invitesExpiring,
       _ => null,
     };
     final isStudent = role == CourseRole.student;
     // Attendance may be hidden from Home (show_on_home): inside the course a student must still notice it.
     final checkInDue = isStudent && ref.watch(liveProvider(courseId).select((s) => s.pendingCheckIn != null));
+    final classRunning =
+        !isStudent &&
+        ref.watch(
+          liveProvider(courseId)
+              .select((s) => s.attendance.values.any((a) => a.isOpen) || s.activities.values.any((a) => a.isOpen && !a.isExam)),
+        );
     final compact = WindowSize.of(context).isCompact;
     final hubIndex = courseTabs.indexWhere((t) => t.hubOnly);
-    // Phone: five primary tabs plus the role-named hub; wider: every tab (the hub stays hidden).
+    // Students, phone: six primary tabs plus the hub; wider: every tab of theirs (the hub stays hidden).
     // D26: role unknown = no destinations at all; the skeleton strip in the body holds the tab bar's place.
-    final visible = role == null
+    final visible = !isStudent
         ? const <int>[]
         : compact
-        ? [
-            for (final p in _phonePrimary)
-              if (isStudent || !courseTabs.firstWhere((t) => t.path == p).studentOnly) courseTabs.indexWhere((t) => t.path == p),
-            hubIndex,
-          ]
+        ? [for (final p in _phonePrimary) courseTabs.indexWhere((t) => t.path == p), hubIndex]
         : [
             for (var i = 0; i < courseTabs.length; i++)
-              if (!courseTabs[i].hubOnly && !(isStudent && courseTabs[i].staffOnly) && !(!isStudent && courseTabs[i].studentOnly)) i,
+              if (!courseTabs[i].hubOnly && !courseTabs[i].staffOnly) i,
           ];
+    final groups = role == null || isStudent ? const <CourseGroup>[] : courseGroups;
     final current = shell.currentIndex;
+    final tab = courseTabs[current].path;
     // Badges follow the content the socket pushes; the tab on screen shows it itself.
-    ref.watch(courseContentSyncProvider(courseId)).visiblePath = courseTabs[current].path;
-    var selected = visible.indexOf(current);
-    // A phone reaches this tab through the hub: it carries its own name there, and back leads to the hub.
-    final behindHub = compact && !courseTabs[current].hubOnly && hubBranchPaths.contains(courseTabs[current].path);
+    ref.watch(courseContentSyncProvider(courseId)).visiblePath = tab;
+    // Reached through the hub (a student's on a phone, the staff's at every width): it carries its own name there, and back
+    // leads to the hub.
+    final behindHub = !courseTabs[current].hubOnly && (isStudent ? compact && hubBranchPaths.contains(tab) : staffHubPaths.contains(tab));
+    var selected = groups.isEmpty ? visible.indexOf(current) : courseGroupOf(tab);
     if (selected < 0 && behindHub) selected = visible.length - 1;
+    final strip = groups.isEmpty ? const <String>[] : groups[selected].strip;
     void toHub() => context.go('${Routes.courses}/$courseId/hub');
     String labelOf(CourseTab t) =>
-        t.hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : (isStudent ? t.label : t.staffLabel ?? t.label)(l10n);
+        t.hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.groupStudents) : (isStudent ? t.label : t.staffLabel ?? t.label)(l10n);
+    CourseTab tabAt(String path) => courseTabs.firstWhere((t) => t.path == path);
+    // Not goBranch: the branch remembers where it last was, which can be another course's page.
+    void open(String path) {
+      context.go('${Routes.courses}/$courseId/$path');
+      unawaited(ref.read(courseBadgesProvider(courseId).notifier).refreshIfStale());
+    }
+
     final blocked = isStudent && courseTabs[current].staffOnly;
     final frame = AdaptiveScaffold(
       documentTitle: course.value?.title,
@@ -207,7 +228,9 @@ class CourseShell extends ConsumerWidget {
         children: [
           Flexible(
             child: Text(
-              role != null && behindHub ? labelOf(courseTabs[current]) : course.value?.title ?? '',
+              role != null && behindHub
+                  ? (tab == 'stats' && statsView == StatsTab.gradesView ? l10n.gradeTab : labelOf(courseTabs[current]))
+                  : course.value?.title ?? '',
               key: const ValueKey('course-title'),
               overflow: TextOverflow.ellipsis,
             ),
@@ -243,12 +266,16 @@ class CourseShell extends ConsumerWidget {
       contentsOnCompact: true,
       selectedIndex: selected < 0 ? 0 : selected,
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
-      onDestinationSelected: (i) {
-        // Not goBranch: the branch remembers where it last was, which can be another course's page.
-        context.go('${Routes.courses}/$courseId/${courseTabs[visible[i]].path}');
-        unawaited(ref.read(courseBadgesProvider(courseId).notifier).refreshIfStale());
-      },
+      onDestinationSelected: (i) => open(groups.isEmpty ? courseTabs[visible[i]].path : groups[i].opens),
       destinations: [
+        for (final (i, g) in groups.indexed)
+          AdaptiveDestination(
+            icon: g.icon,
+            label: g.label(l10n),
+            badge: {g.opens, ...g.strip}.fold<int>(0, (n, path) => n + (countOf(path) ?? 0)),
+            // Something the class is answering right now, seen from another group.
+            dot: g.opens == 'live' && i != selected && classRunning,
+          ),
         for (final i in visible)
           AdaptiveDestination(
             // The hub holds a student's own record but the staff's tools: different icons for different pages.
@@ -278,6 +305,13 @@ class CourseShell extends ConsumerWidget {
                 ],
               ),
             ),
+          if (strip.isNotEmpty)
+            SectionStrip(
+              label: groups[selected].label(l10n),
+              destinations: [for (final p in strip) AdaptiveDestination(icon: tabAt(p).icon, label: labelOf(tabAt(p)), badge: countOf(p))],
+              selectedIndex: strip.contains(tab) ? strip.indexOf(tab) : null,
+              onSelected: (i) => open(strip[i]),
+            ),
           if (archived) ArchivedCourseBanner(course: course.value!),
           // A sample course has no join code to share; its banner says what it is and removes it (SDD §22.44).
           if (!archived && course.value?.isSample == true && course.value!.isPrimary) SampleCourseBanner(course: course.value!),
@@ -288,7 +322,7 @@ class CourseShell extends ConsumerWidget {
             // What an AI tool changed on this tab. One request for the whole course, made here once the role is known.
             child: AiChangesNotice(
               courseId: courseId,
-              pages: role == null ? const {} : aiPagesOfCourseTab(courseTabs[current].path, staff: role.isStaff),
+              pages: role == null ? const {} : aiPagesOfCourseTab(tab, staff: role.isStaff),
               // D22: a staff-only page for a student is no-permission, never a create empty state.
               child: blocked
                   ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)

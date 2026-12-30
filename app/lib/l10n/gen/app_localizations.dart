@@ -2081,12 +2081,6 @@ abstract class AppLocalizations {
   /// **'點名'**
   String get tabAttendance;
 
-  /// No description provided for @tabRoster.
-  ///
-  /// In zh, this message translates to:
-  /// **'名單'**
-  String get tabRoster;
-
   /// No description provided for @tabStats.
   ///
   /// In zh, this message translates to:
@@ -2105,11 +2099,35 @@ abstract class AppLocalizations {
   /// **'紀錄'**
   String get tabHubStudent;
 
-  /// No description provided for @tabHubStaff.
+  /// No description provided for @groupTeach.
   ///
   /// In zh, this message translates to:
-  /// **'管理'**
-  String get tabHubStaff;
+  /// **'上課'**
+  String get groupTeach;
+
+  /// No description provided for @groupWork.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業與考試'**
+  String get groupWork;
+
+  /// No description provided for @groupNews.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告與討論'**
+  String get groupNews;
+
+  /// No description provided for @groupStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生與成績'**
+  String get groupStudents;
+
+  /// No description provided for @tabLiveStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂互動'**
+  String get tabLiveStaff;
 
   /// No description provided for @hubActivityResults.
   ///
@@ -2123,22 +2141,16 @@ abstract class AppLocalizations {
   /// **'我的出席紀錄'**
   String get hubMyAttendance;
 
-  /// No description provided for @hubQuestionBank.
-  ///
-  /// In zh, this message translates to:
-  /// **'題目與考卷'**
-  String get hubQuestionBank;
-
   /// No description provided for @hubRoster.
   ///
   /// In zh, this message translates to:
-  /// **'名單'**
+  /// **'學生名單'**
   String get hubRoster;
 
   /// No description provided for @hubStats.
   ///
   /// In zh, this message translates to:
-  /// **'統計'**
+  /// **'作答統計'**
   String get hubStats;
 
   /// No description provided for @hubSettings.
@@ -2146,6 +2158,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'設定'**
   String get hubSettings;
+
+  /// No description provided for @hubRosterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入、匯入學生，管理助教'**
+  String get hubRosterHint;
+
+  /// No description provided for @hubGroupsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'分組作答與同儕互評使用'**
+  String get hubGroupsHint;
+
+  /// No description provided for @hubAttendanceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每位學生的出席、遲到與缺席'**
+  String get hubAttendanceHint;
+
+  /// No description provided for @hubGradesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定權重，查看總分'**
+  String get hubGradesHint;
+
+  /// No description provided for @hubStatsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'答題率、答對率與課後報告'**
+  String get hubStatsHint;
+
+  /// No description provided for @hubAlertsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要關懷的學生'**
+  String get hubAlertsHint;
+
+  /// No description provided for @hubExports.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出'**
+  String get hubExports;
+
+  /// No description provided for @hubExportsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 CSV 或 Excel'**
+  String get hubExportsHint;
 
   /// No description provided for @backToCourses.
   ///

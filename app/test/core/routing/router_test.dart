@@ -62,7 +62,7 @@ void main() {
     c.read(routerProvider).go('/courses/c1');
     await pumpFrames(tester);
     expect(find.byType(LiveTab), findsOneWidget);
-    await tester.tap(find.text('管理'));
+    await tester.tap(find.text('學生與成績'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('hub-stats')));
     await tester.pumpAndSettle();
@@ -279,7 +279,7 @@ void topLevelShellTests() {
       expect(find.byKey(const ValueKey('app-shell')), findsNothing);
       // The course's own contents strip (course tabs) under its title; no bottom bar inside a course.
       expect(find.byType(UNavBar), findsNothing);
-      expect(find.descendant(of: find.byType(UContents), matching: find.text('即時')), findsOneWidget);
+      expect(find.descendant(of: find.byType(UContents), matching: find.text('上課')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('back-to-courses')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses');
@@ -290,13 +290,9 @@ void topLevelShellTests() {
       for (final size in [const Size(390, 844), const Size(800, 900), const Size(1280, 900)]) {
         final api = await signedInApi(courseRoutes());
         final c = await bootApp(tester, api, location: '/courses/c1/announcements', size: size);
-        if (size.width < 600) {
-          await tester.tap(find.text('管理').last); // phones: stats sit behind the hub slot
-          await tester.pumpAndSettle();
-          await tester.tap(find.byKey(const ValueKey('hub-stats')));
-        } else {
-          await tester.tap(find.text('統計').last);
-        }
+        await tester.tap(find.text('學生與成績').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hub-stats')));
         await tester.pumpAndSettle();
         expect(currentPath(c), '/courses/c1/stats', reason: '$size');
         await tester.pumpWidget(const SizedBox());

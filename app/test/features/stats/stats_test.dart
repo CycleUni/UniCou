@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/stats/stats_controller.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -317,6 +318,31 @@ void main() {
     await tester.tap(find.descendant(of: find.byKey(const ValueKey('stats-folders-table')), matching: find.text('作答率')));
     await tester.pumpAndSettle();
     expect(y('none'), lessThan(y('f1')));
+  });
+
+  testWidgets('?view=grades opens the grades, and leaving them brings the statistics back', (tester) async {
+    final api = await signedInApi(statsRoutes());
+    final c = await bootApp(tester, api, location: '/courses/c1/stats?view=grades', size: _large);
+    String address() => '${c.read(routerProvider).routerDelegate.currentConfiguration.uri}';
+    int selected() => tester.widget<USegmented<int>>(find.byType(USegmented<int>).first).selected;
+    String? title() => tester.widget<Text>(find.byKey(const ValueKey('course-title')).first).data;
+    expect((selected(), title()), (3, '平時成績'));
+    expect(api.calls('GET', '/courses/c1/stats/summary'), isEmpty);
+
+    // Another entry of the list while the tab stays alive.
+    c.read(routerProvider).go('/courses/c1/hub');
+    await tester.pumpAndSettle();
+    c.read(routerProvider).go('/courses/c1/stats');
+    await tester.pumpAndSettle();
+    expect((selected(), title()), (0, '作答統計'));
+
+    // The segments move the address between the two.
+    await tester.tap(find.byKey(const ValueKey('stats-tab-grades')));
+    await tester.pumpAndSettle();
+    expect((selected(), title(), address()), (3, '平時成績', '/courses/c1/stats?view=grades'));
+    await tester.tap(find.byKey(const ValueKey('stats-tab-students')));
+    await tester.pumpAndSettle();
+    expect((selected(), title(), address()), (1, '作答統計', '/courses/c1/stats'));
   });
 
   testWidgets('links: attendance summary (T-GRD-03) and exports', (tester) async {

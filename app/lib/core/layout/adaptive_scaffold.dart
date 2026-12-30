@@ -674,7 +674,8 @@ class URail extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(horizontal: 4),
                                 child: Text(
                                   destinations[i].label,
-                                  maxLines: 1,
+                                  // A group's name takes two lines on this narrow rail.
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.center,
                                   style: on ? text.labelSmall!.strong(color) : text.labelSmall!.medium(color),

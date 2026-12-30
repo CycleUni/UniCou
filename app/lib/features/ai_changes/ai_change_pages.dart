@@ -50,8 +50,8 @@ enum AiChangePage {
   }
 }
 
-/// The pages whose changes a course tab ([path]) tells about; empty where this person has none. The phone's hub speaks for the tabs
-/// behind it. Students see only what they changed themselves, so only the tabs where they can.
+/// The pages whose changes a course tab ([path]) tells about; empty where this person has none. The hub speaks for the tabs behind
+/// it. Students see only what they changed themselves, so only the tabs where they can.
 Set<AiChangePage> aiPagesOfCourseTab(String path, {required bool staff}) {
   const all = AiChangePage.course;
   if (!staff) {
@@ -63,6 +63,6 @@ Set<AiChangePage> aiPagesOfCourseTab(String path, {required bool staff}) {
       _ => const {},
     };
   }
-  if (path == 'hub') return const {AiChangePage.activities, AiChangePage.roster, AiChangePage.stats, AiChangePage.settings};
+  if (path == 'hub') return const {AiChangePage.roster, AiChangePage.stats};
   return all.where((p) => p.name == path).toSet();
 }

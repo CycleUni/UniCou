@@ -1043,9 +1043,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabAttendance => 'Attendance';
 
   @override
-  String get tabRoster => 'Roster';
-
-  @override
   String get tabStats => 'Stats';
 
   @override
@@ -1055,7 +1052,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabHubStudent => 'Records';
 
   @override
-  String get tabHubStaff => 'Manage';
+  String get groupTeach => 'In class';
+
+  @override
+  String get groupWork => 'Assignments & exams';
+
+  @override
+  String get groupNews => 'News & discussion';
+
+  @override
+  String get groupStudents => 'Students & grades';
+
+  @override
+  String get tabLiveStaff => 'Live class';
 
   @override
   String get hubActivityResults => 'Answer results';
@@ -1064,16 +1073,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubMyAttendance => 'My attendance';
 
   @override
-  String get hubQuestionBank => 'Questions & exams';
+  String get hubRoster => 'Student roster';
 
   @override
-  String get hubRoster => 'Roster';
-
-  @override
-  String get hubStats => 'Stats';
+  String get hubStats => 'Answer statistics';
 
   @override
   String get hubSettings => 'Settings';
+
+  @override
+  String get hubRosterHint => 'Add or import students, manage TAs';
+
+  @override
+  String get hubGroupsHint => 'For group answers and peer review';
+
+  @override
+  String get hubAttendanceHint => 'Each student\'s presence, lateness and absence';
+
+  @override
+  String get hubGradesHint => 'Set the weights, see the totals';
+
+  @override
+  String get hubStatsHint => 'Answer rate, correct rate and the after-class report';
+
+  @override
+  String get hubAlertsHint => 'Students who may need support';
+
+  @override
+  String get hubExports => 'Exports';
+
+  @override
+  String get hubExportsHint => 'Download CSV or Excel';
 
   @override
   String get backToCourses => 'Back to my courses';
