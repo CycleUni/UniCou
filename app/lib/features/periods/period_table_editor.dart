@@ -59,14 +59,15 @@ Future<bool> showPeriodTableEditor(
 }
 
 class _Row {
-  _Row(String label, this.start, this.end) : label = TextEditingController(text: label);
-  _Row.of(ClassPeriod p) : this(p.label, p.startMinute, p.endMinute);
+  _Row(String label, this.start, this.end, {this.code}) : label = TextEditingController(text: label);
+  _Row.of(ClassPeriod p) : this(p.label, p.startMinute, p.endMinute, code: p.code);
   final TextEditingController label;
   int start;
   int end;
+  final String? code;
   final key = UniqueKey();
 
-  ClassPeriod toPeriod() => ClassPeriod(label: label.text.trim(), startTime: hhmmOf(start), endTime: hhmmOf(end));
+  ClassPeriod toPeriod() => ClassPeriod(label: label.text.trim(), startTime: hhmmOf(start), endTime: hhmmOf(end), code: code);
 }
 
 /// The label after [label]: numbers count up, single letters go to the next letter; otherwise empty.
@@ -344,7 +345,8 @@ class _PeriodRow extends StatelessWidget {
     final i = index;
     String? f(String name) => fields['periods.$i.$name'];
     final rowErrors = [
-      for (final k in [f('label'), f('start_time'), f('end_time'), fields['periods.$i']])
+      // `code` has no field of its own: a clash of codes shows on the row.
+      for (final k in [f('label'), f('code'), f('start_time'), f('end_time'), fields['periods.$i']])
         if (k != null) ErrorCodeMapper.field(l10n, k),
     ];
     return UObjectCard(

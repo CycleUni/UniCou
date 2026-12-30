@@ -2799,23 +2799,24 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 **課表：以節次表示**
 
 - 上課時段以**節次**輸入：`weekday`（0＝週日～6＝週六）＋`period_from`／`period_to`（0 起算、含頭含尾的節次索引，`from ≤ to`）＋`location`（選填，≤ 50 字，空字串存為 NULL）。時間不儲存，一律由課程的「有效節次表」推導，所以改節次表會讓所有用到它的時段一起移動。
-- **節次表**＝有序的 `[{label, start_time, end_time}]`：`label` 自由文字 ≤ `PERIOD_LABEL_MAX`（8）字且表內不重複（如 `1`…`10`、`A`…`D`、`午休`）；1～`PERIODS_MAX`（20）節；每節 `end_time > start_time`；嚴格遞增且不重疊（相接可以）；`Asia/Taipei` 牆上時間 `HH:MM`。
+- **節次表**＝有序的 `[{label, start_time, end_time, code?}]`：`label` 自由文字 ≤ `PERIOD_LABEL_MAX`（8）字且表內不重複（如 `1`…`10`、`A`…`D`、`午休`）；1～`PERIODS_MAX`（20）節；每節 `end_time > start_time`；嚴格遞增且不重疊（相接可以）；`Asia/Taipei` 牆上時間 `HH:MM`。`code`（選填）1～16 字、表內不重複，名稱或時間改了仍代表同一節；沒給時以 `label` 當代碼。儲存時沒帶代碼而名稱不變的節次沿用原本存的代碼。
+- **改表時時段跟著節次走**（學校表、平台預設、課程表）：新舊表依序比對——代碼相同；其餘起訖時間相同；其餘在兩表節數相同時位置相同。完全對不到視為整張換掉，位置不變、須仍在表內。時段與節次表在同一個敘述內移動；第一節或最後一節消失則拒絕（`courses.validation.periodsMeetingOutOfRange`，學校層附 `course_count`）。
 - **三個層級與解析順序**
   - 課程：`courses.periods_json`（owner＋TA 設定）→ 學校預設 → 內建。
   - 學校層：所屬學校的 `schools.periods_json`（課程看開課教師所屬學校；個人看自己所屬學校）→ 平台預設 `platform_settings` 的 `school.periods`（平台管理員設定，每個部署一份）→ 內建 `BUILTIN_PERIODS`（12.5）。詳見 docs/04-admin.md §4.3。
   - 個人：`users.periods_json`（給學校尚未合作的使用者）→ 學校預設 → 內建。只用於 App 上使用者自己的課表列，以及教師複製到課程的範本；**不會改變任何課程對其他人的時間**（課程時間永遠依課程的有效表）。
-- 所有節次 JSON 一律為 `{"periods": [{"label", "start_time", "end_time"}], "source": "course" | "user" | "school" | "default"}`（`source` 為實際採用的層級）。
+- 所有節次 JSON 一律為 `{"periods": [{"label", "start_time", "end_time", "code"?}], "source": "course" | "user" | "school" | "default"}`（`source` 為實際採用的層級）。
 - **讀取**
   - `GET /courses` 每列與 `GET /courses/{cid}`（以及 `POST`／`PATCH /courses` 回應）帶 `periods`（課程有效表）與 `meetings: [{id, weekday, period_from, period_to, start_time, end_time, from_label, to_label, location}]`（時間與名稱由有效表推導），依 `(weekday, period_from)` 排序，所有成員角色都看得到。
   - `GET /me`（以及 `PATCH /me` 與登入／refresh 回應的 `user`）帶 `periods`（使用者有效表）。
   - **學校表給 App 的位置：`GET /api/v1/periods`**（pub，不需登入）回 `{periods, source: "school" | "default"}`。不放進 `/config`，因為 `/config` 的 Edge 快取以部署版本為鍵，而學校表會在部署之間改變；`/periods` 的 Edge 快取鍵含 `school-periods` 版本，`Cache-Control: public, max-age=60, stale-while-revalidate=300`。`PERIODS_MAX`、`PERIOD_LABEL_MAX` 在 `/config` 的公開 policy。
 - **寫入**（皆回傳新的有效結果，`Cache-Control: private, no-store`；驗證錯誤一律 400 `common.errValidation`，沒有新增錯誤碼）
   - `PUT /courses/{cid}/meetings`（S）body `{meetings: [{weekday, period_from, period_to, location?}]}`，整批取代，回 `{periods, meetings}`；空陣列＝清除。舊的 `start_time`／`end_time` 輸入格式已移除。稽核 `course.meetings`（`details.count`）。
-  - `PUT /courses/{cid}/periods`（S）body `{periods, meetings?}`、`DELETE /courses/{cid}/periods`（S，回落學校→內建），皆回 `{periods, meetings}`。**改課程表時既有時段必須仍有效**：若有時段的 `period_to` 超出新表長度，回 `fields.periods = courses.validation.periodsMeetingOutOfRange`；或在同一請求帶 `meetings` 一併取代（依新表驗證，與節次表寫在同一個 batch）。檢查寫在 `UPDATE ... WHERE NOT EXISTS (...)` 內，不會與並行的時段編輯競爭。稽核 `course.periods`（`details.count` 或 `cleared`，帶 `meetings` 時另有 `details.meetings`）。
+  - `PUT /courses/{cid}/periods`（S）body `{periods, meetings?}`、`DELETE /courses/{cid}/periods`（S，回落學校→內建），皆回 `{periods, meetings}`。`DELETE` 與 `PUT` 會依上面的規則移動既有時段，有時段會失去節次就拒絕；`PUT` 也可在同一請求帶 `meetings` 一併取代（依新表驗證、照送的內容儲存，與節次表寫在同一個敘述）。檢查寫在 `UPDATE` 內；讀取之後表（課程表或它沿用的表）已被別人改過回 409 `common.errConflict`，不寫入任何東西，`PUT /courses/{cid}/meetings` 亦同。兩者都先鎖課程列，同一門課的儲存依序進行。稽核 `course.periods`（`details.count` 或 `cleared`，帶 `meetings` 時另有 `details.meetings`）。
   - `PUT /me/periods` body `{periods}`、`DELETE /me/periods`（auth），回使用者有效表 `{periods, source}`。
-  - `GET`／`PUT`／`DELETE /admin/settings/periods`（A；PUT body `{periods}`），回 `{periods, source: "school" | "default", updated_at, updated_by}`（未設定時兩者為 null）。學校表變更時，所有沿用它的課程（`periods_json IS NULL`）的時段仍須有效，否則回 `fields.periods = courses.validation.periodsMeetingOutOfRange` 並附 `course_count`。稽核 `settings.periods`（`details.count` 或 `cleared`）。
+  - `GET`／`PUT`／`DELETE /admin/settings/periods`（A；PUT body `{periods}`），回 `{periods, source: "school" | "default", updated_at, updated_by}`（未設定時兩者為 null）。學校表或平台預設變更時，沿用它的課程（`periods_json IS NULL`）的時段依上面的規則移動或拒絕；讀取之後表已被改過回 409 `common.errConflict`。沿用學校表的人的自訂課表（`personal_timetable_entries`）一併移動；失去節次的留在原位置，超出新表則改到最後一節，不因此拒絕。稽核 `settings.periods`（`details.count` 或 `cleared`）。
 - **驗證鍵**
-  - 節次表（欄位 `periods`、`periods.<i>`、`periods.<i>.<field>`）：`periods.validation.required`（缺少或空陣列）、`tooMany`、`labelRequired`、`labelTooLong`、`labelDuplicate`、`timeFormat`、`endBeforeStart`（欄位 `end_time`）、`overlap`（欄位 `periods.<i>`，與前一節重疊或順序倒置）。
+  - 節次表（欄位 `periods`、`periods.<i>`、`periods.<i>.<field>`）：`periods.validation.required`（缺少或空陣列）、`tooMany`、`labelRequired`、`labelTooLong`、`labelDuplicate`、`codeFormat`、`codeDuplicate`（欄位 `code`）、`timeFormat`、`endBeforeStart`（欄位 `end_time`）、`overlap`（欄位 `periods.<i>`，與前一節重疊或順序倒置）。
   - 時段：`courses.validation.meetingPeriodRange`（索引不是 0～19 的整數，或超出課程有效表；欄位 `meetings.<i>.period_from|period_to`）、`meetingPeriodOrder`（`period_to < period_from`）、`meetingsOverlap`（同一天節次範圍重疊，欄位 `meetings.<i>`）、`meetingsTooMany`、`meetingWeekday`、`meetingLocationTooLong`、`periodsMeetingOutOfRange`（見上）。舊的 `meetingTimeFormat`、`meetingEndBeforeStart` 後端已不再使用（App 翻譯可保留）。
 - **失效**：時段或課程表變更 bump `course:<cid>` 與所有在籍成員的 `user-courses:<uid>`；學校表變更只 bump `school-periods` 版本，課程快取鍵含此版本（`detail3:<rev>`、`list3:<rev>`），所有沿用學校表的課程自動讀到新時間（12.1）；個人表不進任何快取。
 - **資料**：新增 `platform_settings`、`courses.periods_json`、`users.periods_json`；以重建表的方式把 `course_meetings` 換成節次欄位。舊資料依內建表換算：`period_from`＝第一個「結束時間晚於 `start_time`」的節次（即包含開始時間的那一節，落在下課時間則取下一節；晚於全部節次取最後一節）；`period_to`＝最後一個「結束時間不晚於 `end_time`」的節次，且不小於 `period_from`。例：10:00–12:00 → 第 3 節（3–3）；13:00–15:00 → 第 5–6 節；09:05–09:30 → 第 2 節。換算後同一天可能出現重疊範圍（例如兩段短時段落在同一節），只在下次寫入時由驗證擋下。

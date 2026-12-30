@@ -3198,6 +3198,8 @@
   "v_periods_validation_labelRequired": "請輸入名稱",
   "v_periods_validation_labelTooLong": "名稱過長，請縮短名稱",
   "v_periods_validation_labelDuplicate": "名稱重複",
+  "v_periods_validation_codeFormat": "節次代碼須為 1 至 16 字",
+  "v_periods_validation_codeDuplicate": "節次代碼不可重複",
   "v_periods_validation_timeFormat": "時間格式為 HH:MM",
   "v_periods_validation_endBeforeStart": "結束時間需晚於開始時間",
   "v_periods_validation_overlap": "與上一節重疊或順序錯誤",

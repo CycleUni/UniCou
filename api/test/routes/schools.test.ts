@@ -431,3 +431,162 @@ describe('a school the person does not choose', () => {
     expect(await managed(h)).toBe(false);
   });
 });
+
+describe('a changed school table keeps classes at their period (SDD §22.10)', () => {
+  const early = { label: '0', start_time: '07:00', end_time: '07:50' };
+  interface Spot {
+    period_from: number;
+    period_to: number;
+    start_time: string;
+    from_label: string;
+    to_label: string;
+  }
+
+  /** A course of a teacher of the school, meeting on the periods given (and on its own table, if any). */
+  async function meeting(schoolId: string | null, from: number, to: number, own?: P[]) {
+    const owner = await createUser({ role: 'teacher', schoolId });
+    const cid = await createCourse(owner);
+    const oh = await bearer(owner);
+    const meetings = [{ weekday: 1, period_from: from, period_to: to }];
+    const res = own
+      ? await call('PUT', `/courses/${cid}/periods`, { headers: oh, body: { periods: own, meetings } })
+      : await call('PUT', `/courses/${cid}/meetings`, { headers: oh, body: { meetings } });
+    expect(res.status).toBe(200);
+    const read = async () => (await (await call('GET', `/courses/${cid}`, { headers: oh })).json<{ meetings: Spot[] }>()).meetings[0];
+    const listed = async () =>
+      (await (await call('GET', '/courses', { headers: oh })).json<{ results: { id: string; meetings: Spot[] }[] }>()).results.find(
+        (c) => c.id === cid,
+      )?.meetings[0];
+    return { cid, oh, owner, read, listed };
+  }
+
+  async function putSchool(sid: string, periods: P[] | null) {
+    const path = `/admin/schools/${sid}/periods`;
+    return periods === null
+      ? call('DELETE', path, { headers: await platform() })
+      : call('PUT', path, { headers: await platform(), body: { periods } });
+  }
+
+  it('an inserted period moves the classes of the school, caches included, and nobody else', async () => {
+    const sid = await createSchool(uname(), table(5));
+    const moved = await meeting(sid, 1, 2);
+    const own = await meeting(sid, 1, 2, table(5));
+    const elsewhere = await meeting(await createSchool(uname(), table(5)), 1, 2);
+    const before = { from_label: 'B', to_label: 'C', start_time: '09:00' };
+    expect(await moved.read()).toMatchObject(before); // warm both caches
+    expect(await moved.listed()).toMatchObject(before);
+
+    expect((await putSchool(sid, [early, ...table(5)])).status).toBe(200);
+    expect(await moved.read()).toMatchObject({ period_from: 2, period_to: 3, ...before });
+    expect(await moved.listed()).toMatchObject({ period_from: 2, period_to: 3, ...before });
+    expect(await own.read()).toMatchObject({ period_from: 1, period_to: 2, ...before });
+    expect(await elsewhere.read()).toMatchObject({ period_from: 1, period_to: 2, ...before });
+  });
+
+  it('a removed period that a class starts or ends on refuses the whole change', async () => {
+    const sid = await createSchool(uname(), table(5));
+    const first = await meeting(sid, 1, 2);
+    const last = await meeting(sid, 0, 1);
+    // Period B goes: one class starts on it, the other ends on it.
+    const res = await putSchool(
+      sid,
+      table(5).filter((p) => p.label !== 'B'),
+    );
+    expect(res.status).toBe(400);
+    const err = await fields(res);
+    expect(err.fields.periods).toBe('courses.validation.periodsMeetingOutOfRange');
+    expect(err.course_count).toBe(2);
+    expect(await first.read()).toMatchObject({ period_from: 1, period_to: 2 });
+    expect(await last.read()).toMatchObject({ period_from: 0, period_to: 1 });
+    const stored = await (await call('GET', `/admin/schools/${sid}/periods`, { headers: await platform() })).json<Eff>();
+    expect(stored.periods).toEqual(table(5));
+  });
+
+  it('a period split or merged inside a class leaves it its first and last period', async () => {
+    const sid = await createSchool(uname(), table(5));
+    const c = await meeting(sid, 0, 2);
+    const [a, b, last, ...rest] = table(5) as [P, P, P, ...P[]];
+    const halves = [
+      { label: 'B1', start_time: b.start_time, end_time: '09:20' },
+      { label: 'B2', start_time: '09:25', end_time: b.end_time },
+    ];
+    expect((await putSchool(sid, [a, ...halves, last, ...rest])).status).toBe(200);
+    expect(await c.read()).toMatchObject({ period_from: 0, period_to: 3, from_label: 'A', to_label: 'C' });
+    expect((await putSchool(sid, [a, b, last, ...rest])).status).toBe(200);
+    expect(await c.read()).toMatchObject({ period_from: 0, period_to: 2, from_label: 'A', to_label: 'C' });
+  });
+
+  it('removing the school table follows the same rules against the inherited one', async () => {
+    await call('PUT', '/admin/settings/periods', { headers: await platform(), body: { periods: table(3) } });
+    const sid = await createSchool(uname(), [early, ...table(3)]);
+    const c = await meeting(sid, 2, 3);
+    expect((await putSchool(sid, null)).status).toBe(200);
+    expect(await c.read()).toMatchObject({ period_from: 1, period_to: 2, from_label: 'B', to_label: 'C' });
+
+    const other = await createSchool(uname(), [early, ...table(3)]);
+    await meeting(other, 0, 1);
+    const res = await putSchool(other, null);
+    expect(res.status).toBe(400);
+    expect((await fields(res)).course_count).toBe(1);
+  });
+
+  it('keeps the code of a period saved again without one', async () => {
+    const sid = await createSchool(uname());
+    const coded = table(3).map((p, i) => ({ ...p, code: `P${i}` }));
+    expect((await putSchool(sid, coded)).status).toBe(200);
+    const saved = await (await putSchool(sid, [early, ...table(3)])).json<Eff>();
+    expect(saved.periods).toEqual([early, ...coded]);
+  });
+
+  it('personal entries on the school table move too; one whose period is gone stays inside the table', async () => {
+    const sid = await createSchool(uname(), table(5));
+    async function person(own?: P[]) {
+      const h = await bearer(await createUser({ schoolId: sid }));
+      if (own) await call('PUT', '/me/periods', { headers: h, body: { periods: own } });
+      const add = async (weekday: number, from: number, to: number) => {
+        expect(
+          (await call('POST', '/me/timetable/entries', { headers: h, body: { title: 'x', weekday, period_from: from, period_to: to } }))
+            .status,
+        ).toBe(201);
+      };
+      const spots = async () =>
+        (await (await call('GET', '/me/timetable', { headers: h })).json<{ entries: (Spot & { weekday: number })[] }>()).entries.map(
+          (e) => [e.weekday, e.period_from, e.period_to],
+        );
+      return { add, spots };
+    }
+    const mine = await person();
+    await mine.add(1, 1, 2);
+    await mine.add(2, 3, 3);
+    await mine.add(3, 4, 4);
+    const personal = await person(table(5));
+    await personal.add(1, 1, 2);
+
+    expect((await putSchool(sid, [early, ...table(5)])).status).toBe(200);
+    expect(await mine.spots()).toEqual([
+      [1, 2, 3],
+      [2, 4, 4],
+      [3, 5, 5],
+    ]);
+    // D and E go: the entries on them keep their place, or take the last period when that is outside.
+    expect((await putSchool(sid, [early, ...table(3)])).status).toBe(200);
+    expect(await mine.spots()).toEqual([
+      [1, 2, 3],
+      [2, 3, 3],
+      [3, 3, 3],
+    ]);
+    expect(await personal.spots()).toEqual([[1, 1, 2]]);
+  });
+
+  it('the platform default moves classes of people without a school table only', async () => {
+    const h = await platform();
+    await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(5) } });
+    const inherits = await meeting(await createSchool(uname()), 1, 2);
+    const loner = await meeting(null, 1, 2);
+    const ownSchool = await meeting(await createSchool(uname(), table(5)), 1, 2);
+    expect((await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: [early, ...table(5)] } })).status).toBe(200);
+    expect(await inherits.read()).toMatchObject({ period_from: 2, period_to: 3 });
+    expect(await loner.read()).toMatchObject({ period_from: 2, period_to: 3 });
+    expect(await ownSchool.read()).toMatchObject({ period_from: 1, period_to: 2 });
+  });
+});

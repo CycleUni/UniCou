@@ -6,7 +6,8 @@ import { d1 } from '../pg';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILTIN_PERIODS, POLICY } from '../../src/lib/policy';
 import { call, errCode } from '../helpers/app';
-import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
+import { addMember, bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
+import { blocked, transaction } from '../helpers/locks';
 
 type P = { label: string; start_time: string; end_time: string };
 interface Eff {
@@ -269,6 +270,162 @@ describe('course table (owner + TA)', () => {
     await call('PUT', '/admin/settings/periods', { headers: await admin(), body: { periods: table(3) } });
     const del = await call('DELETE', `/courses/${cid}/periods`, { headers: oh });
     expect((await fields(del)).periods).toBe('courses.validation.periodsMeetingOutOfRange');
+  });
+});
+
+describe('a changed course table keeps classes at their period (SDD §22.10)', () => {
+  const early = { label: '0', start_time: '07:00', end_time: '07:50' };
+
+  async function onOwnTable() {
+    const c = await setup();
+    const res = await call('PUT', `/courses/${c.cid}/periods`, {
+      headers: c.oh,
+      body: { periods: table(5), meetings: [{ weekday: 1, period_from: 1, period_to: 2 }] },
+    });
+    expect(res.status).toBe(200);
+    return c;
+  }
+
+  it('an inserted period moves the class; one removed under it refuses the change', async () => {
+    const { cid, oh } = await onOwnTable();
+    const put = await call('PUT', `/courses/${cid}/periods`, { headers: oh, body: { periods: [early, ...table(5)] } });
+    const moved = { period_from: 2, period_to: 3, from_label: 'B', to_label: 'C', start_time: '09:00' };
+    expect((await put.json<Timetable>()).meetings).toMatchObject([moved]);
+    expect((await (await call('GET', `/courses/${cid}`, { headers: oh })).json<Timetable>()).meetings).toMatchObject([moved]);
+
+    const res = await call('PUT', `/courses/${cid}/periods`, { headers: oh, body: { periods: [early, ...table(2)] } });
+    expect(res.status).toBe(400);
+    expect((await fields(res)).periods).toBe('courses.validation.periodsMeetingOutOfRange');
+    expect((await (await call('GET', `/courses/${cid}`, { headers: oh })).json<Timetable>()).meetings).toMatchObject([moved]);
+  });
+
+  it('meetings sent with the table are stored as sent', async () => {
+    const { cid, oh } = await onOwnTable();
+    const res = await call('PUT', `/courses/${cid}/periods`, {
+      headers: oh,
+      body: { periods: [early, ...table(5)], meetings: [{ weekday: 1, period_from: 1, period_to: 1 }] },
+    });
+    expect((await res.json<Timetable>()).meetings).toMatchObject([{ period_from: 1, period_to: 1, from_label: 'A' }]);
+  });
+
+  it('DELETE moves the class back onto the inherited table', async () => {
+    await call('PUT', '/admin/settings/periods', { headers: await admin(), body: { periods: table(3) } });
+    const { cid, oh } = await setup();
+    await call('PUT', `/courses/${cid}/periods`, {
+      headers: oh,
+      body: { periods: [early, ...table(3)], meetings: [{ weekday: 1, period_from: 2, period_to: 3 }] },
+    });
+    const del = await call('DELETE', `/courses/${cid}/periods`, { headers: oh });
+    expect((await del.json<Timetable>()).meetings).toMatchObject([{ period_from: 1, period_to: 2, from_label: 'B', to_label: 'C' }]);
+  });
+
+  it('codes are 1 to 16 characters and unique, a period without one counting as its label', async () => {
+    const h = await bearer(await createUser());
+    const [a, b] = table(2) as [P, P];
+    const refused = async (periods: unknown[]) => fields(await call('PUT', '/me/periods', { headers: h, body: { periods } }));
+    expect((await refused([{ ...a, code: ' ' }, b]))['periods.0.code']).toBe('periods.validation.codeFormat');
+    expect((await refused([{ ...a, code: 'x'.repeat(17) }, b]))['periods.0.code']).toBe('periods.validation.codeFormat');
+    expect((await refused([{ ...a, code: 'B' }, b]))['periods.1.code']).toBe('periods.validation.codeDuplicate');
+    const ok = await call('PUT', '/me/periods', { headers: h, body: { periods: [{ ...a, code: ' p1 ' }, b] } });
+    expect((await ok.json<Eff>()).periods).toEqual([{ ...a, code: 'p1' }, b]);
+  });
+});
+
+/** Another writer holds the row while the request comes to write it: the request's read is then out of date. */
+describe('a table that changed between the read and the write (409)', () => {
+  const changed = JSON.stringify(table(6, 9));
+
+  async function overtaken(lock: [string, string[]], write: [string, string[]], request: () => Promise<Response>) {
+    const other = await transaction();
+    await other.run(...lock);
+    const sent = request();
+    await blocked();
+    await other.run(...write);
+    await other.commit();
+    const res = await sent;
+    expect([res.status, await errCode(res)]).toEqual([409, 'common.errConflict']);
+  }
+
+  const stored = async (cid: string) =>
+    (
+      await d1
+        .prepare(`SELECT period_from, period_to FROM course_meetings WHERE course_id = ?`)
+        .bind(cid)
+        .all<{ period_from: number; period_to: number }>()
+    ).results;
+
+  async function inSchool() {
+    const sid = await createSchool(undefined, table(5));
+    const owner = await createUser({ role: 'teacher', schoolId: sid });
+    const cid = await createCourse(owner);
+    const oh = await bearer(owner);
+    await call('PUT', `/courses/${cid}/meetings`, { headers: oh, body: { meetings: [{ weekday: 1, period_from: 1, period_to: 2 }] } });
+    return { sid, cid, oh };
+  }
+  const inserted = [{ label: '0', start_time: '07:00', end_time: '07:50' }, ...table(5)];
+
+  it("a school's table", async () => {
+    const { sid, cid } = await inSchool();
+    const h = await admin();
+    await overtaken(
+      [`SELECT 1 FROM schools WHERE id = $1 FOR UPDATE`, [sid]],
+      [`UPDATE schools SET periods_json = $2 WHERE id = $1`, [sid, changed]],
+      () => call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: inserted } }),
+    );
+    expect(await stored(cid)).toEqual([{ period_from: 1, period_to: 2 }]);
+  });
+
+  it('the platform default', async () => {
+    const h = await admin();
+    await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(5) } });
+    const { cid, oh } = await setup();
+    await call('PUT', `/courses/${cid}/meetings`, { headers: oh, body: { meetings: [{ weekday: 1, period_from: 1, period_to: 2 }] } });
+    await overtaken(
+      [`SELECT 1 FROM platform_settings WHERE key = $1 FOR UPDATE`, ['school.periods']],
+      [`UPDATE platform_settings SET value_json = $2 WHERE key = $1`, ['school.periods', changed]],
+      () => call('PUT', '/admin/settings/periods', { headers: h, body: { periods: inserted } }),
+    );
+    expect(await stored(cid)).toEqual([{ period_from: 1, period_to: 2 }]);
+  });
+
+  it("a course's table, and its classes, when the course's or the inherited table changed", async () => {
+    for (const own of [true, false]) {
+      const { sid, cid, oh } = await inSchool();
+      const change: [string, string[]] = own
+        ? [`UPDATE courses SET periods_json = $2 WHERE id = $1`, [cid, changed]]
+        : [`UPDATE schools SET periods_json = $2 WHERE id = $1`, [sid, changed]];
+      const lock: [string, string[]] = [`SELECT 1 FROM courses WHERE id = $1 FOR UPDATE`, [cid]];
+      await overtaken(lock, change, () => call('PUT', `/courses/${cid}/periods`, { headers: oh, body: { periods: inserted } }));
+      expect(await stored(cid)).toEqual([{ period_from: 1, period_to: 2 }]);
+    }
+    for (const own of [true, false]) {
+      const { sid, cid, oh } = await inSchool();
+      const change: [string, string[]] = own
+        ? [`UPDATE courses SET periods_json = $2 WHERE id = $1`, [cid, changed]]
+        : [`UPDATE schools SET periods_json = $2 WHERE id = $1`, [sid, changed]];
+      const lock: [string, string[]] = [`SELECT 1 FROM courses WHERE id = $1 FOR UPDATE`, [cid]];
+      const meetings = [{ weekday: 2, period_from: 0, period_to: 0 }];
+      await overtaken(lock, change, () => call('PUT', `/courses/${cid}/meetings`, { headers: oh, body: { meetings } }));
+      expect(await stored(cid)).toEqual([{ period_from: 1, period_to: 2 }]);
+    }
+  });
+
+  it('classes saved while a table waits for the course move with it', async () => {
+    const { cid, oh } = await inSchool();
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM courses WHERE id = $1 FOR UPDATE`, [cid]);
+    const sent = call('PUT', `/courses/${cid}/periods`, { headers: oh, body: { periods: inserted } });
+    await blocked();
+    await other.run(
+      `INSERT INTO course_meetings (id, course_id, weekday, period_from, period_to, sort, created_at) VALUES ($1, $2, 5, 0, 3, 1, 0)`,
+      [crypto.randomUUID(), cid],
+    );
+    await other.commit();
+    expect((await sent).status).toBe(200);
+    expect((await stored(cid)).sort((x, y) => x.period_from - y.period_from)).toEqual([
+      { period_from: 1, period_to: 4 },
+      { period_from: 2, period_to: 3 },
+    ]);
   });
 });
 

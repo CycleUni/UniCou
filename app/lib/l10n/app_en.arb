@@ -1762,6 +1762,8 @@
   "v_periods_validation_labelRequired": "Enter a label",
   "v_periods_validation_labelTooLong": "The label is too long. Shorten it.",
   "v_periods_validation_labelDuplicate": "Duplicate label",
+  "v_periods_validation_codeFormat": "The period code must be 1 to 16 characters",
+  "v_periods_validation_codeDuplicate": "Duplicate period code",
   "v_periods_validation_timeFormat": "Times are written HH:MM",
   "v_periods_validation_endBeforeStart": "The end must be after the start",
   "v_periods_validation_overlap": "Overlaps the previous period or is out of order",

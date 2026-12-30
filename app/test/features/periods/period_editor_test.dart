@@ -137,6 +137,36 @@ void main() {
     expect(find.text('來源：個人自訂'), findsOneWidget);
   });
 
+  testWidgets('personal table: a renamed period sends its code back', (tester) async {
+    Map<String, dynamic>? sent;
+    const first = {'label': 'A', 'start_time': '08:00', 'end_time': '09:30', 'code': 'p1'};
+    const second = {'label': 'B', 'start_time': '09:40', 'end_time': '11:10'};
+    final api = await signedInApi(
+      {
+        ...courseRoutes(),
+        'PUT /me/periods': (o) async {
+          sent = bodyOf(o);
+          return json({...sent!, 'source': 'user'});
+        },
+      },
+      me: meWith({
+        'periods': [first, second],
+        'source': 'user',
+      }),
+    );
+    await bootApp(tester, api, location: '/me/periods', size: tall);
+    await openEditor(tester);
+    await tester.enterText(find.byKey(const ValueKey('period-label-0')), 'M');
+    await tester.tap(find.byKey(const ValueKey('period-editor-save')));
+    await tester.pumpAndSettle();
+    expect(sent, {
+      'periods': [
+        {...first, 'label': 'M'},
+        second,
+      ],
+    });
+  });
+
   testWidgets('personal table: back to the school default → DELETE /me/periods', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(),

@@ -11,29 +11,35 @@ int minuteOfDay(String hhmm) {
 String hhmmOf(int minute) => '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
 
 /// One class period (SDD §22.10): a free-text label and its Asia/Taipei wall-clock range.
+/// [code] names it while the label or times change; it is never shown, only sent back.
 class ClassPeriod {
-  const ClassPeriod({required this.label, required this.startTime, required this.endTime});
+  const ClassPeriod({required this.label, required this.startTime, required this.endTime, this.code});
 
-  factory ClassPeriod.fromJson(Map<String, dynamic> j) =>
-      ClassPeriod(label: j['label'] as String? ?? '', startTime: j['start_time'] as String? ?? '', endTime: j['end_time'] as String? ?? '');
+  factory ClassPeriod.fromJson(Map<String, dynamic> j) => ClassPeriod(
+    label: j['label'] as String? ?? '',
+    startTime: j['start_time'] as String? ?? '',
+    endTime: j['end_time'] as String? ?? '',
+    code: j['code'] as String?,
+  );
 
   final String label;
 
   /// `HH:MM`.
   final String startTime;
   final String endTime;
+  final String? code;
 
   int get startMinute => minuteOfDay(startTime);
   int get endMinute => minuteOfDay(endTime);
 
-  Map<String, dynamic> toJson() => {'label': label.trim(), 'start_time': startTime, 'end_time': endTime};
+  Map<String, dynamic> toJson() => {'label': label.trim(), 'start_time': startTime, 'end_time': endTime, 'code': ?code};
 
   @override
   bool operator ==(Object other) =>
-      other is ClassPeriod && other.label == label && other.startTime == startTime && other.endTime == endTime;
+      other is ClassPeriod && other.label == label && other.startTime == startTime && other.endTime == endTime && other.code == code;
 
   @override
-  int get hashCode => Object.hash(label, startTime, endTime);
+  int get hashCode => Object.hash(label, startTime, endTime, code);
 }
 
 /// Where an effective table comes from: the course's or the user's own, the school default, or the built-in one.

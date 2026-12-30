@@ -104,7 +104,7 @@
 - `schools(id, name, periods_json NULL, created_at, updated_at, updated_by)`，名稱不分大小寫唯一（migration 0001）。`users.school_id`（可空、`ON DELETE RESTRICT`）表示所屬學校。
 - 使用者可在 App 自己選學校（或不選）；管理員也能指派。日後若綁學校 SSO，才由網域決定學校（不影響本設計）。
 - **節次表解析**：課程自訂／個人自訂 →「學校層」→ 內建。學校層 ＝ 所屬學校自己的表，沒有就用平台預設（`platform_settings.school.periods`），再沒有就是內建。課程用**開課教師所屬學校**的表，個人用自己所屬學校的表。回應的 `source` 語意不變（學校層一律 `school`，只有內建是 `default`），App 不用改；管理端另有 `own` 區分是不是該層自己設的。
-- **一致性**：現有課堂時段只存節次序號，所以任何會讓時段超出新表長度的變更都被拒絕（400 `fields.periods = courses.validation.periodsMeetingOutOfRange`，附 `course_count`）：改某校的表、改平台預設、使用者換學校（`fields.school_id`）。檢查與寫入在同一個 SQL 內，沒有競態。只計入「沒有自訂表、實際會用到該層」的課程。
+- **一致性**：現有課堂時段只存節次序號，所以改某校的表或平台預設時，時段跟著原本的節次移動（比對規則見 SDD §22.10）；有時段的第一節或最後一節會消失就拒絕（400 `fields.periods = courses.validation.periodsMeetingOutOfRange`，附 `course_count`），讀取之後表已被別人改過回 409 `common.errConflict`。使用者換學校不移動時段，超出新表長度即拒絕（`fields.school_id`）。只計入「沒有自訂表、實際會用到該層」的課程。
 - **快取**：沿用單一版本號 `school-periods`（資料庫 `cache_versions`），任何學校層變更（任一校的表、平台預設、成員換校、刪校）都遞增，所有課程快取鍵一起換。
 - 公開的 `GET /periods` 不帶參數時仍只回平台預設（登入前沒有學校脈絡）；帶 `school_id` 則回該校的學校層表。
 - 稽核：`school.create`／`school.update`／`school.delete`、`school.periods`（`details.count` 或 `cleared`）；平台預設仍是 `settings.periods`。

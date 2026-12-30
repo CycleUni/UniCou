@@ -5332,6 +5332,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_periods_validation_labelDuplicate => 'Duplicate label';
 
   @override
+  String get v_periods_validation_codeFormat => 'The period code must be 1 to 16 characters';
+
+  @override
+  String get v_periods_validation_codeDuplicate => 'Duplicate period code';
+
+  @override
   String get v_periods_validation_timeFormat => 'Times are written HH:MM';
 
   @override

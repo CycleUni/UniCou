@@ -5190,6 +5190,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_periods_validation_labelDuplicate => '名稱重複';
 
   @override
+  String get v_periods_validation_codeFormat => '節次代碼須為 1 至 16 字';
+
+  @override
+  String get v_periods_validation_codeDuplicate => '節次代碼不可重複';
+
+  @override
   String get v_periods_validation_timeFormat => '時間格式為 HH:MM';
 
   @override

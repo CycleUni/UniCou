@@ -9599,6 +9599,18 @@ abstract class AppLocalizations {
   /// **'名稱重複'**
   String get v_periods_validation_labelDuplicate;
 
+  /// No description provided for @v_periods_validation_codeFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次代碼須為 1 至 16 字'**
+  String get v_periods_validation_codeFormat;
+
+  /// No description provided for @v_periods_validation_codeDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次代碼不可重複'**
+  String get v_periods_validation_codeDuplicate;
+
   /// No description provided for @v_periods_validation_timeFormat.
   ///
   /// In zh, this message translates to:

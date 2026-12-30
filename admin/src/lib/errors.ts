@@ -65,6 +65,8 @@ const MESSAGES: Record<string, Msg> = {
   'periods.validation.labelRequired': '節次名稱不可空白。',
   'periods.validation.labelTooLong': '節次名稱最多 8 字。',
   'periods.validation.labelDuplicate': '節次名稱不可重複。',
+  'periods.validation.codeFormat': '節次代碼須為 1 至 16 字。',
+  'periods.validation.codeDuplicate': '節次代碼不可重複。',
   'periods.validation.endBeforeStart': '結束時間必須晚於開始時間。',
   'periods.validation.overlap': '節次時間不可重疊。',
   'periods.validation.tooMany': '節次最多 20 節。',

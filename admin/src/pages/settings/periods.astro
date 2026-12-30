@@ -38,7 +38,7 @@ import Layout from '../../layouts/Layout.astro';
   import { bootstrap, isPlatform, isSuper } from '../../lib/shell';
   import { $, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
 
-  interface Period { label: string; start_time: string; end_time: string }
+  interface Period { label: string; start_time: string; end_time: string; code?: string }
   interface Table { periods: Period[]; source: 'school' | 'default'; own: boolean; updated_at: number | null }
 
   const me = await bootstrap();
@@ -66,14 +66,17 @@ import Layout from '../../layouts/Layout.astro';
   const path = (id: string) => (id === '' ? '/admin/settings/periods' : `/admin/schools/${id}/periods`);
 
   function addRow(p: Period = { label: '', start_time: '', end_time: '' }) {
-    const inp = (name: keyof Period, type: string, extra: Record<string, string> = {}) => h('input', { type, 'data-k': name, value: p[name], ...extra }) as HTMLInputElement;
+    const inp = (name: Exclude<keyof Period, 'code'>, type: string, extra: Record<string, string> = {}) => h('input', { type, 'data-k': name, value: p[name], ...extra }) as HTMLInputElement;
     const tr = h('tr', {}, h('td', {}, inp('label', 'text', { maxlength: '8', size: '8' })), h('td', {}, inp('start_time', 'time')), h('td', {}, inp('end_time', 'time')), h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => tr.remove() }, t('刪除'))));
+    // Not shown: sent back so that a renamed period stays the same one.
+    if (p.code !== undefined) tr.dataset.code = p.code;
     rows.append(tr);
   }
   const collect = (): Period[] =>
     [...rows.querySelectorAll('tr')].map((tr) => {
       const v = (k: string) => tr.querySelector<HTMLInputElement>(`[data-k="${k}"]`)?.value.trim() ?? '';
-      return { label: v('label'), start_time: v('start_time'), end_time: v('end_time') };
+      const { code } = tr.dataset;
+      return { label: v('label'), start_time: v('start_time'), end_time: v('end_time'), ...(code === undefined ? {} : { code }) };
     });
 
   function render(table: Table, id: string) {

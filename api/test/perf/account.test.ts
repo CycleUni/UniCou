@@ -17,7 +17,7 @@ import { issueSession } from '../../src/services/accounts/sessions';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { notifyMany } from '../../src/services/notify/inbox';
 import { call, fakeQueue, testEnv, type CallOpts } from '../helpers/app';
-import { bearer, createSchool, createUser } from '../helpers/fixtures';
+import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 import { clock, createQuestion, liveCourse, playQuestion } from '../helpers/live';
 import { d1 } from '../pg';
 
@@ -411,6 +411,31 @@ describe('the admin console', () => {
         // The notice, its cache version, then two for each 1,000 people whose inbox it lands in.
         ['PUT', '/admin/site-notice', 200, 6, { body: { level: 'info', message_zh: 'A', message_en: '', ends_at: null } }],
         ['DELETE', '/admin/site-notice', 204, 4],
+      ],
+      headers,
+    );
+  });
+
+  it('saving a period table costs the same whether classes move or not', async () => {
+    const headers = await bearer(await createUser({ role: 'admin', adminScope: 'super' }));
+    const [a, b] = [
+      { label: '1', start_time: '08:00', end_time: '08:50' },
+      { label: '2', start_time: '09:00', end_time: '09:50' },
+    ];
+    const early = { label: '0', start_time: '07:00', end_time: '07:50' };
+    const school = await createSchool(undefined, [a, b]);
+    const owner = await createUser({ role: 'teacher', schoolId: school });
+    const cid = await createCourse(owner);
+    const meetings = [{ weekday: 1, period_from: 1, period_to: 1 }];
+    await call('PUT', `/courses/${cid}/meetings`, { headers: await bearer(owner), body: { meetings } });
+    const path = `/admin/schools/${school}/periods`;
+    await within(
+      [
+        ['PUT', path, 200, 5, { body: { periods: [a, b] } }],
+        ['PUT', path, 200, 5, { body: { periods: [early, a, b] } }], // the class moves
+        ['PUT', '/admin/settings/periods', 200, 5, { body: { periods: [a, b] } }],
+        ['PUT', '/admin/settings/periods', 200, 5, { body: { periods: [early, a, b] } }],
+        ['DELETE', '/admin/settings/periods', 200, 5],
       ],
       headers,
     );

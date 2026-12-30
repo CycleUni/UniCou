@@ -365,6 +365,8 @@ export const EN = {
   '節次名稱不可空白。': 'Period names cannot be empty.',
   '節次名稱最多 8 字。': 'A period name is too long (8 characters at most).',
   '節次名稱不可重複。': 'Period names must be unique.',
+  '節次代碼須為 1 至 16 字。': 'A period code must be 1 to 16 characters.',
+  '節次代碼不可重複。': 'Period codes must be unique.',
   '結束時間必須晚於開始時間。': 'The end time must be after the start time.',
   '節次時間不可重疊。': 'Periods cannot overlap.',
   '節次最多 20 節。': 'Too many periods (20 at most).',

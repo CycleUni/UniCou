@@ -1,30 +1,13 @@
 /** Courses, join codes and folders (T-CRS-01～04, S-CRS-01～02). */
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  exists,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  ne,
-  notExists,
-  or,
-  sql,
-  type SQL,
-  type SQLWrapper,
-} from 'drizzle-orm';
-import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, runBatch } from '../../db';
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, raw, runBatch } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { cached } from '../../lib/cache';
 import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { POLICY } from '../../lib/policy';
+import { BUILTIN_PERIODS, POLICY } from '../../lib/policy';
 import { DAY, now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { appSemver, below } from '../exams/appVersion';
@@ -34,7 +17,20 @@ import { capacityCheck, isCapacityExceeded, lockCourse } from '../roster/capacit
 import { activeStudentCountStmt, bumpStatsRev, isUniqueViolation, upsertStudent } from '../roster/members';
 import { studentNoKeySql } from '../roster/studentNo';
 import type { MeetingInput } from '../../schemas/courses';
-import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
+import {
+  type EffectivePeriods,
+  type Period,
+  defaultPeriodsSql,
+  lostMeeting,
+  moveMeetings,
+  parsePeriods,
+  planMove,
+  resolvePeriods,
+  schoolLevel,
+  schoolPeriodsRev,
+  unchanged,
+} from '../periods/periods';
+import { keepCodes } from '../periods/remap';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import { isStaffOf, restorable, type CourseRole } from './membership';
 import { auditWhen, oneWrite, oneWriteRow, wrote } from './oneWrite';
@@ -799,9 +795,10 @@ function meetingRows(meetings: readonly MeetingInput[]) {
     .map((m, i) => ({ id: uuidv7(), ...m, sort: i }));
 }
 
+/** For writes after the guarded one of the course (write 0): nothing happens unless that applied. */
 function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<typeof meetingRows>, t: number) {
   return [
-    db.delete(courseMeetings).where(eq(courseMeetings.courseId, cid)),
+    db.delete(courseMeetings).where(and(eq(courseMeetings.courseId, cid), wrote(0))),
     // Guarded on the course still existing, so a concurrent delete cannot leave orphan rows.
     // INSERT … SELECT FROM json_each (one parameter for every row, guarded by EXISTS): the SELECT is a whole `sql`
     // (its columns follow the table's column order). db.execute(sql) cannot go in a D1 db.batch, insert().select() can.
@@ -809,7 +806,7 @@ function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<type
       sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'weekday')}, ${jsonCol('j', 'period_from')},
                  ${jsonCol('j', 'period_to')}, ${jsonCol('j', 'location')}, ${jsonCol('j', 'sort')}, ${t}
             FROM ${jsonRows(JSON.stringify(rows), 'j', ['id', 'location', 'period_from', 'period_to', 'sort', 'weekday'])}
-           WHERE EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${cid} AND ${courses.deletedAt} IS NULL)`,
+           WHERE EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${cid} AND ${courses.deletedAt} IS NULL) AND ${wrote(0)}`,
     ),
   ] as const;
 }
@@ -818,16 +815,32 @@ function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<type
 const timetableBump = (cid: string) => ({ bump: [courseNs(cid)], bumpSelect: memberListsOf([cid]), bumpWhen: wrote(0) });
 
 /**
- * For a write that replaces the meetings: the next one starts after this one is committed, and so deletes the rows this one inserts.
- * Nothing else would stop two saves at once from leaving both lists (the table has no unique key per course).
+ * For a write that replaces or moves the meetings: the next one starts after this one is committed, and so deletes, or moves, the
+ * rows this one inserts. Nothing else would stop two saves at once from leaving both lists (the table has no unique key per course).
+ * The lock is the course row, a statement of its own, so the write also sees what was committed while it waited for the row
+ * (the tables its guard reads included).
  */
-const oneAfterAnother = (cid: string) => ({ first: lockCourse(cid) });
+const oneAfterAnother = (cid: string) => ({ first: raw(sql`SELECT 1 FROM ${courses} WHERE ${courses.id} = ${cid} FOR NO KEY UPDATE`) });
 
 /** Meetings and periods are on the course page of every member (and the settings of the staff). */
 const notifyTimetable = (env: Env, cid: string) => notifyCourseChanged(env, cid, { scope: 'settings', audience: 'both' });
 
 const asMeetings = (cid: string, rows: ReturnType<typeof meetingRows>): MeetingRow[] =>
   rows.map((r) => ({ ...r, course_id: cid, location: r.location ?? null }));
+
+/**
+ * In an UPDATE of the course: the table in force for it, or, `inherited`, the school level behind it, is still the one `row`
+ * was read with. Compared by content: a course given the table it already had by inheritance has not changed.
+ */
+function tableUnchanged(row: { periods_json: string | null; school_periods_json: string | null }, inherited = false) {
+  const school = sql`(SELECT ${schools.periodsJson} FROM ${users} JOIN ${schools} ON ${schools.id} = ${users.schoolId}
+                       WHERE ${users.id} = ${courses.ownerId})`;
+  const last = JSON.stringify(BUILTIN_PERIODS);
+  return unchanged(
+    sql`COALESCE(${inherited ? sql`NULL` : courses.periodsJson}, ${school}, ${defaultPeriodsSql}, ${last})`,
+    (inherited ? null : row.periods_json) ?? row.school_periods_json ?? last,
+  );
+}
 
 /** PUT /courses/{cid}/meetings: replace the whole set (shape, overlaps and count checked by zod; indices here). */
 export async function replaceMeetings(
@@ -851,29 +864,36 @@ export async function replaceMeetings(
     db
       .update(courses)
       .set({ updatedAt: t })
-      .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt), tableUnchanged(row))),
     ...replaceMeetingsQueries(db, cid, rows, t),
-    auditInsert(db, {
-      actorId,
-      courseId: cid,
-      action: 'course.meetings',
-      targetType: 'course',
-      targetId: cid,
-      details: { count: rows.length },
-      ...meta,
-    }),
+    auditWhen(
+      {
+        actorId,
+        courseId: cid,
+        action: 'course.meetings',
+        targetType: 'course',
+        targetId: cid,
+        details: { count: rows.length },
+        ...meta,
+      },
+      wrote(0),
+    ),
   ];
   const [updated] = await oneWrite(db, writes, { ...timetableBump(cid), ...oneAfterAnother(cid) });
-  if (updated === 0) throw new AppError('common.errNotFound');
+  if (updated === 0) {
+    if ((await readCourse(env, cid)) === null) throw new AppError('common.errNotFound');
+    // The indices were checked against a table that is no longer the course's.
+    throw new AppError('common.errConflict');
+  }
   await notifyTimetable(env, cid);
   return timetableOf(row.periods_json, row.school_periods_json, asMeetings(cid, rows));
 }
 
 /**
- * PUT (periods) / DELETE (null) /courses/{cid}/periods. Existing meetings must fit the new effective table:
- * either the request also sends replacement `meetings` (validated against the new table and written in the
- * same batch), or every stored meeting must already fit — otherwise 400 fields.periods =
- * courses.validation.periodsMeetingOutOfRange. The fit check is part of the UPDATE, so it is race-free.
+ * PUT (periods) / DELETE (null) /courses/{cid}/periods. Either the request also sends replacement `meetings` (validated
+ * against the new table and stored as sent), or the stored ones move with their periods; one that would lose a period
+ * refuses the change: 400 fields.periods = courses.validation.periodsMeetingOutOfRange. That check, and that the table
+ * is still the one read, are part of the UPDATE (else 409).
  */
 export async function setCoursePeriods(
   env: Env,
@@ -886,11 +906,16 @@ export async function setCoursePeriods(
   const db = createDb(env.UNICOU_DB);
   const [[row], stored] = await runBatch(db, [coursePeriodsStmt(db, cid), meetingsQuery(db, [cid])]);
   if (row === undefined) throw new AppError('common.errNotFound');
-  const length = periods?.length ?? resolvePeriods(null, 'course', parsePeriods(row.school_periods_json)).periods.length;
-  if (meetings !== undefined) checkMeetingsFit(meetings, length);
+  const own = parsePeriods(row.periods_json);
+  const inherited = schoolLevel(parsePeriods(row.school_periods_json)).periods;
+  const old = own ?? inherited;
+  const next = periods === null ? null : keepCodes(periods, old);
+  if (meetings !== undefined) checkMeetingsFit(meetings, (next ?? inherited).length);
+  const move = planMove(old, next ?? inherited);
   const t = now();
-  const json = periods === null ? null : JSON.stringify(periods);
+  const json = next === null ? null : JSON.stringify(next);
   const rows = meetings === undefined ? undefined : meetingRows(meetings);
+  const lost = and(eq(courseMeetings.courseId, cid), lostMeeting(move));
   const update = db
     .update(courses)
     .set({ periodsJson: json, updatedAt: t })
@@ -898,12 +923,15 @@ export async function setCoursePeriods(
       and(
         eq(courses.id, cid),
         isNull(courses.deletedAt),
+        // What the classes were mapped from (those sent along need no mapping), and what the course goes back to.
+        rows === undefined ? tableUnchanged(row) : undefined,
+        next === null ? tableUnchanged(row, true) : undefined,
         rows === undefined
           ? notExists(
               db
                 .select({ x: sql`1` })
                 .from(courseMeetings)
-                .where(and(eq(courseMeetings.courseId, cid), gte(courseMeetings.periodTo, length))),
+                .where(lost),
             )
           : undefined,
       ),
@@ -915,19 +943,29 @@ export async function setCoursePeriods(
       action: 'course.periods',
       targetType: 'course',
       targetId: cid,
-      details: { ...(periods === null ? { cleared: true } : { count: periods.length }), ...(rows ? { meetings: rows.length } : {}) },
+      details: { ...(next === null ? { cleared: true } : { count: next.length }), ...(rows ? { meetings: rows.length } : {}) },
       ...meta,
     },
     wrote(0),
   );
-  const writes = [update, audited, ...(rows === undefined ? [] : replaceMeetingsQueries(db, cid, rows, t))];
-  const [updated] = await oneWrite(db, writes, { ...timetableBump(cid), ...(rows === undefined ? {} : oneAfterAnother(cid)) });
+  const moved = rows === undefined && move.moves ? [moveMeetings(db, move, eq(courseMeetings.courseId, cid))] : [];
+  const writes = [update, audited, ...(rows === undefined ? moved : replaceMeetingsQueries(db, cid, rows, t))];
+  const [updated] = await oneWrite(db, writes, { ...timetableBump(cid), ...oneAfterAnother(cid) });
   if (updated === 0) {
     if ((await readCourse(env, cid)) === null) throw new AppError('common.errNotFound');
-    throw new AppError('common.errValidation', { extra: { fields: { periods: 'courses.validation.periodsMeetingOutOfRange' } } });
+    if (rows === undefined && (await db.$count(courseMeetings, lost)) > 0)
+      throw new AppError('common.errValidation', { extra: { fields: { periods: 'courses.validation.periodsMeetingOutOfRange' } } });
+    throw new AppError('common.errConflict');
   }
   await notifyTimetable(env, cid);
-  return timetableOf(json, row.school_periods_json, rows === undefined ? stored : asMeetings(cid, rows));
+  return timetableOf(
+    json,
+    row.school_periods_json,
+    rows === undefined
+      ? // As moveMeetings wrote them: every stored index had somewhere to go.
+        stored.map((m) => ({ ...m, period_from: move.to[m.period_from] ?? m.period_from, period_to: move.to[m.period_to] ?? m.period_to }))
+      : asMeetings(cid, rows),
+  );
 }
 
 /** The "my courses" cache namespaces of the active members (all, or one course role) of some courses, for `oneWrite`. */
