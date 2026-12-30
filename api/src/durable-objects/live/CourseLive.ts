@@ -72,11 +72,13 @@ import {
   type RpcResult,
 } from './protocol';
 import {
+  checkinChange,
   requestJson,
   requestOf,
   Store,
   type AcceptedRequest,
   type AnswerRow,
+  type CheckinChange,
   type CheckinRow,
   type ExamWindowRow,
   type SubmissionRow,
@@ -338,9 +340,6 @@ export interface CheckInInput {
   receivedAt?: number;
 }
 
-/** One changed record as `attendance.updated` carries it. */
-type AttendanceChange = Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag'>;
-
 export interface CheckInResult {
   status: 'on_time' | 'late' | 'absent' | 'leave';
   checked_in_at: number | null;
@@ -353,6 +352,8 @@ export interface OverrideInput {
   attendanceId: string;
   userId: string;
   expectedRev: number;
+  /** False: neither on the sheet in the database nor in the class, so only a record that is already here may be changed. */
+  known?: boolean;
   status?: 'on_time' | 'late' | 'absent' | 'leave';
   leaveType?: string | null;
   gpsFlag?: 'confirmed';
@@ -911,7 +912,7 @@ export class CourseLive extends DurableObject<Env> {
   >();
 
   /** Changed attendance records waiting for their timer, by sheet and student (queueAttendance). */
-  private readonly attendanceQueued = new Map<string, Map<string, AttendanceChange>>();
+  private readonly attendanceQueued = new Map<string, Map<string, CheckinChange>>();
 
   /** Units whose counts this instance has pushed; true = the next push is waiting for its timer (queueStats). */
   private readonly statsQueued = new Map<string, boolean>();
@@ -1825,29 +1826,31 @@ export class CourseLive extends DurableObject<Env> {
     });
     if (!verdict.ok) return fail(verdict.code);
     const result: CheckInResult = { status: verdict.status, checked_in_at: t, gps_flag: verdict.gps_flag, replayed: false };
+    const row: CheckinRow = {
+      attendance_id: input.attendanceId,
+      user_id: input.actor.userId,
+      lseq: 0,
+      status: verdict.status,
+      leave_type: null,
+      checked_in_at: t,
+      source: 'self',
+      lat: input.geo?.lat ?? null,
+      lng: input.geo?.lng ?? null,
+      accuracy_m: input.geo?.accuracy_m ?? null,
+      distance_m: verdict.distance_m,
+      gps_flag: verdict.gps_flag,
+      device_id: input.deviceId,
+      updated_by: input.actor.userId,
+      updated_at: t,
+      rev: (existing?.rev ?? 0) + 1,
+      mock_location: input.mockLocation === undefined ? null : input.mockLocation ? 1 : 0,
+      request_json: requestJson(input.actor.userId, input.idemKey, input.bodyHash, result),
+    };
     this.ctx.storage.transactionSync(() => {
-      this.store.upsertCheckin({
-        attendance_id: input.attendanceId,
-        user_id: input.actor.userId,
-        lseq: this.store.next('lseq'),
-        status: verdict.status,
-        leave_type: null,
-        checked_in_at: t,
-        source: 'self',
-        lat: input.geo?.lat ?? null,
-        lng: input.geo?.lng ?? null,
-        accuracy_m: input.geo?.accuracy_m ?? null,
-        distance_m: verdict.distance_m,
-        gps_flag: verdict.gps_flag,
-        device_id: input.deviceId,
-        updated_by: input.actor.userId,
-        updated_at: t,
-        rev: (existing?.rev ?? 0) + 1,
-        mock_location: input.mockLocation === undefined ? null : input.mockLocation ? 1 : 0,
-        request_json: requestJson(input.actor.userId, input.idemKey, input.bodyHash, result),
-      });
+      row.lseq = this.store.next('lseq');
+      this.store.upsertCheckin(row);
     });
-    this.queueAttendance(input.attendanceId, { user_id: input.actor.userId, status: verdict.status, gps_flag: verdict.gps_flag });
+    this.queueAttendance(input.attendanceId, checkinChange(row));
     return ok(result);
   }
 
@@ -1857,6 +1860,7 @@ export class CourseLive extends DurableObject<Env> {
     if (unit?.phase !== 'open') return fail('attendance.errSettling');
     const t = clockNow();
     const existing = this.store.checkin(input.attendanceId, input.userId);
+    if (existing === null && input.known === false) return fail('common.errNotFound');
     const currentRev = existing?.rev ?? 0;
     if (currentRev !== input.expectedRev) return fail('common.errConflict', { current_rev: currentRev });
     const status = input.status ?? existing?.status ?? 'absent';
@@ -1883,7 +1887,7 @@ export class CourseLive extends DurableObject<Env> {
       row.lseq = this.store.next('lseq');
       this.store.upsertCheckin(row);
     });
-    this.queueAttendance(input.attendanceId, { user_id: input.userId, status: row.status, gps_flag: row.gps_flag });
+    this.queueAttendance(input.attendanceId, checkinChange(row));
     return ok(toLive(row));
   }
 
@@ -1892,7 +1896,7 @@ export class CourseLive extends DurableObject<Env> {
    * checked in meanwhile: like queueStats a timer in memory and frames that are not stored, so a check-in writes only its own
    * row. Staff who come back get the counts and the latest changes as they are (sendAttendance).
    */
-  private queueAttendance(attendanceId: string, changed: AttendanceChange): void {
+  private queueAttendance(attendanceId: string, changed: CheckinChange): void {
     const waiting = this.attendanceQueued.get(attendanceId);
     if (waiting !== undefined) {
       waiting.set(changed.user_id, changed);
