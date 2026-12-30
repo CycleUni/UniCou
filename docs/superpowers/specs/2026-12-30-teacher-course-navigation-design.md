@@ -1,6 +1,6 @@
 # Teacher course navigation: five groups and a self-explaining class page
 
-Status: draft, waiting for the owner's approval. Direction (approach A) chosen 2026-12-30.
+Status: approved by the owner 2026-12-30. Direction (approach A) chosen the same day.
 
 ## Why
 
