@@ -4476,6 +4476,14 @@
   "updateRequiredWebMessage": "這個版本已停止支援，請重新整理。",
   "updateContinue": "暫時繼續使用",
   "updateReady": "新版本已下載完成",
+  "updateAvailable": "有新版本 {version}",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "updateRestart": "重新啟動",
   "actKindNeedsUpdate": "這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。",
   "examMakeupTag": "補考時段",
@@ -5395,6 +5403,7 @@
   "rosterFilterAll": "顯示全部",
   "studentNoConfirm": "確認這個學號",
   "studentNoChange": "改成其他學號",
+  "studentNoSet": "設定學號",
   "studentNoClear": "清除學號",
   "studentNoConfirmMessage": "確認後，其他自行填寫或衝突中使用此學號的學生，其學號將被清除。確定學號 {no} 屬於「{name}」嗎？",
   "@studentNoConfirmMessage": {
@@ -5788,6 +5797,8 @@
   "gbUnknown": "課程名單中沒有這個學號",
   "gbAuditor": "試聽生（不填）",
   "gbNotInFile": "課程學生不在檔案中",
+  "gbConflictHelp": "課程中有兩位以上學生使用這個學號，無法判斷成績屬於誰，因此整列不填。請到名單處理學號衝突後，再產生一次預檢報告。",
+  "gbOtherIssue": "其他項目",
   "gbSourceComponent": "平時成績項目：{title}",
   "@gbSourceComponent": {
     "placeholders": {

@@ -523,6 +523,18 @@ void main() {
     }
   });
 
+  testWidgets('a template comes from the site\'s static file, without asking the API', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET http://api.test/templates/roster-numbers-template.csv': (o) async => FakeResponse(200, null, const {}, 'static-bytes'.codeUnits),
+    });
+    await bootApp(tester, api, location: '/courses/c1/roster/import', size: const Size(1280, 2000));
+    await tester.tap(find.byKey(const ValueKey('roster-template-numbers-csv')));
+    await tester.pumpAndSettle();
+    expect(api.saved.single.name, 'roster-numbers-template.csv');
+    expect(api.calls('GET', '/courses/c1/roster-imports/template'), isEmpty);
+  });
+
   testWidgets('a no-name row in comparison shows the verify note, is not preselected, and can be confirmed once ticked', (tester) async {
     Object? sent;
     final api = await signedInApi({

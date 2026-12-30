@@ -32,6 +32,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyCourseChanged, notifyRosterChanged } from '../live/liveClient';
 import { capacityCheck, isCapacityExceeded, lockCourse } from '../roster/capacity';
 import { activeStudentCountStmt, bumpStatsRev, isUniqueViolation, upsertStudent } from '../roster/members';
+import { studentNoKeySql } from '../roster/studentNo';
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
@@ -609,11 +610,29 @@ export function courseStaffRead(db: Database, cid: string, userId: string) {
   return read([row], ([[staff]]) => staff);
 }
 
+/** A student's own number in the course and its state (SDD §22.69), read live (never cached); undefined for staff and non-members. */
+export function ownStudentNoRead(db: Database, cid: string, userId: string) {
+  const row = db
+    .select({ my_student_no: courseMembers.studentNo, my_student_no_state: courseMembers.studentNoState })
+    .from(courseMembers)
+    .where(
+      and(
+        eq(courseMembers.courseId, cid),
+        eq(courseMembers.userId, userId),
+        eq(courseMembers.courseRole, 'student'),
+        eq(courseMembers.status, 'active'),
+      ),
+    )
+    .limit(1);
+  return read([row], ([[own]]) => own);
+}
+
 export async function getCourseDetail(
   env: Env,
   cid: string,
   role: CourseRole,
   staff: ReturnType<ReturnType<typeof courseStaffRead>['of']>,
+  own: ReturnType<ReturnType<typeof ownStudentNoRead>['of']>,
 ) {
   // Cache key 'detail8:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`,
   // and no staff-only field (toCachedCourseView). detail6 entries held the raw row (join_code included); the new key
@@ -624,7 +643,8 @@ export async function getCourseDetail(
   });
   if (hit === null) throw new AppError('common.errNotFound');
   const base = courseBaseJson(hit.row, role, hit);
-  if (role === 'student') return base;
+  if (role === 'student')
+    return { ...base, my_student_no: own?.my_student_no ?? null, my_student_no_state: own?.my_student_no_state ?? null };
   if (staff === undefined) throw new AppError('common.errNotFound');
   return {
     ...base,
@@ -964,7 +984,7 @@ const unclaimedInvitation = (db: Database, courseId: SQL, userId: string, studen
         eq(courseMembers.status, 'active'),
         eq(courseMembers.courseRole, 'student'),
         ne(courseMembers.userId, userId),
-        sql`UPPER(${courseMembers.studentNo}) = UPPER(${studentNo})`,
+        sql`${studentNoKeySql(courseMembers.studentNo)} = ${studentNoKeySql(studentNo)}`,
         isNull(users.activatedAt),
         isNull(users.deletedAt),
         or(isNull(users.inviteExpiresAt), gt(users.inviteExpiresAt, now())),
@@ -1083,7 +1103,13 @@ export async function joinByCode(
     db
       .select({ one: sql<number>`1` })
       .from(courseMembers)
-      .where(and(sql`${courseMembers.courseId} = ${cid}`, sql`${courseMembers.studentNo} = ${no}`, eq(courseMembers.status, 'active')))
+      .where(
+        and(
+          sql`${courseMembers.courseId} = ${cid}`,
+          sql`${studentNoKeySql(courseMembers.studentNo)} = ${studentNoKeySql(no)}`,
+          eq(courseMembers.status, 'active'),
+        ),
+      )
       .limit(1),
   ]);
   const member = existing?.status === 'active';

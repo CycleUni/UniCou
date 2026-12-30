@@ -60,13 +60,25 @@ export async function oneWriteRow<T>(
   returning: SQL,
   o: OneWriteOptions = {},
 ): Promise<T | undefined> {
-  return ((await send(db, writes, returning, o, true)).row ?? undefined) as T | undefined;
+  return ((await send(db, writes, returning, o, 'row')).row ?? undefined) as T | undefined;
 }
 
-async function send(db: Database, writes: readonly SQLWrapper[], returning: SQL, o: OneWriteOptions, withRow = false) {
+/** `oneWriteRow` for a first write that may hit several rows: all of them, and the results of the `first` statements, in order. */
+export async function oneWriteRows(
+  db: Database,
+  writes: readonly SQLWrapper[],
+  returning: SQL,
+  o: OneWriteOptions = {},
+): Promise<{ rows: readonly unknown[]; first: readonly unknown[] }> {
+  const sent = await send(db, writes, returning, o, 'rows');
+  return { rows: (sent.row ?? []) as unknown[], first: sent.first };
+}
+
+async function send(db: Database, writes: readonly SQLWrapper[], returning: SQL, o: OneWriteOptions, back?: 'row' | 'rows') {
   const parts = writes.map((w, i) => sql`${sql.raw(`w${i}`)} AS (${w.getSQL()} RETURNING ${i === 0 ? returning : sql`1`})`);
   const outs = writes.map((_, i) => sql.raw(`(SELECT COUNT(*) FROM w${i}) AS n${i}`));
-  if (withRow) outs.push(sql`(SELECT row_to_json(w0) FROM w0 LIMIT 1)::text AS first_row`);
+  if (back === 'row') outs.push(sql`(SELECT row_to_json(w0) FROM w0 LIMIT 1)::text AS first_row`);
+  if (back === 'rows') outs.push(sql`(SELECT json_agg(w0) FROM w0)::text AS first_row`);
   const namespaces = [
     ...(o.bump !== undefined && o.bump.length > 0 ? [sql`SELECT value FROM ${listTable([...new Set(o.bump)])}`] : []),
     ...(o.bumpSelect !== undefined ? [o.bumpSelect] : []),
@@ -92,6 +104,7 @@ async function send(db: Database, writes: readonly SQLWrapper[], returning: SQL,
     ).of([versions.map(([ns, version]) => ({ ns, version }))]);
   return {
     counts: writes.map((_, i) => Number(row?.[`n${i}`] ?? 0)),
+    first: results.slice(0, -1),
     row: JSON.parse((row?.first_row as string | null | undefined) ?? 'null') as unknown,
   };
 }

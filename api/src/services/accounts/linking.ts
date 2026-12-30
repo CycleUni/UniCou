@@ -50,6 +50,7 @@ import {
   raw,
   runBatch,
   type Database,
+  type Statement,
 } from '../../db';
 import { read } from '../../db/read';
 import { scoreCorrectionChanges } from '../../db/regrade';
@@ -61,11 +62,12 @@ import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { inList } from '../../lib/sql';
+import { inList, listTable } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { bumpStatsRev } from '../roster/members';
+import { lockRosters, type Settled, settleConflictsStmt, tellSettled } from '../roster/studentNo';
 import { planSharedMerge, rekeyCourseRows, type SharedMerge } from './mergeShared';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
 import { mergeSelfTeachers } from './selfTeachers';
@@ -218,9 +220,18 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
         }),
   };
 
-  const statements: (SQL | { getSQL(): SQL })[] = [
+  // In a course both are in, one of two student numbers may be given up, or a conflict between the two accounts be over (SDD §22.69).
+  const sharedCourses = sharedMerge.courses.map((c) => c.course_id);
+  const settle =
+    sharedCourses.length === 0
+      ? undefined
+      : settleConflictsStmt({
+          course: sql`SELECT value FROM ${listTable(sharedCourses)}`,
+        });
+  const statements: (SQL | { getSQL(): SQL } | Statement)[] = [
     // Not while one of the two is being deleted (deletion.ts): whoever comes second waits here, holding nothing.
     ...lockAccounts(me, other),
+    ...(settle === undefined ? [] : [lockRosters(sql`SELECT value AS course_id FROM ${listTable(sharedCourses)}`)]),
     // The batch's guard: audit_events.id is NOT NULL, so if another delivery retired [other] since it was read, or it was
     // banned, the whole batch fails and writes nothing (the retry then finds the account gone and just acknowledges, or refuses).
     sql`INSERT INTO audit_events (id, actor_id, action, target_type, target_id, details_json, ip, ua, created_at)
@@ -270,6 +281,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     // Shared courses: drop the losing rows before anything is re-keyed onto them.
     ...sharedMerge.resolve,
     db.update(courseMembers).set({ userId: me }).where(eq(courseMembers.userId, other)),
+    ...(settle === undefined ? [] : [settle]),
     db.update(attendanceRecords).set({ userId: me }).where(eq(attendanceRecords.userId, other)),
     db.update(submissions).set({ userId: me }).where(eq(submissions.userId, other)),
     db
@@ -374,10 +386,11 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(courses).set({ ownerId: me }).where(eq(courses.ownerId, other)),
     ...theirCourses.map((cid) => bumpStatsRev(db, cid)),
   ];
-  await runBatch(
+  const results = await runBatch(
     db,
-    statements.map((s) => raw(s.getSQL())),
+    statements.map((s) => ('getSQL' in s ? raw(s.getSQL()) : s)),
   );
   await bumpVersions(env, [userCoursesNs(me), userCoursesNs(other), ...theirCourses.map(courseNs)]);
+  if (settle !== undefined) await tellSettled(env, results[statements.indexOf(settle)] as Settled[]);
   return { moved_courses: theirCourses.length };
 }

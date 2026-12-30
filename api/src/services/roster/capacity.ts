@@ -10,6 +10,7 @@ import { and, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { courseMembers, raw, runBatch, type Database, type Statement } from '../../db';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
+import { studentNoKeySql } from './studentNo';
 
 export type Capped = 'roster' | 'groups';
 
@@ -37,6 +38,18 @@ export function capacityCheck(courseId: string, what: Capped, extra: number): SQ
   const limit = what === 'roster' ? POLICY.ROSTER_MAX : POLICY.GROUPS_MAX;
   return sql`CAST((SELECT ${MARK + what}::text WHERE ${have} + ${sql.raw(String(Math.trunc(extra)))} > ${sql.raw(String(limit))}) AS integer)`;
 }
+
+/**
+ * Fails the whole batch when another active member holds the number `no`, in any state: the unique index skips numbers in conflict.
+ * Must come after `lockCourse`; its refusal is `isCapacityExceeded(e, 'student_no')`.
+ */
+export const studentNoFreeCheck = (courseId: string, userId: string, no: SQL): SQL =>
+  sql`CAST((SELECT ${`${MARK}student_no`}::text WHERE EXISTS (SELECT 1 FROM course_members
+        WHERE course_id = ${courseId} AND status = 'active' AND user_id <> ${userId}
+          AND ${studentNoKeySql(sql`student_no`)} = ${studentNoKeySql(no)})) AS integer)`;
+
+/** Fails the whole batch when the first write of the `oneWrite` hit nothing: `isCapacityExceeded(e, 'no_row')`. */
+export const hitCheck = (): SQL => sql`CAST((SELECT ${`${MARK}no_row`}::text WHERE NOT EXISTS (SELECT 1 FROM w0)) AS integer)`;
 
 /**
  * Fails the whole batch when making [userId] active staff (teacher or TA) would exceed COURSE_STAFF_MAX (SDD §22.73). Someone who
@@ -77,7 +90,7 @@ export const staffCountStmt = (db: Database, courseId: string) =>
     );
 
 /** True when `capacityGuard` for `what` refused the batch (the driver's error, or a DrizzleQueryError wrapping it). */
-export function isCapacityExceeded(e: unknown, what: Capped | 'staff'): boolean {
+export function isCapacityExceeded(e: unknown, what: Capped | 'staff' | 'student_no' | 'no_row'): boolean {
   for (let cur: unknown = e, depth = 0; cur instanceof Error && depth < 5; depth++, cur = cur.cause)
     if (cur.message.includes(MARK + what)) return true;
   return false;

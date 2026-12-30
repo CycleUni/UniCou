@@ -53,6 +53,7 @@ import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { kickUserLiveIfOpen } from '../live/homePresence';
+import { coursesWithNumberOf, lockRosters, type Settled, settleConflictsStmt, tellSettled } from '../roster/studentNo';
 import type { DiffEntry } from '../roster/enrolment';
 import type { SyncSummary } from '../schools/rosterSync';
 import { evictFiles } from '../files/uploads';
@@ -195,9 +196,11 @@ export async function deleteAccount(
   const t = now();
   // Every course they were ever in, removed rows included.
   const theirs = sql`${courses.id} IN (SELECT ${courseMembers.courseId} FROM ${courseMembers} WHERE ${courseMembers.userId} = ${userId})`;
-  const [, pictures] = await runBatch(db, [
+  const [, , pictures, , , settled] = await runBatch(db, [
     // Not while a merge of the account runs: one of the two waits for the other here, holding nothing.
     raw(lockAccount(userId)),
+    // Their class lists, for the numbers given up below; before any row is held.
+    lockRosters(coursesWithNumberOf(userId)),
     // The pictures of their question sets (SDD §22.95): no new link to them from here, and the cleanup removes the objects.
     db
       .update(files)
@@ -205,11 +208,16 @@ export async function deleteAccount(
       .where(and(eq(files.ownerId, userId), eq(files.purpose, 'set_media')))
       .returning({ id: files.id }),
     // The student number goes in EVERY course they were ever in, removed rows included (SDD §22.69).
-    db.update(courseMembers).set({ studentNo: null, studentNoState: null }).where(eq(courseMembers.userId, userId)),
+    db
+      .update(courseMembers)
+      .set({ studentNo: null, studentNoState: null, studentNoFromRoster: null })
+      .where(eq(courseMembers.userId, userId)),
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'))),
+    // Whoever shared a number with them may now be the only one holding it.
+    settleConflictsStmt({ course: sql`SELECT course_id FROM course_members WHERE user_id = ${userId}` }),
     db.delete(userIdentities).where(eq(userIdentities.userId, userId)),
     db.delete(friendships).where(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId))),
     db.delete(userBlocks).where(or(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, userId))),
@@ -285,6 +293,7 @@ export async function deleteAccount(
   await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'delete', actorId: userId });
   await kickUserLiveIfOpen(env, userId, account?.homeLiveUntil, 4003);
   await bumpVersions(env, [userCoursesNs(userId), ...memberships.map(courseNs)]);
+  await tellSettled(env, settled as Settled[]);
   await audit(env, {
     actorId: userId,
     action: 'account.delete',

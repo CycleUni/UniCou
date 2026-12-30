@@ -79,8 +79,8 @@ describe('comparing student numbers', () => {
     const done = await s.join('陳同學', '10900003', 'confirmed');
     await s.join('甲', '10900004', 'conflict');
     // Two spellings of one number: neither may be confirmed from here.
-    await s.join('乙', '1090005a');
-    await s.join('乙', '1090005A');
+    await s.join('乙', '1090005a', 'conflict');
+    await s.join('乙', '1090005A', 'conflict');
     const stranger = await s.join('丙', '99999999');
     const noNumber = await s.join('丁', null);
     await s.join('旁聽', null, null, 1);
@@ -240,6 +240,11 @@ describe('comparing student numbers', () => {
     expect(p.summary).toMatchObject({ total: 2, confirm: 0, name_differs: 0, no_name: 2 });
     expect(await (await s.confirm(p, [a])).json()).toEqual({ confirmed: 1, grouped: 0, changed: 0 });
     expect(await s.states()).toEqual({ [a]: 'confirmed', [b]: 'claimed' });
+    const origin = await d1
+      .prepare('SELECT student_no_from_roster AS r FROM course_members WHERE course_id = ? AND user_id = ?')
+      .bind(s.cid, a)
+      .first();
+    expect(origin).toEqual({ r: 1 });
   });
 });
 
@@ -290,5 +295,15 @@ describe('when a comparison is made', () => {
       );
     expect((await send('application/octet-stream')).status).toBe(415);
     expect((await send('text/csv')).status).toBe(415);
+  });
+
+  it('a number confirmed against the list takes the list’s letter case', async () => {
+    const s = await setup();
+    const id = await s.join('王小明', 'b700');
+    const p = await s.preview([['B700', '王小明']]);
+    expect(p.rows[0]?.status).toBe('confirm');
+    expect((await s.confirm(p, [id])).status).toBe(200);
+    const m = await d1.prepare('SELECT student_no, student_no_state FROM course_members WHERE user_id = ?').bind(id).first();
+    expect(m).toEqual({ student_no: 'B700', student_no_state: 'confirmed' });
   });
 });

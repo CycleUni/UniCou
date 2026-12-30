@@ -104,4 +104,66 @@ void main() {
     expect(find.byKey(const ValueKey('gb-download')), findsNothing);
     expect(api.saved, hasLength(1));
   });
+
+  testWidgets('a student number conflict is named and explained; a type this version does not know is still listed', (tester) async {
+    Map<String, dynamic> issue(String type, int row) => {
+      'type': type,
+      'row': row,
+      'column': null,
+      'student_no': 'B$row',
+      'name': null,
+      'items': <Object>[],
+      'value': null,
+    };
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses/c1/gradebook/inspect': (o) async => json({
+        'sheets': ['成績'],
+        'sheet': '成績',
+        'columns': ['A', 'B', 'C'],
+        'rows': [
+          ['學號', '姓名', '學期成績'],
+        ],
+        'row_count': 3,
+        'header_row': 1,
+        'id_column': 'A',
+      }),
+      'GET /courses/c1/gradebook/sources': (o) async => json({
+        'sources': [
+          {'key': 'total', 'kind': 'total', 'title': ''},
+        ],
+      }),
+      'POST /courses/c1/gradebook/preflight': (o) async => json({
+        'sheet': '成績',
+        'students_in_file': 2,
+        'changes': <Object>[],
+        'issues': [issue('student_no_conflict', 2), issue('something_new', 3)],
+        'digest': 'a' * 64,
+      }),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: _location,
+      size: _large,
+      extra: [
+        gradebookPickerProvider.overrideWithValue(() async => PickedGradebook('計分簿.xlsx', Uint8List.fromList([1]))),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('gb-pick')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('gb-column-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('C（學期成績）').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('gb-check')));
+    await tester.pumpAndSettle();
+    expect(find.text('學號衝突（1）'), findsOneWidget);
+    expect(find.text('其他項目（1）'), findsOneWidget);
+    await tester.tap(find.text('學號衝突（1）'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('gb-conflict-help')), findsOneWidget);
+    expect(find.text('B2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

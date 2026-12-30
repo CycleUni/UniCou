@@ -228,8 +228,14 @@ class DemoWorld {
     ...c,
     'badges': _badgesOf('${c['id']}'),
     'live_ticket': ticket,
-    if (student) ...{'my_student_no': _person(0)['student_no'], 'my_student_no_state': 'confirmed', 'join_code': null},
+    if (student) ...{..._myStudentNo('${c['id']}'), 'join_code': null},
   };
+
+  /// The student's own number in course [id], as the server tells them (SDD §22.69).
+  DemoJson _myStudentNo(String id) {
+    final mine = studentsOf(id).where((m) => m['user_id'] == me['id']).firstOrNull;
+    return {'my_student_no': mine?['student_no'], 'my_student_no_state': mine?['student_no_state']};
+  }
 
   // ── the rest of the state ─────────────────────────────────
 
@@ -366,6 +372,11 @@ class DemoWorld {
     for (final c in courses.values) {
       members[c['id'] as String] = _rows(recorded('/courses/$cid/members')).take((c['student_count'] as num).toInt()).toList();
     }
+    // A student number conflict to settle (SDD §22.69): one who joined with the code typed a classmate's number. Far down the
+    // list from the people the rest of the demo speaks of; another student's number is already typed in and unconfirmed.
+    final listed = studentsOf(cid)[22];
+    listed['student_no_state'] = 'conflict';
+    studentsOf(cid)[23].addAll({'student_no': listed['student_no'], 'student_no_state': 'conflict', 'joined_via': 'join_code'});
     if (student) {
       for (final c in courses.values) {
         c['role'] = 'student';

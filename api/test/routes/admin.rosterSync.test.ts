@@ -113,6 +113,72 @@ describe('roster sync', () => {
     expect(course?.owner_id).toBe(lee?.id);
   });
 
+  it('a dropped student leaves no conflict behind, and letter case makes no other number (SDD §22.69)', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const teacher = row('CN101', 'teacher', 't@example.edu');
+    const cid = (await sync(schoolId, h, [teacher, row('CN101', 'student', 'a@example.edu')])).results[0]?.course_id ?? '';
+    const walkIn = await createUser({ email: 'claims@example.edu' });
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, joined_via, status, created_at) VALUES (?, ?, 'student', 99, 'n1', 'claimed', 'join_code', 'active', 0)`,
+      )
+      .bind(cid, walkIn.id)
+      .run();
+    const state = async (email: string) =>
+      (
+        await d1
+          .prepare(
+            `SELECT m.student_no_state AS s FROM course_members m JOIN users u ON u.id = m.user_id WHERE m.course_id = ? AND u.email = ?`,
+          )
+          .bind(cid, email)
+          .first<{ s: string | null }>()
+      )?.s;
+    await sync(schoolId, h, [teacher, row('CN101', 'student', 'n@example.edu', { student_no: 'N1' })]);
+    expect([await state('claims@example.edu'), await state('n@example.edu')]).toEqual(['conflict', 'conflict']);
+
+    const next = [
+      teacher,
+      row('CN101', 'student', 'x@example.edu', { student_no: 'm2' }),
+      row('CN101', 'student', 'y@example.edu', { student_no: 'M2' }),
+    ];
+    const twice = [{ email: 'y@example.edu', error: 'roster.validation.duplicateStudentNo' }];
+    expect((await sync(schoolId, h, next, true)).results[0]?.errors).toEqual(twice);
+    const done = await sync(schoolId, h, next);
+    expect(done).toMatchObject({ added: 1, removed: 1 });
+    expect(done.results[0]?.errors).toEqual(twice);
+    expect(await state('claims@example.edu')).toBe('claimed');
+  });
+
+  it.each([true, false])(
+    'a number on a member’s row and on a new person’s: the new one fails, dry run and real (member first: %s)',
+    async (first) => {
+      const { schoolId, h } = await schoolAdmin();
+      const teacher = row('CN102', 'teacher', 't@example.edu');
+      const member = (student_no?: string) => row('CN102', 'student', 'm@example.edu', student_no === undefined ? {} : { student_no });
+      const cid = (await sync(schoolId, h, [teacher, member()])).results[0]?.course_id ?? '';
+      await d1
+        .prepare(
+          `UPDATE course_members SET student_no = 'k1', student_no_state = 'claimed' WHERE course_id = ? AND course_role = 'student'`,
+        )
+        .bind(cid)
+        .run();
+      const both = [member('K1'), row('CN102', 'student', 'twin@example.edu', { student_no: 'k1' })];
+      const next = [teacher, ...(first ? both : both.reverse()), row('CN102', 'student', 'o@example.edu', { student_no: 'K2' })];
+      const errors = [{ email: 'twin@example.edu', error: 'roster.validation.duplicateStudentNo' }];
+      const dry = await sync(schoolId, h, next, true);
+      expect(dry).toMatchObject({ added: 1, removed: 0 });
+      expect(dry.results[0]?.errors).toEqual(errors);
+      const real = await sync(schoolId, h, next);
+      expect(real).toMatchObject({ added: 1, removed: 0 });
+      expect(real.results[0]?.errors).toEqual(errors);
+      expect((await members(cid)).map((m) => [m.email, m.student_no])).toEqual([
+        ['m@example.edu', 'K1'],
+        ['o@example.edu', 'K2'],
+        ['t@example.edu', null],
+      ]);
+    },
+  );
+
   it('a second run adds the newly enrolled, removes the dropped, and leaves join-code students alone', async () => {
     const { schoolId, h } = await schoolAdmin();
     const first = await sync(schoolId, h, [

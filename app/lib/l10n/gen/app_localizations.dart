@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,17 +76,14 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -13202,6 +13199,12 @@ abstract class AppLocalizations {
   /// **'新版本已下載完成'**
   String get updateReady;
 
+  /// No description provided for @updateAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新版本 {version}'**
+  String updateAvailable(String version);
+
   /// No description provided for @updateRestart.
   ///
   /// In zh, this message translates to:
@@ -15818,6 +15821,12 @@ abstract class AppLocalizations {
   /// **'改成其他學號'**
   String get studentNoChange;
 
+  /// No description provided for @studentNoSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定學號'**
+  String get studentNoSet;
+
   /// No description provided for @studentNoClear.
   ///
   /// In zh, this message translates to:
@@ -16525,6 +16534,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'課程學生不在檔案中'**
   String get gbNotInFile;
+
+  /// No description provided for @gbConflictHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程中有兩位以上學生使用這個學號，無法判斷成績屬於誰，因此整列不填。請到名單處理學號衝突後，再產生一次預檢報告。'**
+  String get gbConflictHelp;
+
+  /// No description provided for @gbOtherIssue.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他項目'**
+  String get gbOtherIssue;
 
   /// No description provided for @gbSourceComponent.
   ///

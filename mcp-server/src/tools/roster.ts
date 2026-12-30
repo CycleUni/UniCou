@@ -14,6 +14,10 @@ const studentNo = z.string().trim().min(1).max(20);
 const UNDO = 'Marked in UniCou as changed by an AI tool. It can be taken back there for 30 days.';
 const NO_MAIL = 'UniCou sends no e-mail: they are in the course as soon as they sign in with that address.';
 
+/** Letter case does not make another number: the API's rule (its `numberKey`, SDD §22.69), which this package may not import. */
+const numberKey = (s: string) => s.trim().toUpperCase();
+const sameNumber = (held: unknown, no: string) => typeof held === 'string' && numberKey(held) === numberKey(no);
+
 const member = (m: Row): Row => ({
   ...person(m),
   ...pick(m, 'student_no_state', 'auditing', 'activated', 'invite_expires_at'),
@@ -245,7 +249,7 @@ export const rosterTools: Tool[] = [
       const [course, all] = await Promise.all([courseName(api, course_id), membersOf(api, course_id)]);
       const now = all.find((m) => m.user_id === user_id);
       if (now === undefined) throw new ToolError(`Not a student of this course: ${user_id}`, 404);
-      const others = student_no == null ? [] : all.filter((m) => m.user_id !== user_id && m.student_no === student_no);
+      const others = student_no == null ? [] : all.filter((m) => m.user_id !== user_id && sameNumber(m.student_no, student_no));
       if (auditing === undefined && student_no === undefined) throw new ToolError('Give auditing, student_no or both.', 400);
       const claim = student_no !== undefined && now.student_no_state !== 'confirmed' && now.student_no != null;
       return {

@@ -128,6 +128,45 @@ describe('every roster write tells the staff sockets (one hint, scope roster)', 
   });
 });
 
+describe('a student-number conflict', () => {
+  it('the member whose typed-in number an import puts in conflict hears it', async () => {
+    const lc = await liveCourse(2);
+    const [a, b] = lc.students;
+    if (!a || !b) throw new Error('students');
+    await d1.prepare(`UPDATE course_members SET student_no = 'B1', student_no_state = 'claimed' WHERE user_id = ?`).bind(a.id).run();
+    const [sa, sb] = await Promise.all([open(lc, a), open(lc, b)]);
+    const url = `/courses/${lc.cid}/roster-imports`;
+    const p = await call('POST', url, { headers: lc.staffHeaders, body: { csv: 'name,email,student_no\nX,x-conflict@example.edu,b1' } });
+    const { import_id } = await p.json<{ import_id: string }>();
+    expect((await call('POST', `/roster-imports/${import_id}/commit`, { headers: lc.staffHeaders })).status).toBe(200);
+    await sa.next('course.changed');
+    await wait(POLICY.LIVE_CHANGED_COALESCE_MS + 200);
+    expect([hints(sa, 'roster').length, hints(sb, 'roster').length]).toEqual([1, 0]);
+  });
+
+  it('when it ends, both members hear it for themselves: the one staff changed and the one left alone with the number', async () => {
+    const lc = await liveCourse(3);
+    const [a, b, c] = lc.students;
+    if (!a || !b || !c) throw new Error('students');
+    const conflict = () =>
+      d1
+        .prepare(`UPDATE course_members SET student_no = 'B1', student_no_state = 'conflict' WHERE course_id = ? AND user_id IN (?, ?)`)
+        .bind(lc.cid, a.id, b.id)
+        .run();
+    const heard = async (body: unknown) => {
+      await conflict();
+      const sockets = await Promise.all([a, b, c].map((u) => open(lc, u)));
+      const res = await call('PATCH', `/courses/${lc.cid}/members/${a.id}/student-no`, { headers: lc.staffHeaders, body });
+      expect(res.status).toBe(200);
+      await sockets[0]?.next('course.changed');
+      await wait(POLICY.LIVE_CHANGED_COALESCE_MS + 200);
+      return sockets.map((s) => hints(s, 'roster').length);
+    };
+    expect(await heard({ student_no: null })).toEqual([1, 1, 0]); // b is settled
+    expect(await heard({})).toEqual([1, 1, 0]); // b loses the number
+  });
+});
+
 describe('a member taken out of the course', () => {
   it('hears a roster hint for themselves, then is closed (4003); the others are not told whom', async () => {
     const lc = await liveCourse(2);

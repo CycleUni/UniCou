@@ -19,6 +19,7 @@ import type { Env } from '../../env';
 import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
+import { numberKey, numbersHeldTwice } from '../../lib/studentNo';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -29,6 +30,8 @@ import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { createCourse } from '../courses/courses';
 import { bumpStatsRev, isUniqueViolation, openFreezeStmt } from '../roster/members';
 import { commitImport, invalidateCourse, previewImport, studentsByEmail } from '../roster/roster';
+import { lockCourse } from '../roster/capacity';
+import { type Settled, settleConflictsStmt } from '../roster/studentNo';
 import { type DiffEntry, insertRosterDiff, isRosterFrozen } from '../roster/enrolment';
 import { addTa } from '../roster/tas';
 import { addTeacher } from '../roster/teachers';
@@ -238,11 +241,13 @@ async function removeDropped(env: Env, cid: string, actorId: string, ids: string
   if (ids.length === 0) return 0;
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await runBatch(db, [
+  const [, , settled] = await runBatch(db, [
+    lockCourse(cid),
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })
       .where(and(eq(courseMembers.courseId, cid), inList(courseMembers.userId, ids), eq(courseMembers.status, 'active'))),
+    settleConflictsStmt({ course: sql`${cid}` }),
     db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), inList(groupMembers.userId, ids))),
     bumpStatsRev(db, cid),
     auditInsert(db, {
@@ -255,7 +260,11 @@ async function removeDropped(env: Env, cid: string, actorId: string, ids: string
       ...meta,
     }),
   ]);
-  await invalidateCourse(env, cid, ids, { groups: true, removed: ids });
+  await invalidateCourse(env, cid, ids, {
+    groups: true,
+    removed: ids,
+    settled: (settled as Settled[]).map((s) => s.user_id),
+  });
   return ids.length;
 }
 
@@ -420,7 +429,8 @@ async function previewCourse(
       if (m.status !== 'active') continue;
       if (m.course_role === 'owner' || m.course_role === 'ta') activeStaffCount++;
       if (m.auditing) auditors.add(m.email);
-      if (m.student_no !== null && m.student_no_state !== 'claimed' && m.student_no_state !== 'conflict') takenNos.add(m.student_no);
+      if (m.student_no !== null && m.student_no_state !== 'claimed' && m.student_no_state !== 'conflict')
+        takenNos.add(numberKey(m.student_no));
     }
     before = members
       .filter((m) => m.status === 'active' && m.course_role === 'student')
@@ -486,47 +496,33 @@ async function previewCourse(
       fail('', 'common.errValidation');
     } else {
       const seenEmails = new Set<string>();
-      const seenNos = new Set<string>();
-      for (const s of students) {
-        const trimmedNo = s.student_no?.trim() ?? '';
-        const studentNo = trimmedNo === '' ? null : trimmedNo;
-        if (s.name !== undefined && s.name.length > 50) {
-          fail(s.email, 'roster.validation.nameTooLong');
-          continue;
-        }
-        if (studentNo !== null && studentNo.length > 20) {
-          fail(s.email, 'roster.validation.studentNoInvalid');
-          continue;
-        }
-        if (seenEmails.has(s.email)) {
-          fail(s.email, 'roster.validation.duplicateEmail');
-          continue;
-        }
+      // Each row by itself first; then the numbers of those who would join, as in previewAccounts (roster.ts).
+      const listed = students.map((s) => {
+        const student_no = s.student_no?.trim() || null;
+        const own = (error: string | null, adds = false) => ({ email: s.email, student_no, error, adds });
+        if (s.name !== undefined && s.name.length > 50) return own('roster.validation.nameTooLong');
+        if (student_no !== null && student_no.length > 20) return own('roster.validation.studentNoInvalid');
+        if (seenEmails.has(s.email)) return own('roster.validation.duplicateEmail');
         seenEmails.add(s.email);
         const m = memberRoles.get(s.email);
         if (m?.status === 'active') {
-          if (m.course_role !== 'student') {
-            fail(s.email, 'roster.validation.isStaff');
-            continue;
-          }
+          if (m.course_role !== 'student') return own('roster.validation.isStaff');
           if (auditors.has(s.email)) incomingCount++;
-          continue;
+          return own(null);
         }
-        if (studentNo !== null) {
-          if (seenNos.has(studentNo) || takenNos.has(studentNo)) {
-            fail(s.email, 'roster.validation.duplicateStudentNo');
-            continue;
-          }
-          seenNos.add(studentNo);
+        if ((accountState.get(s.email)?.role ?? 'student') !== 'student') return own('roster.validation.notStudentAccount');
+        return own(null, true);
+      });
+      const heldTwice = numbersHeldTwice(listed);
+      for (const [i, r] of listed.entries()) {
+        const taken = r.adds && (heldTwice[i] || (r.student_no !== null && takenNos.has(numberKey(r.student_no))));
+        const error = taken ? 'roster.validation.duplicateStudentNo' : r.error;
+        if (error !== null) fail(r.email, error);
+        else if (r.adds) {
+          incomingCount++;
+          addedCount++;
+          if (!accountState.has(r.email)) newStudentEmails.push(r.email);
         }
-        const existing = accountState.get(s.email);
-        if (existing !== undefined && existing.role !== 'student') {
-          fail(s.email, 'roster.validation.notStudentAccount');
-          continue;
-        }
-        incomingCount++;
-        addedCount++;
-        if (existing === undefined) newStudentEmails.push(s.email);
       }
       if (!frozen && incomingCount > 0) {
         if (before.length + addedCount > POLICY.ROSTER_MAX) {
