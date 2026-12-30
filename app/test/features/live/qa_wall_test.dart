@@ -132,6 +132,9 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
     expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
+    // The switch keeps the page's margin of 16 (4 of it are its own): it is not under the scrollbar.
+    final strip = tester.getRect(find.byKey(const ValueKey('qa-strip')));
+    expect(tester.getRect(find.byKey(const ValueKey('qa-switch'))).right, strip.right - 12);
     expect(find.byKey(const ValueKey('qa-view')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('qa-switch')));

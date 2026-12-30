@@ -191,20 +191,25 @@ class _QaStripState extends ConsumerState<QaStrip> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+        // The switch brings 4 of its own: it ends in line with the rest of the page, clear of the scrollbar.
+        padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
         child: Row(
           children: [
             Icon(AppIcons.messageCircleQuestion, size: 18, color: c.inkSoft),
             const SizedBox(width: 8),
             Text(l10n.qaTitle, style: theme.textTheme.titleSmall),
             const SizedBox(width: 12),
-            if (active)
-              Text(
-                l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length),
-                key: const ValueKey('qa-count'),
-                style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-              ),
-            const Spacer(),
+            Expanded(
+              child: active
+                  ? Text(
+                      l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length),
+                      key: const ValueKey('qa-count'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             if (active) ...[
               UButton.quiet(
                 key: const ValueKey('qa-view'),
