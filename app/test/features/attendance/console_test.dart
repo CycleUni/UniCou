@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/projector/projector_qr.dart';
 import 'package:unicou_app/shared/projector/projector_shell.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -79,6 +80,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('準時 1'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('record-u1')), matching: find.text('準時')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a sheet is open: schedules, summary and past sheets can still be reached', (tester) async {
+    Finder k(String key) => find.byKey(ValueKey(key));
+    final api = await staffApi();
+    final c = await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(390, 844), settle: false);
+    await connectLive(tester, api, attendance: [liveSheet()]);
+    expect(k('live-sheet'), findsOneWidget);
+    expect(k('attendance-schedules'), findsOneWidget);
+    expect(k('attendance-summary'), findsOneWidget);
+    expect(k('start-attendance'), findsNothing);
+    await tester.tap(k('attendance-view-history'));
+    await tester.pumpAndSettle();
+    expect(k('live-sheet'), findsNothing);
+    expect(k('sheet-old'), findsOneWidget);
+    expect(k('start-attendance'), findsNothing);
+    await tester.tap(k('sheet-old'));
+    await tester.pumpAndSettle();
+    expect(topPath(c), '/courses/c1/attendance/old');
+    c.read(routerProvider).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(k('attendance-view-current'));
+    await tester.pumpAndSettle();
+    expect(k('live-sheet'), findsOneWidget);
+    // The next sheet starts on what runs now, whatever was chosen for this one.
+    await tester.tap(k('attendance-view-history'));
+    api.live.last.push('attendance.settled', seq: 2, data: {'attendance_id': 'a1'});
+    await tester.pumpAndSettle();
+    expect(k('attendance-view-history'), findsNothing);
+    api.live.last.push('attendance.opened', seq: 3, data: liveSheet(id: 'a2'));
+    await tester.pumpAndSettle();
+    expect(k('live-sheet'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no past sheet while one is open: nothing there offers to start another', (tester) async {
+    final api = await signedInApi(attendanceRoutes(history: const []));
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(390, 844), settle: false);
+    await connectLive(tester, api, attendance: [liveSheet()]);
+    await tester.tap(find.byKey(const ValueKey('attendance-view-history')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('attendance-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('attendance-empty-start')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
