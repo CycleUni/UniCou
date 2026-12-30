@@ -1,6 +1,6 @@
 /** /api/v1/courses/{cid}/members, /roster-imports, /groups (SDD §9.2, roster and groups). TAs arrive with M5-B02. */
 import { Hono, type Context } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { readCappedText } from '../lib/body';
 import { AppError } from '../lib/errors';

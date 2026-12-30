@@ -1,7 +1,7 @@
 /** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2, assignments, §22.26 grading; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
 import { keepFiles, keepRead } from '../services/assignments/fileRetention';
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';

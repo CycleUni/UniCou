@@ -5,7 +5,7 @@
  * *.workers.dev hosts, so in the W phase these are simply computed per request.)
  */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv, Env } from '../env';
 import { primeVersions } from '../lib/cache';
 import { edgeCached } from '../lib/edgeCache';

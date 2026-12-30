@@ -1,5 +1,5 @@
 /** Personal question sets (SDD §22.72). The rules of a question are the file import's, so any stored question can be added to a course. */
-import { z } from 'zod';
+import * as z from 'zod';
 import { normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
 import { POLICY } from '../lib/policy';
 import { DAY, now } from '../lib/time';

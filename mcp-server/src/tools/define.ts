@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { McpScope } from '../../../api/src/mcp/contract';
 import type { Locale } from '../i18n';
 import { readingOnce, type ToolApi } from './api';

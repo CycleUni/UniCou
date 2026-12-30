@@ -4,7 +4,7 @@
  * /activities/{aid}/submission. Mounted at /activities and /responses.
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';

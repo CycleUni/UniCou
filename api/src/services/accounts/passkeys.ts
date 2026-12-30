@@ -8,16 +8,13 @@
  * The relying party is the page's origin (the Origin header when it is an allowed origin, else the request's own):
  * App, Admin and API share one origin in production.
  */
-import {
-  generateAuthenticationOptions,
-  generateRegistrationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
-  type AuthenticationResponseJSON,
-  type AuthenticatorTransport,
-  type RegistrationResponseJSON,
+import type {
+  AuthenticationResponseJSON,
+  AuthenticatorTransport,
+  RegistrationResponseJSON,
+  VerifyAuthenticationResponseOpts,
+  VerifyRegistrationResponseOpts,
 } from '@simplewebauthn/server';
-import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { createDb, sessionSecondFactors, userPasskeys, webauthnChallenges, runBatch, type Database } from '../../db';
 import { read, runRead, type Read } from '../../db/read';
@@ -30,8 +27,15 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { appleAudiences } from './apple';
 import { listIdentities } from './identities';
 
+/** Loaded at the first passkey: its certificate parsers are the slowest thing to start, and few isolates ever see a passkey. */
+const library = () => import('@simplewebauthn/server');
+const helpers = () => import('@simplewebauthn/server/helpers');
+
 /** Swappable in tests: real WebAuthn responses need a real authenticator. */
-export const webauthn = { verifyRegistrationResponse, verifyAuthenticationResponse };
+export const webauthn = {
+  verifyRegistrationResponse: async (o: VerifyRegistrationResponseOpts) => (await library()).verifyRegistrationResponse(o),
+  verifyAuthenticationResponse: async (o: VerifyAuthenticationResponseOpts) => (await library()).verifyAuthenticationResponse(o),
+};
 
 export interface RelyingParty {
   rpID: string;
@@ -94,12 +98,14 @@ export async function registrationOptions(env: Env, rp: RelyingParty, user: { id
     .from(userPasskeys)
     .where(eq(userPasskeys.userId, user.id));
   if (existing.length >= POLICY.PASSKEYS_MAX) throw new AppError('auth.errPasskeyLimit');
-  const options = await generateRegistrationOptions({
+  const options = await (
+    await library()
+  ).generateRegistrationOptions({
     rpName: 'UniCou',
     rpID: rp.rpID,
     userName: user.email,
     userDisplayName: user.displayName,
-    userID: isoUint8Array.fromUTF8String(user.id),
+    userID: (await helpers()).isoUint8Array.fromUTF8String(user.id),
     attestationType: 'none',
     excludeCredentials: existing.map((p) => ({ id: p.id, transports: transportsOf(p.transports) })),
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
@@ -136,7 +142,7 @@ export async function verifyRegistration(
     .values({
       id: cred.id,
       userId,
-      publicKey: isoBase64URL.fromBuffer(cred.publicKey),
+      publicKey: (await helpers()).isoBase64URL.fromBuffer(cred.publicKey),
       counter: cred.counter,
       transports: transports?.length ? JSON.stringify(transports) : null,
       name,
@@ -152,7 +158,9 @@ export async function secondFactorOptions(env: Env, rp: RelyingParty, userId: st
     .from(userPasskeys)
     .where(eq(userPasskeys.userId, userId));
   if (own.length === 0) throw new AppError('auth.errSecondFactorEnrolRequired');
-  const options = await generateAuthenticationOptions({
+  const options = await (
+    await library()
+  ).generateAuthenticationOptions({
     rpID: rp.rpID,
     userVerification: 'required',
     allowCredentials: own.map((p) => ({ id: p.id, transports: transportsOf(p.transports) })),
@@ -185,7 +193,7 @@ export async function verifySecondFactor(
       expectedRPID: rp.rpID,
       credential: {
         id: pk.id,
-        publicKey: isoBase64URL.toBuffer(pk.publicKey),
+        publicKey: (await helpers()).isoBase64URL.toBuffer(pk.publicKey),
         counter: pk.counter,
         transports: transportsOf(pk.transports),
       },

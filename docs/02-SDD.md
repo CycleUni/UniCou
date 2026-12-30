@@ -5596,6 +5596,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - **錯誤訊息不帶參數值**：drizzle 把查詢參數（姓名、email、學號）寫進 `Failed query` 訊息，進而流入日誌與 Sentry。`db/index.ts` 在拋出處移除，保留 SQL 與 `cause`。
 - **日誌與 Sentry 不存網址**：`invocation_logs: false`；Sentry 事件只留 method 與 `route` 標籤。行事曆權杖在路徑裡，後台搜尋字在查詢字串裡。
+- **Sentry 只在有錯誤時啟動**：HTTP 請求不套 SDK 的請求包裝，`lib/sentry.ts` 的 `withErrorReports` 只記下請求，`captureError` 要回報時才在 `waitUntil` 裡初始化 SDK，沒出錯的請求不付這個 CPU 成本。所以請求的錯誤事件沒有 breadcrumb，前後文看 Workers Logs；cron、queue、Durable Object 仍用 SDK 的包裝。不設 `tracesSampleRate`（設 0 也不行）：有設值時，呼叫端帶 `sentry-trace` 標頭就能讓 SDK 送出含網址路徑的追蹤資料，而 `beforeSend` 不處理追蹤資料。
 - **檔案邊緣副本**：命中時也回 `private, max-age=300`（原本回副本自己的 `max-age=3600`，共用代理可保存），寫入改用 `waitUntil`，不再先把整個檔案讀進記憶體。上傳檔與投影片共用 `serveWithEdgeCopy`。
 - **照片拍攝地點**：上傳的 JPEG 在串流經過時就地清空 GPS 與 XMP，長度與方向不變，不增加請求或 SQL。
 - **`GET /admin/users`**：`email` 只在超級管理員帶 `show_email=true` 時回傳，否則為 `null`；查詢寫稽核 `admin.user_list`（`{searched, emails_shown, results}`，不記搜尋字）。`PATCH` 的回應同樣為 `null`。

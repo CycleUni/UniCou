@@ -1,5 +1,5 @@
 /** Pictures of questions. The file never passes through here: the tool hands out a ticket, and the app's shell or the person sends it. */
-import { z } from 'zod';
+import * as z from 'zod';
 import { ToolError } from './api';
 import { courseId, defineTool, type Tool } from './define';
 

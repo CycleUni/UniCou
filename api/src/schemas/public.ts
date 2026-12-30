@@ -1,5 +1,5 @@
 /** Public play (questions and quick questions answered by code / QR without signing in). */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 

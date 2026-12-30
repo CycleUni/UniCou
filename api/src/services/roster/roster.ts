@@ -6,7 +6,7 @@
  * write rolls the whole import back instead of leaving it half-applied.
  */
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   courseMembers,
   createDb,

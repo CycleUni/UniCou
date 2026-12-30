@@ -1,5 +1,5 @@
 /** Questions as the content tools take them, and as the API reads and writes them. */
-import { z } from 'zod';
+import * as z from 'zod';
 import { ToolError } from './api';
 import { uuid } from './define';
 import { bytes, pick, row, rows, type Row } from './shape';

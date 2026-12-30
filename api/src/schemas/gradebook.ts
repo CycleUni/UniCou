@@ -1,5 +1,5 @@
 /** Gradebook backfill (SDD §22.43, P1-18): the school's xlsx (base64) and which column gets which score. */
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const GRADEBOOK_FILLS_MAX = 20;
 

@@ -62,7 +62,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
   - 送出同意只接受使用者看得到的整頁（檢查 `Sec-Fetch-Mode`、`Sec-Fetch-Dest`），背景的 `fetch` 與隱藏的 iframe 不行；頁面也禁止被嵌入。
   - 剩下的風險是惡意程式自己開一個看得到的視窗並按下同意。這樣的程式本來就能用使用者的身分操作 App，但連線只要持續使用就不會到期，要改密碼或「登出所有裝置」才會中斷。管理權限一定要再登入一次，不能這樣取得。
   - App 的 service worker 不處理 `/mcp`（`app/web/sw.js` 的 `EXCLUDED`），否則同意頁會留在瀏覽器快取裡。
-- **用到才載入**：第一個 MCP 請求才 `import()` OAuth 與 MCP 函式庫，App 的請求不付這個成本，那些模組壞掉也不影響 API 啟動。
+- **啟動時就載入**：OAuth 與 MCP 函式庫、工具的 JSON Schema 都在 isolate 啟動時準備好，不等第一個 MCP 請求。啟動不計入任何請求的 CPU 時間；MCP 的請求又少又分散，幾乎每個都是新 isolate 的第一個，用到才 `import()` 會讓載入佔掉那個請求大部分的 CPU 時間。代價是每個 isolate 的啟動都變長（App 的也是），而且這些模組在載入時出錯會讓整個 Worker 無法啟動（部署時就會被擋下）。
 - **`global_fetch_strictly_public`**：OAuth 函式庫會抓 client 自己指定的網址（CIMD），這個旗標讓整個 Worker 的 `fetch()` 只走公開網路。
 
 ## 3. API 端的把關（`api/src/mcp/`）

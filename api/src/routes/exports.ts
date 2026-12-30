@@ -1,6 +1,6 @@
 /** /api/v1/courses/{cid}/exports, /api/v1/exports/{eid}/download (SDD §9.2 GRD, §15). */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';

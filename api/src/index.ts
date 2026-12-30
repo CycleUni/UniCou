@@ -1,8 +1,8 @@
-/** API Worker entrypoint (SDD §5.2). Wrapped by Sentry (disabled when SENTRY_DSN is unset). */
+/** API Worker entrypoint (SDD §5.2). Errors go to Sentry (disabled when SENTRY_DSN is unset): lib/sentry.ts for requests, its wrappers for the rest. */
 import * as Sentry from '@sentry/cloudflare';
 import { app } from './app';
 import { withDb } from './db';
-import { sentryOptions } from './lib/sentry';
+import { sentryOptions, withErrorReports } from './lib/sentry';
 import { signInCallback } from './lib/signInCallback';
 import type { Env } from './env';
 import { runCron } from './jobs';
@@ -33,10 +33,7 @@ export function cronsFor(cron: string, scheduledTime: number): string[] {
   return [cron, ...(hour === 19 ? ['0 19 * * *'] : []), ...(hour === 23 ? ['0 23 * * *'] : [])];
 }
 
-const handler = {
-  async fetch(request, env, ctx) {
-    return signInCallback(request) ?? (await mcpSite(request, env, ctx)) ?? app.fetch(request, env, ctx);
-  },
+const jobs = {
   scheduled(controller, env, ctx) {
     ctx.waitUntil(
       withDb(ctx, async () => {
@@ -50,4 +47,14 @@ const handler = {
   },
 } satisfies ExportedHandler<Env>;
 
-export default Sentry.withSentry((env: Env) => sentryOptions(env), handler);
+export default {
+  ...Sentry.withSentry((env: Env) => sentryOptions(env), jobs),
+  fetch(request, env, ctx) {
+    return withErrorReports(
+      request,
+      env,
+      ctx,
+      async () => signInCallback(request) ?? (await mcpSite(request, env, ctx)) ?? app.fetch(request, env, ctx),
+    );
+  },
+} satisfies ExportedHandler<Env>;
