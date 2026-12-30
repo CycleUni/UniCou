@@ -72,12 +72,15 @@ import Layout from '../../layouts/Layout.astro';
     if (p.code !== undefined) tr.dataset.code = p.code;
     rows.append(tr);
   }
+  // In order of time: a new row is added last, wherever in the day it belongs.
   const collect = (): Period[] =>
-    [...rows.querySelectorAll('tr')].map((tr) => {
-      const v = (k: string) => tr.querySelector<HTMLInputElement>(`[data-k="${k}"]`)?.value.trim() ?? '';
-      const { code } = tr.dataset;
-      return { label: v('label'), start_time: v('start_time'), end_time: v('end_time'), ...(code === undefined ? {} : { code }) };
-    });
+    [...rows.querySelectorAll('tr')]
+      .map((tr) => {
+        const v = (k: string) => tr.querySelector<HTMLInputElement>(`[data-k="${k}"]`)?.value.trim() ?? '';
+        const { code } = tr.dataset;
+        return { label: v('label'), start_time: v('start_time'), end_time: v('end_time'), ...(code === undefined ? {} : { code }) };
+      })
+      .sort((a, b) => a.start_time.localeCompare(b.start_time));
 
   function render(table: Table, id: string) {
     clear(rows);
