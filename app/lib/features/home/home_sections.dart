@@ -388,7 +388,13 @@ class _TimelineRow extends StatelessWidget {
                   children: [
                     // Alone, the tag ends the last line instead: a line of its own would be empty but for it.
                     if (tail != null) ...[
-                      Row(children: [tag, const Spacer(), tail]),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [tag, tail],
+                      ),
                       const SizedBox(height: 8),
                     ],
                     Text(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/core/time/course_zone.dart';
 import 'package:unicou_app/features/attendance/check_in_page.dart';
@@ -405,6 +406,21 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('timetable-edit-entry')));
       await pumpFrames(tester);
       expect(find.byKey(const ValueKey('personal-entry-dialog')), findsOneWidget);
+    });
+
+    testWidgets('in English on a narrow phone, the class in progress and its time left take two lines rather than run off', (tester) async {
+      final now = mondayMorning.millisecondsSinceEpoch;
+      final api = await homeApi(
+        () => homeJson(
+          serverNow: now,
+          today: [today('m1', 2, 3, '10:20', '12:10', title: 'Marketing')],
+        ),
+      );
+      api.language = LanguagePref.en;
+      await bootApp(tester, api, size: const Size(320, 844), extra: [clockProvider.overrideWithValue(() => mondayMorning)]);
+      expect(find.byKey(const ValueKey('home-today-current')), findsOneWidget);
+      expect(find.text('100 min left'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('between classes: the next one within 2 h counts down', (tester) async {
