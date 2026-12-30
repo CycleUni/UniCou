@@ -261,18 +261,15 @@ void main() {
     expect(wash, findsOneWidget);
     expect(tester.getRect(wash).left, closeTo(tester.getRect(find.byKey(const ValueKey('timetable-head-1'))).left, 1));
     expect(tester.getRect(wash).width, closeTo(tester.getRect(find.byKey(const ValueKey('timetable-head-1'))).width, 1));
-    // The class in progress (calculus, 10:30) has a brick frame; the others none.
-    BorderSide frame(String key) {
-      final outline = find.descendant(
-        of: find.byKey(ValueKey(key)),
-        matching: find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is ShapeDecoration),
-      );
-      return ((tester.widget<DecoratedBox>(outline.first).decoration as ShapeDecoration).shape as RoundedRectangleBorder).side;
+    // The class in progress (calculus, 10:30) looks like the others: no frame, only its course colour.
+    for (final m in ['m1', 'm2']) {
+      final decorations = tester
+          .widgetList<DecoratedBox>(find.descendant(of: find.byKey(ValueKey('timetable-block-c1-$m')), matching: find.byType(DecoratedBox)))
+          .map((d) => d.decoration);
+      final brick = (tester.element(block) as BuildContext).appColors.brick;
+      expect(decorations.whereType<ShapeDecoration>().where((d) => (d.shape as OutlinedBorder).side.color == brick), isEmpty);
+      expect(decorations.whereType<BoxDecoration>().where((d) => d.border?.top.color == brick), isEmpty);
     }
-
-    expect(frame('timetable-block-c1-m1').color, (tester.element(block) as BuildContext).appColors.brick);
-    expect(frame('timetable-block-c1-m1').width, 1.5);
-    expect(frame('timetable-block-c1-m2').style, BorderStyle.none);
     // Same course, same colour; another course, another colour.
     Color colour(String key) =>
         tester.widget<ColoredBox>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(ColoredBox)).first).color;
