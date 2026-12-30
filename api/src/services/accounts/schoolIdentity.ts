@@ -78,10 +78,15 @@ async function fromSchoolSignIn(
     affiliation: claims.affiliation ?? null,
     verifiedAt: now(),
   };
-  await db
-    .insert(userSchoolIdentities)
-    .values({ userId: user.id, ...said })
-    .onConflictDoUpdate({ target: userSchoolIdentities.userId, set: said });
+  // What the school said, and the school itself, in one statement.
+  const school = await schoolForUniauthId(env, uniauthSchoolId, (to) =>
+    to
+      .insert(userSchoolIdentities)
+      .values({ userId: user.id, ...said })
+      .onConflictDoUpdate({ target: userSchoolIdentities.userId, set: said })
+      .returning({ x: sql`1` })
+      .getSQL(),
+  );
   if (user.default_student_no === null && claims.studentNo !== undefined) {
     await db
       .update(users)
@@ -89,7 +94,6 @@ async function fromSchoolSignIn(
       .where(and(eq(users.id, user.id), isNull(users.defaultStudentNo)));
     changed = true;
   }
-  const school = await schoolForUniauthId(env, uniauthSchoolId);
   if (school === null) return changed;
   if (await adoptSchool(env, user, school.id)) changed = true;
   if (school.uniauthActive === false || !isStaffAffiliation(claims.affiliation, school)) return changed;

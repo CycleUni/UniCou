@@ -100,7 +100,7 @@ export const authRoutes = new Hono<AppEnv>()
   .post('/google', ipRateLimit('login', '6000/min'), validate('json', googleSignInBody), async (c) => {
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
-    const { session, user, created } = await googleSignIn(
+    const { session, user, me, created } = await googleSignIn(
       c.env,
       {
         credential: body.credential,
@@ -111,14 +111,14 @@ export const authRoutes = new Hono<AppEnv>()
       },
       requestMeta(c),
     );
-    return sessionResponse(c, session, user, created ? 201 : 200);
+    return sessionResponse(c, session, me ?? user, created ? 201 : 200);
   })
 
   // Sign in with Apple (SDD §22.15), like Google: verified identity token → session; creates or links the account.
   .post('/apple', ipRateLimit('login', '6000/min'), validate('json', appleSignInBody), async (c) => {
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
-    const { session, user, created } = await appleSignIn(
+    const { session, user, me, created } = await appleSignIn(
       c.env,
       {
         credential: body.credential,
@@ -132,7 +132,7 @@ export const authRoutes = new Hono<AppEnv>()
       },
       requestMeta(c),
     );
-    return sessionResponse(c, session, user, created ? 201 : 200);
+    return sessionResponse(c, session, me ?? user, created ? 201 : 200);
   })
 
   // A Google / Apple sign-in hit an account linked to another identity of that provider (409 with rebind_token): the
@@ -140,12 +140,12 @@ export const authRoutes = new Hono<AppEnv>()
   .post('/rebind', ipRateLimit('login', '6000/min'), validate('json', rebindBody), async (c) => {
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
-    const { session, user } = await rebindIdentity(
+    const { session, user, me } = await rebindIdentity(
       c.env,
       { token: body.rebind_token, proof: body.proof, client: body.client, deviceLabel: body.device_label },
       requestMeta(c),
     );
-    return sessionResponse(c, session, user);
+    return sessionResponse(c, session, me ?? user);
   })
 
   // AUTH_BACKEND=uniauth: sign in with the code from CycleUni's own sign-in page (the admin console, for its passkey).
@@ -153,7 +153,7 @@ export const authRoutes = new Hono<AppEnv>()
     if (!uniauthEnabled(c.env)) throw new AppError('common.errNotFound');
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
-    const { session, user, created } = await uniauthCodeSignIn(
+    const { session, user, me, created } = await uniauthCodeSignIn(
       c.env,
       {
         code: body.code,
@@ -165,7 +165,7 @@ export const authRoutes = new Hono<AppEnv>()
       },
       requestMeta(c),
     );
-    return sessionResponse(c, session, user, created ? 201 : 200);
+    return sessionResponse(c, session, me ?? user, created ? 201 : 200);
   })
 
   // AUTH_BACKEND=uniauth, the iOS / Android apps: sign in with a CycleUni passkey the system offers in the sign-in form. The
@@ -177,12 +177,12 @@ export const authRoutes = new Hono<AppEnv>()
   .post('/passkey', ipRateLimit('login', '6000/min'), validate('json', passkeySignInBody), async (c) => {
     if (!uniauthEnabled(c.env)) throw new AppError('common.errNotFound');
     const body = c.req.valid('json');
-    const { session, user, created } = await passkeySignIn(
+    const { session, user, me, created } = await passkeySignIn(
       c.env,
       { challengeId: body.challenge_id, response: body.response, client: body.client, deviceLabel: body.device_label },
       requestMeta(c),
     );
-    return sessionResponse(c, session, user, created ? 201 : 200);
+    return sessionResponse(c, session, me ?? user, created ? 201 : 200);
   })
 
   .post('/refresh', validate('json', refreshBody, { optional: true }), async (c) => {

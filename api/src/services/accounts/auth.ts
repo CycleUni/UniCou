@@ -34,11 +34,13 @@ import { familyClientKindRead, issueSession, revokeAllForUser, revokeFamilyUpdat
 import { kickUserLiveIfOpen } from '../live/homePresence';
 import { settleSelfTeacher } from './selfTeachers';
 import { closePendingApplication } from './teacherApplications';
-import { findUserByEmail, findUserById, normaliseEmail, userRead, type UserRow } from './users';
+import { findUserByEmail, findUserById, normaliseEmail, userRead, type Me, type UserRow } from './users';
 
 export interface SessionResult {
   session: IssuedSession;
   user: UserRow;
+  /** The account's public profile, when the sign-in read it already: the answer then needs no read of its own. */
+  me?: Me | undefined;
 }
 
 export function assertUsable(user: UserRow): void {
@@ -475,9 +477,9 @@ export async function rebindIdentity(
     const au = unwrapAuth(
       await callAuth(() => env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof: uniauthProof(input.proof) }), { name: 'rebind' }),
     );
-    const { user: applied } = await mirrorSignIn(env, au);
+    const { user: applied, me } = await mirrorSignIn(env, au);
     const { session, user } = await startUniauthSession(env, applied, au.user, 'rebind', input, meta, false, provenAt(au.ctx));
-    return { session, user };
+    return { session, user, me };
   }
   let claims: RebindClaims & { sub: string };
   try {
@@ -713,10 +715,12 @@ export async function redeemUniauthCode(
 }
 
 /** The account here for someone UniAuth has just signed in: created or refreshed, its consent and its school applied. */
-async function mirrorSignIn(env: Env, res: UniAuthExchange): Promise<{ user: UserRow; created: boolean }> {
-  const { user: mirrored, created } = await mirrorUser(env, res.user);
+async function mirrorSignIn(env: Env, res: UniAuthExchange): Promise<{ user: UserRow; created: boolean; me?: Me | undefined }> {
+  const { user: mirrored, created, profile } = await mirrorUser(env, res.user);
   const stale = await syncConsent(env, mirrored, res.consentsRequired);
-  return { user: await applySchoolIdentity(env, mirrored, res.ctx, stale), created };
+  const user = await applySchoolIdentity(env, mirrored, res.ctx, stale);
+  // Another row than before: its school or role may be another one too, which [profile] was read for.
+  return { user, created, me: user === mirrored ? profile?.(user) : undefined };
 }
 
 /**
@@ -785,8 +789,8 @@ async function uniauthIdToken(
       { name: 'signInWithIdToken' },
     ),
   );
-  const { user, created } = await mirrorSignIn(env, res);
-  return startUniauthSession(env, user, res.user, provider, input, meta, created, provenAt(res.ctx));
+  const { user, created, me } = await mirrorSignIn(env, res);
+  return { ...(await startUniauthSession(env, user, res.user, provider, input, meta, created, provenAt(res.ctx))), me };
 }
 
 /**
@@ -827,8 +831,8 @@ export async function passkeySignIn(
       name: 'signInWithPasskey',
     }),
   );
-  const { user, created } = await mirrorSignIn(env, res);
-  return startUniauthSession(env, user, res.user, 'passkey', input, meta, created, provenAt(res.ctx));
+  const { user, created, me } = await mirrorSignIn(env, res);
+  return { ...(await startUniauthSession(env, user, res.user, 'passkey', input, meta, created, provenAt(res.ctx))), me };
 }
 
 /**
@@ -847,6 +851,6 @@ export async function uniauthCodeSignIn(
   },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
-  const { res, user, created } = await redeemUniauthCode(env, input);
-  return startUniauthSession(env, user, res.user, 'account_center', input, meta, created, provenAt(res.ctx));
+  const { res, user, created, me } = await redeemUniauthCode(env, input);
+  return { ...(await startUniauthSession(env, user, res.user, 'account_center', input, meta, created, provenAt(res.ctx))), me };
 }

@@ -27,7 +27,7 @@ import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { inList } from '../../lib/sql';
+import { inIds, inList, type Ids } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { attendanceDefaultsRead } from '../accounts/prefs';
@@ -99,17 +99,17 @@ export function toAttendanceJson(r: AttendanceRow) {
 }
 
 /** Open attendance sheets across courses, for db.batch (same filter, order and limit). */
-export function openSheets(db: Database, courseIds: readonly string[], staffCourseIds: readonly string[], limit: number) {
+export function openSheets(db: Database, courseIds: Ids, staffCourseIds: Ids, limit: number) {
   const s = attendanceSessions;
   return db
     .select({ id: s.id, course_id: s.courseId, title: s.title, status: s.status, opened_at: s.openedAt, closes_at: s.closesAt })
     .from(s)
     .where(
       and(
-        inList(s.courseId, courseIds),
+        inIds(s.courseId, courseIds),
         eq(s.status, 'open'),
         isNull(s.deletedAt),
-        or(eq(s.showOnHome, true), inList(s.courseId, staffCourseIds)),
+        or(eq(s.showOnHome, true), inIds(s.courseId, staffCourseIds)),
       ),
     )
     .orderBy(desc(s.openedAt), desc(s.id))

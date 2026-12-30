@@ -18,7 +18,7 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { limiterStub, limitsDisabled } from '../../middleware/rateLimit';
-import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
+import { inIds, inList, jsonIndex, jsonRows, jsonValue, notInList, outer, type Ids } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { auditWhen, oneWriteRow, wrote } from '../courses/oneWrite';
@@ -600,7 +600,7 @@ export async function getAnnouncement(env: Env, head: Head | null, staff: boolea
 }
 
 /** Latest announcements across courses, for db.batch: unread first, then newest (is_read is 0/1). */
-export function latestAcross(db: Database, courseIds: readonly string[], userId: string, limit: number) {
+export function latestAcross(db: Database, courseIds: Ids, userId: string, limit: number) {
   const n = announcements;
   return db
     .select({
@@ -612,7 +612,7 @@ export function latestAcross(db: Database, courseIds: readonly string[], userId:
       is_read: isReadOf(db, outer(n.id), userId).as('is_read'),
     })
     .from(n)
-    .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt)))
+    .where(and(inIds(n.courseId, courseIds), isNull(n.deletedAt)))
     .orderBy(sql`is_read`, desc(n.publishedAt), desc(n.id))
     .limit(limit);
 }
@@ -627,12 +627,12 @@ export function unreadAcross(db: Database, courseIds: readonly string[], userId:
 }
 
 /** Unread announcements per course (courses with none are absent), for db.batch: the Home hint badges' reconcile point. */
-export function unreadByCourse(db: Database, courseIds: readonly string[], userId: string) {
+export function unreadByCourse(db: Database, courseIds: Ids, userId: string) {
   const n = announcements;
   return db
     .select({ course_id: n.courseId, n: sql<number>`COUNT(*)` })
     .from(n)
-    .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt), unreadOf(db, userId)))
+    .where(and(inIds(n.courseId, courseIds), isNull(n.deletedAt), unreadOf(db, userId)))
     .groupBy(n.courseId);
 }
 
