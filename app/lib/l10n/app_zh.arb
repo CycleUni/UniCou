@@ -863,6 +863,28 @@
   "classRemoteOpen": "開啟遙控",
   "classSlidesHint": "投影 PDF 講義，在任一頁直接出題",
   "classSlidesOpen": "選擇講義",
+  "classCheckedIn": "{n}／{total}",
+  "@classCheckedIn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "classCheckedInSemantics": "已簽到 {n} 人，共 {total} 人",
+  "@classCheckedInSemantics": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "classReadyAll": "查看全部",
   "liveStop": "停止作答",
   "liveExtend": "延長 {n} 秒",

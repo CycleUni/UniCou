@@ -3719,6 +3719,18 @@ abstract class AppLocalizations {
   /// **'選擇講義'**
   String get classSlidesOpen;
 
+  /// No description provided for @classCheckedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n}／{total}'**
+  String classCheckedIn(int n, int total);
+
+  /// No description provided for @classCheckedInSemantics.
+  ///
+  /// In zh, this message translates to:
+  /// **'已簽到 {n} 人，共 {total} 人'**
+  String classCheckedInSemantics(int n, int total);
+
   /// No description provided for @classReadyAll.
   ///
   /// In zh, this message translates to:

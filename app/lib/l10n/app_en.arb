@@ -650,6 +650,28 @@
   "classRemoteOpen": "Open remote",
   "classSlidesHint": "Project PDF slides and ask on any page",
   "classSlidesOpen": "Choose slides",
+  "classCheckedIn": "{n}／{total}",
+  "@classCheckedIn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "classCheckedInSemantics": "{n} of {total} checked in",
+  "@classCheckedInSemantics": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "classReadyAll": "Show all",
   "liveStop": "Stop",
   "liveExtend": "+{n} s",

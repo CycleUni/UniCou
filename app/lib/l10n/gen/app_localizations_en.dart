@@ -1942,6 +1942,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get classSlidesOpen => 'Choose slides';
 
   @override
+  String classCheckedIn(int n, int total) {
+    return '$n／$total';
+  }
+
+  @override
+  String classCheckedInSemantics(int n, int total) {
+    return '$n of $total checked in';
+  }
+
+  @override
   String get classReadyAll => 'Show all';
 
   @override

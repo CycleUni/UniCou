@@ -1901,6 +1901,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get classSlidesOpen => '選擇講義';
 
   @override
+  String classCheckedIn(int n, int total) {
+    return '$n／$total';
+  }
+
+  @override
+  String classCheckedInSemantics(int n, int total) {
+    return '已簽到 $n 人，共 $total 人';
+  }
+
+  @override
   String get classReadyAll => '查看全部';
 
   @override

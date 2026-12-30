@@ -35,7 +35,14 @@ String peerModeLabel(AppLocalizations l10n, String mode) => mode == 'intra' ? l1
 /// group(s), switched live; intra: every group starts open), live reviewer count, stop / extend / replay,
 /// and the results with ranking, averages and comments (reviewer names hideable; never for anonymous).
 class PeerConsole extends ConsumerStatefulWidget {
-  const PeerConsole({super.key, required this.courseId, required this.activity, this.onDone, this.scrollHeader = const []});
+  const PeerConsole({
+    super.key,
+    required this.courseId,
+    required this.activity,
+    this.onDone,
+    this.scrollHeader = const [],
+    this.scrollFooter = const [],
+  });
   final String courseId;
   final Activity activity;
   final VoidCallback? onDone;
@@ -43,6 +50,9 @@ class PeerConsole extends ConsumerStatefulWidget {
   /// Strips above the console that scroll with it on one-pane widths (empty on two panes, where
   /// the caller keeps them fixed above the columns).
   final List<Widget> scrollHeader;
+
+  /// Strips under its last section, likewise.
+  final List<Widget> scrollFooter;
 
   @override
   ConsumerState<PeerConsole> createState() => _PeerConsoleState();
@@ -451,6 +461,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           const SizedBox(height: 16),
           resultsTitle,
           resultsPanel,
+          ...widget.scrollFooter,
         ],
       ),
     );

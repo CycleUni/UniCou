@@ -8,6 +8,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/countdown.dart';
 import 'create_attendance_dialog.dart';
 
 /// Opens the dialog that starts a sheet, the same as on the attendance tab; [onLeave] runs once one was made. A sheet marked by
@@ -36,36 +37,64 @@ Future<void> startAttendance(BuildContext context, WidgetRef ref, String courseI
   }
 }
 
-/// Staff, on the live page, while a sheet is open: that it runs, and the way to it.
-class AttendanceShortcut extends ConsumerWidget {
-  const AttendanceShortcut({super.key, required this.courseId});
+/// Staff, on the live page, while a sheet is open: the time left, who has checked in, and the ways to the code and the sheet.
+class AttendanceRunningCard extends ConsumerWidget {
+  const AttendanceRunningCard({super.key, required this.courseId});
   final String courseId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
-    final open = ref.watch(liveProvider(courseId).select((s) => s.openAttendance?.isOpen ?? false));
-    if (!open) return const SizedBox.shrink();
+    final text = Theme.of(context).textTheme;
+    final (sheet, offsetMs) = ref.watch(liveProvider(courseId).select((s) => (s.openAttendance, s.offsetMs)));
+    if (sheet == null) return const SizedBox.shrink();
+    final counts = sheet.counts;
+    final roster = counts?['roster'] ?? 0;
+    final arrived = (counts?['on_time'] ?? 0) + (counts?['late'] ?? 0);
+    final figures = text.titleMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: UObjectCard(
         key: const ValueKey('attendance-running'),
         frame: c.brick,
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Row(
+        padding: const EdgeInsets.all(12),
+        // One line where it fits; the buttons go under the figures on a phone.
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 8,
           children: [
-            Icon(AppIcons.userCheck, color: c.brick),
-            const SizedBox(width: 12),
-            Expanded(
-              child: UTextAction(
-                text: Text(l10n.liveAttendanceRunning),
-                action: UButton.secondary(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Icon(AppIcons.userCheck, color: c.brick),
+                Text(l10n.liveAttendanceRunning),
+                // A sheet marked by hand has no end.
+                if (sheet.closesAt > 0) Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: figures),
+                if (roster > 0)
+                  Text(l10n.classCheckedIn(arrived, roster), semanticsLabel: l10n.classCheckedInSemantics(arrived, roster), style: figures),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (sheet.codeRequired)
+                  UButton.secondary(
+                    key: const ValueKey('running-show-code'),
+                    onPressed: () => context.push('/courses/$courseId/attendance/${sheet.id}/code'),
+                    label: Text(l10n.attShowCode),
+                  ),
+                UButton.secondary(
                   key: const ValueKey('go-attendance'),
                   onPressed: () => context.go('/courses/$courseId/attendance'),
                   label: Text(l10n.liveGoAttendance),
                 ),
-              ),
+              ],
             ),
           ],
         ),

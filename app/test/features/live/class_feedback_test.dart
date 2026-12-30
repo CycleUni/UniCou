@@ -84,6 +84,9 @@ void main() {
     expect(calls, ['on']);
     expect(find.byKey(const ValueKey('feedback-strip')), findsOneWidget);
     expect(find.byKey(const ValueKey('tool-feedback')), findsNothing);
+    expect(find.byKey(const ValueKey('feedback-row-lost')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('feedback-expand')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feedback-row-lost')), findsOneWidget);
 
     api.live.last.push(

@@ -75,8 +75,9 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
   /// The console stays on a question after it settles, until the teacher leaves it.
   String? _last;
 
-  /// The strips move between the fixed head and the scroll view with their state.
-  final _strips = GlobalKey();
+  /// What is running moves between the fixed head and the scroll view with its state.
+  final _head = GlobalKey();
+  final _foot = GlobalKey();
 
   String get courseId => widget.courseId;
 
@@ -96,13 +97,11 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     final open = playing.where((a) => a.isOpen);
     final id = _last = activityId ?? (open.isEmpty ? _last : open.first.id);
     final attendanceOpen = live.openAttendance?.isOpen ?? false;
-    // What is running, above the console or the class page.
-    final stripRows = <Widget>[
+    // What is running, always in this order: attendance, the open question, the Q&A wall, feedback.
+    final headRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
-      AttendanceShortcut(courseId: courseId),
-      FeedbackStrip(courseId: courseId),
-      QaStrip(courseId: courseId),
-      if (activityId == null && playing.length > 1)
+      AttendanceRunningCard(courseId: courseId),
+      if (playing.length > 1)
         SizedBox(
           height: 56,
           child: ListView(
@@ -129,31 +128,46 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
           ),
         ),
     ];
-    final strips = [Column(key: _strips, crossAxisAlignment: CrossAxisAlignment.stretch, children: stripRows)];
-    // Two panes: the strips stay fixed above the columns, as before. One pane: everything below
-    // the course shell's banners is a single scroll view, so the strips scroll away with the
-    // console instead of pinning the top of the phone screen. The console stays in one place in the
-    // tree, so folding or resizing the window does not start it over.
+    final head = Column(key: _head, crossAxisAlignment: CrossAxisAlignment.stretch, children: headRows);
+    final foot = Column(
+      key: _foot,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        QaStrip(courseId: courseId),
+        FeedbackStrip(courseId: courseId),
+      ],
+    );
+    // Two panes: all of it stays fixed above the columns. One pane: everything below the course shell's banners is a single
+    // scroll view, so it scrolls with the console instead of pinning the top of the phone screen, and the wall and feedback
+    // come after the question. The console stays in one place in the tree, so folding or resizing the window does not start it
+    // over.
     final two = WindowSize.fitsPanesUnderHead(context);
-    final header = two ? const <Widget>[] : strips;
     // The screen stays on while something runs: a teacher watches the answers come in without touching it.
     return KeepAwakeWhile(
       on: attendanceOpen || live.activities.values.any((a) => a.isOpen),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (two) ...strips,
+          if (two) ...[head, foot],
           Expanded(
             key: const ValueKey('live-console-body'),
             child: id != null
-                ? ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done, scrollHeader: header)
+                ? ActivityConsole(
+                    key: ValueKey('console-$id'),
+                    courseId: courseId,
+                    activityId: id,
+                    onDone: _done,
+                    scrollHeader: two ? const [] : [head],
+                    scrollFooter: two ? const [] : [foot],
+                  )
                 : live.synced
-                ? ClassPage(courseId: courseId, header: header)
+                ? ClassPage(courseId: courseId, header: two ? const [] : [head, foot])
                 : two
                 ? const ULoading()
                 : ListView(
                     children: [
-                      ...strips,
+                      head,
+                      foot,
                       const SizedBox(height: 320, child: ULoading()),
                     ],
                   ),
@@ -167,7 +181,14 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
 /// T-LIVE-01–08 console for one activity: countdown, stop, extend, reveal, allow revise, names on the
 /// projector, the vote chart and the answer list. Large windows show question | chart | answers.
 class ActivityConsole extends ConsumerStatefulWidget {
-  const ActivityConsole({super.key, required this.courseId, required this.activityId, this.onDone, this.scrollHeader = const []});
+  const ActivityConsole({
+    super.key,
+    required this.courseId,
+    required this.activityId,
+    this.onDone,
+    this.scrollHeader = const [],
+    this.scrollFooter = const [],
+  });
   final String courseId;
   final String activityId;
 
@@ -177,6 +198,9 @@ class ActivityConsole extends ConsumerStatefulWidget {
   /// Strips above the console that scroll with it on one-pane widths (empty on two panes, where
   /// the caller keeps them fixed above the columns).
   final List<Widget> scrollHeader;
+
+  /// Strips under its last section, likewise.
+  final List<Widget> scrollFooter;
 
   @override
   ConsumerState<ActivityConsole> createState() => _ActivityConsoleState();
@@ -1128,11 +1152,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       final body = _loadError == null
           ? const ULoading()
           : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
-      if (widget.scrollHeader.isEmpty) return body;
+      if (widget.scrollHeader.isEmpty && widget.scrollFooter.isEmpty) return body;
       return ListView(
         children: [
           ...widget.scrollHeader,
           SizedBox(height: 320, child: body),
+          ...widget.scrollFooter,
         ],
       );
     }
@@ -1141,12 +1166,19 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         children: [
           ...widget.scrollHeader,
           const Padding(padding: EdgeInsets.all(16), child: UpdateNeeded.activity()),
+          ...widget.scrollFooter,
         ],
       );
     }
     // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
     if (a.isPeer) {
-      return PeerConsole(courseId: widget.courseId, activity: a, onDone: widget.onDone, scrollHeader: widget.scrollHeader);
+      return PeerConsole(
+        courseId: widget.courseId,
+        activity: a,
+        onDone: widget.onDone,
+        scrollHeader: widget.scrollHeader,
+        scrollFooter: widget.scrollFooter,
+      );
     }
     final liveAct = liveState.activities[_aid];
     final phase = liveAct?.phase ?? a.status;
@@ -1345,6 +1377,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                       inline: true,
                       showCorrect: showCorrect,
                     ),
+                    ...widget.scrollFooter,
                   ],
                 ),
               ),
@@ -1414,6 +1447,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
               inline: true,
               showCorrect: showCorrect,
             ),
+            ...widget.scrollFooter,
           ],
         ),
       ),

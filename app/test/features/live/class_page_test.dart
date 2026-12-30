@@ -1,10 +1,13 @@
 // The teacher's class page: what runs, the two start buttons, prepared questions, the described tools.
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/widgets/countdown.dart';
 
 import '../../helpers/activity_fixtures.dart';
+import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
@@ -209,6 +212,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(k('live-remote').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<FakeApi> withSheet(WidgetTester tester, {bool code = true}) async {
+    final api = await classApi();
+    await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(
+      tester,
+      api,
+      attendance: [
+        liveSheet(code: code, counts: {'on_time': 30, 'late': 2, 'leave': 0, 'absent': 28, 'out_of_range': 0, 'roster': 60}),
+      ],
+    );
+    return api;
+  }
+
+  testWidgets('attendance card: time left, count, code on the projector', (tester) async {
+    await withSheet(tester);
+    final card = k('attendance-running');
+    expect(find.descendant(of: card, matching: find.text('32／60')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.byType(Countdown)), findsOneWidget);
+    expect(k('go-attendance'), findsOneWidget);
+    await tester.tap(k('running-show-code'));
+    await pumpFrames(tester);
+    expect(topPath(ProviderScope.containerOf(tester.element(find.byType(Navigator).first))), '/courses/c1/attendance/a1/code');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no code on the sheet: no code button', (tester) async {
+    await withSheet(tester, code: false);
+    expect(k('attendance-running'), findsOneWidget);
+    expect(k('running-show-code'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('everything running on a phone: attendance, question, Q&A, feedback, in that order', (tester) async {
+    final api = await classApi();
+    await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(tester, api, attendance: [liveSheet()], activities: [liveActivity(withKey: true)]);
+    api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
+    api.live.last.push('qa.state', seq: 3, data: {'open': true});
+    await tester.pumpAndSettle();
+    expect(top(tester, 'attendance-running'), lessThan(top(tester, 'vote-bars')));
+    expect(top(tester, 'vote-bars'), lessThan(top(tester, 'qa-strip')));
+    expect(top(tester, 'qa-strip'), lessThan(top(tester, 'feedback-strip')));
+    // The feedback strip is one line until it is asked for more.
+    expect(k('feedback-row-lost'), findsNothing);
+    await tapKey(tester, 'feedback-expand');
+    expect(k('feedback-row-lost'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('two open questions: the chips stay after picking one', (tester) async {
+    final api = await classApi(
+      extra: {
+        'GET /activities/q2': (o) async => json({...activityJson(status: 'open'), 'id': 'q2'}),
+      },
+    );
+    final c = await bootApp(tester, api, location: '/courses/c1/live/q1', size: phone, settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(withKey: true),
+        liveActivity(id: 'q2', withKey: true),
+      ],
+    );
+    expect(tester.widget<UChip>(k('pick-q1')).selected, isTrue);
+    await tester.tap(k('pick-q2'));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/courses/c1/live/q2');
+    expect(tester.widget<UChip>(k('pick-q2')).selected, isTrue);
+    expect(k('pick-q1'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -423,7 +423,9 @@ class FeedbackStrip extends ConsumerStatefulWidget {
 
 class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
   bool _busy = false;
-  bool _expanded = true;
+
+  /// One line until the teacher asks for the shares.
+  bool _expanded = false;
   Timer? _tick;
 
   @override
@@ -500,16 +502,17 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                           style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
                         );
                         return LayoutBuilder(
-                          // A phone has little room: the count alone, or neither (the shares below say the same).
-                          builder: (context, box) => box.maxWidth < 64
-                              ? _IfFits(child: count)
-                              : Row(
-                                  children: [
-                                    Expanded(child: FeedbackShareBar(feedback: f)),
-                                    const SizedBox(width: 8),
-                                    count,
-                                  ],
-                                ),
+                          // A phone has little room: the count alone, or neither.
+                          builder: (context, box) => Row(
+                            children: [
+                              Expanded(
+                                child: box.maxWidth < 88 ? _IfFits(child: count) : FeedbackShareBar(feedback: f),
+                              ),
+                              if (box.maxWidth >= 88) ...[const SizedBox(width: 8), count],
+                              const SizedBox(width: 4),
+                              Icon(_expanded ? AppIcons.chevronUp : AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
+                            ],
+                          ),
                         );
                       },
                     ),
