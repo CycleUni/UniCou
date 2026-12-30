@@ -638,6 +638,7 @@
   "liveDraftToPlay": "Draft questions",
   "liveSaveAndPlay": "Save and open for responses",
   "liveNoReady": "No prepared questions yet. Add one now and open it in class.",
+  "liveNoReadyArchived": "No prepared questions",
   "classTools": "Class tools",
   "classQuickHint": "Ask aloud; students pick A–D or type on their phones",
   "classAttendanceHint": "Students check in on their phones, or you mark them",

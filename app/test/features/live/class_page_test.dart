@@ -128,6 +128,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('archived without questions: does not tell the teacher to add one', (tester) async {
+    final api = await classApi(archived: true, ready: []);
+    await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(tester, api);
+    expect(find.text('沒有備好的題目'), findsOneWidget);
+    expect(find.textContaining('先新增'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('archived: nothing can be started', (tester) async {
     final api = await classApi(
       archived: true,

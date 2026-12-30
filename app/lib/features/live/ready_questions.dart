@@ -234,7 +234,7 @@ class _ReadyQuestionsState extends ConsumerState<ReadyQuestions> {
             key: const ValueKey('no-ready'),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: UTextAction(
-              text: Text(l10n.liveNoReady, style: Theme.of(context).textTheme.bodyMedium),
+              text: Text(archived ? l10n.liveNoReadyArchived : l10n.liveNoReady, style: Theme.of(context).textTheme.bodyMedium),
               action: archived
                   ? null
                   : UButton.secondary(

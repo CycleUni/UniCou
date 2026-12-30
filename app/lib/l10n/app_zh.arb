@@ -851,6 +851,7 @@
   "liveDraftToPlay": "草稿題目",
   "liveSaveAndPlay": "儲存並開放作答",
   "liveNoReady": "尚無備好的題目。先新增，上課時即可直接開放。",
+  "liveNoReadyArchived": "沒有備好的題目",
   "classTools": "課堂工具",
   "classQuickHint": "口頭出題，學生用手機選 A–D 或打字回答",
   "classAttendanceHint": "學生用手機簽到，或由你逐一標記",

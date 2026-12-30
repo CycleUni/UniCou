@@ -3647,6 +3647,12 @@ abstract class AppLocalizations {
   /// **'尚無備好的題目。先新增，上課時即可直接開放。'**
   String get liveNoReady;
 
+  /// No description provided for @liveNoReadyArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有備好的題目'**
+  String get liveNoReadyArchived;
+
   /// No description provided for @classTools.
   ///
   /// In zh, this message translates to:

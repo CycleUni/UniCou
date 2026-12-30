@@ -1865,6 +1865,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveNoReady => '尚無備好的題目。先新增，上課時即可直接開放。';
 
   @override
+  String get liveNoReadyArchived => '沒有備好的題目';
+
+  @override
   String get classTools => '課堂工具';
 
   @override

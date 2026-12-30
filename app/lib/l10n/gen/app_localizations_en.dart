@@ -1906,6 +1906,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveNoReady => 'No prepared questions yet. Add one now and open it in class.';
 
   @override
+  String get liveNoReadyArchived => 'No prepared questions';
+
+  @override
   String get classTools => 'Class tools';
 
   @override
