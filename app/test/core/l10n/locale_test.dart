@@ -13,6 +13,18 @@ void main() {
     expect(resolveLocale(const [Locale('ja'), Locale('en', 'GB')]), const Locale('en'));
     expect(resolveLocale(const [Locale('fr')]), const Locale('zh', 'TW'));
     expect(resolveLocale(null), const Locale('zh', 'TW'));
+    // A phone or desktop app: the order of the system's list is the person's own (an app language of English puts it first).
+    expect(resolveLocale(const [Locale('en', 'US'), Locale('zh', 'TW')]), const Locale('en'));
+  });
+
+  test('a browser that names Chinese anywhere is Chinese: its list may start with English on a Chinese device', () {
+    const en = [Locale('en', 'US'), Locale('en')];
+    expect(resolveBrowserLocale(const [...en, Locale('zh', 'TW')], ui: 'en-US'), const Locale('zh', 'TW'));
+    expect(resolveBrowserLocale(en, ui: 'zh-TW'), const Locale('zh', 'TW'));
+    expect(resolveBrowserLocale(en, ui: 'zh'), const Locale('zh', 'TW'));
+    expect(resolveBrowserLocale(en, ui: 'en-US'), const Locale('en'));
+    expect(resolveBrowserLocale(en, ui: null), const Locale('en'));
+    expect(resolveBrowserLocale(const [Locale('fr')], ui: 'fr'), const Locale('zh', 'TW'));
   });
 
   testWidgets('phone App: no language menu, and an earlier saved choice is ignored (the system setting decides)', (tester) async {
