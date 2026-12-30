@@ -7,7 +7,6 @@
 //   ACCOUNT_CENTER_URL  CycleUni's sign-in in the browser's account chooser (FedCM; the browser holds it to connect-src), and
 //                       the accounts' pictures: from Google, or from UniBooks for accounts brought over from there
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
-//   CLARITY_PROJECT_ID  Microsoft Clarity
 //   CF_WEB_ANALYTICS    Cloudflare Web Analytics: the edge adds the script; it reports to /cdn-cgi/rum on this origin
 //   FCM_WEB_VAPID_KEY   Web push: Firebase's token endpoints (the SDK itself is self-hosted)
 // and the help centre (ABOUT_BASE; a local build falls back to Env's default), whose pages the App shows in an iframe.
@@ -25,7 +24,6 @@ List<String> cspFor(Map<String, Object?> defines) {
   final google = on('GOOGLE_CLIENT_ID');
   final apple = on('APPLE_SERVICES_ID');
   final ga = on('GA_MEASUREMENT_ID');
-  final clarity = on('CLARITY_PROJECT_ID');
   final cloudflare = defines['CF_WEB_ANALYTICS'] == '1';
   final fcmWeb = on('FCM_WEB_VAPID_KEY');
   final center = defines['ACCOUNT_CENTER_URL'] as String? ?? '';
@@ -42,7 +40,6 @@ List<String> cspFor(Map<String, Object?> defines) {
       if (google) 'https://accounts.google.com/gsi/client',
       if (apple) 'https://appleid.cdn-apple.com',
       if (ga) 'https://www.googletagmanager.com',
-      if (clarity) 'https://www.clarity.ms https://*.clarity.ms',
       if (cloudflare) 'https://static.cloudflareinsights.com/beacon.min.js/',
     ]),
     join([
@@ -56,7 +53,6 @@ List<String> cspFor(Map<String, Object?> defines) {
       "img-src 'self' blob: data:",
       if (center.isNotEmpty) pictures,
       if (ga) 'https://*.google-analytics.com https://*.googletagmanager.com',
-      if (clarity) 'https://*.clarity.ms https://c.bing.com',
     ]),
     join([
       // blob: the photo picker on the web hands over the picked photo as a blob: URL, which is then read with a
@@ -67,7 +63,6 @@ List<String> cspFor(Map<String, Object?> defines) {
       if (google) 'https://accounts.google.com/gsi/',
       if (center.isNotEmpty) ...[Uri.parse(center).origin, pictures],
       if (ga) 'https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com',
-      if (clarity) 'https://*.clarity.ms https://c.bing.com',
     ]),
     join(["style-src 'self' 'unsafe-inline'", if (google) 'https://accounts.google.com/gsi/style']),
     "font-src 'self'",

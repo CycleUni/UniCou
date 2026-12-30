@@ -18,8 +18,8 @@
 2. （已決定，2026-12-28）`ADMIN_PASSKEY_REQUIRED="1"`：管理後台不接受只用密碼的登入。
 3. 含管理權限的 MCP 連線在上一項為 `"1"` 時只收通行密鑰，比後台嚴格；要不要放寬。
 4. Workers Free 的每日額度由上課與 MCP 共用；大量開放前要不要升級（`11-mcp-server.md` §6、`database.md`）。
-5. 隱私權政策（UniCou-About `docs/privacy.md`）與 Play 資料安全表單：補上圖片保存一年（老師可延長到兩年）、教師可把學生資料送到自己的 AI 工具、Cloudflare Web Analytics 會收到頁面路徑（包含 `/@username`）；其他不符之處見 `security-privacy.md`。
-6. 學校使用時是否關閉 GA 與 Clarity（Clarity 現在幾乎錄不到畫面）；關懷訊息的推播是否不顯示內容。
+5. 隱私權政策（UniCou-About `docs/privacy.md`）與 Play 資料安全表單：補上圖片保存一年（老師可延長到兩年）、教師可把學生資料送到自己的 AI 工具、Cloudflare Web Analytics 會收到頁面路徑（包含 `/@username`）、手機 App 使用 Google Analytics（Firebase；App Store 的 App 隱私權也要填）、不再使用 Microsoft Clarity；其他不符之處見 `security-privacy.md`。
+6. 學校使用時是否關閉 GA；關懷訊息的推播是否不顯示內容。
 7. 錯題複習的每日提醒要不要預設開啟（目前關閉）。
 8. 舊帳號的課表可見性要不要也改成只有自己（新帳號已經是）。
 9. 刪除課程與活動目前只是隱藏，要不要實體刪除與整校匯出；刪帳號後同意紀錄是否保留（目前保留）。

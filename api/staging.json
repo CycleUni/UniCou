@@ -18,8 +18,6 @@
     "APPLE_CLIENT_IDS": "",
     "APPLE_SERVICES_ID": "com.cycleuni.auth.staging",
     "GA_MEASUREMENT_ID": "",
-    "GA_GATEWAY_PATH": "",
-    "CLARITY_PROJECT_ID": "",
     "CF_WEB_ANALYTICS": ""
   }
 }

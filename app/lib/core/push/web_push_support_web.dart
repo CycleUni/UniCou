@@ -32,8 +32,9 @@ Future<void> loadFirebaseWebSdk() => _sdk ??= () async {
   final messaging = await load('firebase-messaging.js');
   globalContext['firebase_core'] = app;
   globalContext['firebase_messaging'] = messaging;
-  // Everything else firebase_core_web would inject stays out.
-  globalContext['flutterfire_ignore_scripts'] = ['core', 'messaging', 'app'].map((e) => e.toJS).toList().toJS;
+  // Everything else firebase_core_web would inject stays out, Firebase Analytics too: the plugin registers itself on the
+  // web, where the app uses gtag.js instead (web/analytics.js).
+  globalContext['flutterfire_ignore_scripts'] = ['core', 'messaging', 'app', 'analytics'].map((e) => e.toJS).toList().toJS;
 }();
 
 /// Taps on a notification while the app is open: the service worker focuses the page and posts the route.

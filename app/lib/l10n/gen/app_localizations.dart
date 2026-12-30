@@ -17348,7 +17348,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataDialogAnalytics.
   ///
   /// In zh, this message translates to:
-  /// **'本站另外使用網站分析服務（{names}），它會收到使用紀錄，處理方式依該服務的條款。'**
+  /// **'UniCou 另外使用分析服務（{names}），它會收到使用紀錄，處理方式依該服務的條款。'**
   String dataDialogAnalytics(String names);
 
   /// No description provided for @dataDialogPack.

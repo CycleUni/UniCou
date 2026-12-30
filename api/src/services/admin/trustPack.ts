@@ -133,30 +133,16 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
     },
     {
       name: 'Google Analytics 4',
-      hosts: ['www.googletagmanager.com', '*.google-analytics.com'],
+      hosts: ['www.googletagmanager.com', '*.google-analytics.com', 'app-measurement.com', 'app-analytics-services.com'],
       enabled: set(env.GA_MEASUREMENT_ID),
-      purpose: t('網頁版使用量分析', 'Usage analytics for the web app'),
+      purpose: t('網頁版與手機 App 使用量分析', 'Usage analytics for the web app and the mobile app'),
       data: t(
-        '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的使用者名稱也以代號取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。設有 GA_GATEWAY_PATH 時，腳本與數據經由本站網址、由 Cloudflare 轉送給 Google，瀏覽器會在這些請求附上本站的 Cookie（含登入 Cookie）；Google 說明非 Google 的 Cookie 會被丟棄，不處理也不儲存，本專案未能驗證。',
-        'Page paths (UUIDs and course join codes in URLs are replaced with placeholders, as are usernames on public profile pages), event names such as sign-in, course join, attendance, and answering, and whether the user is signed in and their role. No user ID is sent. The Google script also collects browser information and cookies on its own. When GA_GATEWAY_PATH is set, the script and its data travel through this site\u2019s own address and Cloudflare passes them on to Google; the browser attaches this site\u2019s cookies, the sign-in cookie included, to those requests. Google states that non-Google cookies are dropped and neither processed nor stored; this project has not been able to verify it.',
+        '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的使用者名稱也以代號取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。腳本與數據由瀏覽器直接與 Google 往來，不會附上本站的 Cookie。手機 App 使用 Google Analytics for Firebase，送出相同的頁面、事件與角色，另有 Google 自行蒐集的裝置與 App 資訊、安裝識別碼、使用時間，以及推播的收到與開啟（含通知種類，不含內容）；已關閉廣告識別碼與廣告個人化；Android 版的 Google 程式仍可能讀取 Android ID，沒有可關閉的設定。',
+        'Page paths (UUIDs and course join codes in URLs are replaced with placeholders, as are usernames on public profile pages), event names such as sign-in, course join, attendance, and answering, and whether the user is signed in and their role. No user ID is sent. The Google script also collects browser information and cookies on its own. The browser exchanges the script and its data directly with Google, without this site\u2019s cookies. The mobile app uses Google Analytics for Firebase and sends the same pages, events, and role; Google also collects device and app information, an installation identifier, engagement time, and the receipt and opening of push notifications (with the kind of notification, not its content) on its own. Advertising identifiers and ad personalization are turned off; on Android, Google\u2019s code may still read the Android ID, which no setting disables.',
       ),
       source: t(
-        'app/web/analytics.js、app/lib/core/analytics/analytics.dart',
-        'app/web/analytics.js, app/lib/core/analytics/analytics.dart',
-      ),
-    },
-    {
-      name: t('Microsoft Clarity（畫面錄製分析）', 'Microsoft Clarity (session-recording analytics)'),
-      hosts: ['www.clarity.ms', '*.clarity.ms', 'c.bing.com'],
-      enabled: set(env.CLARITY_PROJECT_ID),
-      purpose: t('網頁版操作錄製與熱點分析', 'Session recording and heatmap analysis for the web app'),
-      data: t(
-        'App 要求 Clarity 在所有有內容的頁面暫停畫面錄製（只有空白的啟動畫面例外）。腳本只在空白的啟動畫面載入，載入後仍會送出事件名稱、是否登入與角色，另有 Clarity 自行蒐集的瀏覽器資訊與 Cookie。暫停的實際效果由 Microsoft 的腳本決定，本專案未能驗證。',
-        'The app asks Clarity to pause session recording on every page with content (only the blank splash screen is excepted). The script is loaded only on that blank screen; once loaded, it still sends event names and whether the user is signed in and their role, and Clarity also collects browser information and cookies on its own. The actual effect of pausing is determined by Microsoft\u2019s script and has not been verified by this project.',
-      ),
-      source: t(
-        'app/web/analytics.js、app/lib/core/analytics/analytics.dart（isSensitivePath）',
-        'app/web/analytics.js, app/lib/core/analytics/analytics.dart (isSensitivePath)',
+        'app/web/analytics.js、app/lib/core/analytics/（analytics.dart、analytics_native.dart）',
+        'app/web/analytics.js, app/lib/core/analytics/ (analytics.dart, analytics_native.dart)',
       ),
     },
     {
@@ -507,7 +493,7 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
           `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停`,
           `Passwords are hashed with salted PBKDF2-SHA256 (${POLICY.PBKDF2_ITERATIONS} iterations); ${POLICY.LOGIN_FAIL_LIMIT.limit} failed sign-ins for the same account within ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)} suspend further attempts`,
         );
-  const analytics = list.filter((p) => p.enabled && /^(Google Analytics|Microsoft Clarity|Cloudflare Web Analytics)/.test(p.name));
+  const analytics = list.filter((p) => p.enabled && /^(Google Analytics|Cloudflare Web Analytics)/.test(p.name));
   const joiner = t('、', ', ');
   return [
     {

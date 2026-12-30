@@ -196,6 +196,6 @@ void main() {
     expect(find.textContaining('Neon'), findsOneWidget);
     expect(find.textContaining('Cloudflare'), findsOneWidget);
     // No analytics in this build, so none is mentioned.
-    expect(find.textContaining('網站分析'), findsNothing);
+    expect(find.textContaining('分析服務'), findsNothing);
   });
 }

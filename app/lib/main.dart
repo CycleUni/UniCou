@@ -7,6 +7,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'core/analytics/analytics.dart';
+import 'core/analytics/analytics_native.dart';
 import 'core/auth/session.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_version.dart';
@@ -78,6 +80,9 @@ Future<void> main() async {
         // Inside Safe Exam Browser the App stays on the exam it was opened for (docs/05-seb-api.md §7).
         if (kIsWeb)
           sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: inSafeExamBrowser(), opened: Uri.base, stored: storedSebLock())),
+        // GA4 in the phone apps (Firebase Analytics). The Web App has its own (gtag.js); the desktop apps have none.
+        if (caps.isMobileApp)
+          analyticsProvider.overrideWith((_) => nativeAnalytics(enabled: Env.name == 'production' && Env.gaMeasurementId.isNotEmpty)),
         // C-FBK-01: FCM on iOS / Android, and FCM web in a browser; it disables itself when Firebase is not configured
         // (the Web App: when the FCM_WEB_* defines are empty or the browser cannot show a push).
         // Desktop apps have no push: Firebase is never started there.

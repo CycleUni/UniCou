@@ -170,6 +170,7 @@ jobs:
         env:
           UNICOU_STORE_BUILD: '1'
           BYPASS_PERMISSION_LOCATION_ALWAYS: '1'
+          FIREBASE_ANALYTICS_WITHOUT_ADID: 'true'
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
         run: |
@@ -186,6 +187,11 @@ jobs:
           # A package resolution cached from a build without the variable would keep the call (ITMS-90683): check the archive itself.
           if grep -rqF requestAlwaysAuthorization build/ios/archive/Runner.xcarchive/Products/Applications; then
             echo "::error::the archive still calls requestAlwaysAuthorization (ITMS-90683)"
+            exit 1
+          fi
+          # The same for the advertising id (FIREBASE_ANALYTICS_WITHOUT_ADID).
+          if grep -rqF ASIdentifierManager build/ios/archive/Runner.xcarchive/Products/Applications; then
+            echo "::error::the archive can read the advertising id (IDFA)"
             exit 1
           fi
       - name: Export and upload to App Store Connect

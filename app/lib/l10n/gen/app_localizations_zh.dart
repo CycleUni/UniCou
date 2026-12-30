@@ -9474,7 +9474,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String dataDialogAnalytics(String names) {
-    return '本站另外使用網站分析服務（$names），它會收到使用紀錄，處理方式依該服務的條款。';
+    return 'UniCou 另外使用分析服務（$names），它會收到使用紀錄，處理方式依該服務的條款。';
   }
 
   @override

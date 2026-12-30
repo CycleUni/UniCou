@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
+import '../firebase/native_firebase.dart';
 import '../platform/capabilities.dart';
 import 'push_messaging.dart';
 import 'web_push_support.dart';
@@ -52,7 +53,7 @@ class FirebasePushMessaging implements PushMessaging {
         FirebaseMessaging.onMessage.listen((e) => _foreground.add(_of(e)));
         return _fm = m;
       }
-      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+      await nativeFirebaseApp();
       return _fm = FirebaseMessaging.instance;
     } on Object catch (e) {
       _starting = null;

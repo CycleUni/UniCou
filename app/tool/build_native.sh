@@ -28,10 +28,15 @@ else
   # geolocator_apple (Swift Package Manager) leaves out its "always" location request, which would need an
   # NSLocationAlways… usage string the app does not have (App Store Connect rejection ITMS-90683). Its Package.swift
   # reads this variable when Xcode resolves the package, so an Archive started from Xcode itself does not get it.
-  BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ipa "${ARGS[@]}"
+  # firebase_analytics reads its variable the same way: the SDK without advertising-id support.
+  BYPASS_PERMISSION_LOCATION_ALWAYS=1 FIREBASE_ANALYTICS_WITHOUT_ADID=true flutter build ipa "${ARGS[@]}"
   # A package resolution cached from a build without the variable would keep the call: check the archive itself.
   if grep -rqF requestAlwaysAuthorization build/ios/archive/Runner.xcarchive/Products/Applications; then
     echo "error: the archive still calls requestAlwaysAuthorization (ITMS-90683); run flutter clean and build again" >&2
+    exit 1
+  fi
+  if grep -rqF ASIdentifierManager build/ios/archive/Runner.xcarchive/Products/Applications; then
+    echo "error: the archive can read the advertising id (IDFA); run flutter clean and build again" >&2
     exit 1
   fi
 fi
