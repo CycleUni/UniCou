@@ -3,7 +3,7 @@
  * images. The whole module answers 404 unless the SLIDES_ENABLED var is "1".
  */
 import { Hono, type MiddlewareHandler } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { POLICY } from '../lib/policy';

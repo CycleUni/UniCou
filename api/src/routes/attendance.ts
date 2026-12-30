@@ -19,7 +19,7 @@ import {
   updateAttendanceBody,
 } from '../schemas/attendance';
 import { params, uuid } from '../schemas/common';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   attendanceListRead,
   checkIn,

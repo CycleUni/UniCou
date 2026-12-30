@@ -534,6 +534,9 @@ class LiveDesk {
     );
   }
 
+  /// The course of attendance sheet [id].
+  String? courseOfSheet(String id) => _sheets[id]?.data['course_id'] as String?;
+
   DemoAnswer _getAttendance(String id) {
     if (_deletedSheets.contains(id)) return DemoWorld._missing;
     final s = _sheets[id];

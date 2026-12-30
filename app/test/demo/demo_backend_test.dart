@@ -276,6 +276,7 @@ void main() {
     expect((await ask(b, 'POST', '/me/timetable/history/${(await versions()).first['id']}/restore')).$1, 200);
     expect((await entries()).singleWhere((e) => e['id'] == id)['title'], 'Pilates');
     expect(await versions(), hasLength(kept + 1));
+    expect(((await ask(b, 'GET', '/me/timetable')).$2 as Map)['has_history'], isTrue);
   });
 
   test('every change of the AI tool can really be taken back, once, and its notice stays closed', () async {

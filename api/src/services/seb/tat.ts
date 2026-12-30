@@ -3,7 +3,7 @@
  * `SecureBrowser.security.isEnvironmentSecure` in a header and the server only records or relies on that report. A
  * student who knows the header can send it from any browser: this is a deterrent and a record, not a lock.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 
 const V = 'seb.validation';
 

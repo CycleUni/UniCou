@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { username, uuid } from './common';
 
 /** POST /me/friends/requests: exactly one of a username (link) or a friend pass (QR). */

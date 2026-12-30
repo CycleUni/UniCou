@@ -9,7 +9,7 @@ import { POLICY } from '../lib/policy';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { z } from 'zod';
+import * as z from 'zod';
 import { uuid } from '../schemas/common';
 import { publicAnswerBody, publicJoinBody } from '../schemas/public';
 import { liveStub } from '../services/live/liveClient';

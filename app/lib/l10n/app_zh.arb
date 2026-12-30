@@ -4478,6 +4478,14 @@
   "updateRequiredWebMessage": "這個版本已停止支援，請重新整理。",
   "updateContinue": "暫時繼續使用",
   "updateReady": "新版本已下載完成",
+  "updateAvailable": "有新版本 {version}",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "updateRestart": "重新啟動",
   "actKindNeedsUpdate": "這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。",
   "examMakeupTag": "補考時段",
@@ -4745,14 +4753,33 @@
   "welcomeContinue": "開始使用",
   "welcomeNext": "下一步",
   "welcomeProgress": "第 {step} 步，共 {total} 步",
-  "welcomeCheckInTitle": "點名簽到",
-  "welcomeCheckInBody": "掃描 QR 或輸入簽到碼完成簽到",
-  "welcomeLiveTitle": "即時作答",
-  "welcomeLiveBody": "老師在課堂上出題，當場作答",
-  "welcomeWorkTitle": "作業與考試",
-  "welcomeWorkBody": "線上繳交作業、作答考卷",
-  "welcomeStudyTitle": "課表與複習",
-  "welcomeStudyBody": "查看課表，複習答錯的題目",
+  "welcomeDemoCheckedIn": "簽到成功",
+  "welcomeDemoCourseA": "統計學",
+  "welcomeDemoCourseB": "英文寫作",
+  "welcomeDemoCourseC": "普通物理",
+  "welcomeDemoWork": "習題 3-2",
+  "welcomeDemoDue": "明天 23:59 截止",
+  "welcomeDemoNext": "下一節：{course}",
+  "welcomeDemoRoom": "理學院 201",
+  "welcomeDemoAnswered": "{count} 人已作答",
+  "welcomeDemoNow": "現在",
+  "welcomeDemoHourAgo": "1 小時前",
+  "welcomeDemoAnnouncement": "新公告：下週改到線上上課",
+  "welcomeDemoGrades": "期中考成績已公布",
+  "@welcomeDemoNext": {
+    "placeholders": {
+      "course": {
+        "type": "String"
+      }
+    }
+  },
+  "@welcomeDemoAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "welcomeNotifyTitle": "課程通知",
   "welcomeNotifyBody": "公告、題目開放作答、作業快到期和成績公布時通知你。",
   "welcomeNotifyEnable": "開啟通知",
@@ -5397,7 +5424,28 @@
   "rosterFilterAll": "顯示全部",
   "studentNoConfirm": "確認這個學號",
   "studentNoChange": "改成其他學號",
+  "studentNoSet": "設定學號",
   "studentNoClear": "清除學號",
+  "studentNoTakenAtJoin": "加入時填的學號 {no} 已有人使用",
+  "@studentNoTakenAtJoin": {
+    "placeholders": {
+      "no": {
+        "type": "String"
+      }
+    }
+  },
+  "studentNoTakenDismiss": "略過這個衝突",
+  "studentNoTakenDismissMessage": "「{name}」將維持沒有學號，名單不再提示學號 {no} 已有人使用。之後仍可設定學號。確定略過嗎？",
+  "@studentNoTakenDismissMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "no": {
+        "type": "String"
+      }
+    }
+  },
   "studentNoConfirmMessage": "確認後，其他自行填寫或衝突中使用此學號的學生，其學號將被清除。確定學號 {no} 屬於「{name}」嗎？",
   "@studentNoConfirmMessage": {
     "placeholders": {
@@ -5790,6 +5838,8 @@
   "gbUnknown": "課程名單中沒有這個學號",
   "gbAuditor": "試聽生（不填）",
   "gbNotInFile": "課程學生不在檔案中",
+  "gbConflictHelp": "課程中有兩位以上學生使用這個學號，無法判斷成績屬於誰，因此整列不填。請到名單處理學號衝突後，再產生一次預檢報告。",
+  "gbOtherIssue": "其他項目",
   "gbSourceComponent": "平時成績項目：{title}",
   "@gbSourceComponent": {
     "placeholders": {
@@ -8210,6 +8260,7 @@
   "aiFieldUsername": "使用者名稱",
   "aiFieldUser": "使用者",
   "aiFieldNumberState": "學號狀態",
+  "aiFieldNumberTaken": "加入時已有人使用的學號",
   "aiFieldStudents": "學生",
   "aiFieldIndividual": "個人作答",
   "aiFieldDid": "動作",

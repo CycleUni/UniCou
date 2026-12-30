@@ -2,7 +2,7 @@
  * Opaque cursors (SDD §9.1): base64url(JSON {k: sort key, id}). `id` is the UUIDv7 tiebreaker.
  * Lists return { results, next_cursor }; decode failures are validation errors, never 500s.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { UUID_RE } from './ids';
 import { POLICY } from './policy';
 

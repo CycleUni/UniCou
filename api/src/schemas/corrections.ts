@@ -1,5 +1,5 @@
 /** SDD §22.58: retroactive corrections of a closed exam. Which key field applies depends on the item's type. */
-import { z } from 'zod';
+import * as z from 'zod';
 import { textKeyAnswers } from '../durable-objects/live/policies/exam';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';

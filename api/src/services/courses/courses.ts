@@ -32,6 +32,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyCourseChanged, notifyRosterChanged } from '../live/liveClient';
 import { capacityCheck, isCapacityExceeded, lockCourse } from '../roster/capacity';
 import { activeStudentCountStmt, bumpStatsRev, isUniqueViolation, upsertStudent } from '../roster/members';
+import { studentNoKeySql } from '../roster/studentNo';
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
@@ -609,11 +610,29 @@ export function courseStaffRead(db: Database, cid: string, userId: string) {
   return read([row], ([[staff]]) => staff);
 }
 
+/** A student's own number in the course and its state (SDD §22.69), read live (never cached); undefined for staff and non-members. */
+export function ownStudentNoRead(db: Database, cid: string, userId: string) {
+  const row = db
+    .select({ my_student_no: courseMembers.studentNo, my_student_no_state: courseMembers.studentNoState })
+    .from(courseMembers)
+    .where(
+      and(
+        eq(courseMembers.courseId, cid),
+        eq(courseMembers.userId, userId),
+        eq(courseMembers.courseRole, 'student'),
+        eq(courseMembers.status, 'active'),
+      ),
+    )
+    .limit(1);
+  return read([row], ([[own]]) => own);
+}
+
 export async function getCourseDetail(
   env: Env,
   cid: string,
   role: CourseRole,
   staff: ReturnType<ReturnType<typeof courseStaffRead>['of']>,
+  own: ReturnType<ReturnType<typeof ownStudentNoRead>['of']>,
 ) {
   // Cache key 'detail8:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`,
   // and no staff-only field (toCachedCourseView). detail6 entries held the raw row (join_code included); the new key
@@ -624,7 +643,8 @@ export async function getCourseDetail(
   });
   if (hit === null) throw new AppError('common.errNotFound');
   const base = courseBaseJson(hit.row, role, hit);
-  if (role === 'student') return base;
+  if (role === 'student')
+    return { ...base, my_student_no: own?.my_student_no ?? null, my_student_no_state: own?.my_student_no_state ?? null };
   if (staff === undefined) throw new AppError('common.errNotFound');
   return {
     ...base,
@@ -964,7 +984,7 @@ const unclaimedInvitation = (db: Database, courseId: SQL, userId: string, studen
         eq(courseMembers.status, 'active'),
         eq(courseMembers.courseRole, 'student'),
         ne(courseMembers.userId, userId),
-        sql`UPPER(${courseMembers.studentNo}) = UPPER(${studentNo})`,
+        sql`${studentNoKeySql(courseMembers.studentNo)} = ${studentNoKeySql(studentNo)}`,
         isNull(users.activatedAt),
         isNull(users.deletedAt),
         or(isNull(users.inviteExpiresAt), gt(users.inviteExpiresAt, now())),
@@ -1083,7 +1103,13 @@ export async function joinByCode(
     db
       .select({ one: sql<number>`1` })
       .from(courseMembers)
-      .where(and(sql`${courseMembers.courseId} = ${cid}`, sql`${courseMembers.studentNo} = ${no}`, eq(courseMembers.status, 'active')))
+      .where(
+        and(
+          sql`${courseMembers.courseId} = ${cid}`,
+          sql`${studentNoKeySql(courseMembers.studentNo)} = ${studentNoKeySql(no)}`,
+          eq(courseMembers.status, 'active'),
+        ),
+      )
       .limit(1),
   ]);
   const member = existing?.status === 'active';
@@ -1102,10 +1128,11 @@ export async function joinByCode(
   // What was typed is remembered (never over a number the profile already has): for next time, and so the roster can match
   // two members when the number was taken.
   const remember = input.studentNo !== undefined && (profile?.default_student_no ?? null) === null;
-  const write = async (no: string | null) => {
+  /** `got`: whether the number is free; when it is not, they join without one and the row keeps which it was, for staff (SDD §22.69). */
+  const write = async (got: boolean) => {
     try {
       const writes = [
-        upsertStudent(db, course.id, user.id, no, 'join_code'),
+        upsertStudent(db, course.id, user.id, got ? studentNo : null, 'join_code', { taken: got ? null : studentNo }),
         bumpStatsRev(db, course.id),
         ...(remember ? [db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id))] : []),
       ];
@@ -1122,12 +1149,12 @@ export async function joinByCode(
   };
   let joinedWithoutNo = studentNo !== null && holder !== undefined;
   try {
-    await write(joinedWithoutNo ? null : studentNo);
+    await write(!joinedWithoutNo);
   } catch (e) {
-    // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
+    // Someone in the course already holds this student number: join without it; staff see on the roster which it was.
     if (!isUniqueViolation(e, 'student_no')) throw e;
     joinedWithoutNo = true;
-    await write(null);
+    await write(false);
   }
   await notifyRosterChanged(env, course.id);
   // Notification center: there is no join-approval queue (joining takes effect at once); staff are told about the

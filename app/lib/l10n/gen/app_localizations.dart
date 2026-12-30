@@ -13211,6 +13211,12 @@ abstract class AppLocalizations {
   /// **'新版本已下載完成'**
   String get updateReady;
 
+  /// No description provided for @updateAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新版本 {version}'**
+  String updateAvailable(String version);
+
   /// No description provided for @updateRestart.
   ///
   /// In zh, this message translates to:
@@ -13925,53 +13931,83 @@ abstract class AppLocalizations {
   /// **'第 {step} 步，共 {total} 步'**
   String welcomeProgress(int step, int total);
 
-  /// No description provided for @welcomeCheckInTitle.
+  /// No description provided for @welcomeDemoCheckedIn.
   ///
   /// In zh, this message translates to:
-  /// **'點名簽到'**
-  String get welcomeCheckInTitle;
+  /// **'簽到成功'**
+  String get welcomeDemoCheckedIn;
 
-  /// No description provided for @welcomeCheckInBody.
+  /// No description provided for @welcomeDemoCourseA.
   ///
   /// In zh, this message translates to:
-  /// **'掃描 QR 或輸入簽到碼完成簽到'**
-  String get welcomeCheckInBody;
+  /// **'統計學'**
+  String get welcomeDemoCourseA;
 
-  /// No description provided for @welcomeLiveTitle.
+  /// No description provided for @welcomeDemoCourseB.
   ///
   /// In zh, this message translates to:
-  /// **'即時作答'**
-  String get welcomeLiveTitle;
+  /// **'英文寫作'**
+  String get welcomeDemoCourseB;
 
-  /// No description provided for @welcomeLiveBody.
+  /// No description provided for @welcomeDemoCourseC.
   ///
   /// In zh, this message translates to:
-  /// **'老師在課堂上出題，當場作答'**
-  String get welcomeLiveBody;
+  /// **'普通物理'**
+  String get welcomeDemoCourseC;
 
-  /// No description provided for @welcomeWorkTitle.
+  /// No description provided for @welcomeDemoWork.
   ///
   /// In zh, this message translates to:
-  /// **'作業與考試'**
-  String get welcomeWorkTitle;
+  /// **'習題 3-2'**
+  String get welcomeDemoWork;
 
-  /// No description provided for @welcomeWorkBody.
+  /// No description provided for @welcomeDemoDue.
   ///
   /// In zh, this message translates to:
-  /// **'線上繳交作業、作答考卷'**
-  String get welcomeWorkBody;
+  /// **'明天 23:59 截止'**
+  String get welcomeDemoDue;
 
-  /// No description provided for @welcomeStudyTitle.
+  /// No description provided for @welcomeDemoNext.
   ///
   /// In zh, this message translates to:
-  /// **'課表與複習'**
-  String get welcomeStudyTitle;
+  /// **'下一節：{course}'**
+  String welcomeDemoNext(String course);
 
-  /// No description provided for @welcomeStudyBody.
+  /// No description provided for @welcomeDemoRoom.
   ///
   /// In zh, this message translates to:
-  /// **'查看課表，複習答錯的題目'**
-  String get welcomeStudyBody;
+  /// **'理學院 201'**
+  String get welcomeDemoRoom;
+
+  /// No description provided for @welcomeDemoAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 人已作答'**
+  String welcomeDemoAnswered(int count);
+
+  /// No description provided for @welcomeDemoNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在'**
+  String get welcomeDemoNow;
+
+  /// No description provided for @welcomeDemoHourAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'1 小時前'**
+  String get welcomeDemoHourAgo;
+
+  /// No description provided for @welcomeDemoAnnouncement.
+  ///
+  /// In zh, this message translates to:
+  /// **'新公告：下週改到線上上課'**
+  String get welcomeDemoAnnouncement;
+
+  /// No description provided for @welcomeDemoGrades.
+  ///
+  /// In zh, this message translates to:
+  /// **'期中考成績已公布'**
+  String get welcomeDemoGrades;
 
   /// No description provided for @welcomeNotifyTitle.
   ///
@@ -15827,11 +15863,35 @@ abstract class AppLocalizations {
   /// **'改成其他學號'**
   String get studentNoChange;
 
+  /// No description provided for @studentNoSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定學號'**
+  String get studentNoSet;
+
   /// No description provided for @studentNoClear.
   ///
   /// In zh, this message translates to:
   /// **'清除學號'**
   String get studentNoClear;
+
+  /// No description provided for @studentNoTakenAtJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入時填的學號 {no} 已有人使用'**
+  String studentNoTakenAtJoin(String no);
+
+  /// No description provided for @studentNoTakenDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'略過這個衝突'**
+  String get studentNoTakenDismiss;
+
+  /// No description provided for @studentNoTakenDismissMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{name}」將維持沒有學號，名單不再提示學號 {no} 已有人使用。之後仍可設定學號。確定略過嗎？'**
+  String studentNoTakenDismissMessage(String name, String no);
 
   /// No description provided for @studentNoConfirmMessage.
   ///
@@ -16534,6 +16594,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'課程學生不在檔案中'**
   String get gbNotInFile;
+
+  /// No description provided for @gbConflictHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程中有兩位以上學生使用這個學號，無法判斷成績屬於誰，因此整列不填。請到名單處理學號衝突後，再產生一次預檢報告。'**
+  String get gbConflictHelp;
+
+  /// No description provided for @gbOtherIssue.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他項目'**
+  String get gbOtherIssue;
 
   /// No description provided for @gbSourceComponent.
   ///
@@ -22330,6 +22402,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'學號狀態'**
   String get aiFieldNumberState;
+
+  /// No description provided for @aiFieldNumberTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入時已有人使用的學號'**
+  String get aiFieldNumberTaken;
 
   /// No description provided for @aiFieldStudents.
   ///

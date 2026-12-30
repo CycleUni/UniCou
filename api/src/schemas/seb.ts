@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { sebOptions } from '../services/seb/config';
 import { tatOptions } from '../services/seb/tat';
 import { isCidr } from '../services/seb/network';

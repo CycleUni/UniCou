@@ -5,7 +5,7 @@
  *  - POST /ai-changes/{iid}/undo       take one back
  */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getAuth, requireAuth, signedInWith } from '../middleware/auth';

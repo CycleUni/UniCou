@@ -1,7 +1,7 @@
 /** /api/v1/me/passkeys and /me/second-factor (SDD §22.16): register passkeys and pass the second step. */
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import { type Context, Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { getOriginConfig, isAllowedOrigin } from '../lib/origins';
 import { getAuth, requireAuth, requireRecentSignIn, signedInWith } from '../middleware/auth';

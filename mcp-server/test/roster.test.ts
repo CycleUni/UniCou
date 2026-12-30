@@ -67,9 +67,26 @@ describe('members', () => {
     const { api } = classroomApi({ [`GET ${at}`]: {}, [`GET ${at}/members`]: { results: claimed }, PATCH: {} });
     const { will } = await twice('update_student', { course_id: C, user_id: A, student_no: 'B1' }, api);
     expect(will.takes_number_from).toMatchObject([{ user_id: B, student_no: 'B1' }]);
+    const otherCase = await twice('update_student', { course_id: C, user_id: A, student_no: 'b1' }, api);
+    expect(otherCase.will.takes_number_from).toMatchObject([{ user_id: B, student_no: 'B1' }]);
     expect((await twice('update_student', { course_id: C, user_id: A, student_no: 'B2' }, api)).will).not.toHaveProperty(
       'takes_number_from',
     );
+  });
+
+  it('a number that was taken when a student joined is shown, and settling it is final', async () => {
+    const waiting = people.map((p) => (p.user_id === A ? { ...p, student_no: null, student_no_state: null, student_no_taken: 'B1' } : p));
+    const { api, writes } = classroomApi({ [`GET ${at}`]: {}, [`GET ${at}/members`]: { results: waiting }, PATCH: {} });
+    expect(await runTool('list_roster', { course_id: C, student_no_state: 'conflict' }, api)).toMatchObject({
+      results: [{ user_id: A, student_no_taken: 'B1' }, {}, {}],
+    });
+    for (const student_no of ['B7', null]) {
+      const { will } = await twice('update_student', { course_id: C, user_id: A, student_no }, api);
+      expect(will).toMatchObject({ now: { student_no_taken: 'B1' }, note: expect.stringContaining('cannot be taken back') as string });
+    }
+    expect(writes().map(([, , body]) => body)).toEqual([{ student_no: 'B7' }, { student_no: null }]);
+    const other = await twice('update_student', { course_id: C, user_id: B, student_no: 'B8' }, api);
+    expect(other.will.note).not.toContain('cannot be taken back');
   });
 
   it('a large class is told that an order may be final', async () => {

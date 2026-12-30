@@ -5,7 +5,7 @@
  *  - GET  /activities/{aid}/peer/results   staff
  */
 import { Hono, type Context } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
 import { getAuth } from '../middleware/auth';

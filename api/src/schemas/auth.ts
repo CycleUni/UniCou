@@ -1,5 +1,5 @@
 import { schoolIdOrNull } from './schools';
-import { z } from 'zod';
+import * as z from 'zod';
 import { clientKind, deviceLabel, rawNonce, displayName, email, studentNo, username } from './common';
 
 export const loginBody = z.object({

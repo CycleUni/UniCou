@@ -1,5 +1,5 @@
 /** Shared zod pieces. Messages are i18n keys (SDD §7 #16). */
-import { z } from 'zod';
+import * as z from 'zod';
 import { UUID_RE } from '../lib/ids';
 import { isValidUsername, normaliseUsername } from '../lib/username';
 

@@ -1,5 +1,5 @@
 /** Anonymous Q&A wall (SDD §22.21; T-INT-05/06, S-INT-03/04). Messages are i18n keys (SDD §7 #16). */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 

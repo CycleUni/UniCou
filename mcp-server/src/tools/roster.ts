@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { apiPage, localPage, ToolError, type ToolApi } from './api';
 import { namesakes, person } from './common';
 import { courseId, defineTool, paging, uuid, type Tool } from './define';
@@ -14,9 +14,13 @@ const studentNo = z.string().trim().min(1).max(20);
 const UNDO = 'Marked in UniCou as changed by an AI tool. It can be taken back there for 30 days.';
 const NO_MAIL = 'UniCou sends no e-mail: they are in the course as soon as they sign in with that address.';
 
+/** Letter case does not make another number: the API's rule (its `numberKey`, SDD §22.69), which this package may not import. */
+const numberKey = (s: string) => s.trim().toUpperCase();
+const sameNumber = (held: unknown, no: string) => typeof held === 'string' && numberKey(held) === numberKey(no);
+
 const member = (m: Row): Row => ({
   ...person(m),
-  ...pick(m, 'student_no_state', 'auditing', 'activated', 'invite_expires_at'),
+  ...pick(m, 'student_no_state', 'student_no_taken', 'auditing', 'activated', 'invite_expires_at'),
 });
 const membersOf = (api: ToolApi, course_id: string, role: 'student' | 'withdrawn' = 'student') =>
   everyPage(api, `/courses/${course_id}/members`, { role });
@@ -98,12 +102,15 @@ export const rosterTools: Tool[] = [
   defineTool('teacher:roster', 'list_roster', {
     title: ['名單', 'Roster'],
     description:
-      'List the students of a course as they are managed: name, student number and its state (claimed: typed in by the student and not checked; conflict: someone else holds it), seat, auditing, and whether they have signed in yet. Also those who left.',
+      'List the students of a course as they are managed: name, student number and its state (claimed: typed in by the student and not checked; conflict: someone else holds it), the number they joined with when someone else already held it (student_no_taken: they have no number until a teacher sets one or clears this), seat, auditing, and whether they have signed in yet. Also those who left.',
     input: () =>
       z.object({
         course_id: courseId,
         who: z.enum(['students', 'left']).default('students').describe('left: students who dropped the course or were removed.'),
-        student_no_state: z.enum(['claimed', 'conflict']).optional().describe('Only students whose number needs a look.'),
+        student_no_state: z
+          .enum(['claimed', 'conflict'])
+          .optional()
+          .describe('Only students whose number needs a look. conflict includes those with a student_no_taken.'),
         ...paging,
       }),
     untrusted: true,
@@ -237,7 +244,7 @@ export const rosterTools: Tool[] = [
         course_id: courseId,
         user_id: userId,
         auditing: z.boolean().optional(),
-        student_no: studentNo.nullable().optional().describe('null removes it.'),
+        student_no: studentNo.nullable().optional().describe('null removes it, or clears student_no_taken for a student without a number.'),
       }),
     effect: 'change',
     untrusted: true,
@@ -245,9 +252,10 @@ export const rosterTools: Tool[] = [
       const [course, all] = await Promise.all([courseName(api, course_id), membersOf(api, course_id)]);
       const now = all.find((m) => m.user_id === user_id);
       if (now === undefined) throw new ToolError(`Not a student of this course: ${user_id}`, 404);
-      const others = student_no == null ? [] : all.filter((m) => m.user_id !== user_id && m.student_no === student_no);
+      const others = student_no == null ? [] : all.filter((m) => m.user_id !== user_id && sameNumber(m.student_no, student_no));
       if (auditing === undefined && student_no === undefined) throw new ToolError('Give auditing, student_no or both.', 400);
-      const claim = student_no !== undefined && now.student_no_state !== 'confirmed' && now.student_no != null;
+      const claim =
+        student_no !== undefined && (now.student_no == null ? now.student_no_taken != null : now.student_no_state !== 'confirmed');
       return {
         course,
         now: member(now),

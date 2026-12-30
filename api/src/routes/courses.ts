@@ -148,7 +148,7 @@ export const courseRoutes = new Hono<AppEnv>()
       const live = signedInCourse.of(c);
       const course = getCourse(c);
       const student = course.role === 'student';
-      const detail = await getCourseDetail(c.env, course.courseId, course.role, live.staff);
+      const detail = await getCourseDetail(c.env, course.courseId, course.role, live.staff, live.own);
       const body = student ? detail : { ...detail, is_primary: course.primary };
       if (live.badges === null) return c.json(body);
       c.header('Cache-Control', 'private, no-store');

@@ -442,7 +442,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
               ),
             ),
           ),
-          if (asking) _composer(l10n, c, theme),
+          if (asking) UKeepClear(child: _composer(l10n, c, theme)),
         ],
       ),
     );

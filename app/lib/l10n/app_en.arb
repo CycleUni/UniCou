@@ -2358,6 +2358,7 @@
   "updateRequiredWebMessage": "This version is no longer supported. Please reload.",
   "updateContinue": "Continue for now",
   "updateReady": "A new version is ready",
+  "updateAvailable": "Version {version} is available",
   "updateRestart": "Restart",
   "actKindNeedsUpdate": "This is a new kind of activity. Update the app (or reload the web page) to open it.",
   "examMakeupTag": "Make-up",
@@ -2477,14 +2478,33 @@
   "welcomeContinue": "Get started",
   "welcomeNext": "Next",
   "welcomeProgress": "Step {step} of {total}",
-  "welcomeCheckInTitle": "Check-in",
-  "welcomeCheckInBody": "Scan a QR code or enter a check-in code",
-  "welcomeLiveTitle": "Live questions",
-  "welcomeLiveBody": "Answer in class as the teacher asks",
-  "welcomeWorkTitle": "Assignments and exams",
-  "welcomeWorkBody": "Submit work and take exams online",
-  "welcomeStudyTitle": "Timetable and review",
-  "welcomeStudyBody": "See your classes and go over questions you missed",
+  "welcomeDemoCheckedIn": "Checked in",
+  "welcomeDemoCourseA": "Statistics",
+  "welcomeDemoCourseB": "Academic Writing",
+  "welcomeDemoCourseC": "General Physics",
+  "welcomeDemoWork": "Problem set 3-2",
+  "welcomeDemoDue": "Due tomorrow 23:59",
+  "welcomeDemoNext": "Next: {course}",
+  "welcomeDemoRoom": "Science Hall 201",
+  "welcomeDemoAnswered": "{count} answered",
+  "welcomeDemoNow": "now",
+  "welcomeDemoHourAgo": "1 h ago",
+  "welcomeDemoAnnouncement": "New: next week's class is online",
+  "welcomeDemoGrades": "Midterm grades are out",
+  "@welcomeDemoNext": {
+    "placeholders": {
+      "course": {
+        "type": "String"
+      }
+    }
+  },
+  "@welcomeDemoAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "welcomeNotifyTitle": "Course notifications",
   "welcomeNotifyBody": "Get told about announcements, questions opening, assignments due soon and published grades.",
   "welcomeNotifyEnable": "Turn on notifications",
@@ -2828,7 +2848,11 @@
   "rosterFilterAll": "Show all",
   "studentNoConfirm": "Confirm this ID",
   "studentNoChange": "Change ID",
+  "studentNoSet": "Set student ID",
   "studentNoClear": "Clear ID",
+  "studentNoTakenAtJoin": "Joined with {no}, an ID already in use",
+  "studentNoTakenDismiss": "Dismiss the conflict",
+  "studentNoTakenDismissMessage": "Leave \"{name}\" without a student ID and stop showing that {no} was already in use? You can still set an ID later.",
   "studentNoConfirmMessage": "Confirm that student ID {no} belongs to \"{name}\"? Anyone else with the same self-entered or conflicting ID loses it.",
   "studentNoClearMessage": "Clear the student ID of \"{name}\"? You can enter another one later.",
   "studentNoSaved": "Student ID updated",
@@ -2946,6 +2970,8 @@
   "gbUnknown": "Student ID not in this course",
   "gbAuditor": "Auditor (not filled)",
   "gbNotInFile": "Course student not in the file",
+  "gbConflictHelp": "Two or more students in the course use this student ID, so there is no telling whose score it is and the row is not filled. Settle the ID conflict in the roster, then run the check again.",
+  "gbOtherIssue": "Other items",
   "gbSourceComponent": "Grade component: {title}",
   "gbSourceExam": "Exam: {title}",
   "gbSourceHomework": "Assignment: {title}",
@@ -4475,6 +4501,7 @@
   "aiFieldUsername": "Username",
   "aiFieldUser": "Person",
   "aiFieldNumberState": "Student ID state",
+  "aiFieldNumberTaken": "Student ID already in use on joining",
   "aiFieldStudents": "Students",
   "aiFieldIndividual": "Individually",
   "aiFieldDid": "Action",

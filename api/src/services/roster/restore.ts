@@ -14,8 +14,9 @@ import { courseNs, userCoursesNs } from '../courses/courses';
 import type { CourseRole } from '../courses/membership';
 import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
-import { capacityCheck, isCapacityExceeded, lockCourse, staffCheck, staffLimit } from './capacity';
+import { capacityCheck, isCapacityExceeded, lockCourse, staffCheck, staffLimit, studentNoFreeCheck } from './capacity';
 import { bumpStatsRev, isUniqueViolation, openFreezeStmt, studentNoHeldStmt } from './members';
+import { settledStateSql, takenNoSql } from './studentNo';
 
 const RESTORABLE = POLICY.AI_CHANGE_RETENTION;
 
@@ -30,6 +31,7 @@ export const memberOfRead = (db: Database, cid: string, userId: string) =>
           course_role: courseMembers.courseRole,
           student_no: courseMembers.studentNo,
           student_no_state: courseMembers.studentNoState,
+          student_no_taken: takenNoSql,
           seat_no: courseMembers.seatNo,
           auditing: courseMembers.auditing,
           group_id: groups.id,
@@ -129,7 +131,18 @@ export async function restoreMember(
   const writes = [
     db
       .update(courseMembers)
-      .set({ status: 'active', removedAt: null, ...(student ? { seatNo: seat } : {}) })
+      .set({
+        status: 'active',
+        removedAt: null,
+        // Nobody else holds the number (below), so a conflict they left in is over, as in settleConflicts (studentNo.ts).
+        ...(student
+          ? {
+              seatNo: seat,
+              studentNoState: sql`CASE WHEN ${courseMembers.studentNoState} IS DISTINCT FROM 'conflict' THEN ${courseMembers.studentNoState}
+                                       ELSE ${settledStateSql({ fromRoster: courseMembers.studentNoFromRoster, joinedVia: courseMembers.joinedVia })} END`,
+            }
+          : {}),
+      })
       .where(and(mine, eq(courseMembers.status, 'removed'), gte(courseMembers.removedAt, since))),
     auditInsert(db, {
       actorId: actor.id,
@@ -155,13 +168,18 @@ export async function restoreMember(
   try {
     await oneWrite(db, writes, {
       first: lockCourse(cid),
-      checks: [student ? capacityCheck(cid, 'roster', 1) : staffCheck(cid, userId)],
+      checks: student
+        ? [
+            capacityCheck(cid, 'roster', 1),
+            studentNoFreeCheck(cid, userId, sql`(SELECT student_no FROM course_members WHERE course_id = ${cid} AND user_id = ${userId})`),
+          ]
+        : [staffCheck(cid, userId)],
       bump: [courseNs(cid), userCoursesNs(userId)],
     });
   } catch (e) {
     if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
     if (isCapacityExceeded(e, 'staff')) throw staffLimit();
-    if (isUniqueViolation(e, 'student_no')) throw taken();
+    if (isCapacityExceeded(e, 'student_no') || isUniqueViolation(e, 'student_no')) throw taken();
     throw e;
   }
   await notifyRosterChanged(env, cid, { groups: student, users: [userId] });

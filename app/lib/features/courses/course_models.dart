@@ -301,7 +301,8 @@ class CourseDetail {
 
   /// D8: the viewer's own student number in this course and its state (`claimed` / `confirmed` / `conflict`,
   /// as on the roster row), so a student can be told to ask the teacher when it is not confirmed. Read from
-  /// `my_student_no` / `my_student_no_state`; null until the server sends them (no banner then).
+  /// `my_student_no` / `my_student_no_state`, which the server sends to students only; null for staff and for a
+  /// student without a number (no banner).
   final String? myStudentNo;
   final String? myStudentNoState;
 }

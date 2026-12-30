@@ -83,6 +83,8 @@ export function personAt({ mcpReq }: Pick<ServerContext, 'mcpReq'>, locale: Prop
 type Input = Tool['input'];
 type Described = { '~standard': Input['~standard'] };
 const described = new WeakMap<Input, Described>();
+/** The dialect the SDK asks for (its JSON_SCHEMA_CONVERSION_TARGET, not exported). */
+const DIALECT = { target: 'draft-2020-12' } as const;
 /**
  * The tool's schema, turned into JSON Schema once per isolate. A server is made for every request, and the SDK would convert all the
  * schemas again at each tools/list: most of that request's CPU time.
@@ -95,12 +97,17 @@ function describedOnce(input: Input): Described {
   const once: Described = {
     '~standard': {
       ...standard,
-      jsonSchema: { ...standard.jsonSchema, input: (options) => (json ??= standard.jsonSchema.input(options)) },
+      jsonSchema: {
+        ...standard.jsonSchema,
+        input: (o) => (o.target === DIALECT.target ? (json ??= standard.jsonSchema.input(o)) : standard.jsonSchema.input(o)),
+      },
     },
   };
   described.set(input, once);
   return once;
 }
+// Converted when the isolate starts: start-up is not part of any request's CPU time, and most isolates see only one tools/list.
+for (const tool of TOOLS) describedOnce(tool.input)['~standard'].jsonSchema.input(DIALECT);
 
 function serverFor(props: Props, kinds: readonly McpKind[], tools: readonly Tool[], api: ToolApi): McpServer {
   const server = new McpServer(

@@ -61,42 +61,44 @@ class _DiscussionComposerState extends State<DiscussionComposer> {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border(
-          top: BorderSide(color: c.line, width: context.ui.lineWidth),
+    return UKeepClear(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.card,
+          border: Border(
+            top: BorderSide(color: c.line, width: context.ui.lineWidth),
+          ),
         ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: _Column(
-          width: widget.width,
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: UTextField(
-                  key: widget.fieldKey,
-                  controller: _text,
-                  hint: widget.hint,
-                  maxLength: widget.maxLength,
-                  showCounter: false,
-                  maxLines: 4,
-                  minLines: 1,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _send(),
+        child: SafeArea(
+          top: false,
+          child: _Column(
+            width: widget.width,
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: UTextField(
+                    key: widget.fieldKey,
+                    controller: _text,
+                    hint: widget.hint,
+                    maxLength: widget.maxLength,
+                    showCounter: false,
+                    maxLines: 4,
+                    minLines: 1,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _send(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              UIconButton(
-                key: widget.sendKey,
-                tooltip: AppLocalizations.of(context).discSend,
-                icon: AppIcons.send,
-                onPressed: _sending ? null : _send,
-              ),
-            ],
+                const SizedBox(width: 4),
+                UIconButton(
+                  key: widget.sendKey,
+                  tooltip: AppLocalizations.of(context).discSend,
+                  icon: AppIcons.send,
+                  onPressed: _sending ? null : _send,
+                ),
+              ],
+            ),
           ),
         ),
       ),

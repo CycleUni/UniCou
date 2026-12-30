@@ -3,7 +3,7 @@
  * students, and the token-authenticated download SEB itself calls. Mounted at /activities and /seb.
  */
 import { Hono, type Context } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { getAuth, requireAuth } from '../middleware/auth';

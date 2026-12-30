@@ -3,7 +3,7 @@
  * checks connections, and makes calls by sending a request to the app itself, so permissions, validation, rate limits and audit stay
  * those of the routes. Both run in this Worker, but the MCP server is given only this object (site.ts), never the bindings.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { withDb } from '../db';
 import type { Env } from '../env';
 import { readCappedText } from '../lib/body';

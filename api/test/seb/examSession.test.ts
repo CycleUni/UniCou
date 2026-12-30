@@ -3,7 +3,7 @@
  * exam, its course and the student only, ends with the student's time on the exam, and never becomes an ordinary
  * session. The codes behind it are short-lived, single-use, and a newer one retires older ones.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { d1 } from '../pg';
 import { API, call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
@@ -337,7 +337,11 @@ describe('the short code typed inside the exam browser', () => {
     expect(shortCodeFrom(new Uint8Array([0, 1, 2, 250]))).toBeNull();
   });
 
+  afterEach(() => void vi.useRealTimers());
+
   it('wrong codes for one exam use up a budget; then even a right one waits', async () => {
+    // The budget's window starts on the clock (every 10 minutes): hold the time, so that it cannot turn while the codes are tried.
+    vi.useFakeTimers({ toFake: ['Date'] });
     const pass = { limit: () => Promise.resolve({ success: true }) };
     const names = ['UNICOU_API_READ_LIMIT', 'UNICOU_API_WRITE_LIMIT', 'UNICOU_API_USER_READ_LIMIT', 'UNICOU_API_USER_WRITE_LIMIT'];
     const env = testEnv({ ...Object.fromEntries(names.map((n) => [n, pass])), RATE_LIMIT_IN_TEST: '1' });

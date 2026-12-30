@@ -3,7 +3,7 @@
  * clock. Labels are free text (≤ PERIOD_LABEL_MAX characters, unique in the table); 1…PERIODS_MAX periods;
  * every period ends after it starts; periods are strictly increasing and do not overlap (touching is fine).
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 
 const hhmm = z.string('periods.validation.timeFormat').regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'periods.validation.timeFormat');

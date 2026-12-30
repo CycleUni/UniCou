@@ -13,7 +13,7 @@ import { studentTodo } from '../assignments/assignments';
 import { inviteSummary } from '../roster/invites';
 import { versionsRead } from '../../lib/cache';
 import { SCHOOL_PERIODS_NS } from '../periods/periods';
-import { courseNs, courseStaffRead } from './courses';
+import { courseNs, courseStaffRead, ownStudentNoRead } from './courses';
 import { isStaffOf } from './membership';
 
 /** A count is capped here (the App shows "9+" above 9). */
@@ -88,6 +88,7 @@ export function coursePageRead(db: Database, courseId: string, userId: string, o
   return readTogether({
     versions: versionsRead(db, [courseNs(courseId), SCHOOL_PERIODS_NS]),
     staff: courseStaffRead(db, courseId, userId),
+    own: ownStudentNoRead(db, courseId, userId),
     badges: open ? courseBadges(db, courseId, userId) : nothing(null),
     exams: open && examsSince !== undefined ? studentExamsRead(db, courseId, userId, examsSince) : nothing(null),
   });

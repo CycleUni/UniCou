@@ -142,9 +142,9 @@ function connect(hd: Hyperdrive, queued: boolean, counter?: { n: number }) {
   const watch = probe;
   const { client, line } = oneAtATime(openClient(hd), watch, queued, counter);
   // The logger runs before the query is sent, so a probe that throws rejects that query (tests' injected faults).
+  // Without `schema`: only drizzle's relational queries (`db.query`) need it, there are none, and reading it costs every request.
   const db = drizzle({
     client,
-    schema,
     ...(watch
       ? {
           logger: {
