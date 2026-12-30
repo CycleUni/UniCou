@@ -8,7 +8,7 @@ import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { processExport } from '../../src/services/exports/exports';
 import { rawLiveStub } from '../../src/services/live/liveClient';
-import { call, errCode } from '../helpers/app';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
   advance,
@@ -295,7 +295,11 @@ describe('single-activity export (T-LIVE-12)', () => {
     await submit(lc.students[0] ?? lc.teacher, q, allRight(q));
     expect(await errCode(await call('POST', `/activities/${q.id}/export`, { headers: lc.staffHeaders }))).toBe('live.errSettling');
     await closeAndSettle(lc, q);
-    const res = await call('POST', `/activities/${q.id}/export`, { body: { format: 'csv' }, headers: lc.staffHeaders });
+    const res = await call('POST', `/activities/${q.id}/export`, {
+      body: { format: 'csv' },
+      headers: lc.staffHeaders,
+      env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
+    });
     expect(res.status).toBe(202);
     const job = await res.json<{ id: string; kind: string; params: { activity_id: string } }>();
     expect(job).toMatchObject({ kind: 'activity_result', params: { activity_id: q.id } });

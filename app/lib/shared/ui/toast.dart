@@ -309,23 +309,30 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
   bool _copied = false;
   bool _closing = false;
 
-  /// What it must not lie on, as of the last frame.
+  /// What it must not lie on, as of the last frame, in coordinates of the overlay it is in.
   Set<Rect> _clear = const {};
 
   @override
   void initState() {
     super.initState();
     _timer = Timer(widget.duration, _close);
-    _clear = UKeepClear.rects();
+    _clear = _keepClear();
     WidgetsBinding.instance.addPostFrameCallback(_look);
   }
 
   Set<Rect> _seen = const {};
 
+  /// The App may not start at the top of the screen: the demo has a strip above it.
+  Set<Rect> _keepClear() {
+    final overlay = Overlay.maybeOf(context)?.context.findRenderObject();
+    final origin = overlay is RenderBox && overlay.attached && overlay.hasSize ? overlay.localToGlobal(Offset.zero) : Offset.zero;
+    return {for (final r in UKeepClear.rects()) r.shift(-origin)};
+  }
+
   /// After every frame, as the page below may change under it. It moves only once they stand still: not along with a scroll.
   void _look(Duration _) {
     if (!mounted) return;
-    final now = UKeepClear.rects();
+    final now = _keepClear();
     if (!setEquals(now, _seen)) {
       _seen = now;
       WidgetsBinding.instance.scheduleFrame();
@@ -375,8 +382,8 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
     final padding = MediaQuery.paddingOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final corner = !WindowSize.of(context).isCompact;
-    // Clears UNavBar on a phone (84 dp above the safe area: 12 bottom + 64 capsule + 8 top); buttons of the page itself are in [_clear].
-    final clearance = corner ? 24.0 : 92.0;
+    // Only the margin to the edge: the navigation bar of a phone and buttons of the page itself, where there are any, are in [_clear].
+    final clearance = corner ? 24.0 : 16.0;
     final bottom = keyboard > 0 ? math.max(keyboard, padding.bottom) + 8 : padding.bottom + clearance;
     return Positioned.fill(
       child: SafeArea(
@@ -439,7 +446,7 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
   }
 }
 
-/// In the middle, or at the right when [corner]; [bottom] above the edge, or higher where buttons are ([clear], in screen coordinates; [side] is the inset at the
+/// In the middle, or at the right when [corner]; [bottom] above the edge, or higher where buttons are ([clear], in coordinates of the overlay; [side] is the inset at the
 /// left of this layout). Never off the screen: with no room above them it stays where it was.
 class _ToastPlace extends SingleChildLayoutDelegate {
   const _ToastPlace({required this.top, required this.bottom, required this.side, required this.corner, required this.clear});

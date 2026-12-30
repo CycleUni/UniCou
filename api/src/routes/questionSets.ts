@@ -24,6 +24,7 @@ import type { AppEnv } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { AppError } from '../lib/errors';
 import { BODY_LIMITS } from '../lib/limits';
+import { isInternalRecord } from '../mcp/internal';
 import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { idempotentCreate } from '../middleware/idempotentCreate';
@@ -138,12 +139,13 @@ export const questionSetRoutes = new Hono<SetsEnv>()
   })
   .get('/:iid', signedInSet.guard, validate('param', params.iid), async (c) => {
     const found = signedInSet.of(c);
+    const internal = isInternalRecord(c.req.raw);
     // Opening it is a view, which ends a pending notice (SDD §22.97).
-    if (found === undefined || !(await recordView(c.env, found.seen))) throw new AppError('common.errNotFound');
+    if (found === undefined || (!internal && !(await recordView(c.env, found.seen)))) throw new AppError('common.errNotFound');
     const set = { ...found.set, clear_at: null };
     // The link's token and the pictures' addresses are secrets an AI tool never gets (docs/11 §3).
     const { mcp, userId } = getAuth(c);
-    if (mcp !== null) return c.json({ ...set, share: null, shared: set.share !== null });
+    if (mcp !== null || internal) return c.json({ ...set, share: null, shared: set.share !== null });
     return c.json({ ...set, pictures: await pictureUrls(c.env, userId, set.items, found.pictures) });
   })
   // Whether it is shared, without the link: what the record of turning sharing off reads (docs/11 §8).

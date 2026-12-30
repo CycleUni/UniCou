@@ -4719,7 +4719,7 @@
     }
   },
   "teacherApplyTitle": "成為教師",
-  "teacherApplyHint": "點選後，帳號將啟用教師身分，可建立與管理課程",
+  "teacherApplyHint": "啟用教師身分後，可建立與管理課程",
   "teacherApplySchool": "任教學校",
   "teacherApplySchoolNotListed": "不在清單中",
   "teacherApplySchoolNotListedHint": "學校不在清單中時，由平台管理者審核",
@@ -4738,9 +4738,52 @@
   "teacherApplyView": "查看",
   "teacherApplyNoSchool": "未選學校（平台審核）",
   "welcomeTitle": "歡迎使用 UniCou",
-  "welcomeBody": "如需在 UniCou 開課，請勾選下方選項，帳號將啟用教師身分。也可略過此步驟，稍後於「帳號 › 個人資料」設定。",
+  "welcomeBody": "課堂上的點名、作答與作業，都在同一個地方。",
   "welcomeIAmTeacher": "我是教師",
   "welcomeContinue": "開始使用",
+  "welcomeNext": "下一步",
+  "welcomeProgress": "第 {step} 步，共 {total} 步",
+  "welcomeCheckInTitle": "點名簽到",
+  "welcomeCheckInBody": "掃描 QR 或輸入簽到碼完成簽到",
+  "welcomeLiveTitle": "即時作答",
+  "welcomeLiveBody": "老師在課堂上出題，當場作答",
+  "welcomeWorkTitle": "作業與考試",
+  "welcomeWorkBody": "線上繳交作業、作答考卷",
+  "welcomeStudyTitle": "課表與複習",
+  "welcomeStudyBody": "查看課表，複習答錯的題目",
+  "welcomeNotifyTitle": "課程通知",
+  "welcomeNotifyBody": "公告、題目開放作答、作業快到期和成績公布時通知你。",
+  "welcomeNotifyEnable": "開啟通知",
+  "welcomeNotifyLater": "稍後再說",
+  "welcomeNotifyLaterWeb": "之後可在「帳號 › 通知」開啟。",
+  "welcomeNotifyLaterSystem": "之後可在系統設定中開啟。",
+  "welcomeNotifyBlocked": "UniCou 的通知目前是關閉的，可到系統設定中開啟。",
+  "welcomeRoleTitle": "你是學生還是教師？",
+  "welcomeStudentTitle": "我是學生",
+  "welcomeStudentBody": "加入課程、簽到、作答與繳交作業",
+  "welcomeTeacherBody": "建立課程、點名、出題與評分",
+  "teacherConsequences": "啟用後可建立與管理課程，其他人會看到你是教師。若 {days} 天內沒有建立任何課程，帳號會改回學生身分，改回前 {notice} 天會通知你。",
+  "@teacherConsequences": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "notice": {
+        "type": "int"
+      }
+    }
+  },
+  "teacherConfirmTick": "我確實是教師",
+  "@welcomeProgress": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "notifyTeacherApplication": "教師申請結果",
   "teacherApplySentAt": "{date} 送出",
   "@teacherApplySentAt": {
@@ -7500,7 +7543,7 @@
   "emptyEndedHint": "本次作答已結束。結果公布後，可於課程中查看。",
   "emptyNotFoundHint": "請確認連結是否正確，或返回上一頁。",
   "emptyTimetableStudentHint": "加入課程後，上課時間將顯示於此。",
-  "teacherApplyConfirmMessage": "啟用後，帳號將具有教師身分，可建立與管理課程。若需審核，申請將送交審核，通過後才會啟用教師身分。確定要繼續嗎？",
+  "teacherApplyConfirmMessage": "確定要成為教師嗎？若需要審核，通過後才會啟用教師身分。",
   "gradeNotReleased": "教師尚未開放平時成績。開放後，成績將顯示於此。",
   "gradeLoadFailed": "平時成績讀取失敗。請檢查網路連線後重試。",
   "onboardingStepCreateHint": "建立課程後，即可匯入名單並開放學生加入。",

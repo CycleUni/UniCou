@@ -3,7 +3,8 @@
  * stored ones, not rendered per viewer, so that two people read the same.
  */
 import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm';
-import { courseMembers, createDb, groupMembers, groups, runBatch, users } from '../../db';
+import { courseMembers, createDb, groupMembers, groups, runBatch, users, type Database } from '../../db';
+import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -18,40 +19,64 @@ import { bumpStatsRev, isUniqueViolation, openFreezeStmt, studentNoHeldStmt } fr
 
 const RESTORABLE = POLICY.AI_CHANGE_RETENTION;
 
-/** GET /courses/{cid}/members/{uid}: an active member, or 404. */
-export async function memberOf(env: Env, cid: string, userId: string) {
-  const [m] = await createDb(env.UNICOU_DB)
-    .select({
-      user_id: courseMembers.userId,
-      display_name: users.displayName,
-      course_role: courseMembers.courseRole,
-      student_no: courseMembers.studentNo,
-      student_no_state: courseMembers.studentNoState,
-      seat_no: courseMembers.seatNo,
-      auditing: courseMembers.auditing,
-      group_id: groups.id,
-      group_name: groups.name,
-    })
-    .from(courseMembers)
-    .innerJoin(users, eq(users.id, courseMembers.userId))
-    .leftJoin(groupMembers, and(eq(groupMembers.courseId, courseMembers.courseId), eq(groupMembers.userId, courseMembers.userId)))
-    .leftJoin(groups, and(eq(groups.id, groupMembers.groupId), isNull(groups.deletedAt)))
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.status, 'active')))
-    .limit(1);
-  if (m === undefined) throw new AppError('common.errNotFound');
+/** Read one active member; rides the sign-in check on GET /courses/:cid/members/:uid. */
+export const memberOfRead = (db: Database, cid: string, userId: string) =>
+  read(
+    [
+      db
+        .select({
+          user_id: courseMembers.userId,
+          display_name: users.displayName,
+          course_role: courseMembers.courseRole,
+          student_no: courseMembers.studentNo,
+          student_no_state: courseMembers.studentNoState,
+          seat_no: courseMembers.seatNo,
+          auditing: courseMembers.auditing,
+          group_id: groups.id,
+          group_name: groups.name,
+        })
+        .from(courseMembers)
+        .innerJoin(users, eq(users.id, courseMembers.userId))
+        .leftJoin(groupMembers, and(eq(groupMembers.courseId, courseMembers.courseId), eq(groupMembers.userId, courseMembers.userId)))
+        .leftJoin(groups, and(eq(groups.id, groupMembers.groupId), isNull(groups.deletedAt)))
+        .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.status, 'active')))
+        .limit(1),
+    ],
+    ([[m]]) => m ?? null,
+  );
+
+export type MemberOfRow = ReturnType<ReturnType<typeof memberOfRead>['of']>;
+
+export function memberOfFrom(m: MemberOfRow) {
+  if (m === null) throw new AppError('common.errNotFound');
   const { group_id, group_name, ...member } = m;
   return { ...member, group: group_id === null ? null : { id: group_id, name: group_name } };
 }
 
+/** GET /courses/{cid}/members/{uid}: an active member, or 404. */
+export async function memberOf(env: Env, cid: string, userId: string) {
+  const db = createDb(env.UNICOU_DB);
+  return memberOfFrom(await runRead(db, memberOfRead(db, cid, userId)));
+}
+
+/** Read seating order; rides the sign-in check on GET /courses/:cid/members/order. */
+export const seatOrderRead = (db: Database, cid: string) =>
+  read(
+    [
+      db
+        .select({ user_id: courseMembers.userId, display_name: users.displayName })
+        .from(courseMembers)
+        .innerJoin(users, eq(users.id, courseMembers.userId))
+        .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.courseRole, 'student')))
+        .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, asc(courseMembers.createdAt), asc(courseMembers.userId)),
+    ],
+    ([order]) => ({ order }),
+  );
+
 /** GET /courses/{cid}/members/order: every active student, by seat. */
 export async function seatOrder(env: Env, cid: string) {
-  const order = await createDb(env.UNICOU_DB)
-    .select({ user_id: courseMembers.userId, display_name: users.displayName })
-    .from(courseMembers)
-    .innerJoin(users, eq(users.id, courseMembers.userId))
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.courseRole, 'student')))
-    .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, asc(courseMembers.createdAt), asc(courseMembers.userId));
-  return { order };
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, seatOrderRead(db, cid));
 }
 
 /**

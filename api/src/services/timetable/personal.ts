@@ -252,9 +252,18 @@ export async function restoreTimetableVersion(env: Env, userId: string, versionI
     trimHistory(userId),
   ]);
   if (writtenRows(res) === 0) {
-    const [n, left] = await Promise.all([db.$count(pte, and(eq(pte.userId, userId), ne(pte.id, entryId))), db.$count(pth, mine)]);
-    if (left === 0) throw new AppError('common.errNotFound');
-    throw n >= POLICY.PERSONAL_ENTRIES_MAX ? noRoom() : overlaps();
+    const [[nRow], [leftRow]] = await runBatch(db, [
+      db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(pte)
+        .where(and(eq(pte.userId, userId), ne(pte.id, entryId))),
+      db
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(pth)
+        .where(mine),
+    ]);
+    if ((leftRow?.n ?? 0) === 0) throw new AppError('common.errNotFound');
+    throw (nRow?.n ?? 0) >= POLICY.PERSONAL_ENTRIES_MAX ? noRoom() : overlaps();
   }
   return entryJson(entryId, e, periods);
 }

@@ -26,6 +26,7 @@ describe('round trips on the wire', () => {
     expect(
       await flightsOf((db) => db.execute(sql`SELECT ${'a'}::text, ${1}::bigint, ${1.5}::numeric, ${null}::bigint, ${true}::boolean`)),
     ).toBe(1);
+    expect(await flightsOf((db) => db.execute(sql`SELECT ${new Date(1_790_000_000_000)}::timestamptz`))).toBe(1);
   });
 
   it('a transaction takes one, however many statements it has', async () => {

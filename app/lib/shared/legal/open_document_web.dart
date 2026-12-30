@@ -14,7 +14,7 @@ void openDocument(BuildContext context, String url, String title) => _open(conte
 
 void _open(BuildContext context, String url, String title, {bool linked = false}) {
   if (Env.demo || Env.aboutBase.isEmpty || Uri.parse(url).origin != Uri.parse(Env.aboutBase).origin) {
-    _newTab(url);
+    _newTab(browserUrl(Uri.parse(url)).toString());
     return;
   }
   Navigator.of(context, rootNavigator: true).push(

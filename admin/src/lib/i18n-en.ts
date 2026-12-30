@@ -727,6 +727,7 @@ export const EN = {
   退回教師資格申請: 'Reject teacher application',
   關閉教師資格申請: 'Close teacher application',
   自動啟用教師身分: 'Enable teacher role automatically',
+  '未開課，教師身分改回學生': 'Teacher role ended, no course created',
   自動核准教師資格: 'Auto-approve teacher application',
   發布全站公告: 'Publish site notice',
   撤下全站公告: 'Withdraw site notice',

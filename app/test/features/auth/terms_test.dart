@@ -33,6 +33,28 @@ void main() {
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
   });
 
+  // Production's configuration: the documents are the help centre's own pages, given as anyone opens them.
+  testWidgets('documents of the help centre open in embed mode, like About', (tester) async {
+    const config = AppConfig(passwordSignIn: true, privacyUrl: '${Env.aboutBase}/privacy', termsUrl: '${Env.aboutBase}/terms');
+    final api = FakeApi({});
+    await bootApp(tester, api, location: '/login', config: config);
+    await tester.tap(find.byKey(const ValueKey('legal-terms')));
+    await tester.tap(find.byKey(const ValueKey('legal-privacy')));
+    expect(api.opened, [('${Env.aboutBase}/terms?embed&theme=light', '服務條款'), ('${Env.aboutBase}/privacy?embed&theme=light', '隱私權政策')]);
+  });
+
+  testWidgets('the consent page opens them the same way, in English', (tester) async {
+    const config = AppConfig(privacyUrl: '${Env.aboutBase}/privacy', termsUrl: '${Env.aboutBase}/terms');
+    final api = (await signedInApi({}, me: _me()))..language = LanguagePref.en;
+    await bootApp(tester, api, location: '/courses', config: config);
+    await tester.tap(find.byKey(const ValueKey('consent-terms')));
+    await tester.tap(find.byKey(const ValueKey('consent-privacy')));
+    expect(
+      [for (final (url, _) in api.opened) url],
+      ['${Env.aboutBase}/en/terms?embed&theme=light', '${Env.aboutBase}/en/privacy?embed&theme=light'],
+    );
+  });
+
   testWidgets('the legal links are keyboard focusable and open with Enter', (tester) async {
     final api = FakeApi({});
     await bootApp(tester, api, location: '/login', config: _legalConfig);

@@ -1,9 +1,12 @@
 /** /api/v1/auth/* (SDD §9.2, accounts). */
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
+import { cookieValues } from '../lib/cookies';
 import { AppError } from '../lib/errors';
 import { JwtError, verifyJwtSignature } from '../lib/jwt';
-import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
+import { clearWebSession, COOKIE_REFRESH, markSignedOut } from '../lib/session';
+import { signedOutAt } from '../lib/signedOut';
+import { now } from '../lib/time';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
 import { bindingLimit, clientIp, ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
@@ -53,6 +56,18 @@ async function refreshThrottle(c: Ctx, token: string): Promise<void> {
   if (typeof fam === 'string' && fam !== '') return bindingLimit(c.env, '30/min', `refresh:fam:${fam}`);
   return bindingLimit(c.env, '6000/min', `refresh:${byIp(c)}`);
 }
+
+/**
+ * A browser asks to sign out: marked before the session is looked at, so that it holds as well when that ended already or cannot
+ * be checked now. An app (Bearer) has no such browser.
+ */
+const signingOutHere = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  if (c.req.header('Authorization') === undefined) markSignedOut(c);
+  await next();
+};
+
+/** Why a refresh refused for good means that somebody ended this session, or the account's use, and not just time. */
+const ENDED = new Set<string>(['auth.errSessionRevoked', 'auth.errAccountDisabled']);
 
 /**
  * E-mail is not sent (for now): no self-registration, e-mail verification, activation link or password reset. Accounts
@@ -146,6 +161,7 @@ export const authRoutes = new Hono<AppEnv>()
         redirectUri: body.redirect_uri,
         client: body.client,
         deviceLabel: body.device_label,
+        signedOutAt: signedOutAt(c.req.header('Cookie'), now()),
       },
       requestMeta(c),
     );
@@ -188,7 +204,11 @@ export const authRoutes = new Hono<AppEnv>()
         meta: requestMeta(c),
       });
     } catch (e) {
-      if (bodyToken === undefined && e instanceof AppError && e.status === 401) clearWebSession(c);
+      if (bodyToken === undefined && e instanceof AppError) {
+        if (e.status === 401) clearWebSession(c);
+        // Signed out from another device ("sign out everywhere"), or banned: this browser may still be signed in at CycleUni.
+        if (ENDED.has(e.code)) markSignedOut(c);
+      }
       throw e;
     }
     return sessionResponse(c, session, session.me);
@@ -196,6 +216,7 @@ export const authRoutes = new Hono<AppEnv>()
 
   .post(
     '/logout',
+    signingOutHere(),
     requireAuth({ pendingTerms: true }),
     platformRateLimit('logout', '30/min'),
     validate('json', logoutBody, { optional: true }),
@@ -218,7 +239,10 @@ export const authRoutes = new Hono<AppEnv>()
     async (c) => {
       const auth = getAuth(c);
       await logoutAll(c.env, auth.userId, auth.homeLiveUntil, requestMeta(c));
-      if (auth.via === 'cookie') clearWebSession(c);
+      if (auth.via === 'cookie') {
+        clearWebSession(c);
+        markSignedOut(c);
+      }
       return c.body(null, 204);
     },
   )

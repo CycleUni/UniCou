@@ -432,6 +432,18 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       source: t('jobs/cleanup.ts；POLICY.TEACHER_APPLICATION_RETENTION', 'jobs/cleanup.ts; POLICY.TEACHER_APPLICATION_RETENTION'),
     },
     {
+      category: t('自行啟用的教師身分', 'Self-service teacher access'),
+      items: t('啟用時間、通知時間', 'When it was enabled, when the person was notified'),
+      retention: t(
+        `建立課程，或由學校或管理員確認後刪除；${days(t, POLICY.SELF_TEACHER_UNUSED_AFTER)}未建立課程，先通知，再改回學生並刪除。`,
+        `Deleted once the person creates a course or the school or an administrator confirms them; without a course for ${days(t, POLICY.SELF_TEACHER_UNUSED_AFTER)}, the person is notified first, then becomes a student again and the record is deleted.`,
+      ),
+      source: t(
+        'jobs/selfTeacherExpiry.ts；POLICY.SELF_TEACHER_UNUSED_AFTER',
+        'jobs/selfTeacherExpiry.ts; POLICY.SELF_TEACHER_UNUSED_AFTER',
+      ),
+    },
+    {
       category: t('短期技術紀錄', 'Short-lived technical records'),
       items: t(
         '帳號合併遭拒紀錄、佇列去重鍵、匯入與複製課程的冪等鍵',
@@ -963,5 +975,5 @@ export async function reviewPackZip(
   const locale = opts.locale ?? 'zh-TW';
   const files: Record<string, Uint8Array> = { 'unicou-review-pack.html': strToU8(renderReviewPack(env, generatedAt, locale)) };
   if (opts.includeAudit) files['audit-log.csv'] = strToU8(await auditCsv(env, locale));
-  return zipSync(files);
+  return zipSync(files, { level: 0 });
 }

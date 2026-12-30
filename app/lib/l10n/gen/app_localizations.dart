@@ -13772,7 +13772,7 @@ abstract class AppLocalizations {
   /// No description provided for @teacherApplyHint.
   ///
   /// In zh, this message translates to:
-  /// **'點選後，帳號將啟用教師身分，可建立與管理課程'**
+  /// **'啟用教師身分後，可建立與管理課程'**
   String get teacherApplyHint;
 
   /// No description provided for @teacherApplySchool.
@@ -13886,7 +13886,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeBody.
   ///
   /// In zh, this message translates to:
-  /// **'如需在 UniCou 開課，請勾選下方選項，帳號將啟用教師身分。也可略過此步驟，稍後於「帳號 › 個人資料」設定。'**
+  /// **'課堂上的點名、作答與作業，都在同一個地方。'**
   String get welcomeBody;
 
   /// No description provided for @welcomeIAmTeacher.
@@ -13900,6 +13900,144 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'開始使用'**
   String get welcomeContinue;
+
+  /// No description provided for @welcomeNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步'**
+  String get welcomeNext;
+
+  /// No description provided for @welcomeProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {step} 步，共 {total} 步'**
+  String welcomeProgress(int step, int total);
+
+  /// No description provided for @welcomeCheckInTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名簽到'**
+  String get welcomeCheckInTitle;
+
+  /// No description provided for @welcomeCheckInBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描 QR 或輸入簽到碼完成簽到'**
+  String get welcomeCheckInBody;
+
+  /// No description provided for @welcomeLiveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'即時作答'**
+  String get welcomeLiveTitle;
+
+  /// No description provided for @welcomeLiveBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師在課堂上出題，當場作答'**
+  String get welcomeLiveBody;
+
+  /// No description provided for @welcomeWorkTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業與考試'**
+  String get welcomeWorkTitle;
+
+  /// No description provided for @welcomeWorkBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'線上繳交作業、作答考卷'**
+  String get welcomeWorkBody;
+
+  /// No description provided for @welcomeStudyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表與複習'**
+  String get welcomeStudyTitle;
+
+  /// No description provided for @welcomeStudyBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看課表，複習答錯的題目'**
+  String get welcomeStudyBody;
+
+  /// No description provided for @welcomeNotifyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程通知'**
+  String get welcomeNotifyTitle;
+
+  /// No description provided for @welcomeNotifyBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告、題目開放作答、作業快到期和成績公布時通知你。'**
+  String get welcomeNotifyBody;
+
+  /// No description provided for @welcomeNotifyEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟通知'**
+  String get welcomeNotifyEnable;
+
+  /// No description provided for @welcomeNotifyLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍後再說'**
+  String get welcomeNotifyLater;
+
+  /// No description provided for @welcomeNotifyLaterWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'之後可在「帳號 › 通知」開啟。'**
+  String get welcomeNotifyLaterWeb;
+
+  /// No description provided for @welcomeNotifyLaterSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'之後可在系統設定中開啟。'**
+  String get welcomeNotifyLaterSystem;
+
+  /// No description provided for @welcomeNotifyBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'UniCou 的通知目前是關閉的，可到系統設定中開啟。'**
+  String get welcomeNotifyBlocked;
+
+  /// No description provided for @welcomeRoleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你是學生還是教師？'**
+  String get welcomeRoleTitle;
+
+  /// No description provided for @welcomeStudentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'我是學生'**
+  String get welcomeStudentTitle;
+
+  /// No description provided for @welcomeStudentBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入課程、簽到、作答與繳交作業'**
+  String get welcomeStudentBody;
+
+  /// No description provided for @welcomeTeacherBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立課程、點名、出題與評分'**
+  String get welcomeTeacherBody;
+
+  /// No description provided for @teacherConsequences.
+  ///
+  /// In zh, this message translates to:
+  /// **'啟用後可建立與管理課程，其他人會看到你是教師。若 {days} 天內沒有建立任何課程，帳號會改回學生身分，改回前 {notice} 天會通知你。'**
+  String teacherConsequences(int days, int notice);
+
+  /// No description provided for @teacherConfirmTick.
+  ///
+  /// In zh, this message translates to:
+  /// **'我確實是教師'**
+  String get teacherConfirmTick;
 
   /// No description provided for @notifyTeacherApplication.
   ///
@@ -20396,7 +20534,7 @@ abstract class AppLocalizations {
   /// No description provided for @teacherApplyConfirmMessage.
   ///
   /// In zh, this message translates to:
-  /// **'啟用後，帳號將具有教師身分，可建立與管理課程。若需審核，申請將送交審核，通過後才會啟用教師身分。確定要繼續嗎？'**
+  /// **'確定要成為教師嗎？若需要審核，通過後才會啟用教師身分。'**
   String get teacherApplyConfirmMessage;
 
   /// No description provided for @gradeNotReleased.

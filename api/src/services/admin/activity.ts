@@ -15,7 +15,8 @@
  * `{available: false}` and the console says so. Analytics Engine keeps about 90 days; answers are cached in KV for 10
  * minutes. https://developers.cloudflare.com/analytics/analytics-engine/sql-reference/
  */
-import type { Env } from '../../env';
+import { getContext } from 'hono/context-storage';
+import type { AppEnv, Env } from '../../env';
 import { INTERNAL_CACHE_ORIGIN } from '../../lib/edgeCache';
 import { fetchWithTimeout } from '../../lib/http';
 import { calendarMonthBounds, periodStart, ratio, SeriesBuckets, STATS_TZ, type Bucket } from './statsTime';
@@ -111,12 +112,19 @@ async function cachedJson<T>(key: string, load: () => Promise<T | undefined>): P
   const value = await load();
   if (value !== undefined) {
     try {
-      await caches.default.put(
-        req,
-        new Response(JSON.stringify(value), {
-          headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${CACHE_TTL_SECONDS}` },
-        }),
-      );
+      const put = caches.default
+        .put(
+          req,
+          new Response(JSON.stringify(value), {
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${CACHE_TTL_SECONDS}` },
+          }),
+        )
+        .catch(() => undefined);
+      try {
+        getContext<AppEnv>().executionCtx.waitUntil(put);
+      } catch {
+        await put;
+      }
     } catch {
       // uncached is fine
     }

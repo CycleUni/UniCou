@@ -183,8 +183,8 @@ class SignedIn extends AuthState {
   /// Teacher approval (SDD §22.33): a student applies and waits for the school's admins.
   final TeacherApplicationState teacherApplication;
 
-  /// This session created the account just now (a 201 from sign-in) and it is a student who never applied: Home asks
-  /// once whether they are a teacher (SDD §22.33). App-only, never from the server.
+  /// This session created the account just now (a 201 from sign-in) and it is a student who never applied: Home shows
+  /// the welcome page once (SDD §22.33). App-only, never from the server.
   final bool welcome;
 
   /// Signed in inside Safe Exam Browser / Take a Test with a sign-in code: the session reaches that exam alone

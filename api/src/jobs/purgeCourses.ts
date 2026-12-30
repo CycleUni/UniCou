@@ -19,6 +19,7 @@ import type { Env } from '../env';
 import { log } from '../lib/log';
 import { POLICY } from '../lib/policy';
 import { inList } from '../lib/sql';
+import { settleTeachersOf } from '../services/accounts/selfTeachers';
 
 /** Statements one run may spend on chunked deletes and R2 pages (a Worker invocation has a subrequest ceiling). */
 const RUN_BUDGET = 200;
@@ -195,11 +196,8 @@ async function purgeCourse(env: Env, db: Database, cid: string, budget: { left: 
       if (n < CHUNK) break;
     }
   }
-  // 3) everything else.
-  await runBatch(
-    db,
-    rowStatements(cid).map(([, st]) => st),
-  );
+  // 3) everything else. First, while the course still says who taught it, what that proves (SDD §22.108).
+  await runBatch(db, [raw(settleTeachersOf(cid)), ...rowStatements(cid).map(([, st]) => st)]);
   // 4) files: R2 object first, then the row, so a failure leaves a row that points at what is left.
   for (;;) {
     if (budget.left <= 0) return { done: false, objects };

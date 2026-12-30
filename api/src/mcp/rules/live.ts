@@ -94,8 +94,11 @@ export const LIVE_CALLS: readonly McpCall[] = [
     action: 'edit',
     async undo(c) {
       if (c.before === null) return { method: 'DELETE', path: windowPath(c) };
-      const { results } = (await c.read(`/activities/${c.ids[0]}/windows`)) as { results?: { user_id: string; rev: number }[] };
-      const rev = results?.find((w) => w.user_id === c.ids[1])?.rev;
+      let rev = typeof c.rawAfter?.rev === 'number' ? c.rawAfter.rev : undefined;
+      if (rev === undefined) {
+        const { results } = (await c.read(`/activities/${c.ids[0]}/windows`)) as { results?: { user_id: string; rev: number }[] };
+        rev = results?.find((w) => w.user_id === c.ids[1])?.rev;
+      }
       return rev === undefined ? null : { method: 'PUT', path: windowPath(c), body: { ...only(c.before, windowFields), rev } };
     },
   }),
@@ -128,12 +131,14 @@ export const LIVE_CALLS: readonly McpCall[] = [
     action: 'edit',
     fields: [...sheetFields, 'radius_m'],
     read: sheet,
-    async undo({ ids, sent, before, read }) {
+    async undo({ ids, sent, before, rawAfter, read }) {
       if (before === null) return null;
       const keys = Object.keys(sent).filter((k) => k !== 'rev');
       const path = `/attendance/${ids[0]}`;
       // The switch alone needs no rev, and may be turned at any time; the settings only before the sheet opens.
-      const rev = keys.every((k) => k === 'show_on_home') ? {} : { rev: (await read(path)).rev };
+      const rev = keys.every((k) => k === 'show_on_home')
+        ? {}
+        : { rev: typeof rawAfter?.rev === 'number' ? rawAfter.rev : (await read(path)).rev };
       return { method: 'PATCH', path, body: { ...only(before, keys), ...rev } };
     },
   }),

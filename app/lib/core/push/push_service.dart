@@ -90,6 +90,12 @@ class PushService {
   bool _ready = false;
   bool _disposed = false;
   bool _permissionAsked = false;
+
+  /// Who answered "not now" on the welcome page: no prompt of its own for them for the rest of this launch.
+  String? _declinedBy;
+
+  /// Done once [start] knows whether push works on this device.
+  final _initialized = Completer<void>();
   AppLifecycleListener? _lifecycle;
 
   /// A registration in flight: a resume, an auth change and a refresh arriving together register once.
@@ -120,10 +126,23 @@ class PushService {
 
   Future<PushPermission> permissionState() => _push.permissionState();
 
-  /// The "turn on" button of the Web App: asks the browser (this must run inside the click), then registers the
-  /// token. true when notifications are now on.
-  Future<bool> enableWeb() async {
-    if (!webPushAvailable) return false;
+  /// What a page offering to turn notifications on finds, or null when push is not available on this device.
+  Future<PushPermission?> promptState() async {
+    await _initialized.future;
+    return _ready && !_disposed ? _push.permissionState() : null;
+  }
+
+  /// "Not now": [userId] is not prompted by the app itself again until the next launch.
+  void declinePrompt(String userId) => _declinedBy = userId;
+
+  /// The "turn on" button of the Web App, see [enable].
+  Future<bool> enableWeb() async => webPushAvailable && await enable();
+
+  /// A "turn on notifications" button, native or web: asks for the permission (on the web this must run inside the
+  /// click), then registers the token. true when notifications are now on.
+  Future<bool> enable() async {
+    if (!_ready) return false;
+    _permissionAsked = true;
     final granted = await _push.requestPermission();
     if (_disposed || !granted) return false;
     await _sync();
@@ -135,9 +154,14 @@ class PushService {
 
   Future<void> start() async {
     _ref.listen<AuthState>(authStateProvider, (prev, next) => _onAuth(prev, next));
-    final ok = await _push.init();
-    if (!ok || _disposed) return;
-    _ready = true;
+    var ok = false;
+    try {
+      ok = await _push.init();
+    } finally {
+      _ready = ok && !_disposed;
+      _initialized.complete();
+    }
+    if (!_ready) return;
     // A registration that failed (offline, no APNs token yet on iOS) is retried when the app comes back.
     _lifecycle = AppLifecycleListener(onResume: () => unawaited(_sync()));
     _subs
@@ -184,9 +208,10 @@ class PushService {
     }
     if (auth is! SignedIn) return;
     // Asked once per launch (the OS prompts only the first time); later syncs (a resume) read the setting again.
-    // A browser is asked only from a button ([enableWeb]); until then this just reads what it has allowed.
+    // A browser is asked only from a button ([enable]); until then this just reads what it has allowed. So is an
+    // account on the welcome page, which has that button, and one that said "not now" there.
     final bool permitted;
-    if (!_permissionAsked && _push.promptsOnSignIn) {
+    if (!_permissionAsked && _push.promptsOnSignIn && !auth.welcome && _declinedBy != auth.userId) {
       _permissionAsked = true;
       permitted = await _push.requestPermission();
     } else {
@@ -295,10 +320,11 @@ class PushService {
     await _push.deleteToken();
   }
 
-  /// A teacher application was decided (SDD §22.33): re-read the account so an approval switches to the teacher's
-  /// pages (create course) at once.
+  /// A teacher application was decided (SDD §22.33), or a notice about the account's role arrived (it opens the
+  /// profile page): re-read the account so the teacher's or student's pages show at once.
   void _refreshAccount(PushMessage m) {
-    if (m.type != 'teacher_application' || _ref.read(authStateProvider) is! SignedIn) return;
+    if (m.type != 'teacher_application' && pushRoute(m) != Routes.profileSection) return;
+    if (_ref.read(authStateProvider) is! SignedIn) return;
     unawaited(_ref.read(sessionProvider).refreshMe());
   }
 

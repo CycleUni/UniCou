@@ -383,10 +383,17 @@ async function recordBeat(env: Env, r: ActivityRow, userId: string, deviceId: st
  * The beat that came with a draft (services/exams/draft.ts), under the same rules as one of its own. False: it was not taken, for
  * whatever reason; the App then reports it by itself and hears why.
  */
-export async function beatWithDraft(env: Env, activityId: string, userId: string, deviceId: string, st: ExamWindowFor): Promise<boolean> {
+export async function beatWithDraft(
+  env: Env,
+  activityId: string,
+  userId: string,
+  deviceId: string,
+  st: ExamWindowFor,
+  preloaded?: ActivityRow,
+): Promise<boolean> {
   if (st.gone || !st.open || st.status !== 'in_progress') return false;
   try {
-    const r = await getActivityRow(env, activityId);
+    const r = preloaded ?? (await getActivityRow(env, activityId));
     if (r?.run_no !== st.run_no) return false;
     assertMonitorable(r);
     await recordBeat(env, r, userId, deviceId, st, now());
@@ -1057,29 +1064,6 @@ interface LivePapers {
   general_ended_at: number | null;
 }
 
-/** The run's papers and who is off the paper now: from the DO while live, from D1 once settled. */
-async function papersOf(env: Env, r: ActivityRow): Promise<LivePapers> {
-  let live: LivePapers | null = null;
-  if (isLive(r.status)) {
-    const s = unwrap(await liveStub(env, r.course_id).examMonitorState({ courseId: r.course_id, activityId: r.id }));
-    if (!s.gone && s.run_no === r.run_no)
-      live = { papers: s.papers, away: new Map(s.away.map((a) => [a.user_id, a.at])), general_ended_at: s.general_ended_at };
-  }
-  const inMakeup = makeupUsers(r);
-  if (live !== null && inMakeup === null) return live;
-  if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled')
-    return { papers: [], away: new Map(), general_ended_at: null };
-  const base: Paper[] = await paperRows(createDb(env.UNICOU_DB), r);
-  if (live === null) return { papers: base, away: new Map(), general_ended_at: null };
-  // T-EXAM-14 make-up: the D1 base for everybody, the DO's papers for the make-up students.
-  const mine = new Set(live.papers.map((p) => p.user_id));
-  return {
-    papers: [...base.filter((p) => !mine.has(p.user_id)), ...live.papers],
-    away: live.away,
-    general_ended_at: live.general_ended_at,
-  };
-}
-
 const paperRows = (db: Database, r: Pick<ActivityRow, 'id' | 'run_no'>) =>
   db
     .select({
@@ -1106,38 +1090,67 @@ export async function monitorView(env: Env, r: ActivityRow) {
     seat_no: courseMembers.seatNo,
     student_no: courseMembers.studentNo,
   };
-  const [[events, signalFeed, totals, roster, deviceRead, windowRows, signalRows, beats, openRows], live] = await Promise.all([
-    runBatch(db, [
-      db
-        .select({ e: examMonitorEvents, ...who })
-        .from(examMonitorEvents)
-        .innerJoin(users, eq(users.id, examMonitorEvents.userId))
-        .leftJoin(courseMembers, and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.userId, examMonitorEvents.userId)))
-        .where(and(run, sql`${examMonitorEvents.kind} <> 'device' AND NOT (${stillOpen})`))
-        .orderBy(desc(examMonitorEvents.receivedAt), desc(examMonitorEvents.id))
-        .limit(POLICY.EXAM_MONITOR_FEED_LIMIT + 1),
-      db
-        .select({ e: examMonitorSignals, ...who })
-        .from(examMonitorSignals)
-        .innerJoin(users, eq(users.id, examMonitorSignals.userId))
-        .leftJoin(courseMembers, and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.userId, examMonitorSignals.userId)))
-        .where(and(eq(examMonitorSignals.activityId, r.id), eq(examMonitorSignals.runNo, r.run_no)))
-        .orderBy(desc(examMonitorSignals.receivedAt), desc(examMonitorSignals.id))
-        .limit(POLICY.EXAM_MONITOR_FEED_LIMIT + 1),
-      db.select(totalsCols).from(examMonitorEvents).where(run).groupBy(examMonitorEvents.userId),
-      db
-        .select({ user_id: courseMembers.userId, ...who })
-        .from(courseMembers)
-        .innerJoin(users, eq(users.id, courseMembers.userId))
-        .where(and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'))),
-      deviceRows(db, r.id, r.run_no),
-      activeWindows(db, r),
-      signalsByKind(db, r.id, r.run_no),
-      beatRows(db, r.id, r.run_no),
-      openLeaveRows(db, r.id, r.run_no),
-    ]),
-    papersOf(env, r),
+  const needsBasePapers =
+    r.status !== 'draft' && r.status !== 'ready' && r.status !== 'scheduled' && (!isLive(r.status) || makeupUsers(r) !== null);
+  const batchPromise = runBatch(db, [
+    db
+      .select({ e: examMonitorEvents, ...who })
+      .from(examMonitorEvents)
+      .innerJoin(users, eq(users.id, examMonitorEvents.userId))
+      .leftJoin(courseMembers, and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.userId, examMonitorEvents.userId)))
+      .where(and(run, sql`${examMonitorEvents.kind} <> 'device' AND NOT (${stillOpen})`))
+      .orderBy(desc(examMonitorEvents.receivedAt), desc(examMonitorEvents.id))
+      .limit(POLICY.EXAM_MONITOR_FEED_LIMIT + 1),
+    db
+      .select({ e: examMonitorSignals, ...who })
+      .from(examMonitorSignals)
+      .innerJoin(users, eq(users.id, examMonitorSignals.userId))
+      .leftJoin(courseMembers, and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.userId, examMonitorSignals.userId)))
+      .where(and(eq(examMonitorSignals.activityId, r.id), eq(examMonitorSignals.runNo, r.run_no)))
+      .orderBy(desc(examMonitorSignals.receivedAt), desc(examMonitorSignals.id))
+      .limit(POLICY.EXAM_MONITOR_FEED_LIMIT + 1),
+    db.select(totalsCols).from(examMonitorEvents).where(run).groupBy(examMonitorEvents.userId),
+    db
+      .select({ user_id: courseMembers.userId, ...who })
+      .from(courseMembers)
+      .innerJoin(users, eq(users.id, courseMembers.userId))
+      .where(and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'))),
+    deviceRows(db, r.id, r.run_no),
+    activeWindows(db, r),
+    signalsByKind(db, r.id, r.run_no),
+    beatRows(db, r.id, r.run_no),
+    openLeaveRows(db, r.id, r.run_no),
+    ...(needsBasePapers ? [paperRows(db, r)] : []),
   ]);
+  const [batch, liveState] = await Promise.all([
+    batchPromise,
+    isLive(r.status) ? liveStub(env, r.course_id).examMonitorState({ courseId: r.course_id, activityId: r.id }).then(unwrap) : null,
+  ]);
+  const [events, signalFeed, totals, roster, deviceRead, windowRows, signalRows, beats, openRows, basePapers] = batch;
+  const doLive: LivePapers | null =
+    liveState !== null && !liveState.gone && liveState.run_no === r.run_no
+      ? {
+          papers: liveState.papers,
+          away: new Map(liveState.away.map((a) => [a.user_id, a.at])),
+          general_ended_at: liveState.general_ended_at,
+        }
+      : null;
+  const inMakeup = makeupUsers(r);
+  const live: LivePapers =
+    doLive !== null && inMakeup === null
+      ? doLive
+      : await (async () => {
+          const base =
+            (basePapers as Paper[] | undefined) ??
+            (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled' ? [] : await paperRows(db, r));
+          if (doLive === null) return { papers: base, away: new Map(), general_ended_at: null };
+          const mine = new Set(doLive.papers.map((p) => p.user_id));
+          return {
+            papers: [...base.filter((p) => !mine.has(p.user_id)), ...doLive.papers],
+            away: doLive.away,
+            general_ended_at: doLive.general_ended_at,
+          };
+        })();
   const devices = devicesByUser(deviceRead);
   const sig = signalTotalsOf(signalRows);
   // T-EXAM-14 (SDD §22.32.3 #9): each student's window, and how many are running / still to come.

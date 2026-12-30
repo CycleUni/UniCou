@@ -2,11 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'account_center_native.dart'
     if (dart.library.js_interop) 'account_center_web.dart'
-    show accountCenterRedirectSupported, openAccountCenterWindow, promptAccountCenter;
+    show accountCenterRedirectSupported, goToAccountCenter, openAccountCenterWindow, promptAccountCenter;
 
 export 'account_center_native.dart'
     if (dart.library.js_interop) 'account_center_web.dart'
-    show captureAccountCenterReturn, goToAccountCenter, relayAccountCenterReturn, takeAccountCenterReturn;
+    show captureAccountCenterReturn, relayAccountCenterReturn, takeAccountCenterReturn;
 
 /// What the account centre sent the browser back with.
 class AccountCenterReturn {
@@ -15,6 +15,21 @@ class AccountCenterReturn {
   final String code;
   final String verifier;
   final String redirectUri;
+}
+
+/// How new the sign-in at CycleUni has to be, as its page reads it (UniAuth docs/02-rpc-api.md §4.1).
+enum AccountCenterDemand {
+  /// Whoever is signed in there already may answer at once.
+  any({}),
+
+  /// Signed in within the last two minutes, else again now.
+  recent({'prompt': 'login'}),
+
+  /// Again now, whoever is signed in there: this browser was signed out of UniCou.
+  afresh({'prompt': 'login', 'fresh': '1'});
+
+  const AccountCenterDemand(this.query);
+  final Map<String, String> query;
 }
 
 /// Kept so the web and native files share one signature for [goToAccountCenter]'s caller.
@@ -38,6 +53,11 @@ final accountCenterPromptProvider = Provider<AccountCenterPrompt? Function(Strin
 /// Whether signing in happens on CycleUni's own page (the web), given a deployment with shared accounts. A provider so that
 /// tests can stand in for the browser.
 final accountCenterRedirectProvider = Provider<bool>((ref) => accountCenterRedirectSupported);
+
+/// Leaves for that page. A provider so that tests can stand in for the browser.
+final accountCenterTripProvider = Provider<Future<void> Function(String center, {String? method, required AccountCenterDemand demand})>(
+  (ref) => goToAccountCenter,
+);
 
 /// CycleUni's sign-in page in a window of its own, for "confirm your identity": this page stays as it is.
 class AccountCenterWindow {

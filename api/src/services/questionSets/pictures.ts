@@ -31,9 +31,10 @@ export interface PictureUrls {
 export async function pictureUrls(env: Env, viewer: string, items: readonly SetItem[], usable: string): Promise<PictureUrls> {
   const may = new Set(JSON.parse(usable) as string[]);
   const ids = distinctFileIds(mediaRefsOf(items)).filter((id) => may.has(id));
-  const urls: Record<string, string> = {};
-  for (const id of ids.slice(0, POLICY.QUESTION_SET_PICTURE_URLS)) urls[id] = (await downloadUrlFor(env, viewer, id)).url;
-  return { expires_in: POLICY.DOWNLOAD_TOKEN_TTL / 1000, urls };
+  const entries = await Promise.all(
+    ids.slice(0, POLICY.QUESTION_SET_PICTURE_URLS).map(async (id) => [id, (await downloadUrlFor(env, viewer, id)).url] as const),
+  );
+  return { expires_in: POLICY.DOWNLOAD_TOKEN_TTL / 1000, urls: Object.fromEntries(entries) };
 }
 
 export const setMediaKey = (userId: string, id: string) => `u/${userId}/set_media/${id}`;

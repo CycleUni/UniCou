@@ -507,8 +507,9 @@ export async function status(
   req: SebRequest,
   courseId: string,
   staff: boolean,
+  preloaded?: { settings?: SebSettings | null | undefined; exempt?: boolean | undefined },
 ): Promise<{ body: StatusJson; headers: Record<string, string> }> {
-  const s = await loadSettings(env, activityId);
+  const s = preloaded?.settings !== undefined ? preloaded.settings : await loadSettings(env, activityId);
   const none = { seb: false, take_a_test: false };
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
     return {
@@ -525,10 +526,10 @@ export async function status(
       },
     };
   const { mode, methods } = waysIn(s);
-  const exempt = !staff && (await isExempt(env, activityId, userId));
+  const exempt = staff ? false : (preloaded?.exempt ?? (await isExempt(env, activityId, userId)));
   const check = staff
     ? await evaluateAccess(s, req, staffKeys(s, new URL(req.url).origin, courseId))
-    : await studentStatus(env, s, userId, courseId, req);
+    : await studentStatus(env, s, userId, courseId, req, exempt);
   return {
     headers: staff ? {} : await nonceHeader(env, s, userId),
     body: {

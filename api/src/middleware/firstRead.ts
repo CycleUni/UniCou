@@ -15,12 +15,13 @@ export interface FirstRead {
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const RESOURCE = new RegExp(
-  `^/api/v1/(courses|activities|attendance|attendance-schedules|announcements|assignments|discussions|groups)/(${UUID})(?:/|$)`,
+  `^/api/v1/(courses|activities|attendance|attendance-schedules|announcements|assignments|discussions|folders|groups)/(${UUID})(?:/|$)`,
   'i',
 );
 
 /** What a student reads or writes in an activity: its content, answers, draft (saving one starts the paper), hand-in and own response. */
 const PROTECTED = new RegExp(`/activities/(${UUID})(/responses|/draft|/submission|/my-response)?$`, 'i');
+const SEB_STATUS = new RegExp(`^/api/v1/activities/(${UUID})/seb/status$`, 'i');
 const METHODS_OF: Record<string, readonly string[]> = {
   '': ['GET'],
   '/responses': ['POST'],
@@ -40,5 +41,6 @@ export function protectedActivity(method: string, path: string): string | null {
 export function firstReadOf(method: string, path: string): FirstRead | null {
   const m = RESOURCE.exec(path);
   if (m?.[1] === undefined || m[2] === undefined) return null;
-  return { resource: m[1].toLowerCase() as CourseResource, id: m[2], seb: protectedActivity(method, path) === m[2] };
+  const isSebStatus = (method === 'GET' || method === 'HEAD') && SEB_STATUS.test(path);
+  return { resource: m[1].toLowerCase() as CourseResource, id: m[2], seb: protectedActivity(method, path) === m[2] || isSebStatus };
 }

@@ -404,6 +404,15 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   return fetched;
 }, retry: noRetry);
 
+/// Whether a course this account takes is marked "student". Being a student is the usual case and goes unsaid; it is told
+/// apart only for a teacher account that has opened a course of its own (the sample does not count). The list is asked for
+/// only for such an account, and only while nothing has read it yet.
+final marksStudentRoleProvider = Provider.autoDispose<bool>((ref) {
+  if (!ref.watch(authStateProvider.select((a) => a is SignedIn && a.canCreateCourses))) return false;
+  final courses = ref.watch(knownCoursesProvider) ?? ref.watch(coursesProvider).value;
+  return courses?.any((c) => c.role == CourseRole.owner && !c.isSample) ?? false;
+});
+
 /// Archived ones, asked for by the archive page and a past term of the timetable; per account like [coursesProvider].
 final archivedCoursesProvider = FutureProvider<List<CourseSummary>>((ref) {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));

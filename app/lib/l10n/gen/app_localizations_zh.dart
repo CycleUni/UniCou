@@ -7496,7 +7496,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teacherApplyTitle => '成為教師';
 
   @override
-  String get teacherApplyHint => '點選後，帳號將啟用教師身分，可建立與管理課程';
+  String get teacherApplyHint => '啟用教師身分後，可建立與管理課程';
 
   @override
   String get teacherApplySchool => '任教學校';
@@ -7553,13 +7553,86 @@ class AppLocalizationsZh extends AppLocalizations {
   String get welcomeTitle => '歡迎使用 UniCou';
 
   @override
-  String get welcomeBody => '如需在 UniCou 開課，請勾選下方選項，帳號將啟用教師身分。也可略過此步驟，稍後於「帳號 › 個人資料」設定。';
+  String get welcomeBody => '課堂上的點名、作答與作業，都在同一個地方。';
 
   @override
   String get welcomeIAmTeacher => '我是教師';
 
   @override
   String get welcomeContinue => '開始使用';
+
+  @override
+  String get welcomeNext => '下一步';
+
+  @override
+  String welcomeProgress(int step, int total) {
+    return '第 $step 步，共 $total 步';
+  }
+
+  @override
+  String get welcomeCheckInTitle => '點名簽到';
+
+  @override
+  String get welcomeCheckInBody => '掃描 QR 或輸入簽到碼完成簽到';
+
+  @override
+  String get welcomeLiveTitle => '即時作答';
+
+  @override
+  String get welcomeLiveBody => '老師在課堂上出題，當場作答';
+
+  @override
+  String get welcomeWorkTitle => '作業與考試';
+
+  @override
+  String get welcomeWorkBody => '線上繳交作業、作答考卷';
+
+  @override
+  String get welcomeStudyTitle => '課表與複習';
+
+  @override
+  String get welcomeStudyBody => '查看課表，複習答錯的題目';
+
+  @override
+  String get welcomeNotifyTitle => '課程通知';
+
+  @override
+  String get welcomeNotifyBody => '公告、題目開放作答、作業快到期和成績公布時通知你。';
+
+  @override
+  String get welcomeNotifyEnable => '開啟通知';
+
+  @override
+  String get welcomeNotifyLater => '稍後再說';
+
+  @override
+  String get welcomeNotifyLaterWeb => '之後可在「帳號 › 通知」開啟。';
+
+  @override
+  String get welcomeNotifyLaterSystem => '之後可在系統設定中開啟。';
+
+  @override
+  String get welcomeNotifyBlocked => 'UniCou 的通知目前是關閉的，可到系統設定中開啟。';
+
+  @override
+  String get welcomeRoleTitle => '你是學生還是教師？';
+
+  @override
+  String get welcomeStudentTitle => '我是學生';
+
+  @override
+  String get welcomeStudentBody => '加入課程、簽到、作答與繳交作業';
+
+  @override
+  String get welcomeTeacherBody => '建立課程、點名、出題與評分';
+
+  @override
+  String teacherConsequences(int days, int notice) {
+    return '啟用後可建立與管理課程，其他人會看到你是教師。若 $days 天內沒有建立任何課程，帳號會改回學生身分，改回前 $notice 天會通知你。';
+  }
+
+  @override
+  String get teacherConfirmTick => '我確實是教師';
 
   @override
   String get notifyTeacherApplication => '教師申請結果';
@@ -11226,7 +11299,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyTimetableStudentHint => '加入課程後，上課時間將顯示於此。';
 
   @override
-  String get teacherApplyConfirmMessage => '啟用後，帳號將具有教師身分，可建立與管理課程。若需審核，申請將送交審核，通過後才會啟用教師身分。確定要繼續嗎？';
+  String get teacherApplyConfirmMessage => '確定要成為教師嗎？若需要審核，通過後才會啟用教師身分。';
 
   @override
   String get gradeNotReleased => '教師尚未開放平時成績。開放後，成績將顯示於此。';

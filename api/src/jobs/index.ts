@@ -20,6 +20,7 @@ import { archiveEndedTerms, archiveEndedTermsWithDueWork, archiveInactiveCourses
 import { learningAlerts } from './learningAlerts';
 import { assignmentDueReminders, notificationCleanup } from './notifications';
 import { questionSetExpiry } from './questionSetExpiry';
+import { selfTeacherExpiry } from './selfTeacherExpiry';
 import { liveSweeper } from './liveSweeper';
 import { nextDueAt } from './nextDue';
 import { scheduledActivityPlay } from './scheduledActivities';
@@ -77,6 +78,8 @@ export const CRON_JOBS: Record<string, Job[]> = {
     { name: 'learning-alerts', run: learningAlerts },
     // Students' question sets nobody has used for a year (SDD §22.97): here and not at 03:00, because the notice is a push.
     { name: 'question-set-expiry', run: questionSetExpiry },
+    // People who made themselves teachers and opened no course (SDD §22.108): pushes too.
+    { name: 'self-teacher-expiry', run: selfTeacherExpiry },
   ],
 };
 

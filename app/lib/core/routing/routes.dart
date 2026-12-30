@@ -43,6 +43,9 @@ class Routes {
   static String checkIn(String cid, {String? sheet}) => '/courses/$cid/attendance/check-in${sheet == null ? '' : '?sheet=$sheet'}';
   static const me = '/me';
 
+  /// Account › Profile. Notices about the account's role open it.
+  static const profileSection = '$me/profile';
+
   /// The notification center (the home bell and the desktop sidebar open it).
   static const notifications = '/notifications';
 

@@ -21,6 +21,8 @@ const base64url = (bytes: Uint8Array): string =>
     .replaceAll('/', '_')
     .replace(/=+$/, '');
 const random = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)));
+/** The API's mark of a sign-out in this browser, by the console or the App. */
+const signedOutHere = (): boolean => /(?:^|;\s*)uc_signed_out=\d/.test(document.cookie);
 const STATE_PREFIX = 'admin.';
 const redirectUri = (): string => `${location.origin}/auth/callback`;
 
@@ -39,6 +41,9 @@ export async function goToAccountCenter(center: string, next: string | null): Pr
     code_challenge_method: 'S256',
     // Ask for a fresh sign-in: an old session there may be past the console's 12 hours.
     prompt: 'login',
+    // Signed out of UniCou in this browser: whoever is still signed in there must not answer, not even within the two minutes
+    // `prompt=login` allows (api/src/lib/signedOut.ts).
+    ...(signedOutHere() ? { fresh: '1' } : {}),
   });
   location.assign(`${center}authorize?${query.toString()}`);
 }

@@ -144,7 +144,9 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: UNavBar(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected),
+            child: UKeepClear(
+              child: UNavBar(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected),
+            ),
           ),
         ],
       );

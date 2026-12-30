@@ -67,8 +67,11 @@ export const settingsTools: Tool[] = [
         ...(notifications === undefined ? {} : { notify_prefs: notifications }),
       };
       if (Object.keys(patch).length === 0 && push_enabled === undefined) throw new ToolError('Give at least one setting to change.', 400);
-      const changed = Object.keys(patch).length === 0 ? {} : settings(await api.patch('/me', patch));
-      const push = push_enabled === undefined ? {} : await api.put('/notifications/preferences', { push_enabled });
+      const [me, push] = await Promise.all([
+        Object.keys(patch).length === 0 ? Promise.resolve(undefined) : api.patch('/me', patch),
+        push_enabled === undefined ? Promise.resolve({}) : api.put('/notifications/preferences', { push_enabled }),
+      ]);
+      const changed = me === undefined ? {} : settings(me);
       return { ...changed, ...pick(push, 'push_enabled') };
     },
   }),

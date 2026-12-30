@@ -4,10 +4,14 @@
  *   __Secure-uc_rt  refresh  HttpOnly Secure Strict Path=/api/v1/auth/
  *   uc_session=1    hint     Secure Lax (JS-readable, same-origin D phase only)
  *   uc_access=1     hint     Secure Lax, expires 30 s before the access token
+ * After a sign-out: uc_signed_out (signedOut.ts), Secure Lax, JS-readable.
  */
 import type { Context } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
+import { cookieValues } from './cookies';
+import { COOKIE_SIGNED_OUT, SIGNED_OUT_MAX_AGE } from './signedOut';
+import { now } from './time';
 
 export const COOKIE_ACCESS = '__Host-uc_at';
 export const COOKIE_REFRESH = '__Secure-uc_rt';
@@ -38,6 +42,7 @@ export function setWebSession(c: Context<AppEnv>, t: WebSessionTokens): void {
   });
   setCookie(c, COOKIE_SESSION_HINT, '1', { secure: true, sameSite: 'Lax', path: '/', maxAge: refreshMaxAge });
   setCookie(c, COOKIE_ACCESS_HINT, '1', { secure: true, sameSite: 'Lax', path: '/', maxAge: Math.max(0, accessMaxAge - 30) });
+  if (cookieValues(c.req.header('Cookie'), COOKIE_SIGNED_OUT).length > 0) deleteCookie(c, COOKIE_SIGNED_OUT, { secure: true, path: '/' });
 }
 
 export function clearWebSession(c: Context<AppEnv>): void {
@@ -47,14 +52,7 @@ export function clearWebSession(c: Context<AppEnv>): void {
   deleteCookie(c, COOKIE_ACCESS_HINT, { secure: true, path: '/' });
 }
 
-/** All values of a cookie name in the raw Cookie header (duplicates matter for R-20). */
-export function cookieValues(header: string | undefined, name: string): string[] {
-  if (header === undefined) return [];
-  const out: string[] = [];
-  for (const part of header.split(';')) {
-    const i = part.indexOf('=');
-    if (i < 0) continue;
-    if (part.slice(0, i).trim() === name) out.push(part.slice(i + 1).trim());
-  }
-  return out;
+/** This browser was signed out: its next sign-in through CycleUni has to be a new one (signedOut.ts). */
+export function markSignedOut(c: Context<AppEnv>): void {
+  setCookie(c, COOKIE_SIGNED_OUT, String(now()), { secure: true, sameSite: 'Lax', path: '/', maxAge: SIGNED_OUT_MAX_AGE });
 }

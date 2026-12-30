@@ -12,6 +12,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonFieldOfTyped } from '../../lib/sql';
 import { tagsOf } from '../activities/activities';
 import { countedAnswer, inClosedActivities, keyShown } from '../stats/scope';
+import { activityLearning } from '../../db/learning';
 import { confidenceSummary } from './analysis';
 import { reviewEntriesRead } from './review';
 
@@ -31,6 +32,7 @@ function answersRead(db: Database, courseId: string, own: string | null) {
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
+    .innerJoin(activityLearning, and(eq(activityLearning.activityId, activities.id), eq(activityLearning.confidence, true)))
     .where(
       and(
         eq(activities.courseId, courseId),

@@ -67,12 +67,15 @@ async function userChange({ user_id, suspended, active, school_id }: UserChange,
 }
 
 async function aboutUser(args: UserChange, api: ToolApi): Promise<Row> {
-  const { user, body } = await userChange(args, api);
+  const [{ user, body }, school] = await Promise.all([
+    userChange(args, api),
+    typeof args.school_id === 'string' ? schoolOf(api, args.school_id) : Promise.resolve(undefined),
+  ]);
   const changes: Row[] = [];
   if (body.is_banned !== undefined) changes.push({ field: 'suspended', now: user.is_banned, then: body.is_banned });
   if (body.is_active !== undefined) changes.push({ field: 'active', now: user.is_active, then: body.is_active });
   if (body.school_id !== undefined) {
-    const next = typeof body.school_id === 'string' ? (await schoolOf(api, body.school_id)).name : null;
+    const next = typeof body.school_id === 'string' ? (school?.name ?? null) : null;
     changes.push({ field: 'school', now: named(user.school), then: next });
   }
   const signsOut = body.is_banned === true || body.is_active === false;

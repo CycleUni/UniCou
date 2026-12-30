@@ -31,6 +31,8 @@ export type NotifyText =
   | { template: 'join_pending' }
   | { template: 'student_no_conflict_roster'; count: number }
   | { template: 'question_set_expiring'; count: number; title: string; days: number }
+  | { template: 'self_teacher_expiring'; days: number }
+  | { template: 'self_teacher_expired'; days: number }
   | { template: 'site_notice'; zh: string; en: string };
 
 const EXPORT_LABELS: Record<
@@ -114,6 +116,20 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
         body: one ? '已超過一年未使用。如需保留，請開啟題目集一次。' : '已超過一年未使用。如需保留，請分別開啟題目集一次。',
       };
     }
+    case 'self_teacher_expiring':
+      return {
+        title: en ? `Teacher access ends in ${text.days} days` : `教師身分將在 ${text.days} 天後停用`,
+        body: en
+          ? 'You have not created a course yet. Create one to keep teacher access. The sample course does not count.'
+          : '尚未建立課程。如需保留教師身分，請在期限前建立課程（範例課程不計入）。',
+      };
+    case 'self_teacher_expired':
+      return {
+        title: en ? 'Teacher access has ended' : '教師身分已停用，帳號改回學生',
+        body: en
+          ? `No course was created within ${text.days} days. Your data is kept. You can become a teacher again in your profile.`
+          : `超過 ${text.days} 天未建立課程。資料均會保留；如需開課，可在個人資料重新啟用教師身分。`,
+      };
     case 'site_notice':
       return { title: en && text.en !== '' ? text.en : text.zh, body: null };
   }
