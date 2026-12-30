@@ -28,6 +28,15 @@ export function inList(column: SQLWrapper, values: readonly (string | number)[])
   return sql`${column} = ANY(${arrayOf(values)})`;
 }
 
+/**
+ * `col IN (…)` for ids given as a list, or as a select of them when the statement must go out before they are known. The select becomes
+ * an array first: Postgres then plans as for a list and uses the index, where it could take a sub-select for most of the table.
+ */
+export type Ids = readonly string[] | SQLWrapper;
+export function inIds(column: SQLWrapper, ids: Ids): SQL {
+  return Array.isArray(ids) ? inList(column, ids as readonly string[]) : sql`${column} = ANY(ARRAY(${(ids as SQLWrapper).getSQL()}))`;
+}
+
 /** A FROM item with one row per list value, in a column named `value`, from a single bound parameter (INSERT … SELECT). */
 export function listTable(values: readonly (string | number)[]): SQL {
   return sql`(SELECT t.e AS value FROM ${elements(values)} AS t) AS list`;

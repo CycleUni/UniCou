@@ -6,6 +6,7 @@ import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/page.dart';
 import 'breakpoints.dart';
 import 'fold_split.dart';
+import 'selection_gate.dart';
 
 /// List + detail (SDD §16.5). In a window with room for both ([isSideBySide]) the panes show side by side; below that the
 /// detail replaces the list when something is selected (callers push a route there).
@@ -151,7 +152,11 @@ class _Pane extends StatelessWidget {
     offstage: !shown,
     child: ExcludeFocus(
       excluding: !shown,
-      child: TickerMode(enabled: shown, child: child),
+      child: SelectionGate(
+        enabled: shown,
+        offstage: !shown,
+        child: TickerMode(enabled: shown, child: child),
+      ),
     ),
   );
 }

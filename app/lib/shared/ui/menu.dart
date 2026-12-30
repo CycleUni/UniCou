@@ -73,42 +73,44 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
           // there and the insets are that side's.
           final mq = MediaQuery.of(ctx);
           final at = anchor.shift(-_sideOrigin(MediaQuery.of(route), anchor.center));
-          return Material(
-            type: MaterialType.transparency,
-            child: CustomSingleChildLayout(
-              delegate: _MenuLayout(anchor: at, padding: mq.padding + mq.viewInsets, matchWidth: matchWidth),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.raised,
-                  // A floating surface takes the dialog radius; the rows inside inset their own
-                  // ground by 4 with concentric 8px corners (see _MenuRow), so a selected row is
-                  // a rounded object, not a square band. Only the vertical 4 stays here.
-                  borderRadius: BorderRadius.circular(AppRadius.dialog),
-                  border: Border.all(color: c.lineStrong, width: ctx.ui.lineWidth),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.dialog),
-                  child: _MenuKeys<T>(
-                    items: items,
-                    focusFirst: byKey,
-                    onLeave: (how) => leave = how,
-                    builder: (row) => SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: IntrinsicWidth(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var n = 0; n < items.length; n++) ...[
-                              // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
-                              if (items[n].destructive && n > 0 && !items[n - 1].destructive)
-                                // Inset like the row grounds, so the rule spans the same width it did
-                                // when the menu padded all four sides by 4.
-                                const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
-                              if (items[n].section case final name? when n == 0 || items[n - 1].section != name) _MenuHeading(name),
-                              items[n].selected ? _ShowOnOpen(child: row(n)) : row(n),
+          return SelectionContainer.disabled(
+            child: Material(
+              type: MaterialType.transparency,
+              child: CustomSingleChildLayout(
+                delegate: _MenuLayout(anchor: at, padding: mq.padding + mq.viewInsets, matchWidth: matchWidth),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: c.raised,
+                    // A floating surface takes the dialog radius; the rows inside inset their own
+                    // ground by 4 with concentric 8px corners (see _MenuRow), so a selected row is
+                    // a rounded object, not a square band. Only the vertical 4 stays here.
+                    borderRadius: BorderRadius.circular(AppRadius.dialog),
+                    border: Border.all(color: c.lineStrong, width: ctx.ui.lineWidth),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.dialog),
+                    child: _MenuKeys<T>(
+                      items: items,
+                      focusFirst: byKey,
+                      onLeave: (how) => leave = how,
+                      builder: (row) => SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: IntrinsicWidth(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var n = 0; n < items.length; n++) ...[
+                                // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
+                                if (items[n].destructive && n > 0 && !items[n - 1].destructive)
+                                  // Inset like the row grounds, so the rule spans the same width it did
+                                  // when the menu padded all four sides by 4.
+                                  const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
+                                if (items[n].section case final name? when n == 0 || items[n - 1].section != name) _MenuHeading(name),
+                                items[n].selected ? _ShowOnOpen(child: row(n)) : row(n),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),

@@ -13197,34 +13197,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tatUnlockedWaiting => '正在等候 Take a Test 鎖定電腦…';
 
   @override
-  String get tatUnlockedTitle => 'Take a Test 沒有鎖定這台電腦';
+  String get tatUnlockedTitle => 'Take a Test 未鎖定電腦';
 
   @override
-  String get tatUnlockedBody => '考試無法在這個視窗開始。這通常與學校電腦的管理設定有關，不是你的操作問題。';
+  String get tatUnlockedBody => '無法在此視窗開始考試。可能原因：電腦的管理設定限制鎖定，或正在使用遠端電腦。';
 
   @override
-  String get tatUnlockedRetry => '再次嘗試鎖定';
+  String get tatUnlockedRetry => '重新鎖定';
 
   @override
-  String get tatUnlockedRetryHint => '鎖定後會自動進入考試。';
+  String get tatUnlockedRetryHint => '鎖定後將自動進入考試。';
 
   @override
-  String get tatUnlockedRetryFailed => '仍然無法鎖定這台電腦。';
+  String get tatUnlockedRetryFailed => '鎖定失敗，請再試一次。';
 
   @override
-  String get tatUnlockedRetryRefused => '電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。';
+  String get tatUnlockedRetryRefused => 'Take a Test 回報已鎖定，但考試環境驗證失敗，請稍後再試。';
 
   @override
-  String get tatUnlockedElse => '如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，並告知教師。';
+  String get tatUnlockedElse => '若持續無法鎖定，請關閉此視窗，改用其他 Windows 電腦，並通知教師。';
 
   @override
-  String get tatUnlockedElseSeb => '如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，或改以 Safe Exam Browser 開啟考試，並告知教師。';
+  String get tatUnlockedElseSeb => '若持續無法鎖定，請關閉此視窗，改用其他 Windows 電腦或以 Safe Exam Browser 開啟考試，並通知教師。';
 
   @override
   String get tatUnlockedIt => '給資訊人員';
 
   @override
-  String get tatUnlockedItPolicies => 'Take a Test 的任何一項鎖定步驟失敗，就完全不會鎖定。依 Microsoft 文件，下列群組原則不可設定：';
+  String get tatUnlockedItPolicies => '任一鎖定步驟失敗時，Take a Test 不會套用任何鎖定。依 Microsoft 文件，請勿設定下列群組原則：';
 
   @override
   String get tatUnlockedItUac => 'User Account Control: Run all administrators in Admin Approval Mode（不可停用）';

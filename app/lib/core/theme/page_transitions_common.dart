@@ -4,29 +4,6 @@ import '../layout/selection_gate.dart';
 import '../routing/first_page.dart';
 import 'tokens.dart';
 
-/// Keeps a page's selectables parked until its route transition settles, via a constant
-/// [SelectionGate] so `SelectionRegistrarScope` never swaps during navigation animations.
-class _SelectionGate extends StatelessWidget {
-  const _SelectionGate({required this.animation, required this.secondaryAnimation, required this.child});
-
-  final Animation<double> animation;
-  final Animation<double> secondaryAnimation;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: animation,
-    builder: (context, child) => AnimatedBuilder(
-      animation: secondaryAnimation,
-      builder: (context, _) {
-        final settled = animation.status == AnimationStatus.completed && secondaryAnimation.status == AnimationStatus.dismissed;
-        return SelectionGate(enabled: settled, offstage: secondaryAnimation.status == AnimationStatus.completed, child: child!);
-      },
-    ),
-    child: child,
-  );
-}
-
 /// Shared base for page transition builders: handles first-page in-place entry, selection gating,
 /// optional opaque ground painting, and reduced-motion bypass in one place.
 abstract class GatedPageTransitionsBuilder extends PageTransitionsBuilder {
@@ -44,7 +21,7 @@ abstract class GatedPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     final entering = FirstPage.entersInPlace(route, animation) ? kAlwaysCompleteAnimation : animation;
-    Widget page = _SelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child);
+    Widget page = RouteSelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child);
     if (paintGround) {
       page = ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: page);
     }

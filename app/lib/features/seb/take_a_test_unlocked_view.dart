@@ -46,7 +46,7 @@ class _TakeATestUnlockedViewState extends ConsumerState<TakeATestUnlockedView> {
   bool _busy = false;
   bool _failed = false;
 
-  /// The last try locked the PC, but the server did not agree yet.
+  /// After the last try the PC was found locked, but the server did not agree yet.
   bool _refused = false;
 
   /// Polls that found the PC locked. The server may refuse all the same: it is asked at the first and then at every fifth.
@@ -80,7 +80,8 @@ class _TakeATestUnlockedViewState extends ConsumerState<TakeATestUnlockedView> {
       _busy = true;
       _failed = false;
     });
-    final locked = await ref.read(requestTakeATestLockdownProvider)() || (await _secure());
+    await ref.read(requestTakeATestLockdownProvider)();
+    final locked = await _secure();
     if (locked && mounted) await widget.onRecheck();
     // Still here: not locked, or the server does not think so.
     if (!mounted) return;

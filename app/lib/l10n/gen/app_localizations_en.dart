@@ -13672,26 +13672,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tatUnlockedBody =>
-      'The exam cannot start in this window. This is usually a setting of a school-managed PC, not something you did.';
+      'The exam cannot start in this window. Possible causes: the PC is managed in a way that prevents locking, or it is a remote or virtual PC.';
 
   @override
-  String get tatUnlockedRetry => 'Try locking again';
+  String get tatUnlockedRetry => 'Lock again';
 
   @override
   String get tatUnlockedRetryHint => 'The exam opens by itself once the PC is locked.';
 
   @override
-  String get tatUnlockedRetryFailed => 'This PC still could not be locked.';
+  String get tatUnlockedRetryFailed => 'Locking failed. Try again.';
 
   @override
-  String get tatUnlockedRetryRefused => 'This PC is locked, but the exam could not be confirmed yet. Wait a moment, or try again.';
+  String get tatUnlockedRetryRefused =>
+      'Take a Test reports that the PC is locked, but the exam environment could not be verified. Try again later.';
 
   @override
-  String get tatUnlockedElse => 'If it still does not lock, close this window, use another Windows PC and tell your teacher.';
+  String get tatUnlockedElse => 'If it still does not lock, close this window, use another Windows PC and notify your teacher.';
 
   @override
   String get tatUnlockedElseSeb =>
-      'If it still does not lock, close this window, use another Windows PC or open the exam in Safe Exam Browser, and tell your teacher.';
+      'If it still does not lock, close this window, use another Windows PC or open the exam in Safe Exam Browser, and notify your teacher.';
 
   @override
   String get tatUnlockedIt => 'For IT staff';

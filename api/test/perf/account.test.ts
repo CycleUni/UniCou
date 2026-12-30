@@ -101,9 +101,9 @@ describe('sessions', () => {
     });
     const first = await counted('sign-up', signIn(plain));
     expect.soft([first.out.status, first.statements]).toEqual([201, 6]);
-    // The account; the session with its audit row and second factor; the profile.
+    // The account with its profile; the session with its audit row and second factor.
     const again = await counted('sign-in', signIn(plain));
-    expect.soft([again.out.status, again.statements]).toEqual([200, 3]);
+    expect.soft([again.out.status, again.statements]).toEqual([200, 2]);
 
     const school = await createSchool();
     await d1.prepare('UPDATE schools SET uniauth_id = ?, uniauth_active = 1 WHERE id = ?').bind(`ua-${school}`, school).run();
@@ -111,7 +111,8 @@ describe('sessions', () => {
     const viaSchool = uniauth({ signInWithIdToken: says({ user: au(id), consentsRequired: [], ctx: schoolCtx }) });
     await signIn(viaSchool)();
     const back = await counted('sign-in by school', signIn(viaSchool));
-    expect.soft([back.out.status, back.statements]).toEqual([200, 5]);
+    // What the school said and the school itself are one more.
+    expect.soft([back.out.status, back.statements]).toEqual([200, 3]);
   });
 
   it('password sign-in, proving it again and signing out', async () => {

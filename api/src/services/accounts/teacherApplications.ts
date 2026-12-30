@@ -85,7 +85,7 @@ export function applicationJson(r: AppRow) {
  * pending / approved / rejected (`application.reject_reason` says why; a new one may be submitted). [role] is the
  * account's current global role.
  */
-export function teacherApplicationRead(db: Database, userId: string) {
+export function teacherApplicationRead(db: Database, userId: string | SQL) {
   const latest = db
     .select(appCols)
     .from(teacherApplications)

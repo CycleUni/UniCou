@@ -37,9 +37,8 @@ class _Window implements SebRepository {
     return locked;
   }
 
-  Future<bool> lockDown() async {
+  Future<void> lockDown() async {
     if (locks) locked = true;
-    return locks;
   }
 
   @override
@@ -87,7 +86,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     expect(_key('tat-insecure'), findsOneWidget);
     expect(_key('tat-open'), findsNothing);
-    expect(find.text('Take a Test 沒有鎖定這台電腦'), findsOneWidget);
+    expect(find.text('Take a Test 未鎖定電腦'), findsOneWidget);
     expect(w.statuses, 1);
     w.locked = true;
     await tester.pump(const Duration(seconds: 2));
@@ -121,7 +120,8 @@ void main() {
     await tester.tap(_key('tat-lock-retry'));
     await tester.pump();
     await tester.pump();
-    expect(_key('tat-lock-failed'), findsOneWidget);
+    // `lockDown` came back without an error, but the PC is not locked: only what the PC is counts.
+    expect(tester.widget<Text>(_key('tat-lock-failed')).data, '鎖定失敗，請再試一次。');
     expect(w.statuses, 1);
     w.locks = true;
     await tester.tap(_key('tat-lock-retry'));
@@ -148,7 +148,7 @@ void main() {
     await tester.tap(_key('tat-lock-retry'));
     await tester.pump();
     await tester.pump();
-    expect(tester.widget<Text>(_key('tat-lock-failed')).data, startsWith('電腦已鎖定'));
+    expect(tester.widget<Text>(_key('tat-lock-failed')).data, startsWith('Take a Test 回報已鎖定'));
     w.accepts = true;
     await tester.tap(_key('tat-lock-retry'));
     await tester.pump();

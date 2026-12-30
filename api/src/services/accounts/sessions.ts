@@ -7,14 +7,16 @@
  *    (deterministic re-sign of the successor row); beyond it the whole family is revoked.
  *  - Families are bound to their channel: `web` only via cookie, `native` only via body.
  *  - D1 failure → 503, never 401 (do not log users out because of our outage).
- *  - AUTH_BACKEND=uniauth: each rotation asks UniAuth whether the session still stands (uniauthSession.ts).
+ *  - AUTH_BACKEND=uniauth: each rotation asks UniAuth whether the session still stands (uniauthSession.ts). A slow answer about a session
+ *    checked recently is not waited for: it is applied after the response, and may revoke what was just issued.
  *  - An exam-only family (exam_activity_id, docs/05-seb-api.md §4.2) stays one: each rotation copies the exam, judges
  *    again when it ends (seb/examSession.ts) and caps the access token there (the refresh token at EXAM_SESSION_MAX).
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, refreshTokens, users, type Database, type Statement, runBatch, writtenRows } from '../../db';
+import { getContext } from 'hono/context-storage';
+import { createDb, refreshTokens, users, type Database, type Statement, runBatch, withDb, writtenRows } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
-import type { Env } from '../../env';
+import type { AppEnv, Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt, verifyJwtSignature } from '../../lib/jwt';
@@ -28,7 +30,7 @@ import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
 import type { UniAuthSessionCheck } from '../../lib/uniauth';
 import { deleteAccountOfUniauth } from './uniauthDeletion';
-import { ask, type AskResult, type SessionStamp, verdictOf } from './uniauthSession';
+import { answerSoon, ask, type AskResult, type SessionStamp, verdictOf } from './uniauthSession';
 import { noticeRead, type SiteNotice } from '../system/notice';
 import { accountRead, findUserById, type Me, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
@@ -266,12 +268,25 @@ export interface RotatedSession extends IssuedSession {
   me: Me & { site_notice: SiteNotice | null };
 }
 
-export async function rotateRefresh(
+/** What UniAuth's answer meant for a rotation; [late]: the answer has yet to come, and is applied once the response is out. */
+interface Confirmed {
+  stamp: SessionStamp;
+  changed: boolean;
+  late?: () => Promise<void>;
+}
+
+export async function rotateRefresh(env: Env, input: RefreshInput): Promise<RotatedSession> {
+  const { session, late } = await rotate(env, input);
+  if (late !== undefined) getContext<AppEnv>().executionCtx.waitUntil(late());
+  return session;
+}
+
+async function rotate(
   env: Env,
   input: RefreshInput,
   depth = 0,
-  preconfirmed?: { stamp: SessionStamp; changed: boolean },
-): Promise<RotatedSession> {
+  preconfirmed?: Confirmed,
+): Promise<{ session: RotatedSession; late: Confirmed['late'] }> {
   let claims;
   try {
     claims = await verifyJwt<RefreshExtra>(env.SECRET_KEY, 'refresh', input.token);
@@ -318,11 +333,15 @@ export async function rotateRefresh(
   if (user.is_banned || !user.is_active) throw new AppError('auth.errAccountDisabled');
 
   let stamp: SessionStamp = { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at };
-  let confirmed: { stamp: SessionStamp; changed: boolean } | undefined = preconfirmed;
+  let confirmed = preconfirmed;
   if (uniauthEnabled(env)) {
-    confirmed =
-      preconfirmed ??
-      (await confirmWithUniauth(env, row, user, claims.fst * 1000, input.meta, askUa ? await askUa : await ask(env, row.user_id)));
+    if (confirmed === undefined) {
+      const asked = askUa ?? ask(env, row.user_id);
+      const mirror = user;
+      const confirm = (check: AskResult) => confirmWithUniauth(env, row, mirror, claims.fst * 1000, input.meta, check);
+      const check = await answerSoon(env, asked, stamp);
+      confirmed = check === 'late' ? { stamp, changed: false, late: () => confirmLate(env, row, asked, confirm) } : await confirm(check);
+    }
     stamp = confirmed.stamp;
     // UniAuth changed the name, address or terms: answer with the updated row.
     if (confirmed.changed) user = (await d1(() => findUserById(env, row.user_id))) ?? user;
@@ -352,7 +371,7 @@ export async function rotateRefresh(
       if (succ !== null && succ.revoked_at === null) {
         const iat = nowSeconds();
         const access = await signAccess(env, user.id, user.token_version, claims.at, row.family_id, row.client_kind, iat, exam);
-        return {
+        const session = {
           userId: user.id,
           me,
           accessToken: access.token,
@@ -364,6 +383,7 @@ export async function rotateRefresh(
           issuedAt: iat,
           exam,
         };
+        return { session, late: confirmed?.late };
       }
     }
     await d1(() =>
@@ -403,10 +423,10 @@ export async function rotateRefresh(
   if (writtenRows(ins) === 0) {
     // Lost a concurrent rotation: re-evaluate as a (probably in-grace) replay.
     if (depth > 0) throw revoked();
-    return rotateRefresh(env, input, depth + 1, confirmed);
+    return rotate(env, input, depth + 1, confirmed);
   }
   const access = await signAccess(env, user.id, user.token_version, claims.at, row.family_id, row.client_kind, iat, exam);
-  return {
+  const session = {
     userId: user.id,
     me,
     accessToken: access.token,
@@ -418,6 +438,7 @@ export async function rotateRefresh(
     issuedAt: iat,
     exam,
   };
+  return { session, late: confirmed?.late };
 }
 
 /** Which "signed out" an expired refresh token gets: an exam-only one says that the exam's session is over. */
@@ -438,7 +459,7 @@ async function confirmWithUniauth(
   startedAt: number,
   meta: RequestMeta,
   check: AskResult,
-): Promise<{ stamp: SessionStamp; changed: boolean }> {
+): Promise<Confirmed> {
   const verdict = verdictOf(env, check, { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at }, startedAt);
   // An outage, not a verdict on the account: issue nothing, but keep the session, so it carries on once UniAuth answers
   // (a page left open overnight that wakes during the outage is not sent to sign in again).
@@ -471,6 +492,33 @@ async function confirmWithUniauth(
     throw verdict.reason === 'locked' ? new AppError('auth.errAccountDisabled') : revoked();
   }
   return { stamp: verdict.stamp, changed: await applySessionCheck(env, mirror, verdict.check) };
+}
+
+/**
+ * UniAuth's answer to a rotation that did not wait for it: a refusal revokes the family, the new tokens included; otherwise the session
+ * counts as checked now. No answer, or one that decides nothing, leaves the last check where it was, so checkGraceMs still ends the wait.
+ * Never throws. Runs after the response, when the request's own database client is closed.
+ */
+function confirmLate(
+  env: Env,
+  row: RefreshRow,
+  asked: Promise<AskResult>,
+  confirm: (check: AskResult) => Promise<Confirmed>,
+): Promise<void> {
+  return withDb(undefined, async () => {
+    try {
+      const check = await asked;
+      if (check === 'unreachable' || check === 'refused') return; // logged by ask()
+      const { stamp } = await confirm(check);
+      await createDb(env.UNICOU_DB)
+        .update(refreshTokens)
+        .set({ authTokenVersion: stamp.authTokenVersion, authCheckedAt: stamp.authCheckedAt })
+        .where(and(eq(refreshTokens.familyId, row.family_id), isNull(refreshTokens.rotatedAt), isNull(refreshTokens.revokedAt)));
+    } catch (e) {
+      // An AppError below 500 is the refusal itself, already carried out.
+      if (!(e instanceof AppError) || e.status >= 500) captureError(e, { userId: row.user_id, route: 'uniauth:late_check' });
+    }
+  });
 }
 
 /**

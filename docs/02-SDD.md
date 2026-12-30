@@ -4074,6 +4074,7 @@ App：
 
 - **Email 必須已確認**：UniAuth 允許未確認的帳號登入，任何人都能先用別人的信箱註冊。UniCou 在建立或認領鏡像列之前拒絕 `emailVerified=false`（403 `auth.errEmailNotVerified`）：登入、Google／Apple、換綁、重新驗證、授權碼交換。
 - **refresh 查核**：每次輪替呼叫 `checkSession`（逾時 5 秒）。`locked`、`deleted`、`not_found`、`emailVerified=false`、`tokenVersion` 與該 session 開始時不同（改密碼、重設密碼、信箱主人確認接管）→ 撤銷整個 refresh family（稽核 `auth.refresh_uniauth_revoked`）。`deleted` 而且 UniAuth 明說是本人刪除（`deletion: 'account'`）時，另外執行與 `account.deleted` 事件相同的刪除（事件遺失時的補救，`services/accounts/uniauthDeletion.ts`）；刪除失敗回 503、不撤銷，下次 refresh 再試。`deletion` 是 `'merged'`（已併入另一個帳號，資料屬於留下的帳號）、沒有這個欄位（舊版 UniAuth）或不認得的值時只撤銷。版本記在 `refresh_tokens.auth_token_version`（每個 session 各自記，不是使用者列）。學校 SSO 帳號 UniAuth 不認得且從未記錄版本者照常。查核成功時順便更新鏡像的姓名、Email、語言、使用者名稱（UniAuth 的語言多一個 `zh-HK`，UniCou 沒有港式中文，鏡像存成 `zh-TW`，見 `lib/uniauth.ts` 的 `localeHere`；登入、`PATCH /me` 同樣處理）；`consentsOutdated` 時刪掉本地同意紀錄。
+- **UniAuth 答得慢**（資料庫剛從休眠醒來時多等 1 秒以上）：自己的讀取完成後最多再等 `UNIAUTH_REFRESH_WAIT`（0.2 秒）。還沒有答案，而且上次成功查核在下一項的寬限時數內，就先輪替；答案在回應送出後處理（`confirmLate`）：要撤銷就撤銷整個 family，剛發出的權杖下一個請求就失效；沒問題則更新 `auth_checked_at`，姓名等變更寫進鏡像。沒有得到答案時不更新查核時間，所以連續答不出來仍受寬限時數限制。沒查核過或超過寬限時數的 session 一律等到有答案。
 - **UniAuth 連不上**：fail-open，自 `auth_checked_at`（上次成功查核）起 `UNIAUTH_CHECK_GRACE_HOURS`（預設 6）內照常輪替；超過回 503 `common.errUnavailable`，不發新權杖但也不撤銷 session，UniAuth 恢復後同一個 refresh token 照常輪替（放了一夜的分頁剛好在故障時醒來，不會被登出）。
 - **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後以密碼確認的新 session 沿用原本的兩步驟驗證紀錄與時間，以 Google／Apple 確認則重新記錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行密鑰」的帳號回 403 `auth.errSecondFactorRequired`。
 - **網頁版的「確認身分」**（`reauth_dialog.dart`）：按鈕與登入頁是同一個元件（`ProviderSignInButtons`）。按下後在**另一個小視窗**開 CycleUni 登入頁（`prompt=login`，PKCE），原頁面與等待中的操作不動。小視窗回到 `/login?code&state`（`state` 以 `app.window.` 開頭）時，`main` 不啟動 App，只用 `BroadcastChannel` 把代碼交回原頁並關閉；COOP 會切斷 `window.opener`，也因此無法得知使用者直接關掉視窗，所以對話框全程可操作。原頁以 `{provider: "account_center", code, code_verifier, redirect_uri}` 呼叫 `POST /auth/reauth`；伺服器向 UniAuth 兌換後，必須是同一個帳號，且 `ctx.authTime` 在 `POLICY.REAUTH_CODE_MAX_AGE`（5 分鐘）內。CycleUni 登入頁也能輸入密碼，所以兩步驟驗證只依 `ctx.amr` 認定。`/auth/rebind` 不接受這種證明。密碼仍可直接在對話框輸入。
@@ -5651,6 +5652,8 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 檢查的順序與錯誤碼不變。路由的資料先讀出來，但檢查沒過就不使用。
 - 沒有預先讀到的資源，守門程式自己查詢；`sebGate` 不會因此放行。
 - 每多一次來回，離資料庫遠的使用者就多等一趟：台灣的網路業者常把請求送到美國西岸的機房，從那裡到新加坡的資料庫一趟約 200 ms。所以讀取要能在身分還沒確認前就送出：看得到什麼由同一句 SQL 判斷（`isStaffOf`，例如活動清單的 `activityListRead`），第二段讀取用子查詢接第一段（例如學習分析的 `learningRead`）。
+- 首頁（`GET /me/home`）只有一句：課程清單直接讀資料庫（`myCoursesRead`，不經 `user-courses` 快取），各清單用 `myCourseIds` 子查詢決定讀哪些課程，條件與「我的課程」同一份；開放中考試的個人時段與標題也在同一句。子查詢一律經 `lib/sql.ts` 的 `inIds`（`= ANY(ARRAY(SELECT …))`），才會走索引。
+- 經 UniAuth 登入：帳號與公開資料一起讀，加上建立登入，共 2 句；學校登入再加一句（寫下學校的說法，同時讀學校）。帳號剛建立、或學校、身分在這次登入中變了，才重讀公開資料。App 換發學校登入碼是兩趟：用掉登入碼並讀帳號（一筆交易）、建立登入。
 - 要先問 CourseLive 才知道該讀什麼時，兩邊同時問：進行中的作答列表同時讀全班姓名，名單外的人才另外查一次。
 
 **一次寫入只送一句**（`lib/writeTogether.ts`、`services/courses/oneWrite.ts`）：交易的 BEGIN 與 COMMIT 各算一句，所以改兩張表原本要 4 句。現在把各個寫入放進同一句的 CTE，一樣是全部成功或全部不做。

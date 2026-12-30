@@ -39,7 +39,7 @@ import { uuidv7 } from '../../lib/ids';
 import { defaultTitleText, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
 import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
-import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
+import { inIds, inList, jsonCol, jsonRows, outer, type Ids } from '../../lib/sql';
 import { now } from '../../lib/time';
 import {
   DEFAULT_EXAM_SETTINGS,
@@ -1145,7 +1145,7 @@ export function studentExamsRead(
  * GET /me/home (SDD §22.10): activities open for answers in the given courses, newest first. `open` is
  * within what listActivities shows students, so every row is visible to every member.
  */
-export function openActivities(db: Database, courseIds: readonly string[], limit: number) {
+export function openActivities(db: Database, courseIds: Ids, limit: number) {
   return db
     .select({
       id: activities.id,
@@ -1164,7 +1164,7 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
       makeup_base_json: activities.makeupBaseJson,
     })
     .from(activities)
-    .where(and(inList(activities.courseId, courseIds), eq(activities.status, 'open'), isNull(activities.deletedAt)))
+    .where(and(inIds(activities.courseId, courseIds), eq(activities.status, 'open'), isNull(activities.deletedAt)))
     .orderBy(desc(activities.openedAt), desc(activities.id))
     .limit(limit);
 }
