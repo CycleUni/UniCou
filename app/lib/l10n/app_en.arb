@@ -2451,7 +2451,7 @@
   "examStatsDrawn": "{answered, plural, =1{1 answer} other{{answered} answers}} / drawn by {drawn}",
   "examStatsPendingWindows": "{count, plural, =1{1 student still has extra time or a make-up to come} other{{count} students still have extra time or a make-up to come}}",
   "teacherApplyTitle": "Become a teacher",
-  "teacherApplyHint": "Selecting this enables teacher access for your account, allowing you to create and manage courses",
+  "teacherApplyHint": "Teacher access lets you create and manage courses",
   "teacherApplySchool": "School",
   "teacherApplySchoolNotListed": "Not in the list",
   "teacherApplySchoolNotListedHint": "If your school is not in the list, the platform administrators review it",
@@ -2470,9 +2470,52 @@
   "teacherApplyView": "View",
   "teacherApplyNoSchool": "No school (reviewed by the platform)",
   "welcomeTitle": "Welcome to UniCou",
-  "welcomeBody": "Will you teach courses on UniCou? Ticking this makes your account a teacher account right away. You can also skip this and switch later under Account › Profile.",
+  "welcomeBody": "Check-in, questions and coursework for your classes, in one place.",
   "welcomeIAmTeacher": "I'm a teacher",
   "welcomeContinue": "Get started",
+  "welcomeNext": "Next",
+  "welcomeProgress": "Step {step} of {total}",
+  "welcomeCheckInTitle": "Check-in",
+  "welcomeCheckInBody": "Scan a QR code or enter a check-in code",
+  "welcomeLiveTitle": "Live questions",
+  "welcomeLiveBody": "Answer in class as the teacher asks",
+  "welcomeWorkTitle": "Assignments and exams",
+  "welcomeWorkBody": "Submit work and take exams online",
+  "welcomeStudyTitle": "Timetable and review",
+  "welcomeStudyBody": "See your classes and go over questions you missed",
+  "welcomeNotifyTitle": "Course notifications",
+  "welcomeNotifyBody": "Get told about announcements, questions opening, assignments due soon and published grades.",
+  "welcomeNotifyEnable": "Turn on notifications",
+  "welcomeNotifyLater": "Not now",
+  "welcomeNotifyLaterWeb": "You can turn them on later under Account › Notifications.",
+  "welcomeNotifyLaterSystem": "You can turn them on later in the system settings.",
+  "welcomeNotifyBlocked": "Notifications from UniCou are turned off. You can turn them on in the system settings.",
+  "welcomeRoleTitle": "Are you a student or a teacher?",
+  "welcomeStudentTitle": "I'm a student",
+  "welcomeStudentBody": "Join courses, check in, answer questions and submit work",
+  "welcomeTeacherBody": "Create courses, take attendance, ask questions and grade",
+  "teacherConsequences": "You can create and manage courses, and others see you as a teacher. If you create no course within {days} days, your account goes back to student. You are told {notice} days before.",
+  "@teacherConsequences": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "notice": {
+        "type": "int"
+      }
+    }
+  },
+  "teacherConfirmTick": "I really am a teacher",
+  "@welcomeProgress": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "notifyTeacherApplication": "Teacher application result",
   "teacherApplySentAt": "Sent {date}",
   "teacherApplyReviewedAt": "Reviewed {date}",
@@ -3917,7 +3960,7 @@
   "emptyEndedHint": "This session has ended. Results can be viewed in the course once they are released.",
   "emptyNotFoundHint": "Check that the link is correct, or go back to the previous page.",
   "emptyTimetableStudentHint": "Class times will appear here after you join a course.",
-  "teacherApplyConfirmMessage": "Once enabled, your account will have teacher access and can create and manage courses. If review is required, your application will be submitted for review, and teacher access will be enabled after approval. Continue?",
+  "teacherApplyConfirmMessage": "Become a teacher? If review is required, teacher access starts once your application is approved.",
   "gradeNotReleased": "The teacher has not released the course grade yet. It will appear here once released.",
   "gradeLoadFailed": "The course grade could not be loaded. Check your connection and try again.",
   "onboardingStepCreateHint": "After you create a course, you can import the roster and let students join.",

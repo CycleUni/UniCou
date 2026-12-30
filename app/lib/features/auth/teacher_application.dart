@@ -51,6 +51,87 @@ final teacherApplicationSyncProvider = Provider<void>((ref) {
   });
 });
 
+/// A self-service teacher who creates no course goes back to being a student after this many days, told
+/// [selfTeacherNoticeDays] days ahead. The server decides; these only word the warning.
+const selfTeacherDemoteDays = 30;
+const selfTeacherNoticeDays = 7;
+
+/// The first of the two confirmations of "become a teacher" (welcome page and account page): what follows from it,
+/// and a tick. The second is [confirmBecomeTeacher]; nothing is sent before it.
+class TeacherConsent extends StatelessWidget {
+  const TeacherConsent({super.key, required this.ticked, required this.onChanged});
+  final bool ticked;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          l10n.teacherConsequences(selfTeacherDemoteDays, selfTeacherNoticeDays),
+          key: const ValueKey('teacher-consequences'),
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 8),
+        UCheckRow(
+          key: const ValueKey('teacher-consent-tick'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.teacherConfirmTick),
+          value: ticked,
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+}
+
+/// The second confirmation, after [TeacherConsent] is ticked.
+Future<bool> confirmBecomeTeacher(BuildContext context) {
+  final l10n = AppLocalizations.of(context);
+  return confirm(context, title: l10n.teacherApplyTitle, message: l10n.teacherApplyConfirmMessage, confirmLabel: l10n.teacherApplyTitle);
+}
+
+/// Account › Profile: [TeacherConsent] in a dialog, then [confirmBecomeTeacher]; true only after both.
+class _BecomeTeacherDialog extends StatefulWidget {
+  const _BecomeTeacherDialog();
+
+  @override
+  State<_BecomeTeacherDialog> createState() => _BecomeTeacherDialogState();
+}
+
+class _BecomeTeacherDialogState extends State<_BecomeTeacherDialog> {
+  bool _ticked = false;
+
+  Future<void> _continue() async {
+    final navigator = Navigator.of(context);
+    final ok = await confirmBecomeTeacher(context);
+    if (ok && mounted) navigator.pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return UDialog(
+      key: const ValueKey('become-teacher-dialog'),
+      title: Text(l10n.teacherApplyTitle),
+      scrollable: true,
+      content: TeacherConsent(ticked: _ticked, onChanged: (v) => setState(() => _ticked = v)),
+      actions: [
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
+        UButton(
+          key: const ValueKey('become-teacher-continue'),
+          onPressed: _ticked ? () => unawaited(_continue()) : null,
+          label: Text(l10n.teacherApplyTitle),
+        ),
+      ],
+    );
+  }
+}
+
 /// The school select's value for "not in the list" (sent as `school_id: null`); a null value is "nothing picked yet".
 const _notListed = '';
 
@@ -203,16 +284,11 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
   }
 
   /// Self-service: no school, no form; the API decides, and with review on it still answers "waiting".
-  /// D26: one confirmation first, stating the consequence, so a stray tap does not change the account.
+  /// Two confirmations first (D26), so a stray tap does not change the account.
   Future<void> _becomeTeacher() async {
     final l10n = AppLocalizations.of(context);
-    final ok = await confirm(
-      context,
-      title: l10n.teacherApplyTitle,
-      message: l10n.teacherApplyConfirmMessage,
-      confirmLabel: l10n.teacherApplyTitle,
-    );
-    if (!ok || !mounted) return;
+    final ok = await showUDialog<bool>(context: context, builder: (_) => const _BecomeTeacherDialog());
+    if (ok != true || !mounted) return;
     final toast = UToaster.of(context);
     setState(() {
       _busy = true;
@@ -399,100 +475,6 @@ class TeacherApplicationNotice extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// First sign-in of a new student account (SDD §22.33): asks once whether they are a teacher; ticking it shows the
-/// application form. Skipping is fine: they can apply later under Account › Profile.
-Future<void> showTeacherWelcome(BuildContext context, WidgetRef ref) async {
-  final me = ref.read(authStateProvider);
-  if (me is! SignedIn || !me.welcome) return;
-  // Read before the await: a sign-out while the dialog is open disposes Home (and this ref).
-  final session = ref.read(sessionProvider);
-  await showUDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _WelcomeDialog(me: me),
-  );
-  session.finishWelcome();
-}
-
-class _WelcomeDialog extends ConsumerStatefulWidget {
-  const _WelcomeDialog({required this.me});
-  final SignedIn me;
-
-  @override
-  ConsumerState<_WelcomeDialog> createState() => _WelcomeDialogState();
-}
-
-class _WelcomeDialogState extends ConsumerState<_WelcomeDialog> {
-  bool _teacher = false;
-  bool _busy = false;
-  Object? _error;
-
-  /// Ticking is the whole step: the account becomes a teacher's at once (no school, no form).
-  Future<void> _tick(bool v) async {
-    setState(() {
-      _teacher = v;
-      _error = null;
-    });
-    if (!v) return;
-    final l10n = AppLocalizations.of(context);
-    final toast = UToaster.of(context);
-    final navigator = Navigator.of(context);
-    setState(() => _busy = true);
-    try {
-      final approved = await ref.read(sessionProvider).applyForTeacher(schoolId: widget.me.school?.id);
-      toast.show(approved ? l10n.teacherApplyApproved : l10n.teacherApplySubmitted);
-      if (mounted) navigator.pop();
-    } on Object catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e;
-          _teacher = false;
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return UDialog(
-      key: const ValueKey('teacher-welcome'),
-      title: Text(l10n.welcomeTitle),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l10n.welcomeBody),
-          const SizedBox(height: 8),
-          UCheckRow(
-            key: const ValueKey('teacher-welcome-check'),
-            padding: EdgeInsets.zero,
-            title: Text(l10n.welcomeIAmTeacher),
-            value: _teacher,
-            onChanged: _busy ? null : _tick,
-          ),
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Center(child: USpinner(size: 20, strokeWidth: 2)),
-            ),
-          ErrorBanner(error: _error),
-        ],
-      ),
-      actions: [
-        UButton.quiet(
-          key: const ValueKey('teacher-welcome-skip'),
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          label: Text(l10n.welcomeContinue),
-        ),
-      ],
     );
   }
 }

@@ -12,6 +12,9 @@ class FakePushMessaging implements PushMessaging {
   int permissionRequests = 0;
   int deletedTokens = 0;
 
+  /// Not asked about yet: [requestPermission] answers [permitted] and settles it.
+  bool undetermined = false;
+
   /// What the system settings say about notifications for the app.
   bool permitted = true;
 
@@ -25,17 +28,19 @@ class FakePushMessaging implements PushMessaging {
   @override
   bool promptsOnSignIn = true;
   @override
-  Future<PushPermission> permissionState() async => permitted ? PushPermission.granted : PushPermission.denied;
+  Future<PushPermission> permissionState() async =>
+      undetermined ? PushPermission.undetermined : (permitted ? PushPermission.granted : PushPermission.denied);
   @override
   Future<bool> init() async => available;
   @override
   Future<bool> requestPermission() async {
     permissionRequests++;
+    undetermined = false;
     return permitted;
   }
 
   @override
-  Future<bool> permissionGranted() async => permitted;
+  Future<bool> permissionGranted() async => permitted && !undetermined;
 
   @override
   Future<String?> getToken() async => token;

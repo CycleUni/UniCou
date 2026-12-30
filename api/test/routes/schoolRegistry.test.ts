@@ -341,6 +341,24 @@ describe('a school sign-in that says staff', () => {
     await patch('teacher');
     expect((await identity(demoted.id))?.auto_teacher_blocked_at).toBeNull();
   });
+
+  it('confirms somebody who had made themselves a teacher (SDD §22.108), under the same conditions', async () => {
+    const [r, off] = [record(), record({ isActive: false })];
+    const u = await createUser({ role: 'teacher' });
+    await d1.prepare('INSERT INTO self_teachers (user_id, since) VALUES (?, 1)').bind(u.id).run();
+    const unproven = async () => (await d1.prepare('SELECT 1 AS x FROM self_teachers WHERE user_id = ?').bind(u.id).first()) !== null;
+    await exchange(u, [r], { school: r.id, affiliation: 'student' });
+    expect(await unproven()).toBe(true);
+    await exchange(u, [off], { school: off.id, affiliation: 'faculty' });
+    expect(await unproven()).toBe(true);
+    // An admin has said they are no teacher.
+    await d1.prepare('UPDATE user_school_identities SET auto_teacher_blocked_at = 1 WHERE user_id = ?').bind(u.id).run();
+    await exchange(u, [r], { school: r.id, affiliation: 'faculty' });
+    expect(await unproven()).toBe(true);
+    await d1.prepare('UPDATE user_school_identities SET auto_teacher_blocked_at = NULL WHERE user_id = ?').bind(u.id).run();
+    await exchange(u, [r], { school: r.id, affiliation: 'faculty' });
+    expect([await unproven(), (await userRow(u.id))?.role]).toEqual([false, 'teacher']);
+  });
 });
 
 describe('applications: the school address', () => {
@@ -429,6 +447,33 @@ describe('applications: the school address', () => {
     const r2 = record();
     await syncSchoolRegistry(uniauth([r2]).env, { full: true });
     expect((await apply([r, r2], r2, `prof2@${r.emailDomain}`)).state.status).toBe('pending');
+  });
+
+  it('without review (TEACHER_REVIEW=0) such an address already proves the teacher (SDD §22.108); any other does not', async () => {
+    const r = split();
+    await syncSchoolRegistry(uniauth([r]).env, { full: true });
+    const id = await localId(r.id);
+    await call('PUT', `/admin/schools/${id}/teacher-rules`, {
+      headers: await platformAdmin(),
+      body: { auto_approve_staff_domain: true, staff_affiliations: null },
+      env: uniauth([r]).env,
+    });
+    const claim = async (email: string, blocked = false) => {
+      const user = await createUser({ email });
+      if (blocked)
+        await d1.prepare('INSERT INTO user_school_identities (user_id, auto_teacher_blocked_at) VALUES (?, 1)').bind(user.id).run();
+      const res = await call('POST', '/me/teacher-application', {
+        headers: await bearer(user),
+        body: { school_id: id },
+        env: { ...uniauth([r]).env, TEACHER_REVIEW: '0' },
+      });
+      expect(res.status, await res.clone().text()).toBe(201);
+      const row = await d1.prepare('SELECT 1 AS x FROM self_teachers WHERE user_id = ?').bind(user.id).first();
+      return [(await userRow(user.id))?.role, row === null ? 'proven' : 'unproven'];
+    };
+    expect(await claim(`prof-a@${r.emailDomain}`)).toEqual(['teacher', 'proven']);
+    expect(await claim(`prof-b@${r.emailDomain}`, true)).toEqual(['teacher', 'unproven']);
+    expect(await claim(`z1@${r.studentEmailDomain}`)).toEqual(['teacher', 'unproven']);
   });
 
   it('cannot be switched on for a school whose students share the staff domain', async () => {

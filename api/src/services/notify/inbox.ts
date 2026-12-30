@@ -28,13 +28,16 @@ import {
   courses,
   createDb,
   notifications,
+  raw,
   refreshTokens,
   rowsOf,
+  runBatch,
   submissions,
   userNotificationPrefs,
   users,
   writtenRows,
   type Database,
+  type Statement,
 } from '../../db';
 import { userLiveName, type NotificationLiveItem } from '../../durable-objects/live/UserLive';
 import { nothing, read, readTogether, runRead, type Read } from '../../db/read';
@@ -66,6 +69,8 @@ export const NOTIFICATION_KINDS = [
   'export_done',
   'learning_alert',
   'question_set_expiring',
+  'self_teacher_expiring',
+  'self_teacher_expired',
   'site_notice',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -88,6 +93,8 @@ export const MUST_PUSH_KINDS: ReadonlySet<NotificationKind> = new Set([
   'export_done',
   'learning_alert',
   'question_set_expiring',
+  'self_teacher_expiring',
+  'self_teacher_expired',
   'site_notice',
 ]);
 
@@ -146,6 +153,9 @@ export function linkFor(kind: NotificationKind, courseId: string | null, refId: 
       return `/courses/${courseId}/stats/exports`;
     case 'question_set_expiring':
       return '/questions?tab=sets';
+    case 'self_teacher_expiring':
+    case 'self_teacher_expired':
+      return '/me/profile';
     case 'site_notice':
       return '/notifications';
   }
@@ -278,21 +288,29 @@ export async function notifyMany(
  * One person's notification in one statement with the write it is about: `write` is an UPDATE … RETURNING (`at`: the notification's own time), and there is a row in the
  * inbox if and only if it changed something. Unlike `notifyMany` this throws when the statement fails, and then neither is there;
  * a `dedupeKey` used before fails it too. Whether both were written.
+ *
+ * `first`: statements before it in the same transaction, for locks: it then sees what the others it waited for have written.
+ * `also`: further writes of the same statement, about the rows `changed` that `write` returned.
  */
-export async function notifyWith(env: Env, userId: string, input: NotifyInput, write: (at: number) => SQL): Promise<boolean> {
-  const inserted = await send(env, [userId], input, async (db, [row]) =>
-    row === undefined
-      ? []
-      : await rowsOf<{ id: string; user_id: string }>(
-          db,
-          sql`WITH changed AS (${write(row.createdAt)})
+export async function notifyWith(
+  env: Env,
+  userId: string,
+  input: NotifyInput,
+  write: (at: number) => SQL,
+  { first = [], also }: { first?: readonly Statement[]; also?: (at: number) => SQL[] } = {},
+): Promise<boolean> {
+  const inserted = await send(env, [userId], input, async (db, [row]) => {
+    if (row === undefined) return [];
+    const more = (also?.(row.createdAt) ?? []).map((q, i) => sql`, ${sql.raw(`also${i}`)} AS (${q})`);
+    const statement = sql`WITH changed AS (${write(row.createdAt)})${sql.join(more)}
               INSERT INTO notifications (id, user_id, kind, course_id, ref_id, title, body, link, dedupe_key, created_at)
               SELECT ${row.id}, ${row.userId}, ${row.kind}, ${row.courseId ?? null}, ${row.refId ?? null}, ${row.title}, ${row.body ?? null},
                      ${row.link}, ${row.dedupeKey ?? null}, ${row.createdAt}::bigint
                WHERE EXISTS (SELECT 1 FROM changed)
-              RETURNING id, user_id`,
-        ),
-  );
+              RETURNING id, user_id`;
+    if (first.length === 0) return rowsOf<{ id: string; user_id: string }>(db, statement);
+    return (await runBatch(db, [...first, raw(statement)])).at(-1) as { id: string; user_id: string }[];
+  });
   return inserted.length > 0;
 }
 

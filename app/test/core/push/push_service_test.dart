@@ -156,6 +156,24 @@ void main() {
       expect(registered.single, containsPair('platform', 'ios')); // the fake's platform; the real one says 'web'
     });
 
+    testWidgets('a notice about the role (it opens the profile page) re-reads the account; other inbox pushes do not', (tester) async {
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])});
+      await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      final before = api.calls('GET', '/me').length;
+      PushMessage inbox(String route) => PushMessage(data: {'v': '1', 'type': 'inbox', 'route': route}, title: 'UniCou', body: 'x');
+      push.foreground.add(inbox('/notifications'));
+      await tester.pumpAndSettle();
+      expect(api.calls('GET', '/me').length, before);
+      push.foreground.add(inbox('/me/profile'));
+      await tester.pumpAndSettle();
+      expect(api.calls('GET', '/me').length, before + 1);
+      // A tap in a browser carries the route alone.
+      push.opened.add(const PushMessage(data: {'route': '/me/profile'}));
+      await tester.pumpAndSettle();
+      expect(api.calls('GET', '/me').length, before + 2);
+    });
+
     testWidgets('notifications refused at the prompt: nothing is registered', (tester) async {
       final push = FakePushMessaging()..permitted = false;
       final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])});

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 
 import '../../core/auth/auth_state.dart';
+import '../../core/auth/session.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/date_text.dart';
 import '../../core/routing/routes.dart';
@@ -112,6 +113,8 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     // cache rolls it back and relights the dot if the request fails.
     if (item.isUnread) unawaited(_cacheNotifier.markRead(item));
     if (route == null) return;
+    // A notice about the account's role (it opens the profile page): the role may have changed since sign-in.
+    if (route == Routes.profileSection) unawaited(ref.read(sessionProvider).refreshMe());
     // A page of the shell itself is switched to; anything else opens above this list.
     if (route == Routes.study) {
       context.go(route);

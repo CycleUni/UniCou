@@ -16,7 +16,7 @@
  */
 import { and, desc, eq, exists, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { createDb, schools, teacherApplications, users, type Database, runBatch, writtenRows } from '../../db';
+import { createDb, schools, selfTeachers, teacherApplications, users, type Database, runBatch, writtenRows } from '../../db';
 import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { type Cursor, toPage } from '../../lib/cursor';
@@ -24,12 +24,13 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { writeTogether } from '../../lib/writeTogether';
+import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueueDeliveries } from '../notify/push';
 import { isUniqueViolation } from '../roster/members';
 import { isSchoolEmail, staffEmailApproves } from '../schools/staffRules';
 import { isAutoTeacherBlocked, setAutoTeacherBlocked } from './schoolIdentity';
+import { settleSelfTeacher } from './selfTeachers';
 import { uniauthEnabled } from './uniauth';
 import { findUserById, parseNotifyPrefs, type GlobalRole } from './users';
 
@@ -210,31 +211,48 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
     if (isUniqueViolation(e)) throw new AppError('users.errTeacherApplicationPending');
     throw e;
   }
+  const byStaffEmail =
+    confirmed && school !== undefined && staffEmailApproves(user.email, school) && !(await isAutoTeacherBlocked(env, userId));
   // TEACHER_REVIEW=0 (self-service): ticking "I am a teacher" is enough; no one reviews it.
   if (env.TEACHER_REVIEW === '0') {
-    await approveBySelf(env, id, userId, input.school_id, meta);
+    await approveBySelf(env, { appId: id, userId, schoolId: input.school_id, proven: byStaffEmail }, meta);
     return teacherApplicationState(env, userId, 'teacher');
   }
-  if (confirmed && school !== undefined && staffEmailApproves(user.email, school) && !(await isAutoTeacherBlocked(env, userId))) {
+  if (byStaffEmail && school !== undefined) {
     await approveByStaffEmail(env, id, userId, school.id, meta);
     return teacherApplicationState(env, userId, 'teacher');
   }
   return teacherApplicationState(env, userId, user.role);
 }
 
-/** Self-service teachers (TEACHER_REVIEW=0): the applicant's own claim approves it at once, closed_via self, audited. */
-async function approveBySelf(env: Env, appId: string, userId: string, schoolId: string | null, meta: RequestMeta): Promise<void> {
+/**
+ * Self-service teachers (TEACHER_REVIEW=0): the applicant's own claim approves it at once, closed_via self, audited. Unless their address
+ * already proves it (`proven`: the school's staff mail rule), they have to open a course to stay one (SDD §22.108).
+ */
+async function approveBySelf(
+  env: Env,
+  { appId, userId, schoolId, proven }: { appId: string; userId: string; schoolId: string | null; proven: boolean },
+  meta: RequestMeta,
+): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await writeTogether(db, [
+  const promote = db
+    .update(users)
+    .set({ role: 'teacher', updatedAt: t })
+    .where(and(eq(users.id, userId), eq(users.role, 'student'), isNull(users.deletedAt)))
+    .returning({ id: users.id });
+  await writeCounted(db, promote, [
     db
       .update(teacherApplications)
       .set({ status: 'approved', closedVia: 'self', reviewedAt: t, updatedAt: t })
       .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending'))),
-    db
-      .update(users)
-      .set({ role: 'teacher', updatedAt: t })
-      .where(and(eq(users.id, userId), eq(users.role, 'student'), isNull(users.deletedAt))),
+    // A row left from an earlier time starts over.
+    proven
+      ? settleSelfTeacher(db, userId)
+      : db
+          .insert(selfTeachers)
+          .select(sql`SELECT ${userId}, ${t}::bigint, NULL::bigint WHERE ${firstApplied}`)
+          .onConflictDoUpdate({ target: selfTeachers.userId, set: { since: t, notifiedAt: null } }),
     auditInsert(db, {
       actorId: userId,
       action: 'teacher.self_service',
@@ -255,6 +273,7 @@ async function approveByStaffEmail(env: Env, appId: string, userId: string, scho
       .update(teacherApplications)
       .set({ status: 'approved', closedVia: 'admin', autoRule: 'staff_email', reviewedAt: t, updatedAt: t })
       .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending'))),
+    settleSelfTeacher(db, userId),
     db
       .update(users)
       .set({ role: 'teacher', updatedAt: t })
@@ -460,6 +479,8 @@ export async function approveTeacherApplication(
       .update(users)
       .set({ role: 'teacher', updatedAt: t })
       .where(and(eq(users.id, row.user_id), eq(users.role, 'student'), isNull(users.deletedAt), wonApproval())),
+    // Also when they had made themselves a teacher before: from here on the reviewer vouches for them (SDD §22.108).
+    db.delete(selfTeachers).where(and(eq(selfTeachers.userId, row.user_id), wonApproval())),
   ]);
   if (writtenRows(res) === 0) throw new AppError('admin.errApplicationClosed');
   // Audited only once the decision is ours (a lost race leaves no row claiming it).

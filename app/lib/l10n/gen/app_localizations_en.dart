@@ -7708,7 +7708,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherApplyTitle => 'Become a teacher';
 
   @override
-  String get teacherApplyHint => 'Selecting this enables teacher access for your account, allowing you to create and manage courses';
+  String get teacherApplyHint => 'Teacher access lets you create and manage courses';
 
   @override
   String get teacherApplySchool => 'School';
@@ -7765,14 +7765,86 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeTitle => 'Welcome to UniCou';
 
   @override
-  String get welcomeBody =>
-      'Will you teach courses on UniCou? Ticking this makes your account a teacher account right away. You can also skip this and switch later under Account › Profile.';
+  String get welcomeBody => 'Check-in, questions and coursework for your classes, in one place.';
 
   @override
   String get welcomeIAmTeacher => 'I\'m a teacher';
 
   @override
   String get welcomeContinue => 'Get started';
+
+  @override
+  String get welcomeNext => 'Next';
+
+  @override
+  String welcomeProgress(int step, int total) {
+    return 'Step $step of $total';
+  }
+
+  @override
+  String get welcomeCheckInTitle => 'Check-in';
+
+  @override
+  String get welcomeCheckInBody => 'Scan a QR code or enter a check-in code';
+
+  @override
+  String get welcomeLiveTitle => 'Live questions';
+
+  @override
+  String get welcomeLiveBody => 'Answer in class as the teacher asks';
+
+  @override
+  String get welcomeWorkTitle => 'Assignments and exams';
+
+  @override
+  String get welcomeWorkBody => 'Submit work and take exams online';
+
+  @override
+  String get welcomeStudyTitle => 'Timetable and review';
+
+  @override
+  String get welcomeStudyBody => 'See your classes and go over questions you missed';
+
+  @override
+  String get welcomeNotifyTitle => 'Course notifications';
+
+  @override
+  String get welcomeNotifyBody => 'Get told about announcements, questions opening, assignments due soon and published grades.';
+
+  @override
+  String get welcomeNotifyEnable => 'Turn on notifications';
+
+  @override
+  String get welcomeNotifyLater => 'Not now';
+
+  @override
+  String get welcomeNotifyLaterWeb => 'You can turn them on later under Account › Notifications.';
+
+  @override
+  String get welcomeNotifyLaterSystem => 'You can turn them on later in the system settings.';
+
+  @override
+  String get welcomeNotifyBlocked => 'Notifications from UniCou are turned off. You can turn them on in the system settings.';
+
+  @override
+  String get welcomeRoleTitle => 'Are you a student or a teacher?';
+
+  @override
+  String get welcomeStudentTitle => 'I\'m a student';
+
+  @override
+  String get welcomeStudentBody => 'Join courses, check in, answer questions and submit work';
+
+  @override
+  String get welcomeTeacherBody => 'Create courses, take attendance, ask questions and grade';
+
+  @override
+  String teacherConsequences(int days, int notice) {
+    return 'You can create and manage courses, and others see you as a teacher. If you create no course within $days days, your account goes back to student. You are told $notice days before.';
+  }
+
+  @override
+  String get teacherConfirmTick => 'I really am a teacher';
 
   @override
   String get notifyTeacherApplication => 'Teacher application result';
@@ -11616,7 +11688,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get teacherApplyConfirmMessage =>
-      'Once enabled, your account will have teacher access and can create and manage courses. If review is required, your application will be submitted for review, and teacher access will be enabled after approval. Continue?';
+      'Become a teacher? If review is required, teacher access starts once your application is approved.';
 
   @override
   String get gradeNotReleased => 'The teacher has not released the course grade yet. It will appear here once released.';

@@ -68,6 +68,7 @@ import { courseNs, userCoursesNs } from '../courses/courses';
 import { bumpStatsRev } from '../roster/members';
 import { planSharedMerge, rekeyCourseRows, type SharedMerge } from './mergeShared';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
+import { mergeSelfTeachers } from './selfTeachers';
 import { findUserById } from './users';
 import { lockAccounts } from './lock';
 
@@ -239,6 +240,8 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
       ON CONFLICT (user_id) DO UPDATE SET
         auto_teacher_blocked_at = COALESCE(user_school_identities.auto_teacher_blocked_at, excluded.auto_teacher_blocked_at)`,
     sql`DELETE FROM user_school_identities WHERE user_id = ${other}`,
+    // Whether the person still has to prove that they teach (SDD §22.108), read from both roles as they were.
+    ...mergeSelfTeachers(me, other),
     ...(becomesTeacher
       ? [
           db

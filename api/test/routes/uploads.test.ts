@@ -148,6 +148,39 @@ describe('uploads', () => {
     expect(big.status).toBe(413);
   });
 
+  it('a refused upload says what still fits: the smaller of the own share and what is left in the course', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0] ?? lc.teacher;
+    const holds = (owner: { id: string }, size: number) => {
+      const id = crypto.randomUUID();
+      return d1
+        .prepare(
+          `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at)
+           VALUES (?, ?, ?, 'answer_image', ?, 'image/png', ?, 'committed', 1, 1)`,
+        )
+        .bind(id, owner.id, lc.cid, id, size)
+        .run();
+    };
+    const refused = async () => {
+      const res = await ticket(await bearer(student), {
+        purpose: 'answer_image',
+        course_id: lc.cid,
+        content_type: 'image/png',
+        size: 1000,
+      });
+      expect(res.status).toBe(413);
+      return (await res.json<{ error: { max_bytes: number } }>()).error.max_bytes;
+    };
+    await holds(lc.teacher, POLICY.UPLOAD_COURSE_QUOTA_BYTES - 300);
+    expect(await refused()).toBe(300);
+    await holds(lc.teacher, 500);
+    expect(await refused()).toBe(0);
+    // Room in the course, none of one's own.
+    await d1.prepare('DELETE FROM files WHERE course_id = ?').bind(lc.cid).run();
+    await holds(student, POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - 200);
+    expect(await refused()).toBe(200);
+  });
+
   it('enforces the token: wrong file, wrong type header, more bytes than ticketed, missing token', async () => {
     const lc = await liveCourse(1);
     const h = await bearer(lc.students[0] ?? lc.teacher);
