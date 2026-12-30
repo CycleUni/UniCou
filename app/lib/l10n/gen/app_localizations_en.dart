@@ -1068,7 +1068,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get courseMenuMoved =>
-      'The course menu has moved: Attendance is under In class; the roster and statistics are under Students & grades.';
+      'The course menu has moved: Attendance is under “In class”; the roster and statistics are under “Students & grades”.';
 
   @override
   String get hubActivityResults => 'Answer results';
@@ -2568,7 +2568,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwReleaseGradeHidden =>
-      'Students cannot see their course grade yet. To show it, open the course grade under Statistics and turn on “Visible to students”.';
+      'Students cannot see their course grade yet. To show it, open Course grade under Students & grades and turn on “Visible to students”.';
 
   @override
   String get hwReleased => 'Grades released';
@@ -9653,19 +9653,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStepRoster => 'Import your roster';
 
   @override
-  String get onboardingStepRosterHint => 'In the course\'s Roster, import a roster file or paste the list.';
+  String get onboardingStepRosterHint => 'In the course\'s Students & grades, open Student roster and import a file or paste the list.';
 
   @override
   String get onboardingStepClass => 'Run your first class';
 
   @override
-  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions & exams.';
+  String get onboardingStepClassHint =>
+      'Take attendance or ask a quick question in In class, or prepare questions first in Assignments & exams.';
 
   @override
   String get onboardingStepExport => 'Export grades';
 
   @override
-  String get onboardingStepExportHint => 'In Statistics, create an export and download CSV or Excel.';
+  String get onboardingStepExportHint => 'In Students & grades, open Exports and download CSV or Excel.';
 
   @override
   String get onboardingGo => 'Open';
@@ -9705,7 +9706,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqJoinA =>
-      'Select \"Invite students\" in the course and provide the join code, or import the roster under \"Roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.';
+      'Select \"Invite students\" in the course and provide the join code, or import the roster under \"Students & grades\", \"Student roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.';
 
   @override
   String get faqZuvioQ => 'Can I import my Zuvio data?';
@@ -9738,7 +9739,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqExportA =>
-      'Open exports from the course\'s Statistics: attendance, grade summary, answers and course grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
+      'Open Exports from the course\'s Students & grades: attendance, grade summary, answers and course grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
 
   @override
   String get faqDeleteQ => 'Is the data gone when I delete a course?';
@@ -10133,11 +10134,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteNext => 'Next';
 
   @override
-  String get remoteUpNext => 'Questions ready to open (select to display on the projector; answering does not open yet)';
+  String get remoteUpNext => 'Prepared questions (select to display on the projector; answering does not open yet)';
 
   @override
   String get remoteNothing =>
-      'No questions are available to open. Add questions in the question bank or create a quick question from the console.';
+      'No prepared questions yet. Add one in Assignments & exams, under Questions & exams, or ask a quick question from the Live class page.';
 
   @override
   String get remoteConsoleOnly => 'Manage exams and peer review from the console.';
@@ -11838,7 +11839,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyGoRoster => 'Go to roster';
 
   @override
-  String get emptyRosterHint => 'Go to Roster to import a roster or add students.';
+  String get emptyRosterHint => 'Go to Students & grades, then Student roster, to import a roster or add students.';
 
   @override
   String get emptyEndedHint => 'This session has ended. Results can be viewed in the course once they are released.';

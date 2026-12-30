@@ -2393,7 +2393,7 @@ app/
 /courses                                   課程列表（S-CRS-02）
 /courses/join                              輸入加課碼（S-CRS-01）
 /courses/:cid                              課程首頁（依課程角色切換 staff / student 殼）
-  ├─ /live                                 學生即時作答頁（S-LIVE-*）／教師即時控制台（T-LIVE-*）
+  ├─ /live                                 學生即時作答頁（S-LIVE-*）／教師課堂互動（T-LIVE-*）
   ├─ /live/projector                       投影模式（T-LIVE-09，全螢幕）
   ├─ /activities  /activities/new  /activities/:aid  /activities/:aid/edit  /activities/:aid/review
   ├─ /attendance  /attendance/:atid  /attendance/:atid/projector
@@ -2406,6 +2406,7 @@ app/
 ```
 
 - `redirect` 守衛：系統交來的完整網址先去掉主機名稱，再套用以下規則（§22.98）；未登入 → `/login?from=`；課程角色不符 → `/courses`；全域 `ta` 帳號進學生頁 → 導回（C-AUTH-03）。
+- 教師與助教的課程導覽是五組，學生維持原本的分頁；分支與網址兩者相同（22.112）。
 - 課程角色由 `courseRoleProvider(cid)`（`GET /courses/{cid}` 回傳的 `my_role`）提供；後端仍會檢查，前端守衛只為體驗。
 - 使用 `StatefulShellRoute` 讓課程內分頁保留各自的捲動與狀態。
 - Web 使用 path URL strategy（`usePathUrlStrategy()`），路由相對於 `<base href>`（route 模式下 `/app/courses/x` 對應 go_router 的 `/courses/x`）；Static Assets 的 SPA fallback 處理深層連結（16.1）。
@@ -2416,7 +2417,7 @@ app/
 
 | 類別 | 寬度 | 典型裝置 | 導覽 | 版面 |
 |---|---|---|---|---|
-| compact | < 600 dp | 手機 | 底部導覽列（浮在頁面上的膠囊，離左右邊 16 dp，iOS 上往下沉進底部安全區、避開橫條；內容從它後面捲過，捲到底時最後一項停在它上方；Android 的系統導覽列透明，按鈕深淺跟著 App 的主題；課程內分頁為標題下的分頁列，高 48 dp，選中分頁自動捲入畫面） | 單欄；清單 → 推入詳情頁 |
+| compact | < 600 dp | 手機 | 底部導覽列（浮在頁面上的膠囊，離左右邊 16 dp，iOS 上往下沉進底部安全區、避開橫條；內容從它後面捲過，捲到底時最後一項停在它上方；Android 的系統導覽列透明，按鈕深淺跟著 App 的主題；課程內分頁為標題下的分頁列，高 48 dp，選中分頁自動捲入畫面；教師的分頁列是五組，組內頁面在其下一列，22.112） | 單欄；清單 → 推入詳情頁 |
 | medium | 600～839 dp | 直向平板、小視窗 | NavigationRail | 單欄加寬；表單兩欄；680 dp 起 list-detail 雙欄（清單佔 40%，至少 280 dp、至多一半） |
 | expanded | 840～1199 dp | 橫向平板、展開的摺疊機、筆電 | NavigationRail（960 dp 起展開標籤；網頁版 840 dp 起） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
 | large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」；頁面用滿導覽右邊的全部寬度（22.110） |
@@ -2474,7 +2475,7 @@ dio
 - zod issue message 也是 i18n key，`fields` 內的值同樣映射到表單欄位錯誤。
 - **用詞**（一個概念一個詞，中英文都一樣）：
   - 「測驗」是課程裡的區塊（分頁、清單、作答頁標題、統計）；「考卷」是老師出的一份、學生開啟與交出的那一份（題數、配分、成績來源）；「考試」只指應考這件事本身（考試時段、考試防護與 SEB／Take a Test 的提示），以及學習計畫裡學生自己記的考試日期。英文一律 exam。
-  - 同一個目的地同一個名稱：課程的「題目」（手機「管理」頁也叫題目，不叫題庫）、「名單」（不叫成員）、「帳號」（右上角頭像與頁面標題一致）。
+  - 同一個目的地同一個名稱：課程的「題目」（教師為「題目與考卷」，不叫題庫）、「學生名單」（不叫成員）、「帳號」（右上角頭像與頁面標題一致）。
   - 「發布」是讓作業、公告出現（英文 publish／post）；「公布」是讓正解、結果、成績給學生看（英文 reveal／release）。
   - passkey 一律「通行密鑰」（與管理後台一致）。
   - 電子郵件地址目前仍寫「Email」，與「學校信箱」並存；統一為「信箱」待既有測試更新後再改。
@@ -2998,7 +2999,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **合併**：課程完全沒有資料的項目（尚無點名單、考卷、作業、互評或有正解的作答）標為 `available: false`，不列入，其餘權重等比放大；有資料而學生沒有值時以 0 計。例外：沒有可計分的點名單的學生（請假設為不列入（`leave_credit: null`）而紀錄全部是請假，或在最後一次點名後才加入），出席對該生不列入，其餘權重等比放大（決定，2026-12-27）；`GET /me/grade` 對該生回 `available: false`，教師總表的項目仍是整門課的，該格為 null。平時成績 = Σ 權重 × 得分率 ／ Σ 可用權重 × 100，取兩位小數。
 - **回應**：`GET /grades` 回 `{scheme, components: [{key, weight, available}], assignments: [{id, title, due_at, max_score, scores_released}], results: [{user_id, display_name, student_no, seat_no, scores, homework: {<hid>: {submitted, score}}, total}], next_cursor}`，依座號分頁；`GET /me/grade` 回 `{components, scores, attendance, total}`。兩者都 `private, no-store`、不走 Edge 快取：考卷批改、作業與互評不遞增 `stats_rev`。
 - **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績，之後每份作業一欄（22.26）。
-- **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
+- **App**：教師在「學生與成績」的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
 
 
 ### 22.20 校務系統串接：學校帳號登入與選課同步（C-AUTH-07）
@@ -3085,7 +3086,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `POST /courses/{cid}/alerts/{aid}/care`：`{message}`（1～200 字），每一輪預警限一則（409 `alerts.errCareAlreadySent`）；學生已退選或沒有可推播的裝置 → 409 `alerts.errNoDevice`；推播未設定 → 503 `common.errUnavailable`。先以 `care_sent_at IS NULL` 條件更新佔位再送出，送出失敗時還原。`open` 的預警自動改為 `cared`。訊息只推播、不存 D1；audit `alert.care` 只記長度。
   - `GET /admin/stats/alerts?days=&school_id=`（A、SA；`days` 1～400，預設 180）：期間內觸發的預警依課程與系所彙總：修課人數、預警學生數、預警次數、各規則次數、已關懷、已處理、處理率（(已關懷＋已處理) ÷ 預警次數）。SA 只看得到授課教師屬於自己學校的課程（同 `statsScope`）。
   - `GET /admin/stats/alerts/export?format=csv|xlsx`：同上，每門課一列（學校、系所、課程、學期、授課教師、修課人數、預警學生數、預警次數、各規則、已關懷、已處理、處理率%），同步回傳檔案（CSV 含 BOM；文字格防公式注入）。
-- **App**：「管理」頁（手機）與「統計」分頁（寬螢幕）進入「學習預警」（`/courses/{cid}/stats/alerts`）：依狀態篩選（含各狀態數量）、可顯示已改善的列；點一筆可改狀態、寫備註、傳關懷訊息（預設一段問候，可改寫）；「預警設定」對話框調整各規則、門檻與系所，超出範圍時不能儲存。
+- **App**：「學生與成績」的清單與「作答統計」頁進入「學習預警」（`/courses/{cid}/stats/alerts`）：依狀態篩選（含各狀態數量）、可顯示已改善的列；點一筆可改狀態、寫備註、傳關懷訊息（預設一段問候，可改寫）；「預警設定」對話框調整各規則、門檻與系所，超出範圍時不能儲存。
 - **管理後台**：`/admin/alerts/`「學習預警」頁：總計卡片、依系所表、依課程表，匯出 CSV／Excel；平台管理員可選學校。
 
 ### 22.24 課程討論區與私訊老師（T-FBK-04、S-FBK-03、T-FBK-02 一對一回覆）
@@ -6408,7 +6409,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 - **即時控制台作答中不顯示正解**：老師的電腦畫面可能直接鏡射給全班。題目開放作答時，正解標記、答對人數與每位學生的對錯預設都不顯示；「顯示正解」只影響自己的畫面，新一輪開始時恢復隱藏。結束作答或公布正確答案後自動顯示。考卷原本的規則不變。同一個開關也管同儕討論面板的正解標記與對錯人數（兩輪之間仍在作答）；沒有正解的題目不顯示這個開關。投影頁與手機遙控本來就不顯示。
 - **簽到頁的大倒數先數到準時截止**，寫「準時簽到剩餘時間」；過了才換成點名結束的倒數，寫「遲到簽到剩餘時間」。進度條在準時與遲到的分界有刻度，兩端標「遲到」「準時」。不記遲到的點名單（`record_late=0`）只有一個到結束的倒數：伺服器把 `on_time_until` 回成 `closes_at`（快照、`attendance.opened` 與 `GET /attendance/{atid}` 一致）。
-- **手機上從「管理」或「紀錄」進去的頁面**（題目與考卷、名單、統計、設定）標題是該頁名稱，返回鍵與系統返回都回到「管理」或「紀錄」，不離開課程。學習預警改成蓋在「管理」上面的一頁。平板與電腦的分頁全部看得到，返回仍是課程列表。
+- （教師部分由 22.112 取代）**手機上從「管理」或「紀錄」進去的頁面**（題目與考卷、名單、統計、設定）標題是該頁名稱，返回鍵與系統返回都回到「管理」或「紀錄」，不離開課程。學習預警改成蓋在「管理」上面的一頁。平板與電腦的分頁全部看得到，返回仍是課程列表。
 - **送出按鈕**（即時作答、交卷、互評、簽到）：正在送時寫「送出中…」；真的沒送到、留在待送出時才寫「立即重送」（`OutboxEntry.onItsWay`）。
 
 ### 22.108 自行啟用的教師身分：30 天沒有開課就改回學生（2026-12-29；migration 0037）
@@ -6517,3 +6518,24 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **名稱**：「可開放作答的題目」改為「已備好的題目」，「即時控制台」按鈕改為「作答畫面」。
 
 **測試**：`app/test/features/live/class_page_test.dart`、`class_page_layout_test.dart`、`app/test/features/attendance/console_test.dart`。
+
+### 22.112 教師的課程導覽：五組（2026-12-30；不需 migration）
+
+設計見 `docs/superpowers/specs/2026-12-30-teacher-course-navigation-design.md`（第二步）。教師與助教的九個分頁改為五組，手機、平板與電腦相同；功能、分支、網址、API 與學生畫面都不變。實作：`app/lib/features/courses/course_groups.dart`（分組）、`course_shell.dart`（繪製）、`app/lib/core/layout/section_strip.dart`（組內頁面列）、`course_hub_page.dart`（清單）。
+
+| 組 | 組內頁面 | 按下時開啟 |
+|---|---|---|
+| 上課 | 課堂互動 `live`、點名 `attendance` | 課堂互動 |
+| 作業與考試 | 作業 `assignments`、題目與考卷 `activities` | 作業 |
+| 公告與討論 | 公告 `announcements`、討論 `discussions` | 公告 |
+| 學生與成績 | 附說明的清單（教師的 `hub`） | 清單 |
+| 設定 | 無 | 設定 `settings` |
+
+- **按下一組**一律開啟上表的頁面，不記住上次停在哪一頁。前三組的頁面列在導覽之下、頁面之上：圖示加名稱，選中者有淺色底，沒有底線也沒有外框，不會與頁面裡的分段按鈕混淆。
+- **學生與成績**依序為學生名單（`roster`）、分組（`roster/groups`）、出缺席統計（`stats/attendance`）、平時成績（`stats?view=grades`）、作答統計（`stats`）、學習預警（`stats/alerts`）、匯出（`stats/exports`），各有一行說明。從任何寬度進入後，標題是該頁名稱，返回鍵與系統返回都回到清單。
+- **平時成績的網址**：在統計頁切到或離開「平時成績」時網址跟著改，重新整理後留在同一個檢視。其他檢視共用 `stats`。
+- **數字與圓點**：組的數字是組內頁面的合計，頁面列各自顯示；開啟「公告與討論」不會把討論標為已讀，開啟「討論」才會。「學生與成績」顯示即將到期的邀請數，清單的「學生名單」也有（封存的課程沒有）。點名或題目進行中而教師在其他組時，「上課」有圓點；考試不算。
+- **選單更動的提示**：用過舊選單的教師在「上課」看到一行可關閉的說明，關閉後記在帳號（`PATCH /me` 的 `dismiss_hint: course_menu_groups`）。帳號沒有建立日期可用，因此以「已關閉新手引導，或有兩門以上自己的課程」判斷。
+- **名稱**：教師的「即時」改為「課堂互動」（學生仍為「即時」），「名單」改為「學生名單」，課程的「統計」改為「作答統計」。提到位置的說明文字（新手引導、常見問題、遙控、作業成績提示）一併更新。
+
+**測試**：`app/test/features/courses/course_groups_test.dart`、`course_hub_test.dart`、`course_badges_test.dart`、`invite_reminder_test.dart`、`course_menu_notice_test.dart`、`app/test/features/stats/stats_test.dart`。

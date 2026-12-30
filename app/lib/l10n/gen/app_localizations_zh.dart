@@ -2511,7 +2511,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwUnreleaseConfirm => '取消公布後，學生將無法查看分數與評語，此作業也暫不計入平時成績。確定要取消公布嗎？';
 
   @override
-  String get hwReleaseGradeHidden => '學生目前無法查看平時成績總分。如需開放，請至「統計」的平時成績，開啟「學生可查看」。';
+  String get hwReleaseGradeHidden => '學生目前無法查看平時成績總分。如需開放，請至「學生與成績」的「平時成績」，開啟「學生可查看」。';
 
   @override
   String get hwReleased => '成績已公布';
@@ -9348,19 +9348,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepRoster => '匯入名單';
 
   @override
-  String get onboardingStepRosterHint => '在課程的「名單」匯入檔案，或貼上名單。';
+  String get onboardingStepRosterHint => '在課程的「學生與成績」開啟「學生名單」，匯入檔案或貼上名單。';
 
   @override
   String get onboardingStepClass => '開第一堂課';
 
   @override
-  String get onboardingStepClassHint => '在「點名」開始快速點名，或在「題目與考卷」新增題目並開放作答。';
+  String get onboardingStepClassHint => '在「上課」開始點名或快問快答，也可以先在「作業與考試」備好題目。';
 
   @override
   String get onboardingStepExport => '匯出成績';
 
   @override
-  String get onboardingStepExportHint => '在「統計」建立匯出，下載 CSV 或 Excel。';
+  String get onboardingStepExportHint => '在「學生與成績」開啟「匯出」，下載 CSV 或 Excel。';
 
   @override
   String get onboardingGo => '前往';
@@ -9399,14 +9399,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqJoinQ => '學生如何加入課程？';
 
   @override
-  String get faqJoinA => '在課程中點選「邀請學生」，將加課碼提供給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。';
+  String get faqJoinA => '在課程中點選「邀請學生」，將加課碼提供給學生；或在「學生與成績」的「學生名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。';
 
   @override
   String get faqZuvioQ => '可以匯入 Zuvio 的資料嗎？';
 
   @override
   String get faqZuvioA =>
-      '可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「題目與考卷」的匯入功能一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「作業與考試」的「題目與考卷」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生是否需要安裝 App？';
@@ -9430,7 +9430,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqExportQ => '如何匯出成績？';
 
   @override
-  String get faqExportA => '在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。';
+  String get faqExportA => '在課程的「學生與成績」開啟「匯出」，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。';
 
   @override
   String get faqDeleteQ => '刪除課程後，資料是否會保留？';
@@ -9815,10 +9815,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteNext => '下一題';
 
   @override
-  String get remoteUpNext => '可開放作答的題目（點選後投影至螢幕，不會開放作答）';
+  String get remoteUpNext => '已備好的題目（點選後投影至螢幕，不會開放作答）';
 
   @override
-  String get remoteNothing => '尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於控制台建立快速題。';
+  String get remoteNothing => '尚無已備好的題目。請先於「作業與考試」的「題目與考卷」新增題目，或於「課堂互動」使用快問快答。';
 
   @override
   String get remoteConsoleOnly => '考試與互評請於控制台操作。';
@@ -11448,7 +11448,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyGoRoster => '前往名單';
 
   @override
-  String get emptyRosterHint => '請至「名單」匯入名單或加入學生。';
+  String get emptyRosterHint => '請至「學生與成績」的「學生名單」匯入名單或加入學生。';
 
   @override
   String get emptyEndedHint => '本次作答已結束。結果公布後，可於課程中查看。';
