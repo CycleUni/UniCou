@@ -4751,14 +4751,33 @@
   "welcomeContinue": "開始使用",
   "welcomeNext": "下一步",
   "welcomeProgress": "第 {step} 步，共 {total} 步",
-  "welcomeCheckInTitle": "點名簽到",
-  "welcomeCheckInBody": "掃描 QR 或輸入簽到碼完成簽到",
-  "welcomeLiveTitle": "即時作答",
-  "welcomeLiveBody": "老師在課堂上出題，當場作答",
-  "welcomeWorkTitle": "作業與考試",
-  "welcomeWorkBody": "線上繳交作業、作答考卷",
-  "welcomeStudyTitle": "課表與複習",
-  "welcomeStudyBody": "查看課表，複習答錯的題目",
+  "welcomeDemoCheckedIn": "簽到成功",
+  "welcomeDemoCourseA": "統計學",
+  "welcomeDemoCourseB": "英文寫作",
+  "welcomeDemoCourseC": "普通物理",
+  "welcomeDemoWork": "習題 3-2",
+  "welcomeDemoDue": "明天 23:59 截止",
+  "welcomeDemoNext": "下一節：{course}",
+  "welcomeDemoRoom": "理學院 201",
+  "welcomeDemoAnswered": "{count} 人已作答",
+  "welcomeDemoNow": "現在",
+  "welcomeDemoHourAgo": "1 小時前",
+  "welcomeDemoAnnouncement": "新公告：下週改到線上上課",
+  "welcomeDemoGrades": "期中考成績已公布",
+  "@welcomeDemoNext": {
+    "placeholders": {
+      "course": {
+        "type": "String"
+      }
+    }
+  },
+  "@welcomeDemoAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "welcomeNotifyTitle": "課程通知",
   "welcomeNotifyBody": "公告、題目開放作答、作業快到期和成績公布時通知你。",
   "welcomeNotifyEnable": "開啟通知",

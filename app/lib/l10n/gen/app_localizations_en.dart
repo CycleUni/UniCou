@@ -7787,28 +7787,47 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get welcomeCheckInTitle => 'Check-in';
+  String get welcomeDemoCheckedIn => 'Checked in';
 
   @override
-  String get welcomeCheckInBody => 'Scan a QR code or enter a check-in code';
+  String get welcomeDemoCourseA => 'Statistics';
 
   @override
-  String get welcomeLiveTitle => 'Live questions';
+  String get welcomeDemoCourseB => 'Academic Writing';
 
   @override
-  String get welcomeLiveBody => 'Answer in class as the teacher asks';
+  String get welcomeDemoCourseC => 'General Physics';
 
   @override
-  String get welcomeWorkTitle => 'Assignments and exams';
+  String get welcomeDemoWork => 'Problem set 3-2';
 
   @override
-  String get welcomeWorkBody => 'Submit work and take exams online';
+  String get welcomeDemoDue => 'Due tomorrow 23:59';
 
   @override
-  String get welcomeStudyTitle => 'Timetable and review';
+  String welcomeDemoNext(String course) {
+    return 'Next: $course';
+  }
 
   @override
-  String get welcomeStudyBody => 'See your classes and go over questions you missed';
+  String get welcomeDemoRoom => 'Science Hall 201';
+
+  @override
+  String welcomeDemoAnswered(int count) {
+    return '$count answered';
+  }
+
+  @override
+  String get welcomeDemoNow => 'now';
+
+  @override
+  String get welcomeDemoHourAgo => '1 h ago';
+
+  @override
+  String get welcomeDemoAnnouncement => 'New: next week\'s class is online';
+
+  @override
+  String get welcomeDemoGrades => 'Midterm grades are out';
 
   @override
   String get welcomeNotifyTitle => 'Course notifications';

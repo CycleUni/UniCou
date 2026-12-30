@@ -7,6 +7,7 @@ import 'package:unicou_app/demo/demo_exams.dart';
 import 'package:unicou_app/demo/demo_welcome.dart';
 import 'package:unicou_app/features/auth/teacher_application.dart';
 import 'package:unicou_app/features/onboarding/welcome_page.dart';
+import 'package:unicou_app/features/onboarding/welcome_scene.dart';
 
 import '../layout/layout_matrix.dart' show loadLayoutFonts;
 
@@ -97,7 +98,7 @@ void main() {
   testWidgets('two pages: what UniCou is, then the role, which starts that side', (tester) async {
     final opened = await boot(tester, '');
     expect(find.byType(UniCouApp), findsNothing);
-    expect(find.text('點名簽到'), findsOneWidget);
+    expect(find.byType(WelcomeScene), findsOneWidget);
     await tap(tester, 'welcome-next');
 
     // No notifications step between the two, and nothing to start before a role is chosen.

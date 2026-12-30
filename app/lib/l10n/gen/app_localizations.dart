@@ -13919,53 +13919,83 @@ abstract class AppLocalizations {
   /// **'第 {step} 步，共 {total} 步'**
   String welcomeProgress(int step, int total);
 
-  /// No description provided for @welcomeCheckInTitle.
+  /// No description provided for @welcomeDemoCheckedIn.
   ///
   /// In zh, this message translates to:
-  /// **'點名簽到'**
-  String get welcomeCheckInTitle;
+  /// **'簽到成功'**
+  String get welcomeDemoCheckedIn;
 
-  /// No description provided for @welcomeCheckInBody.
+  /// No description provided for @welcomeDemoCourseA.
   ///
   /// In zh, this message translates to:
-  /// **'掃描 QR 或輸入簽到碼完成簽到'**
-  String get welcomeCheckInBody;
+  /// **'統計學'**
+  String get welcomeDemoCourseA;
 
-  /// No description provided for @welcomeLiveTitle.
+  /// No description provided for @welcomeDemoCourseB.
   ///
   /// In zh, this message translates to:
-  /// **'即時作答'**
-  String get welcomeLiveTitle;
+  /// **'英文寫作'**
+  String get welcomeDemoCourseB;
 
-  /// No description provided for @welcomeLiveBody.
+  /// No description provided for @welcomeDemoCourseC.
   ///
   /// In zh, this message translates to:
-  /// **'老師在課堂上出題，當場作答'**
-  String get welcomeLiveBody;
+  /// **'普通物理'**
+  String get welcomeDemoCourseC;
 
-  /// No description provided for @welcomeWorkTitle.
+  /// No description provided for @welcomeDemoWork.
   ///
   /// In zh, this message translates to:
-  /// **'作業與考試'**
-  String get welcomeWorkTitle;
+  /// **'習題 3-2'**
+  String get welcomeDemoWork;
 
-  /// No description provided for @welcomeWorkBody.
+  /// No description provided for @welcomeDemoDue.
   ///
   /// In zh, this message translates to:
-  /// **'線上繳交作業、作答考卷'**
-  String get welcomeWorkBody;
+  /// **'明天 23:59 截止'**
+  String get welcomeDemoDue;
 
-  /// No description provided for @welcomeStudyTitle.
+  /// No description provided for @welcomeDemoNext.
   ///
   /// In zh, this message translates to:
-  /// **'課表與複習'**
-  String get welcomeStudyTitle;
+  /// **'下一節：{course}'**
+  String welcomeDemoNext(String course);
 
-  /// No description provided for @welcomeStudyBody.
+  /// No description provided for @welcomeDemoRoom.
   ///
   /// In zh, this message translates to:
-  /// **'查看課表，複習答錯的題目'**
-  String get welcomeStudyBody;
+  /// **'理學院 201'**
+  String get welcomeDemoRoom;
+
+  /// No description provided for @welcomeDemoAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 人已作答'**
+  String welcomeDemoAnswered(int count);
+
+  /// No description provided for @welcomeDemoNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在'**
+  String get welcomeDemoNow;
+
+  /// No description provided for @welcomeDemoHourAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'1 小時前'**
+  String get welcomeDemoHourAgo;
+
+  /// No description provided for @welcomeDemoAnnouncement.
+  ///
+  /// In zh, this message translates to:
+  /// **'新公告：下週改到線上上課'**
+  String get welcomeDemoAnnouncement;
+
+  /// No description provided for @welcomeDemoGrades.
+  ///
+  /// In zh, this message translates to:
+  /// **'期中考成績已公布'**
+  String get welcomeDemoGrades;
 
   /// No description provided for @welcomeNotifyTitle.
   ///

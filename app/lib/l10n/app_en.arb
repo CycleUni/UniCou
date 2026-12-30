@@ -2476,14 +2476,33 @@
   "welcomeContinue": "Get started",
   "welcomeNext": "Next",
   "welcomeProgress": "Step {step} of {total}",
-  "welcomeCheckInTitle": "Check-in",
-  "welcomeCheckInBody": "Scan a QR code or enter a check-in code",
-  "welcomeLiveTitle": "Live questions",
-  "welcomeLiveBody": "Answer in class as the teacher asks",
-  "welcomeWorkTitle": "Assignments and exams",
-  "welcomeWorkBody": "Submit work and take exams online",
-  "welcomeStudyTitle": "Timetable and review",
-  "welcomeStudyBody": "See your classes and go over questions you missed",
+  "welcomeDemoCheckedIn": "Checked in",
+  "welcomeDemoCourseA": "Statistics",
+  "welcomeDemoCourseB": "Academic Writing",
+  "welcomeDemoCourseC": "General Physics",
+  "welcomeDemoWork": "Problem set 3-2",
+  "welcomeDemoDue": "Due tomorrow 23:59",
+  "welcomeDemoNext": "Next: {course}",
+  "welcomeDemoRoom": "Science Hall 201",
+  "welcomeDemoAnswered": "{count} answered",
+  "welcomeDemoNow": "now",
+  "welcomeDemoHourAgo": "1 h ago",
+  "welcomeDemoAnnouncement": "New: next week's class is online",
+  "welcomeDemoGrades": "Midterm grades are out",
+  "@welcomeDemoNext": {
+    "placeholders": {
+      "course": {
+        "type": "String"
+      }
+    }
+  },
+  "@welcomeDemoAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "welcomeNotifyTitle": "Course notifications",
   "welcomeNotifyBody": "Get told about announcements, questions opening, assignments due soon and published grades.",
   "welcomeNotifyEnable": "Turn on notifications",

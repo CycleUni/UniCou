@@ -10,7 +10,10 @@ import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/push/push_messaging.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/features/onboarding/welcome_page.dart';
+import 'package:unicou_app/features/onboarding/welcome_scene.dart';
+import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -366,6 +369,60 @@ void main() {
     await _tap(tester, 'welcome-role-student');
     await _tap(tester, 'welcome-finish');
     expect(currentPath(c), '/courses/join');
+  });
+
+  WelcomeSceneKind? scene(WidgetTester tester) => tester.widgetList<WelcomeScene>(find.byType(WelcomeScene)).firstOrNull?.kind;
+
+  testWidgets('a phone: a scene above the first two steps, not read out; the roles have their own pictures', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _signIn(tester, _Backend(), push: _newPhone());
+    expect(scene(tester), WelcomeSceneKind.about);
+    expect(find.text('簽到成功'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('簽到成功')), findsNothing);
+    expect(tester.getBottomLeft(find.byType(WelcomeScene)).dy, lessThan(tester.getTopLeft(_key('welcome-title')).dy));
+    await _tap(tester, 'welcome-next');
+    expect(scene(tester), WelcomeSceneKind.notifications);
+    await _tap(tester, 'welcome-notify-later');
+    expect(scene(tester), isNull);
+    expect(find.byType(WelcomeRolePicture), findsNWidgets(2));
+    expect(tester.getBottomLeft(_key('welcome-finish')).dy, 844 - 24, reason: 'in reach of a thumb');
+    handle.dispose();
+  });
+
+  testWidgets('a wide window: the scene is beside the step and follows the chosen role', (tester) async {
+    await _signIn(tester, _Backend(), size: const Size(1440, 900));
+    expect(tester.getTopRight(find.byType(WelcomeScene)).dx, lessThan(tester.getTopLeft(_key('welcome-title')).dx));
+    await _tap(tester, 'welcome-next');
+    await _tap(tester, 'welcome-role-student');
+    expect(scene(tester), WelcomeSceneKind.student);
+    await _tap(tester, 'welcome-role-teacher');
+    expect(scene(tester), WelcomeSceneKind.teacher);
+    final card = tester.getSize(_key('welcome-role-teacher')).width;
+    expect(tester.getSize(find.byType(WelcomeRolePicture).last).width, card - 4, reason: 'all of the card inside its frame');
+  });
+
+  testWidgets('the cards come in one after another, and are simply there with reduced motion', (tester) async {
+    Future<double> firstFrame({required bool reduced}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          locale: const Locale('zh'),
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: const WelcomeScene(WelcomeSceneKind.about),
+          ),
+        ),
+      );
+      final last = find.descendant(of: find.byType(WelcomeScene), matching: find.byType(FadeTransition)).last;
+      return tester.widget<FadeTransition>(last).opacity.value;
+    }
+
+    expect(await firstFrame(reduced: false), 0);
+    await tester.pumpAndSettle();
+    expect(await firstFrame(reduced: true), 1);
   });
 
   for (final brightness in Brightness.values) {

@@ -15,6 +15,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../auth/teacher_application.dart';
+import 'welcome_scene.dart';
 
 /// First sign-in of a new student account (SDD §22.33): a full-screen page over Home, shown once. It is opened from
 /// Home, so a link followed at first sign-in opens as it always does, and one that arrives later opens above it.
@@ -51,6 +52,16 @@ class WelcomePage extends ConsumerStatefulWidget {
 
   /// The column's width on wide windows.
   static const maxWidth = 480.0;
+
+  /// From this width a window wider than it is high has the scene beside the text; others have it above.
+  static const twoColumns = 700.0;
+
+  /// Above this text size, or below this height, the scene over the text gives its place to the text.
+  static const sceneMaxTextScale = 1.4;
+  static const sceneMinHeight = 540.0;
+
+  /// Below this width the last step has its button at the bottom, in reach of a thumb.
+  static const wideButton = 600.0;
 
   /// How long the first step waits for push to start before it goes on without the notification step.
   static const pushTimeout = Duration(seconds: 3);
@@ -166,9 +177,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final steps = _steps;
-    final number = steps.indexOf(_step) + 1;
-    final gutter = MediaQuery.sizeOf(context).width < 360 ? 16.0 : 24.0;
     return PopScope(
       // System back: one step back, and nothing on the first.
       canPop: false,
@@ -185,53 +193,171 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             showTitle: false,
             largeTitle: false,
             automaticallyImplyLeading: false,
-            body: SafeArea(
-              child: Column(
-                children: [
-                  _column(
-                    SizedBox(
-                      height: 56,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 4),
-                          SizedBox(
-                            width: 48,
-                            child: number > 1 ? UBackButton(key: const ValueKey('welcome-back'), onPressed: _busy ? null : _back) : null,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: UProgressBar(value: number / steps.length, semanticLabel: l10n.welcomeProgress(number, steps.length)),
-                          ),
-                          const SizedBox(width: 60),
-                        ],
+            body: LayoutBuilder(
+              builder: (context, box) {
+                final size = box.biggest;
+                final large = MediaQuery.textScalerOf(context).scale(14) / 14 > WelcomePage.sceneMaxTextScale;
+                if (size.width >= WelcomePage.twoColumns && size.width > size.height) return _beside(l10n);
+                final scene = _step != _Step.role && !large && size.height >= WelcomePage.sceneMinHeight;
+                return scene ? _above(l10n) : _plain(l10n);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The scene on the left, the step on the right.
+  Widget _beside(AppLocalizations l10n) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: ColoredBox(
+          color: welcomeStageColor(context),
+          child: SafeArea(right: false, child: _scene()),
+        ),
+      ),
+      Expanded(
+        child: SafeArea(
+          left: false,
+          child: FillScrollable(
+            key: ValueKey(_step),
+            child: _column(Column(mainAxisSize: MainAxisSize.min, children: [_bar(l10n), _content(_stepContent(l10n), top: 16)])),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  /// The scene over the step. The scene takes what the text leaves; when that is too little, the page scrolls.
+  Widget _above(AppLocalizations l10n) => CustomScrollView(
+    // A new step starts at its top.
+    key: ValueKey(_step),
+    slivers: [
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: ColoredBox(
+                color: welcomeStageColor(context),
+                child: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      _column(_bar(l10n)),
+                      // Only positioned: it asks for no height of its own.
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 160),
+                          child: Stack(children: [Positioned.fill(child: _scene())]),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  Expanded(
-                    child: FillScrollable(
-                      // A new step starts at its top.
-                      key: ValueKey(_step),
-                      child: _column(
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: switch (_step) {
-                              _Step.about => _about(l10n),
-                              _Step.notifications => _notifications(l10n),
-                              _Step.role => _roles(l10n),
-                            },
-                          ),
+                ),
+              ),
+            ),
+            SafeArea(top: false, child: _column(_content(_stepContent(l10n), top: 24))),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  /// Without a scene above: the roles, which have their own pictures, and any step on a small screen or with large text.
+  Widget _plain(AppLocalizations l10n) => SafeArea(
+    child: Column(
+      children: [
+        _column(_bar(l10n)),
+        Expanded(
+          child: _step == _Step.role && MediaQuery.sizeOf(context).width < WelcomePage.wideButton
+              ? _buttonAtBottom(_stepContent(l10n))
+              : FillScrollable(key: ValueKey(_step), child: _column(_content(_stepContent(l10n)))),
+        ),
+      ],
+    ),
+  );
+
+  /// The last of [children] at the bottom of the screen, or under the others when they fill it.
+  Widget _buttonAtBottom(List<Widget> children) => LayoutBuilder(
+    builder: (context, box) => SingleChildScrollView(
+      key: ValueKey(_step),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: box.maxHeight),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _column(_content(children.sublist(0, children.length - 1), bottom: 0)),
+            _column(_content([children.last], top: 0)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  double get _gutter => MediaQuery.sizeOf(context).width < 360 ? 16 : 24;
+
+  Widget _content(List<Widget> children, {double top = 8, double bottom = 24}) => Padding(
+    padding: EdgeInsets.fromLTRB(_gutter, top, _gutter, bottom),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  );
+
+  List<Widget> _stepContent(AppLocalizations l10n) => switch (_step) {
+    _Step.about => _about(l10n),
+    _Step.notifications => _notifications(l10n),
+    _Step.role => _roles(l10n),
+  };
+
+  Widget _scene() {
+    final kind = switch ((_step, _role)) {
+      (_Step.about, _) || (_Step.role, null) => WelcomeSceneKind.about,
+      (_Step.notifications, _) => WelcomeSceneKind.notifications,
+      (_Step.role, WelcomeRole.student) => WelcomeSceneKind.student,
+      (_Step.role, WelcomeRole.teacher) => WelcomeSceneKind.teacher,
+    };
+    // Another scene comes in anew.
+    return Padding(
+      padding: EdgeInsets.fromLTRB(_gutter, 8, _gutter, 24),
+      child: WelcomeScene(kind, key: ValueKey(kind)),
+    );
+  }
+
+  /// Back, from the second step on, and how far along the page is.
+  Widget _bar(AppLocalizations l10n) {
+    final c = context.appColors;
+    final steps = _steps;
+    final at = steps.indexOf(_step);
+    return Container(
+      height: 56,
+      // The arrow lines up with the text, not the button around it.
+      padding: EdgeInsets.only(left: at > 0 ? _gutter - 12 : _gutter, right: _gutter),
+      child: Row(
+        children: [
+          if (at > 0) ...[UBackButton(key: const ValueKey('welcome-back'), onPressed: _busy ? null : _back), const SizedBox(width: 8)],
+          Expanded(
+            child: Semantics(
+              label: l10n.welcomeProgress(at + 1, steps.length),
+              container: true,
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (var i = 0; i < steps.length; i++)
+                    Expanded(
+                      child: Container(
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: i <= at ? c.accent : c.accent.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(AppRadius.tag),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -257,14 +383,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     const SizedBox(height: 8),
     Text(l10n.welcomeBody, style: Theme.of(context).textTheme.bodyLarge),
     const SizedBox(height: 24),
-    for (final (icon, title, body) in [
-      (AppIcons.userCheck, l10n.welcomeCheckInTitle, l10n.welcomeCheckInBody),
-      (AppIcons.messageCircleQuestion, l10n.welcomeLiveTitle, l10n.welcomeLiveBody),
-      (AppIcons.clipboardList, l10n.welcomeWorkTitle, l10n.welcomeWorkBody),
-      (AppIcons.calendarDays, l10n.welcomeStudyTitle, l10n.welcomeStudyBody),
-    ])
-      _Point(icon: icon, title: title, body: body),
-    const SizedBox(height: 8),
     _primary(key: 'welcome-next', label: l10n.welcomeNext, onPressed: _pushKnown ? _next : null),
   ];
 
@@ -273,8 +391,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     final web = ref.read(pushServiceProvider).webPushAvailable;
     final blocked = _permission == PushPermission.denied;
     return [
-      Icon(AppIcons.bell, size: 48, color: context.appColors.accent),
-      const SizedBox(height: 16),
       _title(l10n.welcomeNotifyTitle),
       const SizedBox(height: 8),
       Text(l10n.welcomeNotifyBody, style: theme.textTheme.bodyLarge),
@@ -314,23 +430,26 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     return [
       _title(l10n.welcomeRoleTitle),
       const SizedBox(height: 16),
-      _RoleCard(
-        key: const ValueKey('welcome-role-student'),
-        icon: AppIcons.user,
-        title: l10n.welcomeStudentTitle,
-        body: l10n.welcomeStudentBody,
-        selected: _role == WelcomeRole.student,
-        onTap: _busy ? null : () => select(WelcomeRole.student),
-      ),
-      const SizedBox(height: 12),
-      _RoleCard(
-        key: const ValueKey('welcome-role-teacher'),
-        icon: AppIcons.graduationCap,
-        title: l10n.welcomeIAmTeacher,
-        body: l10n.welcomeTeacherBody,
-        selected: _role == WelcomeRole.teacher,
-        onTap: _busy ? null : () => select(WelcomeRole.teacher),
-      ),
+      _RoleCards([
+        _RoleCard(
+          key: const ValueKey('welcome-role-student'),
+          teacher: false,
+          title: l10n.welcomeStudentTitle,
+          body: l10n.welcomeStudentBody,
+          selected: _role == WelcomeRole.student,
+          dimmed: _role == WelcomeRole.teacher,
+          onTap: _busy ? null : () => select(WelcomeRole.student),
+        ),
+        _RoleCard(
+          key: const ValueKey('welcome-role-teacher'),
+          teacher: true,
+          title: l10n.welcomeIAmTeacher,
+          body: l10n.welcomeTeacherBody,
+          selected: _role == WelcomeRole.teacher,
+          dimmed: _role == WelcomeRole.student,
+          onTap: _busy ? null : () => select(WelcomeRole.teacher),
+        ),
+      ]),
       if (teacher) ...[
         const SizedBox(height: 16),
         TeacherConsent(ticked: _ticked, onChanged: _busy ? null : (v) => setState(() => _ticked = v)),
@@ -357,48 +476,50 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   }
 }
 
-/// One thing UniCou does, on the first step.
-class _Point extends StatelessWidget {
-  const _Point({required this.icon, required this.title, required this.body});
-  final IconData icon;
-  final String title;
-  final String body;
+/// The two roles side by side; under each other where a card would be too narrow for its text.
+class _RoleCards extends StatelessWidget {
+  const _RoleCards(this.cards);
+  final List<_RoleCard> cards;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: MergeSemantics(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      if (box.maxWidth / scale < 280) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: cards);
+      }
+      return IntrinsicHeight(
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: context.appColors.accent),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: theme.textTheme.titleSmall),
-                  Text(body, style: theme.textTheme.bodyMedium),
-                ],
-              ),
-            ),
-          ],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [for (final card in cards) Expanded(child: card)],
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
-/// Student or teacher. Selecting only selects; the mark at the end says which without relying on colour.
+/// Student or teacher. Selecting only selects; the mark in the corner says which without relying on colour.
 class _RoleCard extends StatelessWidget {
-  const _RoleCard({super.key, required this.icon, required this.title, required this.body, required this.selected, required this.onTap});
-  final IconData icon;
+  const _RoleCard({
+    super.key,
+    required this.teacher,
+    required this.title,
+    required this.body,
+    required this.selected,
+    required this.dimmed,
+    required this.onTap,
+  });
+  final bool teacher;
   final String title;
   final String body;
   final bool selected;
+
+  /// The other one is selected.
+  final bool dimmed;
   final VoidCallback? onTap;
+
+  static const _frame = 2.0;
 
   @override
   Widget build(BuildContext context) {
@@ -409,26 +530,48 @@ class _RoleCard extends StatelessWidget {
         inMutuallyExclusiveGroup: true,
         checked: selected,
         child: UObjectCard(
-          selected: selected,
           frame: selected ? c.accent : null,
+          frameWidth: _frame,
           onTap: onTap,
           enabled: onTap != null,
-          padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(icon, color: c.accent),
-              const SizedBox(width: 16),
-              Expanded(
+              Stack(
+                children: [
+                  AnimatedOpacity(
+                    opacity: dimmed ? 0.45 : 1,
+                    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : AppMotion.base,
+                    // Inside the frame, which is drawn behind it.
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(_frame, _frame, _frame, 0),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.object - _frame)),
+                        child: WelcomeRolePicture(teacher: teacher),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: c.raised, shape: BoxShape.circle),
+                      child: Icon(selected ? AppIcons.circleCheck : AppIcons.circle, color: selected ? c.accent : c.muted),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title, style: theme.textTheme.titleMedium),
-                    Text(body, style: theme.textTheme.bodyMedium),
+                    const SizedBox(height: 4),
+                    Text(body, style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Icon(selected ? AppIcons.circleCheck : AppIcons.circle, color: selected ? c.accent : c.muted),
             ],
           ),
         ),

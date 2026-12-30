@@ -7575,28 +7575,47 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get welcomeCheckInTitle => '點名簽到';
+  String get welcomeDemoCheckedIn => '簽到成功';
 
   @override
-  String get welcomeCheckInBody => '掃描 QR 或輸入簽到碼完成簽到';
+  String get welcomeDemoCourseA => '統計學';
 
   @override
-  String get welcomeLiveTitle => '即時作答';
+  String get welcomeDemoCourseB => '英文寫作';
 
   @override
-  String get welcomeLiveBody => '老師在課堂上出題，當場作答';
+  String get welcomeDemoCourseC => '普通物理';
 
   @override
-  String get welcomeWorkTitle => '作業與考試';
+  String get welcomeDemoWork => '習題 3-2';
 
   @override
-  String get welcomeWorkBody => '線上繳交作業、作答考卷';
+  String get welcomeDemoDue => '明天 23:59 截止';
 
   @override
-  String get welcomeStudyTitle => '課表與複習';
+  String welcomeDemoNext(String course) {
+    return '下一節：$course';
+  }
 
   @override
-  String get welcomeStudyBody => '查看課表，複習答錯的題目';
+  String get welcomeDemoRoom => '理學院 201';
+
+  @override
+  String welcomeDemoAnswered(int count) {
+    return '$count 人已作答';
+  }
+
+  @override
+  String get welcomeDemoNow => '現在';
+
+  @override
+  String get welcomeDemoHourAgo => '1 小時前';
+
+  @override
+  String get welcomeDemoAnnouncement => '新公告：下週改到線上上課';
+
+  @override
+  String get welcomeDemoGrades => '期中考成績已公布';
 
   @override
   String get welcomeNotifyTitle => '課程通知';
