@@ -5,6 +5,7 @@ import type { JobLock } from './durable-objects/JobLock';
 import type { CourseLive } from './durable-objects/live/CourseLive';
 import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
+import type { AdminAccess } from './middleware/adminAccess';
 import type { AuthContext } from './middleware/auth';
 import type { UniAuthRpc } from './lib/uniauth';
 import type { FirstRows } from './services/accounts/users';
@@ -151,6 +152,9 @@ export interface AppVariables {
   guest?: Guest;
   /** Epoch ms the request entered the Worker (middleware/observe.ts); the live DO's deadline checks start from it. */
   receivedAt?: number;
+  /** /admin: who this is as an administrator, and the school the route is about (middleware/adminAccess.ts). */
+  adminAccess?: AdminAccess;
+  adminSchool?: string | null;
   /** Set by requireCourseRole. */
   course?: CourseAccess;
   /** Read in the sign-in check's statement for the course the path names (middleware/firstRead.ts). */

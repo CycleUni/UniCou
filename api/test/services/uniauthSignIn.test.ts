@@ -468,7 +468,8 @@ describe('a school sign-in decides the school (SDD §22.42)', () => {
     const u = await createUser({ schoolId: picked });
     expect(await signIn(u, mine)).toMatchObject({ school: { id: mine }, school_managed: true });
     const admin = await createUser({ role: 'admin', adminScope: 'school', schoolId: picked });
-    expect(await signIn(admin, mine)).toMatchObject({ school: { id: picked }, school_managed: true });
+    // With UniAuth the column admin_scope says nothing about what somebody administers, so it keeps their school from nothing.
+    expect(await signIn(admin, mine)).toMatchObject({ school: { id: picked }, school_managed: false });
     const platform = await createUser({ role: 'admin', schoolId: picked });
     expect(await signIn(platform, mine)).toMatchObject({ school: { id: picked }, school_managed: false });
   });

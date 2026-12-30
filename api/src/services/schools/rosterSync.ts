@@ -85,7 +85,7 @@ type Vouches = (email: string) => boolean;
  * A platform admin may make anybody a teacher; a school (its admins, its API) only its own people. Without the shared registry there
  * are no domains to go by. One read per run.
  */
-async function vouchesFor(env: Env, schoolId: string, anyTeacher: boolean): Promise<Vouches> {
+export async function vouchesFor(env: Env, schoolId: string, anyTeacher: boolean): Promise<Vouches> {
   if (anyTeacher || !uniauthEnabled(env)) return () => true;
   const [school] = await createDb(env.UNICOU_DB).select().from(schools).where(eq(schools.id, schoolId)).limit(1);
   return (email) => school !== undefined && onSchoolDomain(email, school);
@@ -341,10 +341,12 @@ export async function syncRoster(
 ): Promise<SyncSummary> {
   const byCourse = groupChecked(input.rows);
   const vouches = await vouchesFor(env, input.schoolId, input.anyTeacher);
+  // Every row the run audits is the school's.
+  const inSchool = { ...meta, schoolId: input.schoolId };
   const results: CourseOutcome[] = [];
   for (const [code, rows] of byCourse) {
     try {
-      results.push(await syncCourse(env, input.actorId, input.schoolId, input.term, code, rows, meta, vouches));
+      results.push(await syncCourse(env, input.actorId, input.schoolId, input.term, code, rows, inSchool, vouches));
     } catch (e) {
       results.push({
         course_code: code,

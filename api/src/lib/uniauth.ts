@@ -174,6 +174,16 @@ export interface UniAuthRpc {
   }): Promise<UniAuthResult<{ id: string; name: string }>>;
   renamePasskey(input: { userId: string; id: string; name: string }): Promise<UniAuthResult<{ id: string; name: string }>>;
   deletePasskey(input: { userId: string; id: string }): Promise<UniAuthResult<{ status: 'deleted' }>>;
+  /** This product's staff roles and permission scopes of [userId], read live. */
+  getStaffScopes(input: { userId: string }): Promise<UniAuthResult<UniAuthStaffScopes>>;
+}
+
+/** What UniAuth answers about one person's staff roles in this product (its docs/02-rpc-api.md, getStaffScopes). */
+export interface UniAuthStaffScopes {
+  /** Roles held, but the account only signs in with a password: roles and permissions then come back empty. */
+  dormant: boolean;
+  roles: { role: string; scopeType: 'global' | 'region' | 'school'; scopeValue: string }[];
+  permissions: Record<string, { global: boolean; regions: string[]; schools: string[] } | undefined>;
 }
 
 /** One passkey as UniAuth lists it (oldest first). */

@@ -188,6 +188,10 @@ export const ERROR_CODES = {
   'admin.errForbiddenTarget': 403,
   /** Docs/04-admin.md §4.3: a school admin that is not assigned to a school has nothing to manage. */
   'admin.errNoSchool': 403,
+  /** An administrator of several schools asked for something of one school without saying which (`school_id`). */
+  'admin.errSchoolRequired': 400,
+  /** AUTH_BACKEND=uniauth: a school's administrators are granted in UniAuth, not with admin_scope here. */
+  'admin.errRolesInUniauth': 409,
   /** SDD §22.33: approving / rejecting a teacher application that is no longer pending (`status` says what it is). */
   'admin.errApplicationClosed': 409,
   /** A school that still has members cannot be deleted. */

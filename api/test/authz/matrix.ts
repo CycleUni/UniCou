@@ -932,6 +932,7 @@ export const ROUTES: Row[] = [
   // The reply is the course student's own: they and staff may remove it.
   { method: 'DELETE', path: '/api/v1/discussions/:did/replies/:replyId', expect: member },
   // admin
+  { method: 'GET', path: '/api/v1/admin/me', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/active-users', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/timeseries', expect: adminOnly },

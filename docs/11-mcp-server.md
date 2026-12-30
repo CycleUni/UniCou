@@ -39,7 +39,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
    勾了管理權限：再到 CycleUni 登入一次（`prompt=login`，需要時 `require=passkey`），必須是同一個帳號，才 `open()`。
 6. 之後每個 MCP 請求：驗 token → 同時送出 `check(ticket)` 與工具的讀取 `call(ticket, …)`。`check` 回來之前不回答任何內容、不送出任何寫入；它拒絕時丟掉讀到的內容，回 401（暫時無法使用是 503）。
 
-身分種類：`me` 是每個人自己的資料（課表、題庫、設定、好友），每一項各自獨立，沒有必要項；`teacher` 是教師帳號，或在任何一門課擔任主授／助教；`admin` 是管理員（校方管理員要有學校）；`student` 是以上皆非，或有修課。同意時才判斷，之後身分增加要重新連接。
+身分種類：`me` 是每個人自己的資料（課表、題庫、設定、好友），每一項各自獨立，沒有必要項；`teacher` 是教師帳號，或在任何一門課擔任主授／助教；`admin` 是平台管理員（經 UniAuth 授權的校方管理者沒有 admin 工具；docs/04-admin.md §2）；`student` 是以上皆非，或有修課。同意時才判斷，之後身分增加要重新連接。
 
 先登入再同意，和函式庫建議的順序相反，原因是要先知道是誰才能列出權限。安全性由「第一次登入回來只會到同意頁」保證：沒有人同意之前不會產生任何授權碼，惡意的 client 不能借用已登入的 CycleUni。`identity` 存在加密、單次使用、綁定瀏覽器的同意紀錄裡，不放進頁面。
 
@@ -345,7 +345,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `delete_announcement` | `teacher:messages` | `GET /announcements/{id}`、`DELETE /announcements/{id}`（附件無法復原，先預覽再確認） |
 | `restore_announcement` | `teacher:messages` | `GET /announcements/{id}/deleted`、`POST /announcements/{id}/restore`（刪除後 30 天內，只還原標題與內文，先確認，確認內容寫出標題） |
 
-### 4.4 管理員（校方管理員只看得到自己學校，沿用既有規則）
+### 4.4 管理員（只給平台管理員；經 UniAuth 授權的校方管理者沒有 admin 工具）
 
 | 工具 | scope | API |
 |---|---|---|

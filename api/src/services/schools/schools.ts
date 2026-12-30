@@ -18,7 +18,7 @@ import {
   writtenRows,
 } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersion, bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { BUILTIN_PERIODS } from '../../lib/policy';
@@ -28,6 +28,7 @@ import { firstApplied, writeCounted } from '../../lib/writeTogether';
 import { oneWrite, wrote } from '../courses/oneWrite';
 import { uniauthEnabled } from '../accounts/uniauth';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { SCHOOL_LINKS_NS } from '../admin/staff';
 import { canTellStaffByDomain, schoolDomains, staffAffiliations, type TeacherRules } from './staffRules';
 import { readSchoolTable, SCHOOL_PERIODS_NS } from '../periods/periods';
 // Walks `cause`: drizzle wraps single-query errors (DrizzleQueryError), so the D1 message may sit one level down.
@@ -122,7 +123,7 @@ export async function createSchool(env: Env, actorId: string, name: string, meta
         db.insert(schools).values({ id, name, createdAt: t, updatedAt: t, updatedBy: actorId }),
         auditInsert(db, { actorId, action: 'school.create', targetType: 'school', targetId: id, details: { name }, ...meta }),
       ],
-      { bump: [SCHOOL_PERIODS_NS] },
+      { bump: [SCHOOL_PERIODS_NS, SCHOOL_LINKS_NS] },
     );
   } catch (e) {
     if (isUniqueViolation(e)) throw new AppError('admin.errSchoolNameTaken');
@@ -206,7 +207,7 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
     ...meta,
   });
   // The default table now applies to nobody that had this school's, and no one else changes: re-key anyway (cheap, rare).
-  await bumpVersion(env, SCHOOL_PERIODS_NS);
+  await bumpVersions(env, [SCHOOL_PERIODS_NS, SCHOOL_LINKS_NS]);
 }
 
 /**
@@ -215,8 +216,8 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
  * `course_count`); the check is part of the UPDATE. Unknown school → 400 fields.school_id.
  * `touch`: bump updated_at (sign-in and self-service); the admin path leaves it to its own optimistic-locked UPDATE.
  *
- * `by` says who is choosing (SDD §22.42). `self`: not a school admin, whose school is what they administer, and someone bound
- * to a school takes only that one (409 users.errSchoolManaged). `school`: the school's own sign-in, never for an admin.
+ * `by` says who is choosing (SDD §22.42). `self`: with local accounts not a school admin, whose school is what they
+ * administer; someone bound to a school takes only that one (409 users.errSchoolManaged). `school`: the school's own sign-in, never for an admin.
  * `admin`: a platform admin; another school than the bound one ends the binding.
  */
 export async function setUserSchool(
@@ -239,9 +240,11 @@ export async function setUserSchool(
     .limit(1);
   if (!before) throw new AppError('common.errNotFound');
   if (before.school_id === schoolId) return;
+  // With local accounts a school admin's school is what they administer; with UniAuth their grants say that, not this column.
+  const local = !uniauthEnabled(env);
   const managed =
     opts.by === 'self' &&
-    ((before.role === 'admin' && before.admin_scope === 'school') || (before.bound !== null && before.bound !== schoolId));
+    ((local && before.role === 'admin' && before.admin_scope === 'school') || (before.bound !== null && before.bound !== schoolId));
   if (managed) throw new AppError('users.errSchoolManaged');
   const table = await readSchoolTable(env, schoolId);
   if (schoolId !== null && table.name === null)
@@ -256,7 +259,7 @@ export async function setUserSchool(
   // The same conditions again, so a binding or a role that arrived since the read wins.
   const allowed = {
     self: and(
-      sql`NOT (${users.role} = 'admin' AND ${users.adminScope} = 'school')`,
+      local ? sql`NOT (${users.role} = 'admin' AND ${users.adminScope} = 'school')` : undefined,
       sql`NOT EXISTS (SELECT 1 FROM user_school_identities i JOIN schools s ON s.uniauth_id = i.uniauth_school_id
         WHERE i.user_id = ${userId} AND s.id IS DISTINCT FROM ${schoolId}::text)`,
     ),

@@ -29,6 +29,8 @@
   "copied": "已複製",
   "err_admin_errForbiddenTarget": "校方帳號無法修改管理員帳號，亦無法授予管理員身分",
   "err_admin_errNoSchool": "你的帳號尚未指派學校，沒有可管理的內容",
+  "err_admin_errRolesInUniauth": "校方身分改在 CycleUni 後台指派",
+  "err_admin_errSchoolRequired": "請指定要操作的學校",
   "err_admin_errApplicationClosed": "這筆教師申請已處理或已撤回",
   "err_admin_errSchoolInUse": "此學校仍有成員，無法刪除",
   "err_admin_errSchoolNameTaken": "已有同名學校，請使用其他名稱",

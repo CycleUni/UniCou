@@ -126,6 +126,7 @@ const ownSchoolOnly = { same: 'allow', other: 404, none: 403 } as const;
 const ownSchoolId = { same: 'allow', other: 403, none: 403 } as const;
 const platformOnly = { same: 403, other: 403, none: 403 } as const;
 const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
+  'GET /api/v1/admin/me': filtered,
   'GET /api/v1/admin/overview': filtered,
   'GET /api/v1/admin/stats/active-users': filtered,
   'GET /api/v1/admin/stats/timeseries': filtered,
@@ -139,12 +140,13 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/courses': filtered,
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
-  'POST /api/v1/admin/courses/:cid/teacher': platformOnly,
+  // The course's teacher still has their account (409); test/routes/admin.uniauth.test.ts covers the assignment.
+  'POST /api/v1/admin/courses/:cid/teacher': { same: 409, other: 404, none: 403 },
   'GET /api/v1/admin/reports': platformOnly,
   'GET /api/v1/admin/reports/:rid': platformOnly,
   'POST /api/v1/admin/reports/:rid/resolve': platformOnly,
   'DELETE /api/v1/admin/reports/:rid/share': platformOnly,
-  'GET /api/v1/admin/audit': platformOnly,
+  'GET /api/v1/admin/audit': filtered,
   'GET /api/v1/admin/site-notice': platformOnly,
   'PUT /api/v1/admin/site-notice': platformOnly,
   'DELETE /api/v1/admin/site-notice': platformOnly,
@@ -158,7 +160,8 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'PATCH /api/v1/admin/schools/:schoolId': platformOnly,
   'POST /api/v1/admin/schools/registry-sync': platformOnly,
   'PUT /api/v1/admin/schools/:schoolId/uniauth': platformOnly,
-  'PUT /api/v1/admin/schools/:schoolId/teacher-rules': platformOnly,
+  // Teacher rules are the registry's: 404 with local accounts.
+  'PUT /api/v1/admin/schools/:schoolId/teacher-rules': { same: 404, other: 403, none: 403 },
   'DELETE /api/v1/admin/schools/:schoolId': platformOnly,
   'GET /api/v1/admin/schools/:schoolId/sso': { same: 404, other: 403, none: 403 },
   'PUT /api/v1/admin/schools/:schoolId/sso': platformOnly,

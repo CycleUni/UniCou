@@ -23,6 +23,8 @@
 
 ## 2. 權限矩陣
 
+下表的 school_admin 指 `AUTH_BACKEND=local` 的校方帳號（本機開發與測試）。`AUTH_BACKEND=uniauth` 的校方管理者與三種職務見下一小節「校方職務」。
+
 | 功能 | admin | school_admin | 說明 |
 |---|---|---|---|
 | 登入後台 | ✓ | ✓ | 其他角色一律 403，登入頁顯示「無後台權限」並登出 |
@@ -38,9 +40,31 @@
 | 學校節次表 | ✓（任一間學校） | ✓（僅自己的學校） | `/admin/schools/{id}/periods`；未綁學校的 school_admin 得 `admin.errNoSchool` |
 | 平台預設節次表 | ✓（僅超級管理員） | ✗ | `/admin/settings/periods`；學校沒設自己的表時沿用它 |
 | 指派使用者所屬學校 | ✓ | ✗ | 使用者也可自己在 App 選學校（`PATCH /me`）；已綁定學校帳號的人與 school_admin 不行（409 `users.errSchoolManaged`） |
-| 稽核查詢 | ✓ | ✗ | 含 IP／裝置等維運資訊，只給平台管理者 |
+| 稽核查詢 | ✓ | ✓（僅自己學校的紀錄，不含 IP／裝置） | `audit_events.school_id`（migration 0041） |
 
 **學校隔離**：school_admin 在每個 `/admin/*` 路由都只限自己的學校——讀取強制過濾、單一使用者／課程在存取與寫入前檢查所屬學校（他校＝404，寫入的 SQL 也再比對一次學校）、帶他校的 `school_id`／`schoolId` 得 403 `admin.errForbiddenTarget`。沒有綁學校的 school_admin 在所有 `/admin/*` 一律 403 `admin.errNoSchool`。人依 `users.school_id` 歸校；課程先看 `courses.school_id`（為該校匯入的），沒有才依開課教師的學校（規則只寫在 `services/admin/courseScope.ts`）。沒有學校的人不屬於任何 school_admin，其課程除非是為某校匯入的也一樣。
+
+### 校方職務（`AUTH_BACKEND=uniauth`）
+
+- 平台與超級管理員照舊看 `users.role`／`admin_scope`，不呼叫 UniAuth。
+- 校方管理者只來自 UniAuth 的授權：每個後台請求問一次 `getStaffScopes`，不快取；逾時或沒有回應 503 `common.errUnavailable`，授權休眠（沒有強驗證方式）403 `auth.errSecondFactorRequired`（`via: account_center`），沒有任何學校 403。`users.admin_scope='school'` 不再有任何效力。只考試的登入與 AI 工具永遠沒有校方管理權限。
+- UniAuth 的學校代碼經 `schools.uniauth_id` 對到本站學校（`lib/cache.ts`，名稱空間 `school-links`），本站沒有的學校忽略；全域或區域範圍的 `unicou.*` 授權在這裡沒有作用。
+- 針對哪一間學校：路徑的 `schoolId`，否則查詢參數 `school_id`（所有校方路由都接受，含寫入）。只管一間時可省略；管多間而省略 400 `admin.errSchoolRequired`；不是自己的學校 403 `admin.errForbiddenTarget`；路徑與查詢參數互相矛盾 400。平台管理員省略＝全部，`school_id` 只用來縮小列表。
+
+| 權限（`unicou.school.*`） | 學校擁有者 | 資訊人員 | 教務人員 | 路由（`/admin` 之後） |
+|---|---|---|---|---|
+| `view` | ✓ | ✓ | ✓ | GET `overview`、`stats/{active-users,timeseries,engagement,retention,alerts}`、`courses`、`courses/{cid}`、`schools`、`schools/{id}/periods`、`trust-pack` |
+| `sources` | ✓ | ✓ | | GET／PUT `schools/{id}/roster-source`、GET `schools/{id}/sso` |
+| `import` | ✓ | ✓ | ✓ | POST `schools/{id}/roster-sync`、GET `schools/{id}/roster-syncs`、POST `schools/{id}/roster-source/run` |
+| `teaching` | ✓ | | ✓ | GET `stats/alerts/export`、GET `users`、GET／PATCH `users/{uid}`、GET `teacher-applications`、GET `teacher-applications/{appId}`、POST `…/approve`、`…/reject`、PATCH `courses/{cid}`、POST `courses/{cid}/teacher`、PUT `schools/{id}/teacher-rules`、PUT／DELETE `schools/{id}/periods` |
+| `audit` | ✓ | ✓ | | GET `audit` |
+
+- 另有：GET `me`（任何管理者）。只限平台：`reports*`、`site-notice`、POST `schools`、`schools/registry-sync`、PUT `schools/{id}/uniauth`、PATCH／DELETE `schools/{id}`、PUT／DELETE `schools/{id}/sso`、POST `sso/discover`。只限超級管理員：`settings/periods`。
+- 沒有 `teaching` 的人看課程時不回教師信箱，也不能用信箱搜尋。
+- 校方指定無主課程的新教師：課程仍歸該校，新教師的信箱須屬於該校（與名單匯入同一個網域檢查，否則 400 `schools.validation.rosterStaffDomain`，不透露該信箱有沒有帳號）。
+- 校方管理者不能變更任何管理某校或平台的帳號（寫入前另問一次該帳號的授權）。管理某校的教師照常教學，也可以改自己的學校。
+- `uniauth` 下不能再授予 `admin_scope=school`（409 `admin.errRolesInUniauth`）；既有的可改回教師。
+- MCP／AI 工具：經 UniAuth 授權的校方管理者沒有 admin 工具。
 
 所有寫入需要「近期登入」（`requireRecentSignIn`；標記檢舉為已處理除外，它不改動內容或帳號；`POST /admin/sso/discover` 也除外，它只讀取、不儲存；`test/authz/adminRecentSignIn.test.ts` 逐一檢查 `/admin` 的寫入路由），超時後前端導向重新登入。
 
@@ -93,11 +117,11 @@
 ### 4.1 角色
 
 - `users.role` 維持四值；新增欄位 `users.admin_scope`（`super`｜`platform`｜`school`，預設 `platform`，migration 0001、0002 加 `super`），只在 `role='admin'` 時有意義。`super` 以上的層級不存在；`super`、`platform` 都看得到所有學校（程式碼用 `adminScope !== 'school'`）。
-- 只有 `super` 能授予、收回或修改 `platform`／`super` 管理員（`updateUser`：平台管理員要把某人升成 admin 時必須明確給 `admin_scope=school`，否則 403 `admin.errForbiddenTarget`）；`requireSuperAdmin()` 掛在 `/admin/settings/periods`。第一位超級管理員用 SQL 設定（runbook-launch §10）。
+- 只有 `super` 能授予、收回或修改 `platform`／`super` 管理員（`updateUser`：平台管理員要把某人升成 admin 時必須明確給 `admin_scope=school`，否則 403 `admin.errForbiddenTarget`）；`/admin/settings/periods` 宣告 `adminRoute('super')`。第一位超級管理員用 SQL 設定（runbook-launch §10）。
 - 為什麼不是新的 `role` 值：改 CHECK 要重建 `users` 表，`DROP TABLE users` 的隱含 DELETE 會觸發子表的 `ON DELETE CASCADE`，有資料遺失風險。欄位新增則零風險，既有 admin 自動是 platform。
 - `/me` 回傳新增 `admin_scope`；前端以 `role==='admin'` 且 `admin_scope` 決定導覽。
-- `/admin/*` 以 `requireGlobalRole('admin')` 把關（兩種 scope 都進得來）；僅平台層的路由（稽核）再掛 `requirePlatformAdmin()`。
-- school_admin 不可：修改任何 `admin` 帳號（含同為校方者）、授予 `admin` 角色、設定 `admin_scope`；違者 403 `admin.errForbiddenTarget`。也碰不到他校的資料（§2「學校隔離」）：`/admin/*` 掛 `requireAdminSchool()` 擋掉沒有學校的 school_admin，各路由以 `adminSchool(auth)` 取得限定的學校（平台管理員為 `null`＝全部）傳給服務層。授予校方身分＝platform admin 對一般帳號送 `{role:'admin', admin_scope:'school'}`。
+- `/admin/*` 的每條路由以 `adminRoute(權限 | 'platform' | 'super')` 宣告需要什麼（`middleware/adminAccess.ts`；`test/authz/adminRoutes.test.ts` 檢查沒有漏掉）；服務層只收到限定的學校 `schoolOf(c)`（平台管理員為 `null`＝全部）。
+- school_admin 不可：修改任何 `admin` 帳號（含同為校方者）、授予 `admin` 角色、設定 `admin_scope`；違者 403 `admin.errForbiddenTarget`。也碰不到他校的資料（§2「學校隔離」）；沒有學校的 school_admin 一律 403 `admin.errNoSchool`。授予校方身分（`local`）＝platform admin 對一般帳號送 `{role:'admin', admin_scope:'school'}`。
 
 ### 4.3 多校與節次表
 
@@ -132,7 +156,8 @@
 | GET | `/admin/reports/{rid}` | A | 單筆檢舉全文與檢舉人；寫稽核 `admin.report_view` |
 | POST | `/admin/reports/{rid}/resolve` | A | 標記為已處理（同一內容的一起） |
 | DELETE | `/admin/reports/{rid}/share` | A＋近期登入 | 關閉被檢舉題目集的分享連結；稽核 `admin.question_set_unshare` |
-| GET | `/admin/audit` | A | 既有，改為僅 admin |
+| GET | `/admin/me` | 任何管理者 | `{platform, super, schools:[{id,name,uniauth_id,permissions}]}`（平台管理員 `schools` 為空） |
+| GET | `/admin/audit?actor=&course=&school_id=` | A、SA（`audit`） | 校方只看自己學校的紀錄，不含 IP 與瀏覽器；平台看全部，可用 `school_id` 篩選 |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校）；PUT、DELETE＋近期登入 | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
@@ -199,6 +224,8 @@
 ## 6. 稽核
 
 封存／取消封存沿用 `course.archive`／`course.unarchive`（actor 為管理者，與擁有者操作同一個服務函式，行為一致）；既有 `admin.user_update`、`settings.periods` 不變；教師審核見 §4.5。`details` 不放 Email、密碼、權杖。
+
+管理者對某校、其課程與其人員的操作另記 `audit_events.school_id`（migration 0041；目標是學校的舊紀錄已回填），校方的稽核頁只讀這些。
 
 ## 7. 之後再做（不在第一版）
 

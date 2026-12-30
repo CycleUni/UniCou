@@ -190,6 +190,10 @@ describe('school admin isolation', () => {
     expect(await errCode(await call('GET', `/admin/stats/active-users?school_id=${w.b.school}`, { headers: w.a.h }))).toBe(
       'admin.errForbiddenTarget',
     );
-    for (const path of ['/admin/audit', '/admin/settings/periods']) expect((await call('GET', path, { headers: w.a.h })).status).toBe(403);
+    expect((await call('GET', '/admin/settings/periods', { headers: w.a.h })).status).toBe(403);
+    // Their school's log, without addresses; never another school's.
+    const log = await (await call('GET', '/admin/audit', { headers: w.a.h })).json<{ results: Record<string, unknown>[] }>();
+    for (const row of log.results) expect(row).not.toHaveProperty('ip');
+    expect(await errCode(await call('GET', `/admin/audit?school_id=${w.b.school}`, { headers: w.a.h }))).toBe('admin.errForbiddenTarget');
   });
 });

@@ -14,6 +14,10 @@
       "status": 403
     },
     {
+      "code": "admin.errRolesInUniauth",
+      "status": 409
+    },
+    {
       "code": "admin.errRosterInvalid",
       "status": 400
     },
@@ -28,6 +32,10 @@
     {
       "code": "admin.errSchoolNameTaken",
       "status": 409
+    },
+    {
+      "code": "admin.errSchoolRequired",
+      "status": 400
     },
     {
       "code": "admin.errSelfModify",

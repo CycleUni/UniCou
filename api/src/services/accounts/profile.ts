@@ -39,7 +39,8 @@ export interface ProfilePatch {
 }
 
 /** GET /me: the account, and the site notice for an App that starts with it. */
-export const mePageRead = (db: Database, userId: string) => readTogether({ me: meRead(db, userId), notice: noticeRead(db) });
+export const mePageRead = (db: Database, userId: string, shared: boolean) =>
+  readTogether({ me: meRead(db, userId, shared), notice: noticeRead(db) });
 
 /** [user]: the account as the sign-in check of this request read it. */
 export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch) {

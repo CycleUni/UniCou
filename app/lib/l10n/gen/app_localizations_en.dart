@@ -70,6 +70,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_admin_errNoSchool => 'Your account is not assigned to a school, so there is nothing to manage';
 
   @override
+  String get err_admin_errRolesInUniauth => 'School administrators are now assigned in the CycleUni console';
+
+  @override
+  String get err_admin_errSchoolRequired => 'Choose which school this is about';
+
+  @override
   String get err_admin_errApplicationClosed => 'This teacher request has already been decided or withdrawn';
 
   @override

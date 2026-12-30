@@ -1,6 +1,7 @@
 /**
  * Admin API two-step verification (SDD §22.16, §22.39). `secondFactorGate()` is the sign-in check, which also reads what
- * this one judges (one statement), and the check itself, to mount after requireGlobalRole('admin').
+ * this one judges (one statement), and the check itself, to mount after resolveAdminAccess. With AUTH_BACKEND=uniauth the
+ * sign-in's statement also reads the version of the school links, which the access check uses.
  * Whatever counts, counts for POLICY.SECOND_FACTOR_TTL per sign-in session.
  *
  * ADMIN_PASSKEY_REQUIRED=1, whoever owns the accounts: the session must have been signed in with a passkey, Google, Apple
@@ -18,11 +19,13 @@
 import type { MiddlewareHandler } from 'hono';
 import { read, readTogether } from '../db/read';
 import type { AppEnv } from '../env';
+import { versionsRead } from '../lib/cache';
 import { AppError } from '../lib/errors';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
 import { adminTwoStepRequired, passkeyCountRead, secondFactorRead } from '../services/accounts/passkeys';
 import { uniauthEnabled } from '../services/accounts/uniauth';
+import { SCHOOL_LINKS_NS } from '../services/admin/staff';
 import { signedInWith } from './auth';
 
 export function secondFactorGate(): { signedIn: MiddlewareHandler<AppEnv>; requireSecondFactor: MiddlewareHandler<AppEnv> } {
@@ -31,6 +34,7 @@ export function secondFactorGate(): { signedIn: MiddlewareHandler<AppEnv>; requi
     return readTogether({
       factor: shared && !adminTwoStepRequired(c.env) ? read([], () => null) : secondFactorRead(db, family, userId),
       passkeys: shared ? read([], () => 0) : passkeyCountRead(db, userId),
+      links: shared ? versionsRead(db, [SCHOOL_LINKS_NS]) : read([], () => undefined),
     });
   });
   const requireSecondFactor: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -45,5 +49,11 @@ export function secondFactorGate(): { signedIn: MiddlewareHandler<AppEnv>; requi
     if (required) throw new AppError('auth.errSecondFactorEnrolRequired');
     return next();
   };
-  return { signedIn: account.guard, requireSecondFactor };
+  // Made at once, so that the version it read is known to the cache.
+  const signedIn: MiddlewareHandler<AppEnv> = (c, next) =>
+    account.guard(c, async () => {
+      account.of(c);
+      await next();
+    });
+  return { signedIn, requireSecondFactor };
 }

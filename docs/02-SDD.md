@@ -938,7 +938,7 @@ erDiagram
 
 **course_copies**（migration 0001_init.sql，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每日清理刪除。沒有外鍵。
 
-**audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
+**audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`created_at`。`school_id NULL`（migration 0041：管理者對某校、其課程與人員的操作；校方稽核頁只看這些）。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`、`ix_audit_school (school_id, created_at DESC, id DESC)`（只收有 `school_id` 的列）。
 
 **queue_dedupe**：`key PK`、`created_at`；cron 清除超過 7 天的列。
 
@@ -1248,7 +1248,7 @@ erDiagram
 | GET | `/admin/reports/{rid}` | A（僅平台；寫稽核 `admin.report_view`） | R | — | 檢舉（22.63、22.82） |
 | POST | `/admin/reports/{rid}/resolve` | A（僅平台） | 30/min（與 `/admin/users` 共用） | 天然冪等 | 檢舉（22.63） |
 | DELETE | `/admin/reports/{rid}/share` | A（僅平台）＋近期登入 | 30/min（同上） | 天然冪等 | 關閉被檢舉題目集的分享（22.63、22.82） |
-| GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
+| GET | `/admin/audit?actor=&course=&school_id=&cursor=` | A、校方（`unicou.school.audit`，僅本校、不含 IP／裝置；docs/04-admin.md §2） | R | — | 技術需求 |
 | GET | `/admin/settings/periods` | A（超級管理員） | R | — | 學校預設節次表（22.10） |
 | PUT | `/admin/settings/periods` | A（超級管理員）＋近期登入（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
 | DELETE | `/admin/settings/periods` | A（超級管理員）＋近期登入（稽核 `settings.periods`） | 30/min | 天然冪等 | 回落內建節次表（22.10） |
@@ -4091,7 +4091,7 @@ App：
 - **按需同步**：姓名、頭像、Email、語言、使用者名稱在帳號中心改了之後，原本要等下次登入或 token 輪替（網頁最久 15 分鐘）才進來。App 開啟帳號頁時呼叫 `POST /me/sync`（每分鐘最多一次；API 端 10 次／分鐘），伺服器向 UniAuth 做一次 `checkSession`，用同一個鏡像函式寫回並回傳最新的 `GET /me`。UniAuth 逾時、不可達、鎖定或不認得該帳號時什麼都不改，仍回 200；`local` 模式直接回傳目前帳號。
 - **條款版本**：收到 `consent.changed`（document `cycleuni` 或 `unicou`）寫入 `uniauth_terms`；有效版本＝`TERMS_VERSION+<最後變更時間>`，所以先前的同意全部失效，使用者照既有流程（403 `auth.errTermsRequired` → `POST /me/terms`，UniCou 轉記到 UniAuth）重新同意。同一版本重送無作用。
 - **主授教師刪除 CycleUni 帳號**（`account.deleted`）：刪除不可逆，所以不看 `standing.version`，一律套用。其所有課程封存並記 `courses.owner_deleted_at`，教師資料照常匿名化；共同教師保留身分但不接手。封存課程唯讀、學生仍看得到成績。解除封存回 409 `courses.errOwnerDeleted`。`local` 模式的 `DELETE /me` 照舊要求先處理課程。
-- **指派新教師**：`POST /admin/courses/{cid}/teacher {email}`（平台管理員、近期登入、30/min）。對象須是啟用中的教師帳號且不是該課學生（助教、共同教師會升為主授）；課程仍有主授教師時 409 `courses.errOwnerActive`。回課程詳情（維持封存，由新教師決定何時解除）。`GET /admin/courses[/{cid}]` 的 `owner` 多 `deleted`。
+- **指派新教師**：`POST /admin/courses/{cid}/teacher {email}`（平台管理員，或有 `unicou.school.teaching` 的校方管理者——只限本校課程與本校網域的教師，見 docs/04-admin.md §2；近期登入、30/min）。對象須是啟用中的教師帳號且不是該課學生（助教、共同教師會升為主授）；課程仍有主授教師時 409 `courses.errOwnerActive`。回課程詳情（維持封存，由新教師決定何時解除）。`GET /admin/courses[/{cid}]` 的 `owner` 多 `deleted`。
 
 **測試**：`api/test/routes/uniauthCutover.test.ts`、`api/test/routes/ownerDeleted.test.ts`、`api/test/routes/uniauthAccount.test.ts`、授權矩陣。
 

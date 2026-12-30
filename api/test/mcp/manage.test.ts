@@ -36,6 +36,7 @@ async function via(
 
 const superAdmin = () => createUser({ role: 'admin', adminScope: 'super' });
 const platformAdmin = () => createUser({ role: 'admin', adminScope: 'platform' });
+/** Administers nothing through an AI tool: tools exist only with UniAuth, where admin_scope='school' is not read. */
 const schoolAdmin = async (schoolId: string) => createUser({ role: 'admin', adminScope: 'school', schoolId });
 
 const changes = async (u: TestUser) => {
@@ -70,15 +71,11 @@ async function application(userId: string, schoolId: string | null) {
 }
 
 describe('users', () => {
-  it('a school admin suspends an account of their school, and takes it back', async () => {
+  it('an admin suspends an account, and takes it back; a school’s administrator may not', async () => {
     const school = await createSchool();
-    const [admin, student, elsewhere] = await Promise.all([
-      schoolAdmin(school),
-      createUser({ schoolId: school }),
-      createUser({ schoolId: await createSchool() }),
-    ]);
-    expect((await via(admin, { method: 'GET', path: `/admin/users/${elsewhere.id}` })).status).toBe(404);
-    expect((await patchUser(admin, elsewhere.id, { is_banned: true })).status).toBe(404);
+    const [admin, former, student] = await Promise.all([platformAdmin(), schoolAdmin(school), createUser({ schoolId: school })]);
+    expect((await via(former, { method: 'GET', path: `/admin/users/${student.id}` })).status).not.toBe(200);
+    expect((await patchUser(former, student.id, { is_banned: true })).status).not.toBe(200);
     const read = await via(admin, { method: 'GET', path: `/admin/users/${student.id}` });
     expect(read.body).toMatchObject({ id: student.id, email: null });
 
@@ -134,12 +131,12 @@ describe('users', () => {
 
 describe('teacher applications', () => {
   it('are decided by the school they name, recorded, and cannot be taken back', async () => {
-    const [home, away] = await Promise.all([createSchool(), createSchool()]);
-    const [admin, stranger, applicant] = await Promise.all([schoolAdmin(home), schoolAdmin(away), createUser({ schoolId: home })]);
+    const home = await createSchool();
+    const [admin, stranger, applicant] = await Promise.all([platformAdmin(), schoolAdmin(home), createUser({ schoolId: home })]);
     const id = await application(applicant.id, home);
     const path = `/admin/teacher-applications/${id}`;
-    expect((await via(stranger, { method: 'GET', path })).status).toBe(404);
-    expect((await via(stranger, { method: 'POST', path: `${path}/approve` })).status).toBe(404);
+    expect((await via(stranger, { method: 'GET', path })).status).not.toBe(200);
+    expect((await via(stranger, { method: 'POST', path: `${path}/approve` })).status).not.toBe(200);
     expect((await via(admin, { method: 'POST', path: `${path}/approve` })).status).toBe(200);
     expect(await account(applicant.id)).toMatchObject({ role: 'teacher' });
     const [change] = await changes(admin);
@@ -152,11 +149,11 @@ describe('teacher applications', () => {
 describe('courses, schools, periods and the notice', () => {
   it('archiving is recorded without addresses and taken back', async () => {
     const school = await createSchool();
-    const [admin, teacher] = await Promise.all([schoolAdmin(school), createUser({ role: 'teacher', schoolId: school })]);
+    const [admin, teacher] = await Promise.all([platformAdmin(), createUser({ role: 'teacher', schoolId: school })]);
     const cid = await createCourse(teacher);
-    const stranger = await schoolAdmin(await createSchool());
+    const stranger = await schoolAdmin(school);
     const patch = { method: 'PATCH' as const, path: `/admin/courses/${cid}`, body: { archived: true } };
-    expect((await via(stranger, patch)).status).toBe(404);
+    expect((await via(stranger, patch)).status).not.toBe(200);
     expect((await via(admin, patch)).status).toBe(200);
     const [change] = await changes(admin);
     expect(change?.fields).toEqual([{ field: 'archived', before: false, after: true }]);
@@ -189,7 +186,7 @@ describe('courses, schools, periods and the notice', () => {
 
   it('a period table goes back to its own or to none', async () => {
     const school = await createSchool();
-    const admin = await schoolAdmin(school);
+    const admin = await platformAdmin();
     const path = `/admin/schools/${school}/periods`;
     const own = async () => (await via(admin, { method: 'GET', path })).body.own;
     const periods = [{ label: '1', start_time: '08:00', end_time: '09:00' }];
@@ -204,8 +201,8 @@ describe('courses, schools, periods and the notice', () => {
     const [removed] = await changes(admin);
     expect((await undo(admin, removed?.id)).status).toBe(204);
     expect(await own()).toBe(true);
-    const stranger = await schoolAdmin(await createSchool());
-    expect((await via(stranger, { method: 'PUT', path, body: { periods } })).status).toBe(403);
+    const stranger = await schoolAdmin(school);
+    expect((await via(stranger, { method: 'PUT', path, body: { periods } })).status).not.toBe(200);
   });
 
   it('a first site notice can be withdrawn from the log, a replaced one cannot', async () => {
@@ -233,8 +230,8 @@ it('its reads answer by rank: reports and the notice for the platform, the defau
   expect(await got('/admin/settings/periods')).toEqual([200, 403, 403]);
   expect(await got('/admin/reports')).toEqual([200, 200, 403]);
   expect(await got('/admin/site-notice')).toEqual([200, 200, 403]);
-  expect(await got('/admin/schools')).toEqual([200, 200, 200]);
-  expect(await got(`/admin/schools/${school}/periods`)).toEqual([200, 200, 200]);
+  expect((await got('/admin/schools')).map((s) => s === 200)).toEqual([true, true, false]);
+  expect((await got(`/admin/schools/${school}/periods`)).map((s) => s === 200)).toEqual([true, true, false]);
 });
 
 describe('what has no way back is recorded without one', () => {

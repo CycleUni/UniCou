@@ -225,11 +225,11 @@ describe('signing in', () => {
     expect(await kindsOf(await createUser())).toEqual(['me', 'student']);
     expect(await kindsOf(await createUser({ role: 'teacher' }))).toEqual(['me', 'teacher']);
     expect(await kindsOf(await createUser({ role: 'admin' }))).toEqual(['me', 'admin']);
-    // A school admin without a school administers nothing.
+    // admin_scope='school' administers nothing with UniAuth, with a school or without one.
     expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school' }))).toEqual(['me', 'student']);
     expect(await kindsOf(await createUser({ role: 'admin', adminScope: 'school', schoolId: await createSchool() }))).toEqual([
       'me',
-      'admin',
+      'student',
     ]);
 
     const c = await classroom();
@@ -715,11 +715,10 @@ describe('the role in each course', () => {
 });
 
 describe('administrators', () => {
-  it('every admin row answers for a platform admin; a school admin sees one school and no audit log', async () => {
-    const [own, foreign] = [await createSchool(), await createSchool()];
-    const teacherAt = (schoolId: string) => createUser({ role: 'teacher', schoolId });
-    const [mine, theirs] = [await teacherAt(own), await teacherAt(foreign)];
-    const [ownCourse, foreignCourse] = [await createCourse(mine), await createCourse(theirs)];
+  it('every admin row answers for a platform admin; a school’s administrator has none of them', async () => {
+    const own = await createSchool();
+    const mine = await createUser({ role: 'teacher', schoolId: own });
+    const ownCourse = await createCourse(mine);
     const platform = await createUser({ role: 'admin' });
     const school = await createUser({ role: 'admin', adminScope: 'school', schoolId: own });
     // The reads of admin:manage differ by rank and name other things than courses: manage.test.ts.
@@ -727,13 +726,8 @@ describe('administrators', () => {
     for (const [method, path] of scopes.flatMap((s) => mcpCallsOf(s)).filter(([m]) => m === 'GET')) {
       const p = path.replace('{id}', ownCourse);
       expect.soft([p, await status(platform, 'admin', { method, path: p })]).toEqual([p, 200]);
-      expect.soft([p, await status(school, 'admin', { method, path: p })]).toEqual([p, p === '/admin/audit' ? 403 : 200]);
+      expect.soft([p, await status(school, 'admin', { method, path: p })]).not.toEqual([p, 200]);
     }
-    expect(await status(school, 'admin', { path: `/admin/courses/${foreignCourse}` })).toBe(404);
-    const users = JSON.stringify(await via(school, 'admin', { path: '/admin/users' }));
-    expect(users).toContain(mine.id);
-    expect(users).not.toContain(theirs.id);
-    expect(await status(school, 'admin', { path: '/admin/stats/engagement', query: { school_id: foreign } })).toBe(403);
   });
 });
 

@@ -26,6 +26,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { firstApplied, writeCounted, writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { assertAdministersNothing } from '../admin/staff';
 import { enqueueDeliveries } from '../notify/push';
 import { isUniqueViolation } from '../roster/members';
 import { isSchoolEmail, staffEmailApproves } from '../schools/staffRules';
@@ -453,6 +454,8 @@ export async function approveTeacherApplication(
 ) {
   const db = createDb(env.UNICOU_DB);
   const row = await reviewable(db, appId, actor.schoolId);
+  // It changes the account: a school's administrator does not do that to another administrator (docs/04-admin.md §2).
+  if (actor.schoolId !== null && uniauthEnabled(env)) await assertAdministersNothing(env, row.user_id);
   const t = now();
   // Only when this request is the one that approved it (a lost race changes nothing on the account).
   const wonApproval = () =>
@@ -491,6 +494,7 @@ export async function approveTeacherApplication(
     targetId: appId,
     details: { user_id: row.user_id, school_id: row.school_id, promoted: writtenRows(promoted) > 0 },
     ...meta,
+    schoolId: row.school_id,
   });
   await notifyResult(env, appId, row.user_id, 'approved');
   const [after] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
@@ -518,6 +522,7 @@ export async function rejectTeacherApplication(
   await auditInsert(db, {
     actorId: actor.id,
     action: 'teacher_application.reject',
+    schoolId: row.school_id,
     targetType: 'teacher_application',
     targetId: appId,
     details: { user_id: row.user_id, school_id: row.school_id },

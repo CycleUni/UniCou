@@ -17,6 +17,7 @@ import { mePageRead, updateProfile } from '../services/accounts/profile';
 import { syncFromAccountCenter } from '../services/accounts/uniauth';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationRead, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
+import { uniauthEnabled } from '../services/accounts/uniauth';
 import { accountRead, readMe, userRead } from '../services/accounts/users';
 import { timetablePageRead } from '../services/friends/friends';
 import { homeRead, homeSummary } from '../services/home/home';
@@ -40,8 +41,8 @@ const withExam = <T extends object>(c: Context<AppEnv>, me: T) => {
 };
 
 // Reads that ride the sign-in check's statement (SDD §22.77).
-const signedInMe = signedInWith(mePageRead, { pendingTerms: true });
-const signedInAccount = signedInWith(accountRead, { pendingTerms: true });
+const signedInMe = signedInWith((db, userId, c) => mePageRead(db, userId, uniauthEnabled(c.env)), { pendingTerms: true });
+const signedInAccount = signedInWith((db, userId, c) => accountRead(db, userId, uniauthEnabled(c.env)), { pendingTerms: true });
 const signedInUser = signedInWith(userRead);
 const signedInApplication = signedInWith(teacherApplicationRead);
 const signedInHome = signedInWith(homeRead);

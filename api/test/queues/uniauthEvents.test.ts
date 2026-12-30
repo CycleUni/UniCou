@@ -309,6 +309,12 @@ describe('UniAuth events', () => {
     warn.mockRestore();
   });
 
+  it('a change of staff roles is acked: grants are asked for on each request, so nothing here is out of date', async () => {
+    const b = batch({ type: 'staff.changed', userId: crypto.randomUUID(), product: 'unicou', eventId: 'e', at: 1 } as never);
+    await handleUniAuthEvents(b.b, env);
+    expect([b.acked.length, b.retried.length]).toEqual([1, 0]);
+  });
+
   it('a body of a handled type that fails validation is logged and acked, not retried or applied', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const bad = { type: 'account.locked', eventId: crypto.randomUUID(), at: 1 } as unknown as UniAuthEventMessage;

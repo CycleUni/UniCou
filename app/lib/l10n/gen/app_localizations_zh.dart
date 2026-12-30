@@ -70,6 +70,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_admin_errNoSchool => '你的帳號尚未指派學校，沒有可管理的內容';
 
   @override
+  String get err_admin_errRolesInUniauth => '校方身分改在 CycleUni 後台指派';
+
+  @override
+  String get err_admin_errSchoolRequired => '請指定要操作的學校';
+
+  @override
   String get err_admin_errApplicationClosed => '這筆教師申請已處理或已撤回';
 
   @override

@@ -11,7 +11,7 @@ const obj = (v: unknown): Row => (typeof v === 'object' && v !== null ? (v as Ro
 const USER_FIELDS = ['expected_updated_at', 'is_banned', 'is_active', 'school_id'];
 const userBody = (body: Row): Row | null => (Object.keys(body).every((k) => USER_FIELDS.includes(k)) ? body : null);
 
-/** Only what was changed goes back: a school admin's request must not name a school at all. */
+/** Only what was changed goes back. */
 function userUndo({ ids, before, sent, answer }: Change) {
   if (before === null) return null;
   const body: Row = { expected_updated_at: answer.updated_at };

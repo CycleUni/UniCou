@@ -12,7 +12,7 @@ import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { createDb, platformSettings, schools, schoolSso, runBatch, type Database } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList } from '../../lib/sql';
@@ -21,6 +21,7 @@ import { now } from '../../lib/time';
 import { writeTogether } from '../../lib/writeTogether';
 import { oneWrite } from '../courses/oneWrite';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { SCHOOL_LINKS_NS } from '../admin/staff';
 import { unwrapAuth } from '../accounts/uniauth';
 import { SCHOOL_PERIODS_NS } from '../periods/periods';
 
@@ -139,7 +140,7 @@ async function applyRecords(env: Env, records: UniAuthSchool[]): Promise<Omit<Sy
     const [first, ...rest] = statements.slice(i, i + CHUNK);
     if (first !== undefined) await runBatch(db, [first, ...rest]);
   }
-  if (statements.length > 0) await bumpVersion(env, SCHOOL_PERIODS_NS);
+  if (statements.length > 0) await bumpVersions(env, [SCHOOL_PERIODS_NS, SCHOOL_LINKS_NS]);
   return report;
 }
 
@@ -260,7 +261,7 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
           .where(eq(schools.id, schoolId)),
         audit(),
       ],
-      { bump: [SCHOOL_PERIODS_NS] },
+      { bump: [SCHOOL_PERIODS_NS, SCHOOL_LINKS_NS] },
     );
     return;
   }
@@ -292,5 +293,5 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
   if (drop === null) await writeTogether(db, [update, audit()]);
   // In order: the row dropped holds the registry id the other one takes.
   else await runBatch(db, [db.delete(schools).where(eq(schools.id, drop.id)), update, audit()]);
-  await bumpVersion(env, SCHOOL_PERIODS_NS);
+  await bumpVersions(env, [SCHOOL_PERIODS_NS, SCHOOL_LINKS_NS]);
 }

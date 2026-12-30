@@ -302,7 +302,7 @@ async function rotate(
       db,
       readTogether({
         row: read([refreshRowStmt(db, claims.jti)], ([[r]]): RefreshRow | null => r ?? null),
-        account: accountRead(db, claims.sub),
+        account: accountRead(db, claims.sub, uniauthEnabled(env)),
         notice: noticeRead(db),
       }),
     ),

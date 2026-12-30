@@ -7,6 +7,8 @@ import { MAX_PAGE_BYTES, rosterSourceJob } from '../../src/services/schools/rost
 import { chunkByCourse, SYNC_MAX_COURSES, type SyncRow } from '../../src/services/schools/rosterSync';
 import { uuidv7 } from '../../src/lib/ids';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
+import { bumpVersion } from '../../src/lib/cache';
+import { SCHOOL_LINKS_NS, SCHOOL_PERMISSIONS } from '../../src/services/admin/staff';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
 import { mockOutbound } from '../helpers/outbound';
@@ -517,9 +519,17 @@ describe('roster sync', () => {
 
 describe('whom a roster may make a teacher (SDD §22.20)', () => {
   const invited = (email: string) => ({ userId: uuidv7(), created: true, activated: false, email });
+  /** UniAuth's grant for the school admin these tests sign in as: whoever it is administers the school their account is in. */
+  const getStaffScopes = async ({ userId }: { userId: string }) => {
+    const own = await d1.prepare('SELECT school_id FROM users WHERE id = ?').bind(userId).first<{ school_id: string }>();
+    const grant = { global: false, regions: [], schools: [`ua-${own?.school_id}`] };
+    const permissions = Object.fromEntries(SCHOOL_PERMISSIONS.map((p) => [p, grant]));
+    return { ok: true, data: { dormant: false, roles: [], permissions } };
+  };
   const uniauth = testEnv({
     AUTH_BACKEND: 'uniauth',
     UNICOU_AUTH: {
+      getStaffScopes,
       createInvite: (i: { email: string }) => Promise.resolve({ ok: true, data: invited(i.email) }),
       createInvites: (i: { invites: { email: string }[] }) => Promise.resolve({ ok: true, data: i.invites.map((x) => invited(x.email)) }),
     } as unknown as UniAuthRpc,
@@ -537,6 +547,7 @@ describe('whom a roster may make a teacher (SDD §22.20)', () => {
       .prepare('UPDATE schools SET uniauth_id = ?, uniauth_domains_json = ?, uniauth_student_domain = ?, uniauth_active = 1 WHERE id = ?')
       .bind(`ua-${schoolId}`, JSON.stringify([domain]), `stu.${domain}x`, schoolId)
       .run();
+    await bumpVersion(uniauth, SCHOOL_LINKS_NS);
     const send = async (rows: SyncRow[], opts: { headers?: Record<string, string>; dry_run?: boolean; local?: boolean } = {}) => {
       const res = await call('POST', `/admin/schools/${schoolId}/roster-sync`, {
         headers: opts.headers ?? h,

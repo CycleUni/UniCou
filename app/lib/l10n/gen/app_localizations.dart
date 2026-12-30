@@ -209,6 +209,18 @@ abstract class AppLocalizations {
   /// **'你的帳號尚未指派學校，沒有可管理的內容'**
   String get err_admin_errNoSchool;
 
+  /// No description provided for @err_admin_errRolesInUniauth.
+  ///
+  /// In zh, this message translates to:
+  /// **'校方身分改在 CycleUni 後台指派'**
+  String get err_admin_errRolesInUniauth;
+
+  /// No description provided for @err_admin_errSchoolRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請指定要操作的學校'**
+  String get err_admin_errSchoolRequired;
+
   /// No description provided for @err_admin_errApplicationClosed.
   ///
   /// In zh, this message translates to:

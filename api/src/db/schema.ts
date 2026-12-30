@@ -661,6 +661,8 @@ export const auditEvents = pgTable('audit_events', {
   ip: text('ip'),
   ua: text('ua'),
   createdAt: integer('created_at').notNull(),
+  /** The school an administrator's action concerns (migration 0041); last, as in the table. */
+  schoolId: text('school_id'),
 });
 
 // ── Reports and blocks (SDD §22.63)──────────────────────────

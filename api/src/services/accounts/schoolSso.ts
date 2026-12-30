@@ -451,7 +451,7 @@ export async function exchangeSchoolHandoff(
   const db = createDb(env.UNICOU_DB);
   const codeHash = await sha256Hex(input.code);
   // The code is spent, and whose it is read with their profile, in one round trip.
-  const account = accountRead(db, sql`(SELECT user_id FROM sso_handoffs WHERE code_hash = ${codeHash})`);
+  const account = accountRead(db, sql`(SELECT user_id FROM sso_handoffs WHERE code_hash = ${codeHash})`, env.AUTH_BACKEND === 'uniauth');
   const [spent, ...rows] = await runBatch(db, [
     db
       .update(ssoHandoffs)

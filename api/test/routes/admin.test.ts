@@ -167,14 +167,12 @@ describe('admin routes', () => {
       return { a, h: await bearer(a), schoolId };
     }
 
-    it('reach overview, users, courses and their schools but not the audit log or platform settings', async () => {
+    it('reach overview, users, courses, their schools and their school’s log but not platform settings', async () => {
       const { h } = await schoolHeaders();
-      for (const path of ['/admin/overview', '/admin/users', '/admin/courses', '/admin/schools']) {
+      for (const path of ['/admin/overview', '/admin/users', '/admin/courses', '/admin/schools', '/admin/audit']) {
         expect((await call('GET', path, { headers: h })).status, path).toBe(200);
       }
-      for (const path of ['/admin/audit', '/admin/settings/periods']) {
-        expect((await call('GET', path, { headers: h })).status, path).toBe(403);
-      }
+      expect((await call('GET', '/admin/settings/periods', { headers: h })).status).toBe(403);
     });
 
     it('can ban ordinary accounts, but not touch admins or grant admin roles', async () => {

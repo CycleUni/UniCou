@@ -3,7 +3,7 @@ import { apiPage, localPage } from './api';
 import { defineTool, empty, paging, uuid, type Tool } from './define';
 import { omit, pick, row, rows, type Row } from './shape';
 
-const schoolId = uuid('Only this school, from list_schools. A school administrator always sees their own school only.').optional();
+const schoolId = uuid('Only this school, from list_schools.').optional();
 const search = (what: string) => z.string().trim().min(1).max(100).optional().describe(what);
 
 const PERIODS = { '1d': 1, '7d': 7, '30d': 30, '90d': 90, '365d': 365, all: 0 } as const;

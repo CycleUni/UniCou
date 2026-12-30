@@ -231,7 +231,7 @@ async function archiveWhere(env: Env, t: number, match: SQL | undefined, reason:
           ),
         ),
       db.insert(auditEvents).select(
-        sql`SELECT ${jsonCol('j', 'audit_id')}, NULL, c.id, 'course.archive', 'course', c.id, ${details}, NULL, NULL, ${t}
+        sql`SELECT ${jsonCol('j', 'audit_id')}, NULL, c.id, 'course.archive', 'course', c.id, ${details}, NULL, NULL, ${t}, NULL
               FROM ${jsonRows(payload, 'j', ['audit_id', 'id'])} JOIN ${courses} c ON c.id = ${jsonCol('j', 'id')} AND c.archived_at = ${t}`,
       ),
     ]);

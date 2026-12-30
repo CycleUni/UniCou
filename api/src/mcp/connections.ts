@@ -12,6 +12,7 @@ import { writeTogether } from '../lib/writeTogether';
 import { auditInsert } from '../services/admin/audit';
 import { assertUsable, redeemUniauthCode } from '../services/accounts/auth';
 import { adminTwoStepRequired, secondFactorInsert } from '../services/accounts/passkeys';
+import { uniauthEnabled } from '../services/accounts/uniauth';
 import { applySessionCheck } from '../services/accounts/sessions';
 import { checkUniauthSession } from '../services/accounts/uniauthSession';
 import { findUserById, userRead, type UserRow } from '../services/accounts/users';
@@ -49,9 +50,10 @@ const heldRolesStmt = (db: Database, userId: string) =>
  * The roles an account has now, so what it may approve. What they may do in a course is judged per course and per request
  * (requireCourseRole). Never empty: whoever is nothing else is a student, perhaps one without courses yet.
  */
-function kindsFromRoles(user: UserRow, held: readonly { role: string }[]): McpKind[] {
+function kindsFromRoles(env: Env, user: UserRow, held: readonly { role: string }[]): McpKind[] {
   const roles = held.map((r) => r.role);
-  const admin = user.role === 'admin' && (user.admin_scope !== 'school' || user.school_id !== null);
+  // Who administers a school only through UniAuth gets no admin tool; nor, then, does the column admin_scope='school'.
+  const admin = user.role === 'admin' && (user.admin_scope !== 'school' || (!uniauthEnabled(env) && user.school_id !== null));
   const teacher = user.role === 'teacher' || roles.includes('owner') || roles.includes('ta');
   const staffAccount = user.role === 'teacher' || user.role === 'admin';
   const student = roles.includes('student') || !staffAccount || !(teacher || admin);
@@ -91,7 +93,7 @@ export async function signInForConsent(env: Env, input: McpSignInInput): Promise
   });
   return {
     ok: true,
-    data: { identity, userId: user.id, displayName: user.display_name, locale: user.locale, kinds: kindsFromRoles(user, held) },
+    data: { identity, userId: user.id, displayName: user.display_name, locale: user.locale, kinds: kindsFromRoles(env, user, held) },
   };
 }
 
@@ -116,7 +118,7 @@ export async function openConnection(
   assertUsable(user);
   if (user.token_version !== who.tv) return no('invalid_code');
   if (user.terms_accepted_at === null) return no('terms_required');
-  const kinds = kindsFromRoles(user, held);
+  const kinds = kindsFromRoles(env, user, held);
   if (!scopes.every((scope) => kinds.includes(kindOfScope(scope)))) return no('role_not_allowed');
 
   const started = nowSeconds();
@@ -149,25 +151,33 @@ export async function openConnection(
 
 interface CheckUser {
   role: string;
+  adminScope: string;
   isActive: boolean;
   isBanned: boolean;
   tokenVersion: number;
 }
 
 /** Why the account can no longer use the connection; null when it can. */
-function refusal(user: CheckUser | null, t: Ticket): McpErrorCode | null {
+function refusal(env: Env, user: CheckUser | null, t: Ticket): McpErrorCode | null {
   if (user === null || user.isBanned || !user.isActive) return 'account_disabled';
   if (user.tokenVersion !== t.tv) return 'revoked';
-  return hasAdminScope(t.scopes) && user.role !== 'admin' ? 'role_not_allowed' : null;
+  const admin = user.role === 'admin' && !(uniauthEnabled(env) && user.adminScope === 'school');
+  return hasAdminScope(t.scopes) && !admin ? 'role_not_allowed' : null;
 }
 
 export async function checkConnection(env: Env, t: Ticket): Promise<McpResult<{ userId: string }>> {
   const [user] = await createDb(env.UNICOU_DB)
-    .select({ role: users.role, isActive: users.isActive, isBanned: users.isBanned, tokenVersion: users.tokenVersion })
+    .select({
+      role: users.role,
+      adminScope: users.adminScope,
+      isActive: users.isActive,
+      isBanned: users.isBanned,
+      tokenVersion: users.tokenVersion,
+    })
     .from(users)
     .where(and(eq(users.id, t.sub), isNull(users.deletedAt)))
     .limit(1);
-  const refused = refusal(user ?? null, t);
+  const refused = refusal(env, user ?? null, t);
   return refused === null ? { ok: true, data: { userId: t.sub } } : no(refused);
 }
 
@@ -178,8 +188,14 @@ export async function renewConnection(env: Env, t: Ticket): Promise<McpResult<Mc
   const check =
     user === null
       ? null
-      : { role: user.role, isActive: user.is_active === 1, isBanned: user.is_banned === 1, tokenVersion: user.token_version };
-  const refused = refusal(check, t);
+      : {
+          role: user.role,
+          adminScope: user.admin_scope,
+          isActive: user.is_active === 1,
+          isBanned: user.is_banned === 1,
+          tokenVersion: user.token_version,
+        };
+  const refused = refusal(env, check, t);
   if (refused !== null || user === null) return no(refused ?? 'account_disabled');
   const verdict = await checkUniauthSession(env, t.sub, t.ua, t.st * 1000);
   if (verdict.kind === 'stale') return no('unavailable');

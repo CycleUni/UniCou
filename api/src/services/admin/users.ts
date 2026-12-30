@@ -29,6 +29,7 @@ import { uniauthEnabled } from '../accounts/uniauth';
 import { kickUserLiveIfOpen } from '../live/homePresence';
 import { setUserSchool } from '../schools/schools';
 import { audit, type RequestMeta } from './audit';
+import { assertAdministersNothing } from './staff';
 
 type AdminUserRow = {
   id: string;
@@ -150,8 +151,8 @@ export async function getAdminUser(env: Env, userId: string, schoolId: string | 
 
 export async function updateUser(
   env: Env,
-  /** `schoolId`: the school a school admin is confined to (null for platform admins, who reach every school). */
-  actor: { id: string; scope: AdminScope; schoolId: string | null; noAdmins?: boolean },
+  /** `schoolId`: the school a school's administrator is confined to (null for platform admins, who reach every school). */
+  actor: { id: string; super: boolean; schoolId: string | null; noAdmins?: boolean },
   userId: string,
   input: {
     expected_updated_at: number;
@@ -167,22 +168,33 @@ export async function updateUser(
   if (userId === actorId) throw new AppError('admin.errSelfModify');
   const before = await findUserById(env, userId);
   // A school admin sees nobody outside their school, so those accounts are 404 like missing ones (docs/04-admin.md §2).
-  const confined = actor.scope === 'school' ? (actor.schoolId ?? '') : null;
+  const confined = actor.schoolId;
   if (before === null || (confined !== null && before.school_id !== confined)) throw new AppError('common.errNotFound');
   if (actor.noAdmins === true && before.role === 'admin') throw new AppError('admin.errForbiddenTarget');
   // School admins manage ordinary accounts only: never other admins, never admin grants or scopes (docs/04-admin.md §2).
-  if (actor.scope === 'school') {
+  if (confined !== null) {
     if (before.role === 'admin' || input.role === 'admin' || input.admin_scope !== undefined || input.school_id !== undefined)
       throw new AppError('admin.errForbiddenTarget');
+    // Who administers a school is UniAuth's to say: ask about this target too.
+    if (uniauthEnabled(env)) await assertAdministersNothing(env, userId);
   }
 
   // Platform and super admins are made and unmade by a super admin only (docs/04-admin.md §2): a platform admin neither
   // touches such an account nor turns anyone into one (a role change to admin without a scope would default to platform).
-  if (actor.scope !== 'super') {
+  if (!actor.super) {
     const top = (role: GlobalRole, scope: AdminScope) => role === 'admin' && scope !== 'school';
     if (top(before.role, before.admin_scope) || top(input.role ?? before.role, input.admin_scope ?? before.admin_scope))
       throw new AppError('admin.errForbiddenTarget');
   }
+
+  // With UniAuth a school's administrators are granted there. One left over from before stays, and can be turned back.
+  const schoolAdmin = (role: GlobalRole, scope: AdminScope) => role === 'admin' && scope === 'school';
+  if (
+    uniauthEnabled(env) &&
+    !schoolAdmin(before.role, before.admin_scope) &&
+    schoolAdmin(input.role ?? before.role, input.admin_scope ?? before.admin_scope)
+  )
+    throw new AppError('admin.errRolesInUniauth');
 
   if (before.updated_at !== input.expected_updated_at)
     throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
@@ -284,7 +296,8 @@ export async function updateUser(
     : await runBatch(db, [update, ...settle]);
   if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   if (losesAccess) await kickUserLiveIfOpen(env, userId, homePresence, 4003);
-  await audit(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta });
+  const schoolId = before.school_id ?? input.school_id ?? null;
+  await audit(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta, schoolId });
   // SDD §22.33: an admin setting the role decides any pending teacher application (approved when it is teacher); a ban
   // or deactivation closes it.
   if (role !== undefined && role !== 'student')
@@ -313,8 +326,11 @@ interface AuditRow {
 export async function listAudit(
   env: Env,
   q: { actor?: string | undefined; course?: string | undefined; cursor?: Cursor | undefined; limit: number },
+  /** Only that school's rows (null = every row). Neither the address nor the browser a row holds is ever answered. */
+  schoolId: string | null,
 ) {
   const where: (SQL | undefined)[] = [];
+  if (schoolId !== null) where.push(eq(auditEvents.schoolId, schoolId));
   if (q.actor) where.push(eq(auditEvents.actorId, q.actor));
   if (q.course) where.push(eq(auditEvents.courseId, q.course));
   if (q.cursor) {

@@ -19,6 +19,7 @@ import { notifyMany } from '../../src/services/notify/inbox';
 import { call, fakeQueue, testEnv, type CallOpts } from '../helpers/app';
 import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 import { clock, createQuestion, liveCourse, playQuestion } from '../helpers/live';
+import { linkedSchool, staffDirectory } from '../helpers/staff';
 import { d1 } from '../pg';
 
 const settled = () => new Promise((r) => setTimeout(r, 500));
@@ -384,6 +385,36 @@ describe('the admin console', () => {
         ['GET', '/admin/teacher-applications', 200, 2],
       ],
       await bearer(admin),
+    );
+  });
+
+  // AUTH_BACKEND=uniauth: the grants are asked of UniAuth, which is no statement, and the version of the school links rides the
+  // sign-in check, so a school's administrator costs what a platform admin does once the links are cached.
+  it('a school administrator through UniAuth', async () => {
+    const school = await linkedSchool();
+    const teacher = await createUser({ role: 'teacher', schoolId: school });
+    const cid = await createCourse(teacher);
+    const staff = staffDirectory();
+    staff.grant(teacher, school, 'school_owner');
+    const headers = await bearer(teacher);
+    // The one statement of a miss: which school here each registry school is.
+    const cold = await counted('GET /admin/courses (school, cold)', () => call('GET', '/admin/courses', { headers, env: staff.env }));
+    expect([cold.out.status, cold.statements]).toEqual([200, 3]);
+    const opts = { env: staff.env };
+    await within(
+      [
+        ['GET', '/admin/me', 200, 2, opts],
+        ['GET', '/admin/overview', 200, 2, opts],
+        ['GET', '/admin/stats/timeseries', 200, 2, opts],
+        ['GET', '/admin/users', 200, 3, opts], // and the audit row
+        ['GET', `/admin/users/${teacher.id}`, 200, 2, opts],
+        ['GET', '/admin/audit', 200, 2, opts],
+        ['GET', '/admin/courses', 200, 2, opts],
+        ['GET', `/admin/courses/${cid}`, 200, 2, opts],
+        ['GET', '/admin/teacher-applications', 200, 2, opts],
+        ['GET', `/admin/schools/${school}/periods`, 200, 2, opts],
+      ],
+      headers,
     );
   });
 

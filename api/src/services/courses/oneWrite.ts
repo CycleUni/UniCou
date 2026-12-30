@@ -14,7 +14,7 @@ import { versionsRead } from '../../lib/cache';
 import { uuidv7 } from '../../lib/ids';
 import { listTable } from '../../lib/sql';
 import { now } from '../../lib/time';
-import type { AuditEntry } from '../admin/audit';
+import { type AuditEntry, auditSchool } from '../admin/audit';
 
 /** True (in SQL) when the i-th write of the same `oneWrite` hit at least one row. */
 export const wrote = (i: number): SQL => sql.raw(`EXISTS (SELECT 1 FROM w${Math.trunc(i)})`);
@@ -24,8 +24,8 @@ export const wrote = (i: number): SQL => sql.raw(`EXISTS (SELECT 1 FROM w${Math.
  * when it holds what the write itself decided.
  */
 export function auditWhen(e: AuditEntry, when: SQL, details?: SQL): SQL {
-  return sql`INSERT INTO audit_events (id, actor_id, course_id, action, target_type, target_id, details_json, ip, ua, created_at)
-    SELECT ${uuidv7()}, ${e.actorId}, ${e.courseId ?? null}, ${e.action}, ${e.targetType ?? null}, ${e.targetId ?? null},
+  return sql`INSERT INTO audit_events (id, actor_id, course_id, school_id, action, target_type, target_id, details_json, ip, ua, created_at)
+    SELECT ${uuidv7()}, ${e.actorId}, ${e.courseId ?? null}, ${auditSchool(e)}, ${e.action}, ${e.targetType ?? null}, ${e.targetId ?? null},
            ${details ?? (e.details ? JSON.stringify(e.details) : null)}, ${e.ip ?? null}, ${e.ua?.slice(0, 200) ?? null}, ${now()} WHERE ${when}`;
 }
 

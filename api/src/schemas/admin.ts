@@ -3,13 +3,17 @@ import { pageQuery } from '../lib/cursor';
 import { email, uuid } from './common';
 import { schoolIdOrNull } from './schools';
 
+/** `school_id` narrows a platform admin's list; a school's administrator is confined to theirs anyway. */
 export const listCoursesQuery = pageQuery.extend({
+  school_id: uuid.optional(),
   q: z.string().trim().max(100).optional(),
   archived: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
 });
+
+export const overviewQuery = z.object({ school_id: uuid.optional() });
 
 export const patchCourseBody = z.object({ archived: z.boolean() });
 
@@ -66,7 +70,7 @@ export const listTeacherApplicationsQuery = pageQuery.extend({
 
 export const rejectTeacherApplicationBody = z.object({ reason: z.string().trim().min(1).max(500) });
 
-export const auditQuery = pageQuery.extend({ actor: uuid.optional(), course: uuid.optional() });
+export const auditQuery = pageQuery.extend({ actor: uuid.optional(), course: uuid.optional(), school_id: uuid.optional() });
 
 /** School review pack (SDD §22.44). `include_audit` adds the audit log; platform admins only. */
 export const trustPackQuery = z.object({
