@@ -712,7 +712,7 @@ class _DayList extends StatelessWidget {
               // Large text leaves no room for the words beside the title: below it then.
               final beside = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
               // One day entry as a rounded object: an inset course-colour spine, start over end time,
-              // the course and room; the class in progress keeps its brick frame.
+              // the course and room; the class in progress says so in words.
               final subtitle = [
                 if (location != null && location.isNotEmpty) location,
                 if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
@@ -723,8 +723,6 @@ class _DayList extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: UObjectCard(
                   key: ValueKey('timetable-item-${e.key}'),
-                  frame: current ? ink.brick : null,
-                  frameWidth: current ? 1.5 : null,
                   padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
                   onTap: () => openTimetableEntry(context, e),
                   child: IntrinsicHeight(
@@ -943,7 +941,7 @@ class _WeekGridState extends State<_WeekGrid> {
                               ),
                             ),
                           // The now line sits under the course blocks: it shows in the gaps only, never across a
-                          // course (the class in progress already has its brick frame).
+                          // course.
                           if (todayIndex >= 0 && nowVisible)
                             Positioned(
                               key: const ValueKey('timetable-now-line'),
@@ -954,7 +952,7 @@ class _WeekGridState extends State<_WeekGrid> {
                               child: ColoredBox(color: c.brick),
                             ),
                           for (var di = 0; di < days.length; di++)
-                            ..._dayBlocks(days[di], di, colWidth, gutter, minuteHeight, rangeStartMin, range.endHour * 60, nowMin, today),
+                            ..._dayBlocks(days[di], di, colWidth, gutter, minuteHeight, rangeStartMin, range.endHour * 60, today),
                           if (todayIndex >= 0 && nowVisible) ...[
                             Positioned(
                               left: gutter - 8,
@@ -985,7 +983,6 @@ class _WeekGridState extends State<_WeekGrid> {
     double minuteHeight,
     int rangeStartMin,
     int rangeEndMin,
-    int nowMin,
     int today,
   ) {
     final dayEntries = widget.entries.where((e) => e.meeting.weekday == day).toList();
@@ -1000,13 +997,7 @@ class _WeekGridState extends State<_WeekGrid> {
             height: (math.min(spans[i].endMin, rangeEndMin) - math.max(spans[i].startMin, rangeStartMin)) * minuteHeight - 1,
             left: gutter + dayIndex * colWidth + colWidth * lanes[i].lane / lanes[i].of + 0.5,
             width: colWidth / lanes[i].of - 1,
-            child: _Block(
-              entry: dayEntries[i],
-              viewer: widget.periods,
-              compact: widget.compact,
-              running: dayEntries[i].runsAt(widget.now),
-              current: day == today && dayEntries[i].runsAt(widget.now) && spans[i].startMin <= nowMin && nowMin < spans[i].endMin,
-            ),
+            child: _Block(entry: dayEntries[i], viewer: widget.periods, compact: widget.compact, running: dayEntries[i].runsAt(widget.now)),
           ),
     ];
   }
@@ -1050,9 +1041,9 @@ class _WeekGridState extends State<_WeekGrid> {
 }
 
 /// A filled-in cell: tint ground, 3px spine, the course title on top and the room as a small square tag at the
-/// bottom left. The class in progress gets a 1.5px brick frame.
+/// bottom left.
 class _Block extends StatelessWidget {
-  const _Block({required this.entry, required this.viewer, this.compact = false, this.running = true, this.current = false});
+  const _Block({required this.entry, required this.viewer, this.compact = false, this.running = true});
   final TimetableEntry entry;
 
   /// The viewer's table: when the course's times differ, the details say the times are the course's own.
@@ -1061,7 +1052,6 @@ class _Block extends StatelessWidget {
 
   /// The course runs these days; false = it begins later in the term, which the spoken line says.
   final bool running;
-  final bool current;
 
   /// Instructor display name, null when the server sent none or it is blank.
   String? get _ownerName {
@@ -1108,106 +1098,97 @@ class _Block extends StatelessWidget {
           ?dates,
         ].join(', '),
         excludeSemantics: true,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: ShapeDecoration(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(_blockRadius),
-              side: current ? BorderSide(color: c.brick, width: 1.5) : BorderSide.none,
-            ),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(_blockRadius),
-            child: ColoredBox(
-              // Hover / press: the block's tint deepens a little, no ripple.
-              color: s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered)
-                  ? Color.alphaBlend(c.ink.withValues(alpha: 0.06), ground)
-                  : ground,
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: hue.spineOf(brightness), width: _spineWidth),
-                  ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_blockRadius),
+          child: ColoredBox(
+            // Hover / press: the block's tint deepens a little, no ripple.
+            color: s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered)
+                ? Color.alphaBlend(c.ink.withValues(alpha: 0.06), ground)
+                : ground,
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: hue.spineOf(brightness), width: _spineWidth),
                 ),
-                padding: EdgeInsets.fromLTRB(compact ? 3 : 6, 3, 2, 3),
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    // Cells shorter than ~40dp keep only the title; taller ones add the instructor and the room tag.
-                    final tall = box.maxHeight + 6 >= 40;
-                    final showRoom = hasRoom && tall;
-                    // Lines of title that fit above the room tag; short cells keep at least one.
-                    final avail = box.maxHeight - (showRoom ? 21 : 0);
-                    final style = titleStyle ?? const TextStyle();
-                    final scaler = MediaQuery.textScalerOf(context);
-                    final title = fitBlockTitle(entry.course.title, style: style, scaler: scaler, width: box.maxWidth);
-                    int linesIn(double height) => math.max(1, (height / 16).floor());
-                    // The instructor line (11px) is dropped when the cell is too short to keep the whole title above it: the
-                    // details name the instructor, and half a title may be any course.
-                    final showOwner =
-                        owner != null &&
-                        tall &&
-                        avail >= 16 + 14 &&
-                        (dates != null || title.fits(style, scaler, width: box.maxWidth, lines: linesIn(avail - 14)));
-                    final lines = linesIn(avail - (showOwner ? 14 : 0));
-                    return Stack(
-                      children: [
+              ),
+              padding: EdgeInsets.fromLTRB(compact ? 3 : 6, 3, 2, 3),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Cells shorter than ~40dp keep only the title; taller ones add the instructor and the room tag.
+                  final tall = box.maxHeight + 6 >= 40;
+                  final showRoom = hasRoom && tall;
+                  // Lines of title that fit above the room tag; short cells keep at least one.
+                  final avail = box.maxHeight - (showRoom ? 21 : 0);
+                  final style = titleStyle ?? const TextStyle();
+                  final scaler = MediaQuery.textScalerOf(context);
+                  final title = fitBlockTitle(entry.course.title, style: style, scaler: scaler, width: box.maxWidth);
+                  int linesIn(double height) => math.max(1, (height / 16).floor());
+                  // The instructor line (11px) is dropped when the cell is too short to keep the whole title above it: the
+                  // details name the instructor, and half a title may be any course.
+                  final showOwner =
+                      owner != null &&
+                      tall &&
+                      avail >= 16 + 14 &&
+                      (dates != null || title.fits(style, scaler, width: box.maxWidth, lines: linesIn(avail - 14)));
+                  final lines = linesIn(avail - (showOwner ? 14 : 0));
+                  return Stack(
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title.text,
+                              maxLines: lines,
+                              overflow: TextOverflow.ellipsis,
+                              style: style.copyWith(fontSize: title.fontSize),
+                            ),
+                            if (showOwner)
+                              Text(
+                                owner,
+                                key: ValueKey('timetable-owner-${entry.key}'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(color: c.muted, height: 1.2),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (showRoom)
                         Positioned(
-                          top: 0,
                           left: 0,
                           right: 0,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          bottom: 0,
+                          child: Row(
                             children: [
-                              Text(
-                                title.text,
-                                maxLines: lines,
-                                overflow: TextOverflow.ellipsis,
-                                style: style.copyWith(fontSize: title.fontSize),
-                              ),
-                              if (showOwner)
-                                Text(
-                                  owner,
-                                  key: ValueKey('timetable-owner-${entry.key}'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(color: c.muted, height: 1.2),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (showRoom)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: DecoratedBox(
-                                    key: ValueKey('timetable-room-${entry.key}'),
-                                    decoration: BoxDecoration(
-                                      color: c.paper,
-                                      border: Border.all(color: c.ink, width: context.ruleWidth),
-                                      borderRadius: BorderRadius.circular(2),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-                                      child: Text(
-                                        location,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelSmall?.copyWith(color: c.ink, height: 1.2),
-                                      ),
+                              Flexible(
+                                child: DecoratedBox(
+                                  key: ValueKey('timetable-room-${entry.key}'),
+                                  decoration: BoxDecoration(
+                                    color: c.paper,
+                                    border: Border.all(color: c.ink, width: context.ruleWidth),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                                    child: Text(
+                                      location,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall?.copyWith(color: c.ink, height: 1.2),
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                      ],
-                    );
-                  },
-                ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
