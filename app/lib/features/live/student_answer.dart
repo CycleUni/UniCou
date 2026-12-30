@@ -161,7 +161,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
           ),
           StudentPulseCard(courseId: widget.courseId),
           StudentQaBar(courseId: widget.courseId),
-          StudentFeedbackBar(courseId: widget.courseId),
+          UKeepClear(child: StudentFeedbackBar(courseId: widget.courseId)),
         ],
       ),
     );
