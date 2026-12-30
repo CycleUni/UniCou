@@ -9840,6 +9840,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get studyTodayTitle => '今日複習';
+
+  @override
+  String get studyDueNone => '今天沒有需要複習的題目';
+
+  @override
+  String get studyReminderSection => '提醒';
+
+  @override
   String get studyStart => '開始複習';
 
   @override

@@ -17999,6 +17999,24 @@ abstract class AppLocalizations {
   /// **'之後排定 {scheduled} 題 · 已熟練 {learned} 題'**
   String studyCounts(int scheduled, int learned);
 
+  /// No description provided for @studyTodayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日複習'**
+  String get studyTodayTitle;
+
+  /// No description provided for @studyDueNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天沒有需要複習的題目'**
+  String get studyDueNone;
+
+  /// No description provided for @studyReminderSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒'**
+  String get studyReminderSection;
+
   /// No description provided for @studyStart.
   ///
   /// In zh, this message translates to:

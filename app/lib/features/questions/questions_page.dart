@@ -63,14 +63,16 @@ class _QuestionsPageState extends ConsumerState<QuestionsPage> {
         onRefresh: () => unawaited(ref.read(aiChangesProvider(null).notifier).refresh()),
         child: Column(
           children: [
-            Padding(
+            // At the left edge of what stands under it, as wide as its labels: never across a wide page.
+            PageInsets(
+              width: PageWidth.columns,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+              builder: (context, padding) => Padding(
+                padding: padding,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
                   child: USegmented<QuestionsSection>(
                     key: const ValueKey('questions-sections'),
-                    expand: true,
                     showIcons: false,
                     selected: _current,
                     onChanged: (s) => context.go(s == QuestionsSection.review ? Routes.questionsReview : Routes.questionSets),

@@ -10166,6 +10166,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get studyTodayTitle => 'Today\'s review';
+
+  @override
+  String get studyDueNone => 'Nothing to review today';
+
+  @override
+  String get studyReminderSection => 'Reminders';
+
+  @override
   String get studyStart => 'Start reviewing';
 
   @override

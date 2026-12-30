@@ -209,24 +209,26 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
 
   String _partName(AppLocalizations l10n, String? part) => part ?? l10n.qsetPartNone;
 
-  Widget _jumpBar(AppLocalizations l10n, List<SetPart> parts) => Semantics(
-    container: true,
-    label: l10n.qsetPartJump,
-    child: SingleChildScrollView(
-      key: const ValueKey('qset-jump'),
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          for (final (i, p) in parts.indexed)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 240),
-                child: UChip(key: ValueKey('qset-jump-$i'), label: _partName(l10n, p.name), onSelected: (_) => _jump(p.name)),
+  Widget _jumpBar(AppLocalizations l10n, List<SetPart> parts) => PageColumn(
+    child: Semantics(
+      container: true,
+      label: l10n.qsetPartJump,
+      child: SingleChildScrollView(
+        key: const ValueKey('qset-jump'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            for (final (i, p) in parts.indexed)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 240),
+                  child: UChip(key: ValueKey('qset-jump-$i'), label: _partName(l10n, p.name), onSelected: (_) => _jump(p.name)),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
   );
@@ -236,16 +238,11 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
     final parts = setParts(s.items);
     // A set without chapters has no headings.
     final headed = parts.any((p) => p.name != null);
-    Widget centred(Widget child, {bool gap = false}) => Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: SizedBox(
-          width: double.infinity,
-          child: gap ? Padding(padding: const EdgeInsets.only(bottom: 12), child: child) : child,
-        ),
-      ),
+    Widget full(Widget child, {bool gap = false}) => SizedBox(
+      width: double.infinity,
+      child: gap ? Padding(padding: const EdgeInsets.only(bottom: 12), child: child) : child,
     );
-    final slivers = <Widget>[SliverToBoxAdapter(child: centred(_head(l10n, s, parts), gap: true))];
+    final slivers = <Widget>[SliverToBoxAdapter(child: full(_head(l10n, s, parts), gap: true))];
     var first = 0;
     for (final (n, p) in parts.indexed) {
       final start = first;
@@ -253,7 +250,7 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
         slivers.add(
           SliverToBoxAdapter(
             key: _headings[p.name] ??= GlobalKey(),
-            child: centred(Padding(padding: const EdgeInsets.only(top: 20), child: _partHead(l10n, n, p)), gap: true),
+            child: full(Padding(padding: const EdgeInsets.only(top: 20), child: _partHead(l10n, n, p)), gap: true),
           ),
         );
       }
@@ -261,19 +258,22 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
         SliverList.builder(
           key: ValueKey('qset-part-${p.name}'),
           itemCount: p.items.length,
-          itemBuilder: (context, i) => centred(_row(l10n, s, p.items[i], start + i, first: i == 0)),
+          itemBuilder: (context, i) => full(_row(l10n, s, p.items[i], start + i, first: i == 0)),
         ),
       );
       first += p.items.length;
     }
-    return CustomScrollView(
-      key: const ValueKey('qset-items'),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.all(16) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          sliver: SliverMainAxisGroup(slivers: slivers),
-        ),
-      ],
+    return PageInsets(
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
+      builder: (context, padding) => CustomScrollView(
+        key: const ValueKey('qset-items'),
+        slivers: [
+          SliverPadding(
+            padding: padding,
+            sliver: SliverMainAxisGroup(slivers: slivers),
+          ),
+        ],
+      ),
     );
   }
 
