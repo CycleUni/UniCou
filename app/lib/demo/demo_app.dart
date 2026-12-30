@@ -95,14 +95,10 @@ Future<Widget> demoApp(
     ],
     child: DemoFrame(
       banner: showDemoBanner(query),
-      // An exam browser stays on its exam.
-      toWelcome: welcome || backend.world.inSeb || backend.world.inTakeATest
-          ? null
-          : (ref, {required english}) => ref.read(openDemoProvider)(demoWelcomeQuery(english: english)),
       child: welcome
           ? DemoWelcome(
-              start: (ref, role, {path}) =>
-                  ref.read(openDemoProvider)(demoRoleQuery(role, english: backend.english, banner: showDemoBanner(query), path: path)),
+              start: (ref, role) =>
+                  ref.read(openDemoProvider)(demoRoleQuery(role, english: backend.english, banner: showDemoBanner(query))),
             )
           : const UniCouApp(),
     ),

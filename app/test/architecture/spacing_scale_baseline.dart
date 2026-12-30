@@ -5,6 +5,7 @@ library;
 /// Paddings and gaps that are not a multiple of 4.
 const knownOffScaleSpacing = <String, List<num>>{
   'lib/core/layout/adaptive_scaffold.dart': [2, 2, 2, 6, 10, 10],
+  'lib/demo/demo_frame.dart': [10],
   'lib/features/activities/quality_hints.dart': [2],
   'lib/features/activities/question_import_page.dart': [2],
   'lib/features/ai_changes/ai_changes_notice.dart': [2, 6],

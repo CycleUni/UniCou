@@ -37,32 +37,17 @@ enum _Step { about, notifications, role }
 
 enum WelcomeRole { student, teacher }
 
-/// What the page does where nobody has signed in, which is only the demo (lib/demo/demo_welcome.dart): no notifications
-/// step, either role starts at once, and the chosen role lists [features] to start on.
-class WelcomeTrial {
-  const WelcomeTrial({required this.note, required this.featuresTitle, required this.features, required this.start});
-
-  /// Under the first step's button.
-  final String note;
-  final String featuresTitle;
-  final List<WelcomeFeature> Function(WelcomeRole role) features;
-
-  /// Ends the page: on [path], or on Home without one.
-  final void Function(WelcomeRole role, {String? path}) start;
-}
-
-typedef WelcomeFeature = ({IconData icon, String title, String body, String path});
-
 /// Three steps: what UniCou is, notifications, student or teacher. Back goes one step back; it never leaves the page,
 /// which only finishing does.
 class WelcomePage extends ConsumerStatefulWidget {
-  const WelcomePage({super.key, required SignedIn this.me}) : trial = null;
+  const WelcomePage({super.key, required SignedIn this.me}) : onStart = null;
 
-  const WelcomePage.trial(WelcomeTrial this.trial, {super.key}) : me = null;
+  /// Without an account, which is only the demo (lib/demo/demo_welcome.dart): no notifications step, and either role
+  /// starts at once.
+  const WelcomePage.demo({super.key, required void Function(WelcomeRole role) this.onStart}) : me = null;
 
-  /// The new account; null in a [trial].
   final SignedIn? me;
-  final WelcomeTrial? trial;
+  final void Function(WelcomeRole role)? onStart;
 
   /// The column's width on wide windows.
   static const maxWidth = 480.0;
@@ -95,10 +80,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   @override
   void initState() {
     super.initState();
-    if (widget.trial == null) {
-      unawaited(_readPush());
-    } else {
+    if (widget.me == null) {
       _pushKnown = true;
+    } else {
+      unawaited(_readPush());
     }
   }
 
@@ -184,20 +169,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     final steps = _steps;
     final number = steps.indexOf(_step) + 1;
     final gutter = MediaQuery.sizeOf(context).width < 360 ? 16.0 : 24.0;
-    final content = _column(
-      Padding(
-        padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: switch (_step) {
-            _Step.about => _about(l10n),
-            _Step.notifications => _notifications(l10n),
-            _Step.role => _roles(l10n),
-          },
-        ),
-      ),
-    );
     return PopScope(
       // System back: one step back, and nothing on the first.
       canPop: false,
@@ -236,12 +207,25 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                       ),
                     ),
                   ),
-                  // A new step starts at its top.
                   Expanded(
-                    child: widget.trial != null && _step == _Step.role
-                        // At the top from the start: the features that follow a choice do not move the cards.
-                        ? SingleChildScrollView(key: ValueKey(_step), child: content)
-                        : FillScrollable(key: ValueKey(_step), child: content),
+                    child: FillScrollable(
+                      // A new step starts at its top.
+                      key: ValueKey(_step),
+                      child: _column(
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: switch (_step) {
+                              _Step.about => _about(l10n),
+                              _Step.notifications => _notifications(l10n),
+                              _Step.role => _roles(l10n),
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -282,10 +266,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _Point(icon: icon, title: title, body: body),
     const SizedBox(height: 8),
     _primary(key: 'welcome-next', label: l10n.welcomeNext, onPressed: _pushKnown ? _next : null),
-    if (widget.trial case final trial?) ...[
-      const SizedBox(height: 16),
-      Text(trial.note, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
-    ],
   ];
 
   List<Widget> _notifications(AppLocalizations l10n) {
@@ -324,9 +304,9 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   }
 
   List<Widget> _roles(AppLocalizations l10n) {
-    final trial = widget.trial;
-    // In a trial nobody becomes a teacher, so nothing is asked for.
-    final teacher = _role == WelcomeRole.teacher && trial == null;
+    final onStart = widget.onStart;
+    // In the demo nobody becomes a teacher, so nothing is asked for.
+    final teacher = _role == WelcomeRole.teacher && onStart == null;
     void select(WelcomeRole role) => setState(() {
       _role = role;
       _error = null;
@@ -369,25 +349,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
           key: 'welcome-finish',
           label: l10n.welcomeContinue,
           onPressed: switch (_role) {
-            final role? => trial == null ? _close : () => trial.start(role),
+            final role? => onStart == null ? _close : () => onStart(role),
             null => null,
           },
         ),
-      if ((trial, _role) case (final trial?, final role?)) ...[
-        const SizedBox(height: 24),
-        Semantics(header: true, child: Text(trial.featuresTitle, style: Theme.of(context).textTheme.titleMedium)),
-        const SizedBox(height: 8),
-        for (final (i, f) in trial.features(role).indexed)
-          UListRow(
-            key: ValueKey('welcome-feature-${role.name}-$i'),
-            first: i == 0,
-            leading: Icon(f.icon, color: context.appColors.accent),
-            title: Text(f.title),
-            subtitle: Text(f.body),
-            trailing: Icon(AppIcons.chevronRight, color: context.appColors.muted),
-            onTap: () => trial.start(role, path: f.path),
-          ),
-      ],
     ];
   }
 }
