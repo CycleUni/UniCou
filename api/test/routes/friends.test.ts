@@ -241,6 +241,8 @@ describe('timetables and privacy', () => {
     expect(tt.courses[0]?.meetings).toHaveLength(1);
     expect(tt.entries.map((e) => e.title)).toEqual(['社團']);
     expect(JSON.stringify(tt)).not.toContain('join_code');
+    // Whether they have something to put back is theirs alone (`has_history` of GET /me/timetable).
+    expect(JSON.stringify(tt)).not.toContain('has_history');
 
     await call('PATCH', '/me', { headers: b.h, body: { timetable_visibility: 'private' } });
     expect(await errCode(await call('GET', `/me/friends/${b.u.id}/timetable`, { headers: a.h }))).toBe('friends.errTimetableHidden');

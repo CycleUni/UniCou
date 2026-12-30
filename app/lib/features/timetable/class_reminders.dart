@@ -226,7 +226,7 @@ final classReminderPlanProvider = FutureProvider<List<WeeklyNotification>>((ref)
   final courses = await ref.watch(coursesProvider.future);
   List<PersonalEntry> personal;
   try {
-    personal = await ref.watch(personalTimetableProvider.future);
+    personal = (await ref.watch(personalTimetableProvider.future)).entries;
   } on Object {
     personal = const []; // Their failure never drops the courses' reminders.
   }

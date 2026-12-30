@@ -1295,8 +1295,15 @@ class DemoWorld {
       _feed = {..._feed, 'enabled': false, 'url': null};
       return _gone;
     },
-    'GET /me/timetable': (r) =>
-        (200, {'periods': me['periods'], 'entries': _entries, if (r.q['friends'] == '1') 'friends': _friendsState()}),
+    'GET /me/timetable': (r) => (
+      200,
+      {
+        'periods': me['periods'],
+        'entries': _entries,
+        'has_history': _versions.any((v) => (v['restorable_until'] as int) > now()),
+        if (r.q['friends'] == '1') 'friends': _friendsState(),
+      },
+    ),
     'POST /me/timetable/entries': (r) {
       if (_entryRefused(r.body, null) case final no?) return no;
       _entries.add(_entry(_id('entry'), r.body));

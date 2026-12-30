@@ -90,6 +90,31 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 10));
   });
 
+  testWidgets('undoing an AI change to the timetable brings the history button with it', (tester) async {
+    var kept = false;
+    final api = await timetable(
+      [aiChangeJson('a', fields: _moved)],
+      more: {
+        'GET /me/timetable': (o) async => json({
+          'periods': periodTable(),
+          'entries': [_entry()],
+          'has_history': kept,
+        }),
+        'POST /ai-changes/a/undo': (o) async {
+          kept = true;
+          return FakeResponse(204, null);
+        },
+      },
+    );
+    await open(tester, api);
+    expect(find.byKey(const ValueKey('timetable-history-open')), findsNothing);
+    await tap(tester, 'ai-notice-open');
+    await tap(tester, 'ai-undo-a');
+    await tap(tester, 'ai-undo-ok');
+    expect(find.byKey(const ValueKey('timetable-history-open')), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+  });
+
   testWidgets('a refused undo says why, and the list is read again', (tester) async {
     final api = await timetable(
       [aiChangeJson('a', fields: _moved)],

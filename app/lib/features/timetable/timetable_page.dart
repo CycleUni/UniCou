@@ -246,7 +246,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final l10n = AppLocalizations.of(context);
     final courses = ref.watch(coursesProvider);
     // Hand-added classes; their failure never hides the courses.
-    final personal = ref.watch(personalTimetableProvider).value ?? const <PersonalEntry>[];
+    final added = ref.watch(personalTimetableProvider);
+    final personal = added.value?.entries ?? const <PersonalEntry>[];
+    // Nothing to put back, or not known to be: no way into an empty history.
+    final hasHistory = !added.hasError && (added.value?.hasHistory ?? false);
     final nowMs = ref.watch(clockProvider)().millisecondsSinceEpoch;
     final now = deviceTime(nowMs);
     final me = ref.watch(authStateProvider);
@@ -334,7 +337,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   icon: AppIcons.plus,
                   label: Text(l10n.ttPersonalAdd),
                 ),
-        if (_friend == null && live && !empty)
+        if (_friend == null && live && !empty && hasHistory)
           UIconButton(
             key: const ValueKey('timetable-history-open'),
             tooltip: l10n.ttHistoryTitle,
@@ -398,12 +401,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                       icon: AppIcons.plus,
                                       label: Text(l10n.ttPersonalAdd),
                                     ),
-                                    UButton.secondary(
-                                      key: const ValueKey('timetable-empty-history'),
-                                      onPressed: () => showTimetableHistory(context),
-                                      icon: AppIcons.history,
-                                      label: Text(l10n.ttHistoryTitle),
-                                    ),
+                                    if (hasHistory)
+                                      UButton.secondary(
+                                        key: const ValueKey('timetable-empty-history'),
+                                        onPressed: () => showTimetableHistory(context),
+                                        icon: AppIcons.history,
+                                        label: Text(l10n.ttHistoryTitle),
+                                      ),
                                   ],
                                 ),
                               )

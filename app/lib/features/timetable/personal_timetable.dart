@@ -59,15 +59,20 @@ class TimetableVersion {
   String get id => entry.id;
 }
 
+/// The user's own classes, and whether any was edited or deleted that can still be put back: the history is offered only then.
+typedef OwnTimetable = ({List<PersonalEntry> entries, bool hasHistory});
+
 class PersonalTimetableRepository {
   PersonalTimetableRepository(this._api);
   final ApiClient _api;
 
   /// With [withFriends] the answer also carries the friends list (`friends`), returned as the second value.
-  Future<(List<PersonalEntry>, Map<String, dynamic>?)> listWithFriends() => apiCall(() async {
+  Future<(OwnTimetable, Map<String, dynamic>?)> listWithFriends() => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/me/timetable', queryParameters: {'friends': '1'});
     final f = res.data?['friends'];
-    return (_entries(res.data), f is Map ? Map<String, dynamic>.from(f) : null);
+    // A server that does not say yet may have something to put back.
+    final own = (entries: _entries(res.data), hasHistory: res.data?['has_history'] as bool? ?? true);
+    return (own, f is Map ? Map<String, dynamic>.from(f) : null);
   });
 
   Future<List<PersonalEntry>> list() => apiCall(() async {
@@ -100,12 +105,12 @@ class PersonalTimetableRepository {
 final personalTimetableRepositoryProvider = Provider((ref) => PersonalTimetableRepository(ref.watch(apiClientProvider)));
 
 /// The signed-in user's own entries; a different user starts from scratch.
-final personalTimetableProvider = FutureProvider<List<PersonalEntry>>((ref) async {
+final personalTimetableProvider = FutureProvider<OwnTimetable>((ref) async {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   // The friends list comes with it (the timetable page shows both): friendsProvider takes it instead of asking.
-  final (entries, friends) = await ref.watch(personalTimetableRepositoryProvider).listWithFriends();
+  final (own, friends) = await ref.watch(personalTimetableRepositoryProvider).listWithFriends();
   if (friends != null && ref.mounted) ref.read(friendsSeedProvider.notifier).offer(FriendsState.fromJson(friends));
-  return entries;
+  return own;
 }, retry: noRetry);
 
 /// Why a class was refused (its time is taken, the timetable is full, the period is not in the table); null for any other error.
