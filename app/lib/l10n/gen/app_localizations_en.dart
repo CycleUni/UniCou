@@ -9921,7 +9921,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String dataDialogAnalytics(String names) {
-    return 'This site also uses web analytics ($names). It receives usage records, handled under that service\'s own terms.';
+    return 'UniCou also uses analytics ($names). It receives usage records, handled under that service\'s own terms.';
   }
 
   @override

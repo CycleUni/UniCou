@@ -39,7 +39,6 @@ const ours = {
   APPLE_CLIENT_IDS: '',
   APPLE_SERVICES_ID: '',
   GA_MEASUREMENT_ID: '',
-  CLARITY_PROJECT_ID: '',
   CF_WEB_ANALYTICS: '',
   FCM_PROJECT_ID: '',
   FCM_WEB_API_KEY: '',

@@ -223,7 +223,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 | Custom Domain | `api/wrangler.jsonc` `routes` | `unicou.app` |
 | Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
 | Google 登入 | `api/wrangler.jsonc` vars | `GOOGLE_CLIENT_ID`（Web client id，公開值）、`GOOGLE_IOS_CLIENT_ID`（iOS）；空著＝不顯示 Google 按鈕 |
-| 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）、`CF_WEB_ANALYTICS`（`1`＝放行 Cloudflare Web Analytics 的腳本）；空著＝關閉 |
+| 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`（GA4；空著時手機 App 也不送）、`CF_WEB_ANALYTICS`（`1`＝放行 Cloudflare Web Analytics 的腳本）；空著＝關閉 |
 
 完整的上線檢查見 [`docs/runbook-launch.md`](docs/runbook-launch.md)。
 
@@ -231,7 +231,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 
 - **Google 登入**：`POST /api/v1/auth/google` 收 Google ID token，後端用 Google 公開金鑰驗證簽章、issuer、audience（`GOOGLE_CLIENT_ID`）與期限（`api/src/services/accounts/google.ts`，與 UniBooks 相同做法）。只接受已驗證的 Google Email；已連結的帳號依 Google `sub` 登入，否則依 Email 找帳號並連結；從未啟用的帳號（教師邀請的待啟用帳號，90 天內有效）會被認領（連結、啟用並移除他人可能設的密碼）；沒有帳號就建立學生帳號（沒有密碼）。目前不寄任何 Email：沒有自行註冊、啟用連結與忘記密碼（SDD §6.7、§14.1）。一個帳號只連結一個 Google 帳號（`user_identities`，SDD §22.15）。管理後台送 `create_account: false`，只登入既有帳號。Web App 與後台用 Google Identity Services 的按鈕，iOS／Android 用 `google_sign_in`。`GOOGLE_CLIENT_ID` 空著時按鈕不顯示、端點回 503。
 - **後台統計**：`/admin/` 的「統計」頁，見 [`docs/04-admin.md`](docs/04-admin.md) §4.4。活躍使用者寫進 Analytics Engine（`unicou_activity`），讀取需要 `CF_ACCOUNT_ID` 與 `CF_ANALYTICS_TOKEN`。
-- **網站分析**：Web App 設了 `GA_MEASUREMENT_ID` 或 `CLARITY_PROJECT_ID` 才載入 GA4／Clarity（`app/web/analytics.js`），並自動放寬 CSP；路徑先去掉 query、`#token=` 與 id 才送出。事件：`login`、`sign_up`、`join_course`、`check_in`、`submit_answer`、`submit_assignment`。原生 App 不送。
+- **網站分析**：Web App 設了 `GA_MEASUREMENT_ID` 才載入 GA4（`app/web/analytics.js`），並自動放寬 CSP；路徑先去掉 query、`#token=` 與 id 才送出。事件：`login`、`sign_up`、`join_course`、`check_in`、`submit_answer`、`submit_assignment`。手機 App 用 Firebase Analytics（`app/lib/core/analytics/analytics_native.dart`）送相同的畫面與事件，只在正式建置且 `GA_MEASUREMENT_ID` 有值時開啟；數據進到 Firebase 專案連結的 GA4 資源，設定見 `docs/runbook-push.md` §1。桌面 App 不送。
 
 ## Durable Object 重啟與資料
 

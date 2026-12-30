@@ -3214,7 +3214,7 @@
   "dataDialogTitle": "How student data is handled",
   "dataDialogNoAi": "UniCou's software does not send answers, rosters or grades to any AI model service. Data goes to an AI app only when a user connects that app themselves; if a teacher connects one and ticks it, that can include students' names, student numbers, answers and grades.",
   "dataDialogHosting": "Text data such as accounts, rosters, answers and grades is stored in a database hosted by Neon, in a data center outside Taiwan. Uploaded files and classes in progress are stored on Cloudflare, which may be inside or outside Taiwan. The CycleUni Account handles sign-in; sign-in, push notifications and error reporting may use third-party services such as Google, Apple and Sentry.",
-  "dataDialogAnalytics": "This site also uses web analytics ({names}). It receives usage records, handled under that service's own terms.",
+  "dataDialogAnalytics": "UniCou also uses analytics ({names}). It receives usage records, handled under that service's own terms.",
   "dataDialogPack": "For the full list of services and retention periods, ask your school's administrator for the review pack.",
   "dataDialogClose": "Close",
   "err_courses_errNotSample": "This is not a sample course",

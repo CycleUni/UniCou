@@ -13,13 +13,10 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 
-/// The analytics services this build actually loads (web only).
+/// The analytics services this build actually uses.
 final analyticsNamesProvider = Provider<List<String>>((ref) {
   return [
-    if (ref.watch(analyticsProvider) is! NoAnalytics) ...[
-      if (Env.gaMeasurementId.isNotEmpty) 'Google Analytics',
-      if (Env.clarityProjectId.isNotEmpty) 'Microsoft Clarity',
-    ],
+    if (ref.watch(analyticsProvider) is! NoAnalytics) 'Google Analytics',
     if (kIsWeb && Env.cloudflareAnalytics) 'Cloudflare Web Analytics',
   ];
 });

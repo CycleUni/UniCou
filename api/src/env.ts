@@ -111,12 +111,9 @@ export interface Env {
   TEACHER_REVIEW?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
-  /** Web analytics ids; the Web build reads them (app/tool/defines.dart). The Worker only reports in the school review
-   *  pack (SDD §22.44) whether they are set. */
+  /** Google Analytics 4: the web measurement id, empty = off in the phone apps too; the App builds read it (app/tool/defines.dart). The Worker only reports in the school review
+   *  pack (SDD §22.44) whether it is set. */
   GA_MEASUREMENT_ID?: string;
-  /** The zone's Google tag gateway path ('/metrics/'); empty = the tag comes from Google itself. */
-  GA_GATEWAY_PATH?: string;
-  CLARITY_PROJECT_ID?: string;
   /** '1': Cloudflare Web Analytics is on for the zone; the App's CSP allows its script (app/tool/gen_headers.dart). */
   CF_WEB_ANALYTICS?: string;
   /** Support mailbox shown in the teacher FAQ and in the review pack (SDD §22.44). Empty = not yet given. */
