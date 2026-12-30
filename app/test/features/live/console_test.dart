@@ -44,13 +44,14 @@ void main() {
     });
     final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
-    expect(find.byKey(const ValueKey('nothing-playing')), findsOneWidget);
+    expect(find.byKey(const ValueKey('class-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('ready-q1')), findsOneWidget);
     // Ready questions and drafts (D9) are listed side by side.
     final lists = api.calls('GET', '/courses/c1/activities');
     expect(lists.where((r) => r.queryParameters['status'] == 'ready'), hasLength(1));
     expect(lists.where((r) => r.queryParameters['status'] == 'draft'), hasLength(1));
 
+    await tester.ensureVisible(find.byKey(const ValueKey('play-q1')));
     await tester.tap(find.byKey(const ValueKey('play-q1')));
     await settle(tester);
     expect(api.calls('POST', '/activities/q1/open'), hasLength(1));
@@ -247,7 +248,7 @@ void main() {
     final api = await staffApi({});
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
-    expect(find.byKey(const ValueKey('nothing-playing')), findsOneWidget);
+    expect(find.byKey(const ValueKey('class-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('end-class')), findsNothing);
 
     api.live.last.push('activity.opened', seq: 2, data: liveActivity(withKey: true));
@@ -278,14 +279,13 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('phone no-ready hint names both Manage and Questions', (tester) async {
+  testWidgets('phone no-ready hint has the button to add a question beside it', (tester) async {
     final api = await signedInApi({...activityRoutes(list: const [])});
     await bootApp(tester, api, location: '/courses/c1/live', size: const Size(390, 844), settle: false);
     await connectLive(tester, api);
     expect(find.byKey(const ValueKey('no-ready')), findsOneWidget);
-    expect(find.textContaining('管理'), findsWidgets);
-    expect(find.textContaining('題目'), findsWidgets);
-    expect(find.text('尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。'), findsOneWidget);
+    expect(find.text('尚無備好的題目。先新增，上課時即可直接開放。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('no-ready-add')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -664,7 +664,7 @@ void main() {
     await bootApp(tester, wideApi, location: '/courses/c1/live', size: large, settle: false);
     await connectLive(tester, wideApi);
     final wideBtn = tester.getRect(find.byKey(const ValueKey('quick-question')));
-    final wideHeading = tester.getRect(find.byKey(const ValueKey('nothing-playing')));
+    final wideHeading = tester.getRect(find.text('已備好的題目'));
     expect(wideBtn.width, lessThanOrEqualTo(360));
     expect(wideBtn.left, closeTo(wideHeading.left, 1));
     await tester.pumpWidget(const SizedBox());

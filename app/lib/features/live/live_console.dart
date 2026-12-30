@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
@@ -20,16 +19,13 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/math/math_text.dart';
-import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
-import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/skeleton.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -39,7 +35,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
-import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_open.dart';
@@ -47,8 +43,6 @@ import '../exam/exam_windows.dart';
 import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
-import '../peer/peer_models.dart';
-import '../peer/peer_repository.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
@@ -56,18 +50,18 @@ import '../question_types/ordering_results.dart';
 import '../question_types/update_needed.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
+import 'class_page.dart';
 import 'draws.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
 import 'projector_cursor.dart';
-import 'projector_remote_page.dart' show RemoteEntry;
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
 import 'word_cloud.dart';
 
 /// Staff "live" tab: the console of the activity being played ([activityId], else the first live one),
-/// or — when nothing is playing — the questions ready to play and "end class".
+/// or, when no question is on screen, the class page ([ClassPage]).
 class LiveConsole extends ConsumerStatefulWidget {
   const LiveConsole({super.key, required this.courseId, this.activityId});
   final String courseId;
@@ -102,28 +96,10 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     final open = playing.where((a) => a.isOpen);
     final id = _last = activityId ?? (open.isEmpty ? _last : open.first.id);
     final attendanceOpen = live.openAttendance?.isOpen ?? false;
-    final archived = ref.watch(courseArchivedProvider(courseId));
-    // The strips above the console. Start-attendance and the projector remote share one
-    // row (a Wrap, so narrow widths and large text wrap instead of overflowing);
-    // a running attendance sheet is a full-width banner and keeps its own row above the remote.
+    // What is running, above the console or the class page.
     final stripRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
-      if (attendanceOpen) ...[
-        AttendanceShortcut(courseId: courseId),
-        RemoteEntry(courseId: courseId),
-      ] else if (!archived)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              AttendanceShortcut(courseId: courseId, bare: true),
-              RemoteEntry(courseId: courseId, bare: true),
-            ],
-          ),
-        ),
+      AttendanceShortcut(courseId: courseId),
       FeedbackStrip(courseId: courseId),
       QaStrip(courseId: courseId),
       if (activityId == null && playing.length > 1)
@@ -172,7 +148,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
             child: id != null
                 ? ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done, scrollHeader: header)
                 : live.synced
-                ? _IdlePanel(courseId: courseId, scrollHeader: header)
+                ? ClassPage(courseId: courseId, header: header)
                 : two
                 ? const ULoading()
                 : ListView(
@@ -183,340 +159,6 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
                   ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Nothing playing: ready questions with a play button, and "end class" (closes this class's
-/// questions, SDD §10.3.2).
-class _IdlePanel extends ConsumerStatefulWidget {
-  const _IdlePanel({required this.courseId, this.scrollHeader = const []});
-  final String courseId;
-
-  /// Strips above the panel that scroll with it on one-pane widths (empty on two panes, where
-  /// the caller keeps them fixed above the columns).
-  final List<Widget> scrollHeader;
-
-  @override
-  ConsumerState<_IdlePanel> createState() => _IdlePanelState();
-}
-
-class _IdlePanelState extends ConsumerState<_IdlePanel> {
-  late final PagedController<Activity> _ready = PagedController(
-    (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, status: 'ready', cursor: cursor),
-  );
-
-  /// Drafts are listed too, with a way out (D9): a draft used to be invisible here, so a teacher
-  /// who saved one as a draft found nothing to play in class.
-  late final PagedController<Activity> _drafts = PagedController(
-    (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, status: 'draft', cursor: cursor),
-  );
-  Object? _error;
-  String? _busy;
-
-  @override
-  void initState() {
-    super.initState();
-    _ready.loadMore();
-    _drafts.loadMore();
-  }
-
-  bool? _shown;
-
-  /// The tab stays alive behind the others: a question written on the questions tab is here when the teacher comes back.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final shown = TickerMode.valuesOf(context).enabled;
-    if (shown && _shown == false) {
-      _ready.refresh((a) => a.id);
-      _drafts.refresh((a) => a.id);
-    }
-    _shown = shown;
-  }
-
-  @override
-  void dispose() {
-    _ready.dispose();
-    _drafts.dispose();
-    super.dispose();
-  }
-
-  Future<void> _play(Activity a) async {
-    setState(() {
-      _busy = a.id;
-      _error = null;
-    });
-    try {
-      final opened = await openActivityAsking(context, ref, a);
-      if (opened != null && mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
-  /// Save a draft as ready, then play it (D9). The full copy is fetched first and only its status
-  /// changes: the stored items (or peer criteria) are left out of the update, so nothing the
-  /// teacher wrote is rewritten on the way. A draft the server refuses as ready (an unfinished
-  /// question) answers with its validation error, shown above the list.
-  Future<void> _saveAndPlay(Activity a) async {
-    setState(() {
-      _busy = a.id;
-      _error = null;
-    });
-    try {
-      final repo = ref.read(activitiesRepositoryProvider);
-      final full = await repo.get(a.id);
-      if (full.status == 'draft') {
-        if (full.isPeer) {
-          await ref
-              .read(peerRepositoryProvider)
-              .update(
-                full.id,
-                rev: full.rev,
-                draft: PeerDraft(
-                  peer: full.peer ?? const PeerSettings(),
-                  title: full.title,
-                  folderId: full.folderId,
-                  status: 'ready',
-                  anonymous: full.anonymous,
-                  allowRevise: full.allowRevise,
-                  durationSec: full.durationSec,
-                ),
-                withPeer: false,
-              );
-        } else {
-          await repo.update(
-            full.id,
-            rev: full.rev,
-            draft: ActivityDraft.of(full, status: 'ready'),
-            items: false,
-          );
-        }
-      }
-      if (!mounted) return;
-      final opened = await openActivityAsking(context, ref, full);
-      if (opened != null && mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
-  /// T-QST-07: pick the kind, one tap creates and opens it (fixed A–D options or a text answer).
-  Future<void> _quick() async {
-    final l10n = AppLocalizations.of(context);
-    final type = await showUSheet<String>(
-      context: context,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          URow(title: Text(l10n.liveQuickTitle), subtitle: Text(l10n.liveQuickHint)),
-          for (final t in const ['single', 'multi', 'text'])
-            URow(
-              key: ValueKey('quick-$t'),
-              leading: Icon(actTypeIcon(t)),
-              title: Text(t == 'text' ? actTypeLabel(l10n, t) : l10n.liveQuickChoice(actTypeLabel(l10n, t))),
-              onTap: () => Navigator.of(context).pop(t),
-            ),
-        ],
-      ),
-    );
-    if (type == null || !mounted) return;
-    // Choice: the key now (optional, it can also be set when revealing).
-    var correct = const <String>[];
-    if (type != 'text') {
-      final key = await showQuickKeyPicker(context, multi: type == 'multi', confirmLabel: l10n.liveQuickStart);
-      if (key == null || !mounted) return;
-      correct = key;
-    }
-    setState(() {
-      _busy = 'quick';
-      _error = null;
-    });
-    try {
-      final a = await ref
-          .read(activitiesRepositoryProvider)
-          .quick(widget.courseId, type: type, correct: correct, idempotencyKey: const Uuid().v7());
-      if (mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    // Archived: read-only, no quick question or draw (409 `courses.errArchived`).
-    final archived = ref.watch(courseArchivedProvider(widget.courseId));
-
-    Widget readyRow(Activity a) => URow(
-      key: ValueKey('ready-${a.id}'),
-      leading: Icon(actIcon(a)),
-      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(actKindLabel(l10n, a)),
-      trailing: UIconButton(
-        key: ValueKey('play-${a.id}'),
-        filled: true,
-        tooltip: l10n.actPlay,
-        onPressed: _busy == a.id ? null : () => _play(a),
-        icon: AppIcons.play,
-      ),
-    );
-    Widget draftRow(Activity a) => URow(
-      key: ValueKey('draft-${a.id}'),
-      leading: Icon(actIcon(a)),
-      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${actKindLabel(l10n, a)} · ${l10n.actStatusDraft}'),
-      trailing: UButton.secondary(
-        key: ValueKey('save-play-${a.id}'),
-        onPressed: _busy != a.id && !archived ? () => _saveAndPlay(a) : null,
-        busy: _busy == a.id,
-        icon: AppIcons.play,
-        label: Text(l10n.liveSaveAndPlay),
-      ),
-    );
-    // The tail of one paged section: a retry row after a failed page, else the loading row
-    // while more pages exist (reaching it pulls the next page, as PagedListView does).
-    Widget tail(PagedController<Activity> c, String errorKey) {
-      if (c.error != null) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: UObjectRow(
-            key: ValueKey(errorKey),
-            leading: const Icon(AppIcons.circleAlert),
-            title: Text(ErrorCodeMapper.describe(context, c.error!)),
-            trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: l10n.retry, onPressed: c.loadMore),
-          ),
-        );
-      }
-      if (c.done) return const SizedBox.shrink();
-      if (!c.loading) WidgetsBinding.instance.addPostFrameCallback((_) => c.loadMore());
-      return const ULoading(padding: EdgeInsets.all(16));
-    }
-
-    // One scroll view for the whole panel: the strips, the heading, the ready list and the
-    // drafts all scroll together; only the course shell's banners stay fixed above it.
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.metrics.extentAfter < 400) {
-          if (_ready.error == null) _ready.loadMore();
-          if (_drafts.error == null) _drafts.loadMore();
-        }
-        return false;
-      },
-      child: ListenableBuilder(
-        listenable: Listenable.merge([_ready, _drafts]),
-        builder: (context, _) => CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...widget.scrollHeader,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.liveNothingPlaying,
-                            key: const ValueKey('nothing-playing'),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        if (!archived)
-                          UButton.quiet(
-                            key: const ValueKey('draw-open'),
-                            onPressed: () => showDrawDialog(context, ref, widget.courseId),
-                            icon: AppIcons.dices,
-                            label: Text(l10n.drawTitle),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (!archived)
-                    ActionBar(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      // D21: the one primary action while nothing is playing; ready questions keep their row play buttons.
-                      primary: UButton(
-                        key: const ValueKey('quick-question'),
-                        onPressed: _busy == 'quick' ? null : _quick,
-                        icon: AppIcons.zap,
-                        label: Text(l10n.liveQuickTitle),
-                      ),
-                    ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: ErrorBanner(error: _error),
-                    ),
-                  // M5-F05: playing a peer review needs course groups (`fields.peer`).
-                  if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        e,
-                        key: const ValueKey('play-peer-error'),
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Text(l10n.liveReadyToPlay, style: Theme.of(context).textTheme.labelLarge),
-                  ),
-                ],
-              ),
-            ),
-            if (_ready.isInitialLoad && _ready.error == null)
-              const SliverToBoxAdapter(child: SizedBox(height: 460, child: SkeletonList(count: 5, itemHeight: 80)))
-            else if (_ready.items.isEmpty && _ready.error != null)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 320,
-                  child: ErrorView(error: _ready.error!, describe: ErrorCodeMapper.describe, onRetry: _ready.reload),
-                ),
-              )
-            else if (_ready.items.isEmpty && _ready.done)
-              SliverToBoxAdapter(
-                child: EmptyView(key: const ValueKey('no-ready'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoReady),
-              )
-            else ...[
-              SliverList.builder(itemCount: _ready.items.length, itemBuilder: (context, i) => readyRow(_ready.items[i])),
-              SliverToBoxAdapter(child: tail(_ready, 'page-error')),
-            ],
-            // Drafts with their way out (D9); hidden while there are none.
-            if (_drafts.items.isEmpty && _drafts.error != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: URow(
-                    key: const ValueKey('drafts-error'),
-                    leading: const Icon(AppIcons.circleAlert),
-                    title: Text(ErrorCodeMapper.describe(context, _drafts.error!)),
-                    trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: l10n.retry, onPressed: _drafts.reload),
-                  ),
-                ),
-              )
-            else if (_drafts.items.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Text(l10n.liveDraftToPlay, style: Theme.of(context).textTheme.labelLarge),
-                ),
-              ),
-              SliverList.builder(itemCount: _drafts.items.length, itemBuilder: (context, i) => draftRow(_drafts.items[i])),
-              SliverToBoxAdapter(child: tail(_drafts, 'drafts-page-error')),
-            ],
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
-          ],
-        ),
       ),
     );
   }

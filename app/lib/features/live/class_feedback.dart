@@ -395,8 +395,24 @@ class LinearProgressTrack extends StatelessWidget {
 
 // ── staff console ────────────────────────────────────
 
-/// T-FBK-03 in the live console: the switch; when on, the shares, the trend, reset and the projector. The 30-second
-/// pulse (SDD §22.57) has its button here and its result right below.
+/// Starts collecting feedback from the class page. The strip shows at once; a refusal puts it back and says why.
+Future<void> openFeedback(BuildContext context, WidgetRef ref, String courseId) async {
+  final live = ref.read(liveProvider(courseId).notifier);
+  final repo = ref.read(feedbackRepositoryProvider);
+  final state = ref.read(liveProvider(courseId));
+  final toast = UToaster.of(context);
+  final l10n = AppLocalizations.of(context);
+  live.replaceFeedback(state.feedback.copyWith(open: true, openedAt: state.serverNow(), clearCounts: true));
+  try {
+    live.recordFeedback(await repo.setOpen(courseId, open: true));
+  } on Object catch (e) {
+    live.replaceFeedback(state.feedback);
+    toast.show(ErrorCodeMapper.text(l10n, e));
+  }
+}
+
+/// T-FBK-03 in the live console, while feedback is on: the shares, the trend, reset and the projector. The 30-second pulse
+/// (SDD §22.57) has its countdown and its result here too, with feedback on or off. Both start on the class page.
 class FeedbackStrip extends ConsumerStatefulWidget {
   const FeedbackStrip({super.key, required this.courseId});
   final String courseId;
@@ -406,8 +422,7 @@ class FeedbackStrip extends ConsumerStatefulWidget {
 }
 
 class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
-  /// Busy per switch (`feedback`, `pulse`), never one lock for both.
-  final Set<String> _busy = {};
+  bool _busy = false;
   bool _expanded = true;
   Timer? _tick;
 
@@ -424,34 +439,13 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
     super.dispose();
   }
 
-  Future<void> _startPulse() async {
-    if (_busy.contains('pulse')) return;
-    final live = ref.read(liveProvider(widget.courseId).notifier);
-    final prev = ref.read(liveProvider(widget.courseId)).pulse;
-    setState(() => _busy.add('pulse'));
-    // Optimistic: the 30-second countdown starts at once; the response confirms round / end,
-    // a failure restores the previous pulse with a toast.
-    live.recordPulse(
-      prev.copyWith(round: prev.round + 1, endsAt: ref.read(liveProvider(widget.courseId)).serverNow() + 30000, responders: 0),
-    );
-    try {
-      final p = await ref.read(pulseRepositoryProvider).start(widget.courseId);
-      live.recordPulse(p);
-    } on Object catch (e) {
-      live.recordPulse(prev);
-      if (mounted) _showError(context, e);
-    } finally {
-      if (mounted) setState(() => _busy.remove('pulse'));
-    }
-  }
-
   /// Optimistic feedback switch / reset: flip at once, confirm from the response, roll back
   /// with a toast on failure.
   Future<void> _run(Future<LiveFeedback> Function(FeedbackRepository r) call, LiveFeedback flipped) async {
-    if (_busy.contains('feedback')) return;
+    if (_busy) return;
     final live = ref.read(liveProvider(widget.courseId).notifier);
     final prev = ref.read(liveProvider(widget.courseId)).feedback;
-    setState(() => _busy.add('feedback'));
+    setState(() => _busy = true);
     live.replaceFeedback(flipped);
     try {
       final f = await call(ref.read(feedbackRepositoryProvider));
@@ -460,7 +454,7 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
       live.replaceFeedback(prev);
       if (mounted) _showError(context, e);
     } finally {
-      if (mounted) setState(() => _busy.remove('feedback'));
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -472,7 +466,9 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
     final live = ref.watch(liveProvider(widget.courseId));
     final f = live.feedback;
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
-    if (archived && !f.open) return const SizedBox.shrink();
+    final result = live.pulse.results.lastOrNull;
+    final pulse = live.pulse.endsAt != null || (result != null && result.round != ref.watch(pulseHiddenProvider(widget.courseId)));
+    if (!f.open && (!pulse || archived)) return const SizedBox.shrink();
     final cid = widget.courseId;
     return DecoratedBox(
       key: const ValueKey('feedback-strip'),
@@ -488,7 +484,7 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
           children: [
             Row(
               children: [
-                Icon(AppIcons.messageCircleHeart, size: 18, color: c.inkSoft),
+                Icon(f.open ? AppIcons.messageCircleHeart : AppIcons.timer, size: 18, color: c.inkSoft),
                 const SizedBox(width: 8),
                 if (f.open) ...[
                   Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall),
@@ -519,12 +515,11 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                     ),
                   ),
                 ] else
-                  Expanded(child: Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall)),
-                if (!archived && live.pulse.endsAt == null)
-                  UButton.quiet(
-                    key: const ValueKey('pulse-start'),
-                    onPressed: _busy.contains('pulse') ? null : _startPulse,
-                    label: Text(l10n.pulseButton),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(l10n.pulseButton, style: theme.textTheme.titleSmall),
+                    ),
                   ),
                 if (f.open) ...[
                   UIconButton(
@@ -546,7 +541,7 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                       UMenuItem(value: 'reset', label: l10n.feedbackReset, icon: AppIcons.rotateCcw, destructive: true),
                     ],
                     onSelected: (v) async {
-                      if (_busy.contains('feedback')) return;
+                      if (_busy) return;
                       if (v == 'reset') {
                         // Starting over drops every vote so far: ask first.
                         final ok = await confirm(
@@ -564,18 +559,7 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                       );
                     },
                   ),
-                ] else
-                  USwitch(
-                    key: const ValueKey('feedback-switch'),
-                    value: false,
-                    semanticLabel: l10n.feedbackTitle,
-                    onChanged: _busy.contains('feedback')
-                        ? null
-                        : (_) => _run(
-                            (r) => r.setOpen(cid, open: true),
-                            f.copyWith(open: true, openedAt: live.serverNow(), clearCounts: true),
-                          ),
-                  ),
+                ],
               ],
             ),
             PulsePanel(courseId: cid),

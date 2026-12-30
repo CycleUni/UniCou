@@ -144,6 +144,22 @@ class StudentQaBar extends ConsumerWidget {
   }
 }
 
+/// Opens the wall from the class page. The switch flips at once; a refusal puts it back and says why.
+Future<void> openQa(BuildContext context, WidgetRef ref, String courseId) async {
+  final live = ref.read(liveProvider(courseId).notifier);
+  final repo = ref.read(qaRepositoryProvider);
+  final prev = ref.read(liveProvider(courseId)).qa;
+  final toast = UToaster.of(context);
+  final l10n = AppLocalizations.of(context);
+  live.recordQa(prev.copyWith(open: true));
+  try {
+    live.recordQa(await repo.setOpen(courseId, open: true));
+  } on Object catch (e) {
+    live.recordQa(prev);
+    toast.show(ErrorCodeMapper.text(l10n, e));
+  }
+}
+
 /// T-INT-05 in the live console: the switch; when on (or questions remain), the count, the wall and the projector.
 class QaStrip extends ConsumerStatefulWidget {
   const QaStrip({super.key, required this.courseId});
@@ -181,9 +197,10 @@ class _QaStripState extends ConsumerState<QaStrip> {
     final theme = Theme.of(context);
     final qa = ref.watch(liveProvider(widget.courseId).select((s) => s.qa));
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
-    if (archived && !qa.open && qa.questions.isEmpty) return const SizedBox.shrink();
-    final cid = widget.courseId;
     final active = qa.open || qa.questions.isNotEmpty;
+    // Off and empty: the class page's own row opens it.
+    if (!active) return const SizedBox.shrink();
+    final cid = widget.courseId;
     return DecoratedBox(
       key: const ValueKey('qa-strip'),
       decoration: BoxDecoration(
@@ -199,33 +216,30 @@ class _QaStripState extends ConsumerState<QaStrip> {
             const SizedBox(width: 8),
             Text(l10n.qaTitle, style: theme.textTheme.titleSmall),
             const SizedBox(width: 12),
-            if (active)
-              Text(
-                l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length),
-                key: const ValueKey('qa-count'),
-                style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-              ),
+            Text(
+              l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length),
+              key: const ValueKey('qa-count'),
+              style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+            ),
             const Spacer(),
-            if (active) ...[
-              UButton.quiet(
-                key: const ValueKey('qa-view'),
-                compact: true,
-                onPressed: () => context.push('/courses/$cid/live/qa'),
-                label: Text(l10n.qaView),
+            UButton.quiet(
+              key: const ValueKey('qa-view'),
+              compact: true,
+              onPressed: () => context.push('/courses/$cid/live/qa'),
+              label: Text(l10n.qaView),
+            ),
+            UIconButton(
+              key: const ValueKey('qa-projector'),
+              tooltip: l10n.liveProjector,
+              icon: AppIcons.presentation,
+              onPressed: () => context.push('/courses/$cid/live/qa-projector'),
+            ),
+            if (ref.watch(projectorWindowAvailableProvider))
+              ProjectorWindowButton(
+                key: const ValueKey('qa-projector-window'),
+                location: '/courses/$cid/live/qa-projector',
+                iconOnly: true,
               ),
-              UIconButton(
-                key: const ValueKey('qa-projector'),
-                tooltip: l10n.liveProjector,
-                icon: AppIcons.presentation,
-                onPressed: () => context.push('/courses/$cid/live/qa-projector'),
-              ),
-              if (ref.watch(projectorWindowAvailableProvider))
-                ProjectorWindowButton(
-                  key: const ValueKey('qa-projector-window'),
-                  location: '/courses/$cid/live/qa-projector',
-                  iconOnly: true,
-                ),
-            ],
             USwitch(
               key: const ValueKey('qa-switch'),
               value: qa.open,

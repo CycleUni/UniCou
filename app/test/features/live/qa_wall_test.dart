@@ -131,12 +131,17 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
-    expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
+    // Off: its row among the tools opens it, and the strip takes over.
+    expect(find.byKey(const ValueKey('qa-strip')), findsNothing);
     expect(find.byKey(const ValueKey('qa-view')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('qa-switch')));
+    await tester.ensureVisible(find.byKey(const ValueKey('tool-qa')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tool-qa')));
     await tester.pumpAndSettle();
     expect(calls, ['open=true']);
+    expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-qa')), findsNothing);
     api.live.last.push('qa.question', seq: 2, data: question('q1', text: '老師請問', staff: true));
     await tester.pumpAndSettle();
     expect(find.text('1 則提問'), findsOneWidget);

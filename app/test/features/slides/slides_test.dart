@@ -54,6 +54,7 @@ void main() {
   testWidgets('the live tab offers slides only when the server has them switched on', (tester) async {
     final api = await signedInApi(_routes());
     await bootApp(tester, api, location: '/courses/c1/live', size: _wide, settle: false);
+    await connectLive(tester, api);
     expect(find.byKey(const ValueKey('live-remote')), findsOneWidget);
     expect(find.byKey(const ValueKey('live-slides')), findsNothing);
   });
@@ -61,6 +62,7 @@ void main() {
   testWidgets('with the switch on, the entry is there', (tester) async {
     final api = await signedInApi(_routes());
     await bootApp(tester, api, location: '/courses/c1/live', size: _wide, config: _on, settle: false);
+    await connectLive(tester, api);
     expect(find.byKey(const ValueKey('live-slides')), findsOneWidget);
   });
 

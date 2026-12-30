@@ -75,11 +75,15 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
-    expect(find.byKey(const ValueKey('feedback-strip')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('feedback-switch')));
+    // Off: its row among the tools starts it, and the strip takes over.
+    expect(find.byKey(const ValueKey('feedback-strip')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('tool-feedback')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tool-feedback')));
     await tester.pumpAndSettle();
     expect(calls, ['on']);
+    expect(find.byKey(const ValueKey('feedback-strip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-feedback')), findsNothing);
     expect(find.byKey(const ValueKey('feedback-row-lost')), findsOneWidget);
 
     api.live.last.push(
@@ -114,7 +118,8 @@ void main() {
     await tester.tap(find.text('關閉回饋').last);
     await tester.pumpAndSettle();
     expect(calls, ['on', 'reset', 'off']);
-    expect(find.byKey(const ValueKey('feedback-switch')), findsOneWidget);
+    expect(find.byKey(const ValueKey('feedback-strip')), findsNothing);
+    expect(find.byKey(const ValueKey('tool-feedback')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

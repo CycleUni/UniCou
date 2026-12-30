@@ -146,6 +146,8 @@ void main() {
     final api = await _api();
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
+    await tester.ensureVisible(find.byKey(const ValueKey('live-remote')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('live-remote')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('remote-open')), findsOneWidget);

@@ -3578,7 +3578,7 @@ abstract class AppLocalizations {
   /// No description provided for @actOpenConsole.
   ///
   /// In zh, this message translates to:
-  /// **'即時控制台'**
+  /// **'作答畫面'**
   String get actOpenConsole;
 
   /// No description provided for @actDuplicate.
@@ -3611,16 +3611,10 @@ abstract class AppLocalizations {
   /// **'刪除後，此題與作答紀錄將不再列入統計。確定要刪除嗎？'**
   String get actDeleteConfirm;
 
-  /// No description provided for @liveNothingPlaying.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前沒有作答中的題目'**
-  String get liveNothingPlaying;
-
   /// No description provided for @liveReadyToPlay.
   ///
   /// In zh, this message translates to:
-  /// **'可開放作答的題目'**
+  /// **'已備好的題目'**
   String get liveReadyToPlay;
 
   /// No description provided for @liveDraftToPlay.
@@ -3638,8 +3632,98 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoReady.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。'**
+  /// **'尚無備好的題目。先新增，上課時即可直接開放。'**
   String get liveNoReady;
+
+  /// No description provided for @classTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂工具'**
+  String get classTools;
+
+  /// No description provided for @classQuickHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'口頭出題，學生用手機選 A–D 或打字回答'**
+  String get classQuickHint;
+
+  /// No description provided for @classAttendanceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生用手機簽到，或由你逐一標記'**
+  String get classAttendanceHint;
+
+  /// No description provided for @classDrawHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'隨機抽出學生或組別'**
+  String get classDrawHint;
+
+  /// No description provided for @classQaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生匿名提問、互相按讚，可投影'**
+  String get classQaHint;
+
+  /// No description provided for @classQaOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放提問'**
+  String get classQaOpen;
+
+  /// No description provided for @classFeedbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生隨時回報理解、不理解、太快或太慢'**
+  String get classFeedbackHint;
+
+  /// No description provided for @classFeedbackOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始收集'**
+  String get classFeedbackOpen;
+
+  /// No description provided for @classPulseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'限時 30 秒，快速了解全班狀況'**
+  String get classPulseHint;
+
+  /// No description provided for @classPulseStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始'**
+  String get classPulseStart;
+
+  /// No description provided for @classRemoteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用手機控制教室電腦的投影畫面'**
+  String get classRemoteHint;
+
+  /// No description provided for @classRemoteOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟遙控'**
+  String get classRemoteOpen;
+
+  /// No description provided for @classSlidesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影 PDF 講義，在任一頁直接出題'**
+  String get classSlidesHint;
+
+  /// No description provided for @classSlidesOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇講義'**
+  String get classSlidesOpen;
+
+  /// No description provided for @classReadyAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部'**
+  String get classReadyAll;
 
   /// No description provided for @liveStop.
   ///

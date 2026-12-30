@@ -71,6 +71,8 @@ void main() {
     await connectLive(tester, api);
     expect(find.text('30 秒回饋'), findsOneWidget);
     expect(find.textContaining('脈衝'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('pulse-start')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('pulse-start')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -144,7 +146,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('staff on a narrow phone: feedback open and the pulse button share the row without overflowing', (tester) async {
+  testWidgets('staff on a narrow phone: with feedback open the pulse can still be started, without overflowing', (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

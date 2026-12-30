@@ -1870,7 +1870,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get actOpenConsole => 'Live console';
+  String get actOpenConsole => 'Answer screen';
 
   @override
   String get actDuplicate => 'Duplicate';
@@ -1888,10 +1888,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actDeleteConfirm => 'The question and its answers will no longer count in statistics. Delete it?';
 
   @override
-  String get liveNothingPlaying => 'No question is live';
-
-  @override
-  String get liveReadyToPlay => 'Ready to open';
+  String get liveReadyToPlay => 'Prepared questions';
 
   @override
   String get liveDraftToPlay => 'Draft questions';
@@ -1900,7 +1897,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveSaveAndPlay => 'Save and open for responses';
 
   @override
-  String get liveNoReady => 'There are no questions ready to open. Add questions in Questions & exams (on phones, under Manage).';
+  String get liveNoReady => 'No prepared questions yet. Add one now and open it in class.';
+
+  @override
+  String get classTools => 'Class tools';
+
+  @override
+  String get classQuickHint => 'Ask aloud; students pick A–D or type on their phones';
+
+  @override
+  String get classAttendanceHint => 'Students check in on their phones, or you mark them';
+
+  @override
+  String get classDrawHint => 'Pick students or groups at random';
+
+  @override
+  String get classQaHint => 'Students ask anonymously and upvote; can be projected';
+
+  @override
+  String get classQaOpen => 'Open';
+
+  @override
+  String get classFeedbackHint => 'Students say any time: got it, lost, too fast, too slow';
+
+  @override
+  String get classFeedbackOpen => 'Start';
+
+  @override
+  String get classPulseHint => 'A 30-second check of the whole class';
+
+  @override
+  String get classPulseStart => 'Start';
+
+  @override
+  String get classRemoteHint => 'Control the classroom projector from your phone';
+
+  @override
+  String get classRemoteOpen => 'Open remote';
+
+  @override
+  String get classSlidesHint => 'Project PDF slides and ask on any page';
+
+  @override
+  String get classSlidesOpen => 'Choose slides';
+
+  @override
+  String get classReadyAll => 'Show all';
 
   @override
   String get liveStop => 'Stop';

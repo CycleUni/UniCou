@@ -1,0 +1,274 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/paper/section_heading.dart';
+import '../../shared/ui/ui.dart';
+import '../attendance/attendance_shortcut.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider;
+import 'class_feedback.dart';
+import 'draws.dart';
+import 'pulse.dart';
+import 'qa_wall.dart';
+import 'quick_question.dart';
+
+/// The two things a class starts with, each with a line on what it does. Nothing on an archived course.
+class ClassStart extends ConsumerStatefulWidget {
+  const ClassStart({super.key, required this.courseId, this.onLeave});
+  final String courseId;
+
+  /// Before going to what was just started.
+  final VoidCallback? onLeave;
+
+  @override
+  ConsumerState<ClassStart> createState() => _ClassStartState();
+}
+
+class _ClassStartState extends ConsumerState<ClassStart> {
+  bool _busy = false;
+  Object? _error;
+
+  Future<void> _run(Future<void> Function() start) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await start();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _quick() => _run(() async {
+    final router = GoRouter.of(context);
+    final id = await startQuickQuestion(context, ref, widget.courseId);
+    if (id == null || !mounted) return;
+    widget.onLeave?.call();
+    router.go('/courses/${widget.courseId}/live/$id');
+  });
+
+  Future<void> _attendance() => _run(() => startAttendance(context, ref, widget.courseId, onLeave: widget.onLeave));
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(courseArchivedProvider(widget.courseId))) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    final style = Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.appColors.inkSoft);
+    // One sheet at a time: while it is open its card stands above instead.
+    final attendanceOpen = ref.watch(liveProvider(widget.courseId).select((s) => s.openAttendance != null));
+    Widget choice(Widget button, String hint) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: button),
+        const SizedBox(height: 4),
+        Text(hint, style: style),
+      ],
+    );
+    final choices = [
+      choice(
+        // D21: the page's one primary action; the prepared questions keep their own play buttons.
+        UButton(
+          key: const ValueKey('quick-question'),
+          expand: true,
+          onPressed: _busy ? null : _quick,
+          icon: AppIcons.zap,
+          label: Text(l10n.liveQuickTitle),
+        ),
+        l10n.classQuickHint,
+      ),
+      if (!attendanceOpen)
+        choice(
+          UButton.secondary(
+            key: const ValueKey('live-start-attendance'),
+            expand: true,
+            onPressed: _busy ? null : _attendance,
+            icon: AppIcons.userCheck,
+            label: Text(l10n.attStart),
+          ),
+          l10n.classAttendanceHint,
+        ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (WindowSize.of(context).isCompact)
+            for (final (i, c) in choices.indexed) ...[if (i > 0) const SizedBox(height: 12), c]
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, c) in choices.indexed) ...[
+                  if (i > 0) const SizedBox(width: 16),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: UWidePrimary.maxWidth),
+                      child: c,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          if (_error != null) ErrorBanner(key: const ValueKey('class-start-error'), error: _error),
+        ],
+      ),
+    );
+  }
+}
+
+/// The other class tools, each with what it does and its button. One that is already on has its strip instead.
+class ClassTools extends ConsumerWidget {
+  const ClassTools({super.key, required this.courseId, this.draw = true, this.onLeave});
+  final String courseId;
+
+  /// Off where the page has its own draw button, which knows the open question.
+  final bool draw;
+
+  /// Before going to a tool's page, or once a tool was switched on.
+  final VoidCallback? onLeave;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    final (:qa, :feedback, :pulse) = ref.watch(
+      liveProvider(courseId).select((s) => (qa: s.qa.open, feedback: s.feedback.open, pulse: s.pulse.endsAt != null)),
+    );
+    VoidCallback open(String page) => () {
+      final router = GoRouter.of(context);
+      onLeave?.call();
+      router.push('/courses/$courseId/live/$page');
+    };
+    // Started first: closing the sheet it stands in ends this context.
+    VoidCallback turnOn(Future<void> Function(BuildContext, WidgetRef, String) start) => () {
+      start(context, ref, courseId);
+      // What now runs stands at the top of the page.
+      Scrollable.maybeOf(context)?.position.jumpTo(0);
+      onLeave?.call();
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(l10n.classTools, padding: const EdgeInsets.fromLTRB(16, 24, 16, 4)),
+        if (draw)
+          _Tool(
+            icon: AppIcons.dices,
+            name: l10n.drawTitle,
+            hint: l10n.classDrawHint,
+            action: l10n.drawTitle,
+            actionKey: 'draw-open',
+            onPressed: () => showDrawDialog(context, ref, courseId),
+          ),
+        if (!qa)
+          _Tool(
+            icon: AppIcons.messageCircleQuestion,
+            name: l10n.qaTitle,
+            hint: l10n.classQaHint,
+            action: l10n.classQaOpen,
+            actionKey: 'tool-qa',
+            onPressed: turnOn(openQa),
+          ),
+        if (!feedback)
+          _Tool(
+            icon: AppIcons.messageCircleHeart,
+            name: l10n.feedbackTitle,
+            hint: l10n.classFeedbackHint,
+            action: l10n.classFeedbackOpen,
+            actionKey: 'tool-feedback',
+            onPressed: turnOn(openFeedback),
+          ),
+        if (!pulse)
+          _Tool(
+            icon: AppIcons.timer,
+            name: l10n.pulseButton,
+            hint: l10n.classPulseHint,
+            action: l10n.classPulseStart,
+            actionKey: 'pulse-start',
+            onPressed: turnOn(startPulse),
+          ),
+        _Tool(
+          icon: AppIcons.presentation,
+          name: l10n.remoteEntry,
+          hint: l10n.classRemoteHint,
+          action: l10n.classRemoteOpen,
+          actionKey: 'live-remote',
+          onPressed: open('remote'),
+        ),
+        if (ref.watch(appConfigProvider).slidesEnabled)
+          _Tool(
+            key: const ValueKey('tool-slides'),
+            icon: AppIcons.fileText,
+            name: l10n.slidesEntry,
+            hint: l10n.classSlidesHint,
+            action: l10n.classSlidesOpen,
+            actionKey: 'live-slides',
+            onPressed: open('slides'),
+          ),
+      ],
+    );
+  }
+}
+
+class _Tool extends StatelessWidget {
+  const _Tool({
+    super.key,
+    required this.icon,
+    required this.name,
+    required this.hint,
+    required this.action,
+    required this.actionKey,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String name;
+  final String hint;
+  final String action;
+  final String actionKey;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final c = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: AppIconSize.lg, color: c.inkSoft),
+          const SizedBox(width: 16),
+          Expanded(
+            child: UTextAction(
+              text: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: text.bodyLarge),
+                  Text(hint, style: text.bodyMedium?.copyWith(color: c.inkSoft)),
+                ],
+              ),
+              // The name goes first for a screen reader: "Start" alone says nothing.
+              action: UButton.secondary(
+                key: ValueKey(actionKey),
+                onPressed: onPressed,
+                semanticLabel: action == name ? null : '$name, $action',
+                label: Text(action),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

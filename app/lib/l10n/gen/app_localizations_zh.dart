@@ -1829,7 +1829,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get actOpenConsole => '即時控制台';
+  String get actOpenConsole => '作答畫面';
 
   @override
   String get actDuplicate => '複製';
@@ -1847,10 +1847,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actDeleteConfirm => '刪除後，此題與作答紀錄將不再列入統計。確定要刪除嗎？';
 
   @override
-  String get liveNothingPlaying => '目前沒有作答中的題目';
-
-  @override
-  String get liveReadyToPlay => '可開放作答的題目';
+  String get liveReadyToPlay => '已備好的題目';
 
   @override
   String get liveDraftToPlay => '草稿題目';
@@ -1859,7 +1856,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSaveAndPlay => '儲存並開放作答';
 
   @override
-  String get liveNoReady => '尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。';
+  String get liveNoReady => '尚無備好的題目。先新增，上課時即可直接開放。';
+
+  @override
+  String get classTools => '課堂工具';
+
+  @override
+  String get classQuickHint => '口頭出題，學生用手機選 A–D 或打字回答';
+
+  @override
+  String get classAttendanceHint => '學生用手機簽到，或由你逐一標記';
+
+  @override
+  String get classDrawHint => '隨機抽出學生或組別';
+
+  @override
+  String get classQaHint => '學生匿名提問、互相按讚，可投影';
+
+  @override
+  String get classQaOpen => '開放提問';
+
+  @override
+  String get classFeedbackHint => '學生隨時回報理解、不理解、太快或太慢';
+
+  @override
+  String get classFeedbackOpen => '開始收集';
+
+  @override
+  String get classPulseHint => '限時 30 秒，快速了解全班狀況';
+
+  @override
+  String get classPulseStart => '開始';
+
+  @override
+  String get classRemoteHint => '用手機控制教室電腦的投影畫面';
+
+  @override
+  String get classRemoteOpen => '開啟遙控';
+
+  @override
+  String get classSlidesHint => '投影 PDF 講義，在任一頁直接出題';
+
+  @override
+  String get classSlidesOpen => '選擇講義';
+
+  @override
+  String get classReadyAll => '查看全部';
 
   @override
   String get liveStop => '停止作答';

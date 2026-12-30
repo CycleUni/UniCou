@@ -170,6 +170,36 @@ class _StudentPulseCardState extends ConsumerState<StudentPulseCard> {
 
 // ── staff console ────────────────────────────────────
 
+/// The round whose result the teacher put away, by course.
+final pulseHiddenProvider = NotifierProvider.family<PulseHidden, int, String>(PulseHidden.new);
+
+class PulseHidden extends Notifier<int> {
+  PulseHidden(String _);
+
+  @override
+  int build() => 0;
+
+  void hide(int round) => state = round;
+}
+
+/// Starts a pulse from the class page. The 30 seconds count at once; the response confirms the round, a failure takes it back
+/// and says why.
+Future<void> startPulse(BuildContext context, WidgetRef ref, String courseId) async {
+  final live = ref.read(liveProvider(courseId).notifier);
+  final repo = ref.read(pulseRepositoryProvider);
+  final state = ref.read(liveProvider(courseId));
+  final prev = state.pulse;
+  final toast = UToaster.of(context);
+  final l10n = AppLocalizations.of(context);
+  live.recordPulse(prev.copyWith(round: prev.round + 1, endsAt: state.serverNow() + 30000, responders: 0));
+  try {
+    live.recordPulse(await repo.start(courseId));
+  } on Object catch (e) {
+    live.recordPulse(prev);
+    toast.show(ErrorCodeMapper.text(l10n, e));
+  }
+}
+
 /// Under the feedback row: the count while a pulse runs, then what the last one said. Totals only.
 class PulsePanel extends ConsumerStatefulWidget {
   const PulsePanel({super.key, required this.courseId});
@@ -180,8 +210,6 @@ class PulsePanel extends ConsumerStatefulWidget {
 }
 
 class _PulsePanelState extends ConsumerState<PulsePanel> {
-  /// The result the teacher put away.
-  int _hidden = 0;
   bool _busy = false;
 
   Future<void> _end() async {
@@ -227,7 +255,7 @@ class _PulsePanelState extends ConsumerState<PulsePanel> {
       );
     }
     final r = p.results.lastOrNull;
-    if (r == null || r.round == _hidden) return const SizedBox.shrink();
+    if (r == null || r.round == ref.watch(pulseHiddenProvider(widget.courseId))) return const SizedBox.shrink();
     final lost = [
       for (final x in p.results)
         if (x.share('understanding', 'lost') case final s?) '$s%',
@@ -247,7 +275,7 @@ class _PulsePanelState extends ConsumerState<PulsePanel> {
                 key: const ValueKey('pulse-hide'),
                 tooltip: l10n.pulseHide,
                 icon: AppIcons.x,
-                onPressed: () => setState(() => _hidden = r.round),
+                onPressed: () => ref.read(pulseHiddenProvider(widget.courseId).notifier).hide(r.round),
               ),
             ],
           ),
