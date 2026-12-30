@@ -327,9 +327,9 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 
 **App 的行為**（網頁改不了電腦的設定，只能發現並說明；`app/lib/features/seb/take_a_test_unlocked_view.dart`，API 呼叫集中在 `app/lib/core/network/take_a_test.dart`）：
 
-- 頁面在 Take a Test 內、考試可用 Take a Test、但伺服器回報未通過時，不再顯示「以 Take a Test 開啟」。先等候 6 秒（鎖定可能比頁面晚一點完成），仍未鎖定才顯示「Take a Test 沒有鎖定這台電腦」與處理方式；群組原則與記錄檔位置收在「給資訊人員」。
+- 頁面在 Take a Test 內、考試可用 Take a Test、但伺服器回報未通過時，不再顯示「以 Take a Test 開啟」。先等候 6 秒（鎖定可能比頁面晚一點完成），仍未鎖定才顯示「Take a Test 未鎖定電腦」與處理方式；群組原則與記錄檔位置收在「給資訊人員」。
 - 這個畫面顯示期間約每 2 秒呼叫一次 `isEnvironmentSecure`，變成已鎖定就重新向伺服器確認並進入考試，伺服器仍未同意時約每 10 秒再問一次；其他畫面不輪詢。
-- 「再次嘗試鎖定」呼叫 `lockDown(true)`，失敗時在原處說明。它回報成功不代表真的鎖定（在受限的遠端虛擬機器上實測：回報成功，Take a Test 仍是一般視窗，`isEnvironmentSecure` 仍是未鎖定），所以不看它的回覆，之後一律以 `isEnvironmentSecure` 為準。
+- 「重新鎖定」呼叫 `lockDown(true)`，失敗時在原處說明。它回報成功不代表真的鎖定（在受限的遠端虛擬機器上實測：回報成功，Take a Test 仍是一般視窗，`isEnvironmentSecure` 仍是未鎖定），所以不看它的回覆，之後一律以 `isEnvironmentSecure` 為準。
 - 原因是教室網路（`seb.network`）時仍顯示一般的「需要考試防護」畫面，但不再提供開啟 Take a Test 的按鈕。
 - 一般瀏覽器中，「以 Take a Test 開啟」下方先說明螢幕會鎖定、考試顯示在鎖定畫面上方，以及只看到鎖定畫面時怎麼做。
 

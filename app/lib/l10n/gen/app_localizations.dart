@@ -23954,49 +23954,49 @@ abstract class AppLocalizations {
   /// No description provided for @tatUnlockedTitle.
   ///
   /// In zh, this message translates to:
-  /// **'Take a Test 沒有鎖定這台電腦'**
+  /// **'Take a Test 未鎖定電腦'**
   String get tatUnlockedTitle;
 
   /// No description provided for @tatUnlockedBody.
   ///
   /// In zh, this message translates to:
-  /// **'考試無法在這個視窗開始。這通常與電腦的管理設定，或遠端、虛擬機器環境有關，不是你的操作問題。'**
+  /// **'無法在此視窗開始考試。可能原因：電腦的管理設定限制鎖定，或正在使用遠端電腦。'**
   String get tatUnlockedBody;
 
   /// No description provided for @tatUnlockedRetry.
   ///
   /// In zh, this message translates to:
-  /// **'再次嘗試鎖定'**
+  /// **'重新鎖定'**
   String get tatUnlockedRetry;
 
   /// No description provided for @tatUnlockedRetryHint.
   ///
   /// In zh, this message translates to:
-  /// **'鎖定後會自動進入考試。'**
+  /// **'鎖定後將自動進入考試。'**
   String get tatUnlockedRetryHint;
 
   /// No description provided for @tatUnlockedRetryFailed.
   ///
   /// In zh, this message translates to:
-  /// **'仍然無法鎖定這台電腦。'**
+  /// **'鎖定失敗，請再試一次。'**
   String get tatUnlockedRetryFailed;
 
   /// No description provided for @tatUnlockedRetryRefused.
   ///
   /// In zh, this message translates to:
-  /// **'Take a Test 回報電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。'**
+  /// **'Take a Test 回報已鎖定，但考試環境驗證失敗，請稍後再試。'**
   String get tatUnlockedRetryRefused;
 
   /// No description provided for @tatUnlockedElse.
   ///
   /// In zh, this message translates to:
-  /// **'如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，並告知教師。'**
+  /// **'若持續無法鎖定，請關閉此視窗，改用其他 Windows 電腦，並通知教師。'**
   String get tatUnlockedElse;
 
   /// No description provided for @tatUnlockedElseSeb.
   ///
   /// In zh, this message translates to:
-  /// **'如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，或改以 Safe Exam Browser 開啟考試，並告知教師。'**
+  /// **'若持續無法鎖定，請關閉此視窗，改用其他 Windows 電腦或以 Safe Exam Browser 開啟考試，並通知教師。'**
   String get tatUnlockedElseSeb;
 
   /// No description provided for @tatUnlockedIt.
@@ -24008,7 +24008,7 @@ abstract class AppLocalizations {
   /// No description provided for @tatUnlockedItPolicies.
   ///
   /// In zh, this message translates to:
-  /// **'Take a Test 的任何一項鎖定步驟失敗，就完全不會鎖定。依 Microsoft 文件，下列群組原則不可設定：'**
+  /// **'任一鎖定步驟失敗時，Take a Test 不會套用任何鎖定。依 Microsoft 文件，請勿設定下列群組原則：'**
   String get tatUnlockedItPolicies;
 
   /// No description provided for @tatUnlockedItUac.
