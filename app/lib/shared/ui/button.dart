@@ -41,7 +41,6 @@ class UButton extends StatefulWidget {
     this.icon,
     this.mark,
     this.iconAtStart = false,
-    this.iconAbove = false,
     this.busy = false,
     this.expand = false,
     this.compact = false,
@@ -58,7 +57,6 @@ class UButton extends StatefulWidget {
     this.icon,
     this.mark,
     this.iconAtStart = false,
-    this.iconAbove = false,
     this.busy = false,
     this.expand = false,
     this.compact = false,
@@ -81,7 +79,6 @@ class UButton extends StatefulWidget {
     this.autofocus = false,
   }) : variant = UButtonVariant.quiet,
        mark = null,
-       iconAbove = false,
        iconAtStart = false;
 
   /// [UButtonVariant.danger].
@@ -98,7 +95,6 @@ class UButton extends StatefulWidget {
     this.autofocus = false,
   }) : variant = UButtonVariant.danger,
        mark = null,
-       iconAbove = false,
        iconAtStart = false;
 
   final FutureOr<void> Function()? onPressed;
@@ -114,9 +110,6 @@ class UButton extends StatefulWidget {
   /// With [expand]: the icon or mark at the start edge and the label in the middle of the button, so the icons of buttons
   /// under one another line up (the ways to sign in). Otherwise the icon stands right before the label.
   final bool iconAtStart;
-
-  /// The icon over the label, for a few buttons sharing the width of a phone.
-  final bool iconAbove;
   final bool busy;
 
   /// Fill the available width.
@@ -248,30 +241,28 @@ class _UButtonState extends State<UButton> {
             constraints: BoxConstraints(minHeight: height, minWidth: quiet ? ui.minTarget : 64),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: quiet ? AppSpacing.md : AppSpacing.lg),
-              child: w.iconAbove && lead != null
-                  ? _above(lead, w.label, text.tinted(fg))
-                  : Row(
-                      mainAxisSize: w.expand ? MainAxisSize.max : MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (lead != null) ...[lead, const SizedBox(width: 8)],
-                        Flexible(
-                          fit: apart ? FlexFit.tight : FlexFit.loose,
-                          child: DefaultTextStyle(
-                            style: text.tinted(fg),
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            child: IconTheme.merge(
-                              data: IconThemeData(color: fg, size: AppIconSize.sm),
-                              child: w.label,
-                            ),
-                          ),
-                        ),
-                        // As wide as the icon and its gap: the label is in the middle of the button, not of what is left.
-                        if (apart) const SizedBox(width: AppIconSize.sm + 8),
-                      ],
+              child: Row(
+                mainAxisSize: w.expand ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (lead != null) ...[lead, const SizedBox(width: 8)],
+                  Flexible(
+                    fit: apart ? FlexFit.tight : FlexFit.loose,
+                    child: DefaultTextStyle(
+                      style: text.tinted(fg),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      child: IconTheme.merge(
+                        data: IconThemeData(color: fg, size: AppIconSize.sm),
+                        child: w.label,
+                      ),
                     ),
+                  ),
+                  // As wide as the icon and its gap: the label is in the middle of the button, not of what is left.
+                  if (apart) const SizedBox(width: AppIconSize.sm + 8),
+                ],
+              ),
             ),
           ),
         );
@@ -291,23 +282,6 @@ class _UButtonState extends State<UButton> {
       },
     );
   }
-
-  Widget _above(Widget lead, Widget label, TextStyle style) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        // As high with the spinner in the icon's place.
-        SizedBox(
-          height: AppIconSize.sm,
-          child: Center(child: lead),
-        ),
-        const SizedBox(height: 4),
-        DefaultTextStyle(style: style, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, child: label),
-      ],
-    ),
-  );
 }
 
 /// A square icon-only button: transparent until hovered or pressed. [tooltip] is required for screen readers.

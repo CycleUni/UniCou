@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/routing/router.dart';
-import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/countdown.dart';
 
@@ -52,11 +51,10 @@ void main() {
     final api = await classApi();
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
-    expect(top(tester, 'live-start-attendance'), top(tester, 'quick-question'));
-    expect(top(tester, 'draw-open'), top(tester, 'quick-question'));
-    // Three of them share the width: the icon stands over the label.
-    expect(tester.getCenter(find.byIcon(AppIcons.zap)).dy, lessThan(tester.getTopLeft(find.text('快問快答')).dy));
-    expect(top(tester, 'quick-question'), lessThan(top(tester, 'ready-q1')));
+    expect(tester.getSize(k('quick-question')).width, phone.width - 32);
+    expect(top(tester, 'quick-question'), lessThan(top(tester, 'live-start-attendance')));
+    expect(top(tester, 'draw-open'), top(tester, 'live-start-attendance'));
+    expect(top(tester, 'draw-open'), lessThan(top(tester, 'ready-q1')));
     expect(top(tester, 'ready-q1'), lessThan(top(tester, 'class-tools-open')));
     expect(find.text('提問牆、課堂回饋、30 秒理解度調查、手機遙控投影'), findsOneWidget);
     // What they do is told where they are started.
@@ -76,7 +74,9 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
     await connectLive(tester, api);
     expect(tester.getTopLeft(k('open-tool-qa')).dx, greaterThan(tester.getTopRight(k('play-q1')).dx));
-    expect(tester.getCenter(find.byIcon(AppIcons.zap)).dx, lessThan(tester.getTopLeft(find.text('快問快答')).dx));
+    // One row, the main action first and twice as wide.
+    expect(top(tester, 'draw-open'), top(tester, 'quick-question'));
+    expect(tester.getSize(k('quick-question')).width, closeTo(2 * tester.getSize(k('draw-open')).width, 1));
     expect(tester.getTopLeft(find.text('其他課堂工具')).dy, tester.getTopLeft(find.text('已備妥的題目')).dy);
     await showTool(tester, 'tool-feedback');
     expect(find.text('持續收集理解程度與教學速度'), findsOneWidget);

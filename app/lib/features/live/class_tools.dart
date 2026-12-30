@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,8 +35,13 @@ class ClassStart extends ConsumerStatefulWidget {
 }
 
 class _ClassStartState extends ConsumerState<ClassStart> {
-  /// The padding of a button, and a little for rounding.
-  static const _beside = 34.0;
+  static const _gap = 8.0;
+
+  /// Of the main button, and of those beside it.
+  static const _height = 56.0;
+
+  /// Around the label of a button: its icon and padding, and a little for rounding.
+  static const _around = 32.0 + AppIconSize.sm + 8 + 2;
 
   bool _busy = false;
   Object? _error;
@@ -74,32 +77,37 @@ class _ClassStartState extends ConsumerState<ClassStart> {
     final l10n = AppLocalizations.of(context);
     // One sheet at a time: while it is open its card stands above instead.
     final attendanceOpen = ref.watch(liveProvider(widget.courseId).select((s) => s.openAttendance != null));
-    List<Widget> buttons({required bool above}) => [
+    final others = [
       if (!attendanceOpen)
-        UButton.secondary(
-          key: const ValueKey('live-start-attendance'),
-          onPressed: _busy ? null : _attendance,
-          icon: AppIcons.userCheck,
-          iconAbove: above,
-          label: Text(l10n.attStart),
+        (
+          l10n.attStart,
+          UButton.secondary(
+            key: const ValueKey('live-start-attendance'),
+            onPressed: _busy ? null : _attendance,
+            icon: AppIcons.userCheck,
+            label: Text(l10n.attStart),
+          ),
         ),
-      // D21: the page's one primary action; the prepared questions keep their own play buttons.
-      UButton(
-        key: const ValueKey('quick-question'),
-        onPressed: _busy ? null : _quick,
-        icon: AppIcons.zap,
-        iconAbove: above,
-        label: Text(l10n.liveQuickTitle),
-      ),
       if (widget.draw)
-        UButton.secondary(
-          key: const ValueKey('draw-open'),
-          onPressed: () => showDrawDialog(context, ref, widget.courseId),
-          icon: AppIcons.dices,
-          iconAbove: above,
-          label: Text(l10n.drawTitle),
+        (
+          l10n.drawTitle,
+          UButton.secondary(
+            key: const ValueKey('draw-open'),
+            onPressed: () => showDrawDialog(context, ref, widget.courseId),
+            icon: AppIcons.dices,
+            label: Text(l10n.drawTitle),
+          ),
         ),
     ];
+    final large = Theme.of(context).textTheme.titleMedium;
+    // D21: the page's one primary action, and the largest; the prepared questions keep their own play buttons.
+    final quick = UButton(
+      key: const ValueKey('quick-question'),
+      onPressed: _busy ? null : _quick,
+      mark: const Icon(AppIcons.zap, size: AppIconSize.md),
+      // The size alone: the button gives the color.
+      label: Text(l10n.liveQuickTitle, style: TextStyle(fontSize: large?.fontSize)),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Column(
@@ -107,17 +115,38 @@ class _ClassStartState extends ConsumerState<ClassStart> {
         children: [
           LayoutBuilder(
             builder: (context, box) {
-              final labels = [if (!attendanceOpen) l10n.attStart, l10n.liveQuickTitle, if (widget.draw) l10n.drawTitle];
-              final widest = labels.map((t) => lineWidth(context, t, Theme.of(context).textTheme.labelLarge)).reduce(math.max);
-              final share = (box.maxWidth - 8 * (labels.length - 1)) / labels.length;
-              // Side by side with the icon before the label, else over it; under each other where not even the label fits.
-              final label = widest + _beside;
-              return Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: UWidePrimary.maxWidth * labels.length),
-                  child: UFitRow.stack(children: buttons(above: label <= share && label + AppIconSize.sm + 8 > share)),
-                ),
+              final style = Theme.of(context).textTheme.labelLarge;
+              final needs = [for (final (label, _) in others) lineWidth(context, label, style) + _around];
+              final buttons = [for (final (_, button) in others) button];
+              final share = (box.maxWidth - _gap * others.length) / (others.length + 2);
+              final first = ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: _height),
+                child: quick,
+              );
+              // Twice as wide as the others beside it; on a phone above them.
+              if (needs.every((w) => w <= share)) {
+                return Row(
+                  spacing: _gap,
+                  children: [
+                    Expanded(flex: 2, child: first),
+                    for (final b in buttons)
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: _height),
+                          child: b,
+                        ),
+                      ),
+                  ],
+                );
+              }
+              final fits = needs.fold(_gap * (needs.length - 1), (a, w) => a + w) <= box.maxWidth;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _gap,
+                children: [
+                  first,
+                  fits ? UFitRow(children: buttons) : UFitRow.stack(children: buttons),
+                ],
               );
             },
           ),

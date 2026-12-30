@@ -659,22 +659,19 @@ void main() {
     }
   });
 
-  testWidgets('the start buttons: in line with the page and at most 360 px each on a wide window, the whole width on a phone', (
-    tester,
-  ) async {
+  testWidgets('the start buttons: the main one in line with the page, together the whole width on a phone', (tester) async {
     final wideApi = await staffApi(const {});
     await bootApp(tester, wideApi, location: '/courses/c1/live', size: large, settle: false);
     await connectLive(tester, wideApi);
     final wideBtn = tester.getRect(find.byKey(const ValueKey('quick-question')));
     final wideHeading = tester.getRect(find.text('已備妥的題目'));
-    expect(wideBtn.width, lessThanOrEqualTo(360));
-    expect(tester.getRect(find.byKey(const ValueKey('live-start-attendance'))).left, closeTo(wideHeading.left, 1));
+    expect(wideBtn.left, closeTo(wideHeading.left, 1));
     await tester.pumpWidget(const SizedBox());
 
     final phoneApi = await staffApi(const {});
     await bootApp(tester, phoneApi, location: '/courses/c1/live', size: const Size(500, 844), settle: false);
     await connectLive(tester, phoneApi);
-    expect(tester.getRect(find.byKey(const ValueKey('live-start-attendance'))).left, 16);
+    expect(tester.getRect(find.byKey(const ValueKey('quick-question'))).left, 16);
     expect(tester.getRect(find.byKey(const ValueKey('draw-open'))).right, closeTo(500 - 16, 1));
     await tester.pumpWidget(const SizedBox());
   });
