@@ -3091,6 +3091,67 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get attScheduleAutoOpenHint => '關閉時，須由教師自行開始每次點名；逾時未開始的點名單會自動取消。';
+
+  @override
+  String get attStartNow => '立即開始點名';
+
+  @override
+  String get attStartEarlyTitle => '提前開始點名';
+
+  @override
+  String attStartEarlyConfirm(String time) {
+    return '這張點名單預定 $time 開放。現在開始後，學生即可簽到。確定要提前開始嗎？';
+  }
+
+  @override
+  String get attScheduledHint => '若排程未設定自動開放，請在此開始點名；逾時未開始的點名單會自動取消。';
+
+  @override
+  String get attScheduledGpsHint => '以建立排程時的位置為中心點，不會讀取你目前的位置。';
+
+  @override
+  String get attNotOpenedYet => '尚未開放';
+
+  @override
+  String get attCancelledNeverOpened => '此點名單未曾開放，沒有出缺席紀錄';
+
+  @override
+  String attCancelledWas(String time) {
+    return '原定 $time 開放';
+  }
+
+  @override
+  String get attFilterAll => '全部';
+
+  @override
+  String get attFilterReview => '待確認';
+
+  @override
+  String get attRecordsSearchHint => '搜尋姓名或學號';
+
+  @override
+  String get attRecordsNoMatch => '沒有符合搜尋或篩選條件的學生';
+
+  @override
+  String get attReviewSharedDevice => '同一裝置有多人簽到';
+
+  @override
+  String get attReviewMockLocation => '裝置回報使用模擬定位';
+
+  @override
+  String get attReviewOther => '有其他事項待確認';
+
+  @override
+  String get attReviewNote => '以上是供核對的跡象，並非違規的證明。';
+
+  @override
+  String get attReviewConfirm => '標示為已確認';
+
+  @override
+  String get attReviewed => '已確認';
+
+  @override
   String get attWeekday0 => '日';
 
   @override

@@ -135,6 +135,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('schedules-empty-new')));
     await tester.pumpAndSettle();
     final autoOpen = find.byKey(const ValueKey('schedule-auto-open'));
+    expect(tester.widget<USwitchRow>(autoOpen).value, isFalse);
+    expect(find.descendant(of: autoOpen, matching: find.textContaining('逾時未開始的點名單會自動取消')), findsOneWidget);
     await tester.ensureVisible(autoOpen);
     await tester.pumpAndSettle();
     expect(tester.widget<USwitchRow>(autoOpen).value, isFalse);

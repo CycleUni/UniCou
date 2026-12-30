@@ -6,6 +6,8 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show AttendanceChange;
+import '../../core/realtime/reload_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -21,7 +23,8 @@ import 'attendance_models.dart';
 import 'attendance_repository.dart';
 
 /// Every record of one sheet (≤ roster size, so all pages are loaded) with staff overrides
-/// (T-ATT-02/05/08). While the sheet is live, `attendance.updated` changes patch rows in place.
+/// (T-ATT-02/05/08). While the sheet is live, `attendance.updated` changes patch rows in place: of the version read and the one
+/// heard, the newer counts, in whatever order they arrive.
 class RecordsList extends ConsumerStatefulWidget {
   const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.head});
 
@@ -38,11 +41,36 @@ class RecordsList extends ConsumerStatefulWidget {
   ConsumerState<RecordsList> createState() => RecordsListState();
 }
 
+/// What the list is narrowed to. No chip for "on time": that is who nobody looks for.
+enum _Filter {
+  all,
+  absent,
+  late,
+  leave,
+  review;
+
+  bool matches(AttendanceRecord r) => switch (this) {
+    all => true,
+    review => r.suspicious,
+    _ => r.status == name,
+  };
+
+  String label(AppLocalizations l10n) => switch (this) {
+    all => l10n.attFilterAll,
+    review => l10n.attFilterReview,
+    _ => attStatusLabel(l10n, name),
+  };
+}
+
 class RecordsListState extends ConsumerState<RecordsList> {
   List<AttendanceRecord>? _rows;
   Object? _loadError;
   Object? _actionError;
-  bool _loading = false;
+  final _search = TextEditingController();
+  _Filter _filter = _Filter.all;
+
+  /// Every read goes through here, so a reason to read that comes up during one is not lost: it is read once more afterwards.
+  late final _gate = ReloadGate(_load, steadyGap: const Duration(seconds: 10));
 
   AttendanceRepository get _repo => ref.read(attendanceRepositoryProvider);
 
@@ -52,12 +80,19 @@ class RecordsListState extends ConsumerState<RecordsList> {
     reload();
   }
 
-  Future<void> reload() async {
-    if (_loading) return;
-    setState(() {
-      _loading = true;
-      _loadError = null;
-    });
+  @override
+  void dispose() {
+    _gate.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> reload() => _gate.now();
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() => _loadError = null);
+    final heard = ref.read(liveProvider(widget.courseId)).lastChange?.serial ?? 0;
     try {
       final rows = <AttendanceRecord>[];
       String? cursor;
@@ -69,13 +104,39 @@ class RecordsListState extends ConsumerState<RecordsList> {
         cursor = page.nextCursor;
       } while (cursor != null);
       if (!mounted) return;
-      setState(() => _rows = rows);
+      setState(() => _rows = _newest(rows, heard));
       widget.onCounts?.call(counts);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// [read] with what is known to be newer: a row changed here meanwhile, and the changes heard. One that names no version is newer
+  /// when it was heard after the read began (its serial is past [heard]).
+  List<AttendanceRecord> _newest(List<AttendanceRecord> read, int heard) {
+    final shown = {for (final r in _rows ?? const <AttendanceRecord>[]) r.userId: r};
+    final changes = ref.read(liveProvider(widget.courseId)).attendanceChanges[widget.attendanceId] ?? const {};
+    return [
+      for (final r in read)
+        if ((shown[r.userId]?.rev ?? r.rev) > r.rev)
+          shown[r.userId]!
+        else if (changes[r.userId] case final c? when c.rev != null || c.serial > heard)
+          r.mergeNewer(c.fields)
+        else
+          r,
+    ];
+  }
+
+  void _onChanges(Map<String, AttendanceChange>? before, Map<String, AttendanceChange>? now) {
+    final rows = _rows;
+    // Still loading: the read takes them in when it ends.
+    if (rows == null || now == null) return;
+    setState(
+      () => _rows = [
+        for (final r in rows)
+          if (now[r.userId] case final c? when !identical(c, before?[r.userId])) r.mergeNewer(c.fields) else r,
+      ],
+    );
   }
 
   void _replace(String uid, AttendanceRecord Function(AttendanceRecord) f) {
@@ -100,7 +161,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
         leaveType: choice.leaveType,
         confirmGps: choice.confirmGps,
       );
-      _replace(r.userId, (old) => old.merge(res));
+      _replace(r.userId, (old) => old.mergeNewer(res));
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _actionError = e);
@@ -118,11 +179,22 @@ class RecordsListState extends ConsumerState<RecordsList> {
     // A co-teacher's override, or mine from another screen: read the sheet's rows once.
     listenCourseChanged(ref, widget.courseId, 'attendance', reload, active: () => mounted, onlyId: widget.attendanceId);
     listenAiUndone(ref, widget.courseId, const {'attendance'}, reload);
-    ref.listen(liveProvider(widget.courseId).select((s) => s.lastChange), (_, c) {
-      if (c != null && c.attendanceId == widget.attendanceId) {
-        // The change carries no rev: fetch it lazily (a stale rev just reloads on 409).
-        _replace(c.userId, (old) => old.merge({'status': c.status, 'gps_flag': c.gpsFlag}));
-      }
+    final live = liveProvider(widget.courseId);
+    ref.listen<Map<String, AttendanceChange>?>(live.select((s) => s.attendanceChanges[widget.attendanceId]), _onChanges);
+    // Why a record is to be reviewed is not in the change, and a shared device marks the student before as well.
+    ref.listen(live.select((s) => s.attendance[widget.attendanceId]?.counts?['needs_review']), (before, now) {
+      if (now != null && now > (before ?? _rows?.where((r) => r.suspicious).length ?? 0)) _gate.poke();
+    });
+    // What was said while the socket was away, or is polled instead of it, comes without the changed records.
+    ref.listen(live.select((s) => s.reconnectRevision), (before, now) {
+      if (now != before) reload();
+    });
+    ref.listen(live.select((s) => s.resyncRevision), (_, _) {
+      if (ref.read(live).degraded) _gate.poke();
+    });
+    // Settled: the stored records are final.
+    ref.listen(live.select((s) => s.attendance.containsKey(widget.attendanceId)), (_, there) {
+      if (!there) reload();
     });
     return URefresh(
       onRefresh: reload,
@@ -136,6 +208,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ErrorBanner(error: _actionError),
               ),
+            if (_rows?.isNotEmpty ?? false) _tools(l10n, _rows!),
           ],
         ),
         slivers: [_body(l10n)],
@@ -143,16 +216,58 @@ class RecordsListState extends ConsumerState<RecordsList> {
     );
   }
 
+  /// Search and filters; they scroll with the rows.
+  Widget _tools(AppLocalizations l10n, List<AttendanceRecord> rows) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    child: LayoutBuilder(
+      builder: (context, box) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: box.maxWidth < 600 ? box.maxWidth : 320,
+            child: UTextField(
+              key: const ValueKey('records-search'),
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              prefixIcon: AppIcons.search,
+              hint: l10n.attRecordsSearchHint,
+            ),
+          ),
+          for (final f in _Filter.values)
+            UChip(
+              key: ValueKey('records-filter-${f.name}'),
+              label: '${f.label(l10n)} ${rows.where(f.matches).length}',
+              selected: _filter == f,
+              // Pressing the chosen one again shows everybody.
+              onSelected: (on) => setState(() => _filter = on ? f : _Filter.all),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  List<AttendanceRecord> _shown(List<AttendanceRecord> rows) {
+    final q = _search.text.trim().toLowerCase();
+    return [
+      for (final r in rows)
+        if (_filter.matches(r) &&
+            (q.isEmpty || r.displayName.toLowerCase().contains(q) || (r.studentNo?.toLowerCase().contains(q) ?? false)))
+          r,
+    ];
+  }
+
   Widget _body(AppLocalizations l10n) {
-    final rows = _rows;
-    if (rows == null) {
+    final all = _rows;
+    if (all == null) {
       return UFillSliver(
         child: _loadError != null
             ? ErrorView(error: _loadError!, onRetry: reload, describe: ErrorCodeMapper.describe)
             : const SkeletonList(count: 6, itemHeight: 56, ruled: true),
       );
     }
-    if (rows.isEmpty) {
+    if (all.isEmpty) {
       // D22: an empty sheet means an empty roster; the next step is the roster page, not this sheet.
       return UFillSliver(
         child: EmptyView(
@@ -169,6 +284,25 @@ class RecordsListState extends ConsumerState<RecordsList> {
         ),
       );
     }
+    final rows = _shown(all);
+    if (rows.isEmpty) {
+      return UFillSliver(
+        child: EmptyView(
+          key: const ValueKey('records-no-match'),
+          icon: AppIcons.searchX,
+          kind: EmptyKind.notFound,
+          message: l10n.attRecordsNoMatch,
+          action: UButton.secondary(
+            key: const ValueKey('records-clear-filters'),
+            onPressed: () => setState(() {
+              _search.clear();
+              _filter = _Filter.all;
+            }),
+            label: Text(l10n.emptyClearFilters),
+          ),
+        ),
+      );
+    }
     return SliverPadding(
       key: const ValueKey('records'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -176,13 +310,12 @@ class RecordsListState extends ConsumerState<RecordsList> {
         itemCount: rows.length,
         itemBuilder: (context, i) {
           final r = rows[i];
-          final flag = gpsFlagLabel(l10n, r.gpsFlag);
           final subtitle = Text(
             [
               if (r.studentNo != null) r.studentNo!,
               if (r.checkedInAt != null) clockTime(r.checkedInAt!),
               if (r.leaveType != null) r.leaveType!,
-              if (flag != null) r.distanceM == null ? flag : '$flag (${r.distanceM} m)',
+              ..._remarks(l10n, r),
             ].join(' · '),
             style: r.suspicious ? Theme.of(context).textTheme.bodyMedium?.copyWith(color: suspiciousColor(context)) : null,
           );
@@ -210,6 +343,9 @@ class RecordsListState extends ConsumerState<RecordsList> {
     );
   }
 }
+
+List<String> _remarks(AppLocalizations l10n, AttendanceRecord r) =>
+    reviewTexts(l10n, gpsFlag: r.gpsFlag, reasons: r.reviewReasons, distanceM: r.distanceM, located: r.distanceM != null);
 
 class _Override {
   const _Override({this.status, this.leaveType, this.confirmGps = false});
@@ -240,13 +376,23 @@ class _OverrideSheetState extends State<_OverrideSheet> {
     final l10n = AppLocalizations.of(context);
     final r = widget.record;
     return SafeArea(
-      child: Padding(
+      // Large text and the reasons to review need more than a small phone has.
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(r.displayName, style: Theme.of(context).textTheme.titleMedium),
+            if (r.suspicious) ...[
+              const SizedBox(height: 4),
+              Text(
+                _remarks(l10n, r).join(' · '),
+                key: const ValueKey('review-reasons'),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: suspiciousColor(context)),
+              ),
+              Text(l10n.attReviewNote, style: Theme.of(context).textTheme.bodySmall),
+            ],
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -291,8 +437,8 @@ class _OverrideSheetState extends State<_OverrideSheet> {
               const SizedBox(height: 8),
               UButton.secondary(
                 key: const ValueKey('confirm-gps'),
-                icon: AppIcons.mapPinCheck,
-                label: Text(l10n.gpsConfirmAction),
+                icon: r.gpsFlag == 'none' ? AppIcons.circleCheck : AppIcons.mapPinCheck,
+                label: Text(reviewConfirmLabel(l10n, r.reviewReasons)),
                 onPressed: () => Navigator.of(context).pop(const _Override(confirmGps: true)),
               ),
             ],

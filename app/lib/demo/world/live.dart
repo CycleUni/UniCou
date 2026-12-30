@@ -319,12 +319,39 @@ class LiveDesk {
 
   // ── attendance ────────────────────────────────────────────
 
+  /// `review_reasons` of a record as the server works them out: the location flag, then the signs that have no flag; none once confirmed.
+  List<String> _reviewReasons(DemoJson r) {
+    final flag = r['gps_flag'];
+    if (flag == 'confirmed') return const [];
+    return [
+      if (flag == 'out_of_range' || flag == 'low_accuracy') flag as String,
+      for (final x in r['review_reasons'] as List? ?? const [])
+        if (x == 'mock_location' || x == 'shared_device') x as String,
+    ];
+  }
+
+  DemoJson _withReview(DemoJson r) {
+    final reasons = _reviewReasons(r);
+    return {...r, 'needs_review': reasons.isNotEmpty, 'review_reasons': reasons};
+  }
+
+  /// `changed` of `attendance.updated`.
+  DemoJson _changedRecord(DemoJson r) => {
+    'user_id': r['user_id'],
+    'status': r['status'],
+    'gps_flag': r['gps_flag'] ?? 'none',
+    'rev': r['rev'],
+    'checked_in_at': r['checked_in_at'],
+    'leave_type': r['leave_type'],
+  };
+
   Map<String, int> _sheetCounts(_Sheet s) {
-    final c = {'on_time': 0, 'late': 0, 'leave': 0, 'absent': 0, 'out_of_range': 0, 'roster': s.records.length};
+    final c = {'on_time': 0, 'late': 0, 'leave': 0, 'absent': 0, 'out_of_range': 0, 'needs_review': 0, 'roster': s.records.length};
     for (final r in s.records.values) {
       final st = r['status'] as String? ?? 'absent';
       c[st] = (c[st] ?? 0) + 1;
       if (r['gps_flag'] == 'out_of_range') c['out_of_range'] = (c['out_of_range'] ?? 0) + 1;
+      if (_reviewReasons(r).isNotEmpty) c['needs_review'] = (c['needs_review'] ?? 0) + 1;
     }
     return c;
   }
@@ -483,13 +510,10 @@ class LiveDesk {
           ..['checked_in_at'] = nowMs
           ..['source'] = 'student'
           ..['gps'] = gps
-          ..['gps_flag'] = gpsFlag;
+          ..['gps_flag'] = gpsFlag
+          ..['rev'] = (_asInt(r['rev']) ?? 0) + 1;
         if (w.student) continue;
-        w.push(cid, 'attendance.updated', {
-          'attendance_id': id,
-          'counts': _sheetCounts(sheet),
-          'changed': {'user_id': r['user_id'], 'status': r['status'], 'gps_flag': gpsFlag},
-        });
+        w.push(cid, 'attendance.updated', {'attendance_id': id, 'counts': _sheetCounts(sheet), 'changed': _changedRecord(r)});
       }
     });
   }
@@ -726,7 +750,7 @@ class LiveDesk {
       w.push(s.data['course_id'] as String, 'attendance.updated', {
         'attendance_id': id,
         'counts': _sheetCounts(s),
-        'changed': {'user_id': uid, 'status': r['status'], 'gps_flag': gpsFlag},
+        'changed': _changedRecord(r),
       });
     }
     return (200, {'status': r['status'], 'checked_in_at': r['checked_in_at'], 'gps_flag': gpsFlag});
@@ -743,7 +767,7 @@ class LiveDesk {
   DemoAnswer _attendanceRecords(String id) {
     final s = _sheets[id];
     if (s == null) return DemoWorld._missing;
-    final rows = [for (final r in s.records.values) DemoJson.from(r)]..sort(_seatCmp);
+    final rows = [for (final r in s.records.values) _withReview(r)]..sort(_seatCmp);
     final open = s.data['status'] == 'open';
     return (
       200,
@@ -776,10 +800,16 @@ class LiveDesk {
       w.push(s.data['course_id'] as String, 'attendance.updated', {
         'attendance_id': id,
         'counts': _sheetCounts(s),
-        'changed': {'user_id': uid, 'status': r['status'], 'gps_flag': r['gps_flag'] ?? 'none'},
+        'changed': _changedRecord(r),
       });
     }
-    return (200, {...r, 'source_of_truth': st == 'open' ? 'live' : 'd1'});
+    // Like the server, without the review fields: a confirmed record has nothing left to review.
+    return (
+      200,
+      {...r, 'source_of_truth': st == 'open' ? 'live' : 'd1'}
+        ..remove('needs_review')
+        ..remove('review_reasons'),
+    );
   }
 
   DemoAnswer _attendanceLocations(String id) {
@@ -789,6 +819,7 @@ class LiveDesk {
     for (final r in s.records.values) {
       final gps = _asMap(r['gps']);
       if (gps == null || gps['lat'] is! num || gps['lng'] is! num) continue;
+      final reasons = _reviewReasons(r);
       pins.add({
         'user_id': r['user_id'],
         'display_name': r['display_name'],
@@ -801,6 +832,8 @@ class LiveDesk {
         'accuracy_m': gps['accuracy_m'],
         'distance_m': gps['distance_m'],
         'gps_flag': r['gps_flag'] ?? 'none',
+        'needs_review': reasons.isNotEmpty,
+        'review_reasons': reasons,
         'rev': r['rev'],
       });
     }

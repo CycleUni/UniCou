@@ -1706,6 +1706,39 @@
       }
     }
   },
+  "attScheduleAutoOpenHint": "關閉時，須由教師自行開始每次點名；逾時未開始的點名單會自動取消。",
+  "attStartNow": "立即開始點名",
+  "attStartEarlyTitle": "提前開始點名",
+  "attStartEarlyConfirm": "這張點名單預定 {time} 開放。現在開始後，學生即可簽到。確定要提前開始嗎？",
+  "@attStartEarlyConfirm": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attScheduledHint": "若排程未設定自動開放，請在此開始點名；逾時未開始的點名單會自動取消。",
+  "attScheduledGpsHint": "以建立排程時的位置為中心點，不會讀取你目前的位置。",
+  "attNotOpenedYet": "尚未開放",
+  "attCancelledNeverOpened": "此點名單未曾開放，沒有出缺席紀錄",
+  "attCancelledWas": "原定 {time} 開放",
+  "@attCancelledWas": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attFilterAll": "全部",
+  "attFilterReview": "待確認",
+  "attRecordsSearchHint": "搜尋姓名或學號",
+  "attRecordsNoMatch": "沒有符合搜尋或篩選條件的學生",
+  "attReviewSharedDevice": "同一裝置有多人簽到",
+  "attReviewMockLocation": "裝置回報使用模擬定位",
+  "attReviewOther": "有其他事項待確認",
+  "attReviewNote": "以上是供核對的跡象，並非違規的證明。",
+  "attReviewConfirm": "標示為已確認",
+  "attReviewed": "已確認",
   "attWeekday0": "日",
   "attWeekday1": "一",
   "attWeekday2": "二",

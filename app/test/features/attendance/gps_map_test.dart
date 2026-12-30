@@ -131,6 +131,31 @@ void main() {
     expect(api.calls('GET', '/attendance/a1/locations'), hasLength(2));
   });
 
+  testWidgets('a mocked position is named and can be settled like an outside one', (tester) async {
+    Map<String, dynamic>? patch;
+    final api = await mapApi(
+      locationsJson([
+        pinJson('u1'),
+        pinJson('u2', seat: 2, reasons: ['mock_location', 'shared_device']),
+      ]),
+      {
+        'PATCH /attendance/a1/records/u2': (o) async {
+          patch = bodyOf(o);
+          return json({'user_id': 'u2', 'status': 'on_time', 'gps_flag': 'confirmed', 'rev': 2});
+        },
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance/a1/map', size: _wide);
+    expect(find.text('距中心 0 公尺 · 精度 ±10 公尺 · 裝置回報使用模擬定位 · 同一裝置有多人簽到'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pin-u2')));
+    await tester.pumpAndSettle();
+    expect(find.text('標示為已確認'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-gps')));
+    await tester.pumpAndSettle();
+    expect(patch, {'rev': 1, 'gps_flag': 'confirmed'});
+    expect(find.textContaining('模擬定位'), findsNothing);
+  });
+
   testWidgets('no positions yet / purged', (tester) async {
     final api = await mapApi(locationsJson([]));
     await bootApp(tester, api, location: '/courses/c1/attendance/a1/map', size: _wide);

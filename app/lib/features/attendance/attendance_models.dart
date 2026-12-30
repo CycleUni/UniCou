@@ -2,6 +2,24 @@ int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
 double? _doubleOrNull(Object? v) => v is num ? v.toDouble() : null;
 
+/// `review_reasons` of a record. An older server sends none: the location flag is then all there is to say. Unknown ones are kept.
+List<String> _reviewReasons(Map<String, dynamic> j) => j['review_reasons'] is List
+    ? [
+        for (final r in j['review_reasons'] as List)
+          if (r is String) r,
+      ]
+    : _reasonsAfter(j['gps_flag'] as String? ?? 'none', const []);
+
+/// What is left to review once the location flag is [gpsFlag]: confirming answers everything, the other flags replace each other,
+/// and the signs that have no flag ([before]) stay.
+List<String> _reasonsAfter(String gpsFlag, List<String> before) => gpsFlag == 'confirmed'
+    ? const []
+    : [
+        if (gpsFlag == 'out_of_range' || gpsFlag == 'low_accuracy') gpsFlag,
+        for (final r in before)
+          if (r != 'out_of_range' && r != 'low_accuracy') r,
+      ];
+
 /// `attendance_sessions` row as the API returns it (T-ATT-01–06).
 class AttendanceSheet {
   const AttendanceSheet({
@@ -92,6 +110,7 @@ class AttendanceRecord {
     this.checkedInAt,
     this.gpsFlag = 'none',
     this.distanceM,
+    this.reviewReasons = const [],
   });
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> j) {
@@ -106,6 +125,7 @@ class AttendanceRecord {
       checkedInAt: _intOrNull(j['checked_in_at']),
       gpsFlag: j['gps_flag'] as String? ?? 'none',
       distanceM: gps == null ? null : (gps['distance_m'] as num?)?.round(),
+      reviewReasons: _reviewReasons(j),
       rev: _int(j['rev']),
     );
   }
@@ -125,7 +145,14 @@ class AttendanceRecord {
   final int? distanceM;
   final int rev;
 
-  bool get suspicious => gpsFlag == 'out_of_range' || gpsFlag == 'low_accuracy';
+  /// Why staff should look at this record (shared_device / mock_location / out_of_range / low_accuracy); empty once confirmed.
+  /// A sign to check, not proof.
+  final List<String> reviewReasons;
+
+  bool get suspicious => reviewReasons.isNotEmpty;
+
+  /// [merge], unless this record is already past that version.
+  AttendanceRecord mergeNewer(Map<String, dynamic> j) => (_intOrNull(j['rev']) ?? rev) < rev ? this : merge(j);
 
   /// Merge a PATCH response / live change (which carry fewer fields).
   AttendanceRecord merge(Map<String, dynamic> j) => AttendanceRecord(
@@ -137,6 +164,7 @@ class AttendanceRecord {
     leaveType: j.containsKey('leave_type') ? j['leave_type'] as String? : leaveType,
     checkedInAt: j.containsKey('checked_in_at') ? _intOrNull(j['checked_in_at']) : checkedInAt,
     gpsFlag: j['gps_flag'] as String? ?? gpsFlag,
+    reviewReasons: j['review_reasons'] is List ? _reviewReasons(j) : _reasonsAfter(j['gps_flag'] as String? ?? gpsFlag, reviewReasons),
     distanceM: distanceM,
     rev: j.containsKey('rev') ? _int(j['rev']) : rev,
   );
@@ -329,6 +357,7 @@ class LocationPin {
     this.accuracyM,
     this.distanceM,
     this.gpsFlag = 'none',
+    this.reviewReasons = const [],
   });
 
   factory LocationPin.fromJson(Map<String, dynamic> j) => LocationPin(
@@ -343,6 +372,7 @@ class LocationPin {
     accuracyM: _doubleOrNull(j['accuracy_m']),
     distanceM: _doubleOrNull(j['distance_m']),
     gpsFlag: j['gps_flag'] as String? ?? 'none',
+    reviewReasons: _reviewReasons(j),
     rev: _int(j['rev']),
   );
 
@@ -361,7 +391,11 @@ class LocationPin {
   final String gpsFlag;
   final int rev;
 
-  bool get suspicious => gpsFlag == 'out_of_range' || gpsFlag == 'low_accuracy';
+  /// Why staff should look at this record (shared_device / mock_location / out_of_range / low_accuracy); empty once confirmed.
+  /// A sign to check, not proof.
+  final List<String> reviewReasons;
+
+  bool get suspicious => reviewReasons.isNotEmpty;
 
   /// Merge a PATCH response.
   LocationPin merge(Map<String, dynamic> j) => LocationPin(
@@ -376,6 +410,7 @@ class LocationPin {
     accuracyM: accuracyM,
     distanceM: distanceM,
     gpsFlag: j['gps_flag'] as String? ?? gpsFlag,
+    reviewReasons: j['review_reasons'] is List ? _reviewReasons(j) : _reasonsAfter(j['gps_flag'] as String? ?? gpsFlag, reviewReasons),
     rev: j.containsKey('rev') ? _int(j['rev']) : rev,
   );
 }

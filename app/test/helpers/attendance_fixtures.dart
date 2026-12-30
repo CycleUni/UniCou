@@ -54,20 +54,29 @@ Map<String, dynamic> sheetJson({
   'created_at': _now - 86400000,
 };
 
-Map<String, dynamic> recordJson(String uid, {String status = 'absent', String gps = 'none', int rev = 0, int seat = 1, double? distance}) =>
-    {
-      'user_id': uid,
-      'display_name': '學生$uid',
-      'student_no': 'B$uid',
-      'seat_no': seat,
-      'status': status,
-      'leave_type': null,
-      'checked_in_at': status == 'absent' ? null : _now,
-      'source': 'student',
-      'gps': distance == null ? null : {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10, 'distance_m': distance},
-      'gps_flag': gps,
-      'rev': rev,
-    };
+/// [reasons]: `review_reasons`; null leaves both review fields out, as an older server does.
+Map<String, dynamic> recordJson(
+  String uid, {
+  String status = 'absent',
+  String gps = 'none',
+  int rev = 0,
+  int seat = 1,
+  double? distance,
+  List<String>? reasons,
+}) => {
+  'user_id': uid,
+  'display_name': '學生$uid',
+  'student_no': 'B$uid',
+  'seat_no': seat,
+  'status': status,
+  'leave_type': null,
+  'checked_in_at': status == 'absent' ? null : _now,
+  'source': 'student',
+  'gps': distance == null ? null : {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10, 'distance_m': distance},
+  'gps_flag': gps,
+  if (reasons != null) ...{'needs_review': reasons.isNotEmpty, 'review_reasons': reasons},
+  'rev': rev,
+};
 
 /// Course c1 (as [role]) + live ticket + an attendance history.
 Routes attendanceRoutes({
@@ -122,6 +131,7 @@ Map<String, dynamic> pinJson(
   int rev = 1,
   double? distance,
   int seat = 1,
+  List<String>? reasons,
 }) => {
   'user_id': uid,
   'display_name': '學生$uid',
@@ -134,6 +144,7 @@ Map<String, dynamic> pinJson(
   'accuracy_m': 10,
   'distance_m': distance ?? math.sqrt(north * north + east * east),
   'gps_flag': gps,
+  if (reasons != null) ...{'needs_review': reasons.isNotEmpty, 'review_reasons': reasons},
   'rev': rev,
 };
 

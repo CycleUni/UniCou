@@ -120,6 +120,49 @@ void main() {
     expect(s.activities['q1']!.myCorrect, {'i1': false});
   });
 
+  group('changed records of a live sheet', () {
+    LiveEnvelope changed(String uid, String status, {int? rev, String sheet = 'a1'}) => ev('attendance.updated', {
+      'attendance_id': sheet,
+      'changed': {
+        'user_id': uid,
+        'status': status,
+        'gps_flag': 'none',
+        if (rev != null) ...{'rev': rev, 'checked_in_at': 7, 'leave_type': null},
+      },
+    });
+    LiveState after(List<LiveEnvelope> events) => events.fold(const LiveState(), reduceLive);
+    final open = ev('attendance.opened', att);
+
+    test('the latest of every student is kept, the higher rev winning in any order', () {
+      final s = after([open, changed('u1', 'on_time', rev: 1), changed('u2', 'late', rev: 3), changed('u2', 'on_time', rev: 2)]);
+      final kept = s.attendanceChanges['a1']!;
+      expect({for (final e in kept.entries) e.key: (e.value.status, e.value.rev)}, {'u1': ('on_time', 1), 'u2': ('late', 3)});
+      expect(kept['u1']!.fields, {'status': 'on_time', 'gps_flag': 'none', 'rev': 1, 'checked_in_at': 7, 'leave_type': null});
+      expect(s.lastChange!.status, 'on_time', reason: 'still the last one heard');
+    });
+
+    test('without a rev the last one heard counts, and says nothing of the fields it lacks', () {
+      final s = after([open, changed('u1', 'on_time'), changed('u1', 'late')]);
+      expect(s.attendanceChanges['a1']!['u1']!.fields, {'status': 'late', 'gps_flag': 'none'});
+    });
+
+    test('they go with their sheet: settled, or no longer in a snapshot', () {
+      final two = [open, changed('u1', 'on_time', rev: 1), changed('u1', 'late', rev: 1, sheet: 'a2')];
+      expect(
+        after([
+          ...two,
+          ev('attendance.settled', {'attendance_id': 'a1'}),
+        ]).attendanceChanges.keys,
+        ['a2'],
+      );
+      final snap = ev('snapshot', {
+        'attendance': [att],
+        'activities': <Object>[],
+      });
+      expect(after([...two, snap]).attendanceChanges.keys, ['a1']);
+    });
+  });
+
   test('attendance lifecycle: opened → updated (counts + change) → closed → settled', () {
     var s = reduceLive(const LiveState(), ev('attendance.opened', att));
     expect(s.openAttendance!.isOpen, isTrue);

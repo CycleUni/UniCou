@@ -275,6 +275,64 @@ void main() {
     });
   });
 
+  test('attendance: a scheduled sheet started by hand, versions on the events, and a location to review', () {
+    fakeAsync((async) {
+      final t0 = DateTime.utc(2027, 4, 1, 0, 0);
+      final b = DemoBackend(random: Random(11), clock: () => t0.add(async.elapsed));
+      final frames = <Map<String, dynamic>>[];
+      final conn = b.connect(liveUri(otherCid), const []);
+      final sub = conn.stream.listen((f) => frames.add(jsonDecode(f! as String) as Map<String, dynamic>));
+      conn.send(jsonEncode({'type': 'hello'}));
+      (int, Object?) run(String method, String path, [String query = '', Object? data]) {
+        late (int, Object?) answer;
+        unawaited(ask(b, method, path, query, data).then((r) => answer = r));
+        async.flushMicrotasks();
+        return answer;
+      }
+
+      final made = run('POST', '/courses/$otherCid/attendance-schedules', '', {
+        'mode': 'gps',
+        'start_date': '2027-04-02',
+        'end_date': '2027-04-30',
+        'weekdays': [1, 2, 3, 4, 5],
+        'time_of_day': '08:10',
+        'timezone': 'Asia/Taipei',
+        'on_time_min': 3,
+        'late_min': 5,
+        'center': {'lat': 25.033, 'lng': 121.565, 'accuracy_m': 10},
+      });
+      expect(made.$1, 201);
+      final sheet = AttendanceSheet.fromJson(
+        listOf(mapOf(run('GET', '/courses/$otherCid/attendance', 'view=upcoming').$2)['results']).first,
+      );
+      expect(AttendanceSheet.fromJson(mapOf(run('GET', '/attendance/${sheet.id}').$2)).status, 'scheduled');
+      final opened = run('POST', '/attendance/${sheet.id}/open', '', const <String, Object?>{});
+      expect((opened.$1, AttendanceSheet.fromJson(mapOf(opened.$2)).status), (200, 'open'));
+
+      async.elapse(const Duration(minutes: 2));
+      final page = mapOf(run('GET', '/attendance/${sheet.id}/records').$2);
+      final rows = [for (final r in listOf(page['results'])) AttendanceRecord.fromJson(r)];
+      final state = foldFrames(frames);
+      final changes = state.attendanceChanges[sheet.id]!;
+      expect(changes, isNotEmpty);
+      for (final r in rows) {
+        if (changes[r.userId] case final c?) expect((c.rev, c.status, c.details['checked_in_at']), (r.rev, r.status, r.checkedInAt));
+      }
+      final flagged = rows.where((r) => r.suspicious).toList();
+      expect(flagged.single.reviewReasons, ['out_of_range']);
+      expect(state.attendance[sheet.id]!.counts!['needs_review'], 1);
+
+      // Confirmed: nothing left to review, in the answer's row, the list and the counts.
+      final path = '/attendance/${sheet.id}/records/${flagged.single.userId}';
+      final confirmed = mapOf(run('PATCH', path, '', {'rev': flagged.single.rev, 'gps_flag': 'confirmed'}).$2);
+      expect(flagged.single.merge(confirmed).suspicious, isFalse);
+      final again = mapOf(run('GET', '/attendance/${sheet.id}/records').$2);
+      expect([for (final r in listOf(again['results'])) AttendanceRecord.fromJson(r)].where((r) => r.suspicious), isEmpty);
+      expect((again['counts'] as Map)['needs_review'], 0);
+      unawaited(sub.cancel());
+    });
+  });
+
   test('student attendance history reflects newly closed sheets', () {
     fakeAsync((async) {
       final b = DemoBackend(student: true, random: Random(3));

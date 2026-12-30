@@ -4593,6 +4593,30 @@
     }
    ]
   },
+  "GET /attendance/00000000-0000-7000-8000-000000000010": {
+   "id": "00000000-0000-7000-8000-000000000010",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "title": "2026-12-23 13:31",
+   "mode": "quick",
+   "status": "closed",
+   "on_time_min": 5,
+   "late_min": 5,
+   "record_late": true,
+   "code_required": false,
+   "radius_m": 100,
+   "center": null,
+   "scheduled_open_at": null,
+   "schedule_id": null,
+   "opened_at": 1798003862895,
+   "on_time_until": 1798004162895,
+   "closes_at": 1798004462895,
+   "closed_at": 1798003863035,
+   "close_reason": "manual",
+   "record_count": 1,
+   "show_on_home": true,
+   "rev": 0,
+   "created_at": 1798003862869
+  },
   "GET /attendance/00000000-0000-7000-8000-000000000010/records": {
    "results": [
     {

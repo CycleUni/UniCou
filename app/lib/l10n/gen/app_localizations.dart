@@ -5855,6 +5855,120 @@ abstract class AppLocalizations {
   /// **'預定 {time} 開放'**
   String attScheduledFor(String time);
 
+  /// No description provided for @attScheduleAutoOpenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉時，須由教師自行開始每次點名；逾時未開始的點名單會自動取消。'**
+  String get attScheduleAutoOpenHint;
+
+  /// No description provided for @attStartNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即開始點名'**
+  String get attStartNow;
+
+  /// No description provided for @attStartEarlyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'提前開始點名'**
+  String get attStartEarlyTitle;
+
+  /// No description provided for @attStartEarlyConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'這張點名單預定 {time} 開放。現在開始後，學生即可簽到。確定要提前開始嗎？'**
+  String attStartEarlyConfirm(String time);
+
+  /// No description provided for @attScheduledHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'若排程未設定自動開放，請在此開始點名；逾時未開始的點名單會自動取消。'**
+  String get attScheduledHint;
+
+  /// No description provided for @attScheduledGpsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以建立排程時的位置為中心點，不會讀取你目前的位置。'**
+  String get attScheduledGpsHint;
+
+  /// No description provided for @attNotOpenedYet.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未開放'**
+  String get attNotOpenedYet;
+
+  /// No description provided for @attCancelledNeverOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'此點名單未曾開放，沒有出缺席紀錄'**
+  String get attCancelledNeverOpened;
+
+  /// No description provided for @attCancelledWas.
+  ///
+  /// In zh, this message translates to:
+  /// **'原定 {time} 開放'**
+  String attCancelledWas(String time);
+
+  /// No description provided for @attFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get attFilterAll;
+
+  /// No description provided for @attFilterReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'待確認'**
+  String get attFilterReview;
+
+  /// No description provided for @attRecordsSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋姓名或學號'**
+  String get attRecordsSearchHint;
+
+  /// No description provided for @attRecordsNoMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有符合搜尋或篩選條件的學生'**
+  String get attRecordsNoMatch;
+
+  /// No description provided for @attReviewSharedDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一裝置有多人簽到'**
+  String get attReviewSharedDevice;
+
+  /// No description provided for @attReviewMockLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置回報使用模擬定位'**
+  String get attReviewMockLocation;
+
+  /// No description provided for @attReviewOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'有其他事項待確認'**
+  String get attReviewOther;
+
+  /// No description provided for @attReviewNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'以上是供核對的跡象，並非違規的證明。'**
+  String get attReviewNote;
+
+  /// No description provided for @attReviewConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'標示為已確認'**
+  String get attReviewConfirm;
+
+  /// No description provided for @attReviewed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認'**
+  String get attReviewed;
+
   /// No description provided for @attWeekday0.
   ///
   /// In zh, this message translates to:

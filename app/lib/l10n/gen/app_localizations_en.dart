@@ -3164,6 +3164,68 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get attScheduleAutoOpenHint => 'When off, you start each sheet yourself; a sheet nobody starts in time is canceled.';
+
+  @override
+  String get attStartNow => 'Start now';
+
+  @override
+  String get attStartEarlyTitle => 'Start early';
+
+  @override
+  String attStartEarlyConfirm(String time) {
+    return 'This sheet is due to open $time. Once started, students can check in. Start it now?';
+  }
+
+  @override
+  String get attScheduledHint =>
+      'If the schedule does not open sheets automatically, start this one here; a sheet nobody starts in time is canceled.';
+
+  @override
+  String get attScheduledGpsHint => 'The center is the position saved with the schedule, not where you are now.';
+
+  @override
+  String get attNotOpenedYet => 'Not open yet';
+
+  @override
+  String get attCancelledNeverOpened => 'This sheet never opened, so it has no records';
+
+  @override
+  String attCancelledWas(String time) {
+    return 'It was due to open $time';
+  }
+
+  @override
+  String get attFilterAll => 'All';
+
+  @override
+  String get attFilterReview => 'To review';
+
+  @override
+  String get attRecordsSearchHint => 'Search name or student number';
+
+  @override
+  String get attRecordsNoMatch => 'No students match the search or filter';
+
+  @override
+  String get attReviewSharedDevice => 'Same device used by several students';
+
+  @override
+  String get attReviewMockLocation => 'Device reported a simulated location';
+
+  @override
+  String get attReviewOther => 'Something else to check';
+
+  @override
+  String get attReviewNote => 'These are signs to check, not proof of anything.';
+
+  @override
+  String get attReviewConfirm => 'Mark as checked';
+
+  @override
+  String get attReviewed => 'Checked';
+
+  @override
   String get attWeekday0 => 'Sun';
 
   @override

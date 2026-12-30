@@ -75,6 +75,13 @@ class AttendanceRepository {
     return AttendanceSheet.fromJson(res.data!);
   });
 
+  /// Starts a scheduled sheet by hand (SDD §22.17); a GPS one uses the centre saved with its schedule. One that is open already
+  /// answers as it is.
+  Future<AttendanceSheet> open(String atid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/attendance/$atid/open', data: const <String, Object?>{});
+    return AttendanceSheet.fromJson(res.data!);
+  });
+
   Future<Map<String, dynamic>> close(String atid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/attendance/$atid/close', data: const <String, Object?>{});
     return res.data!;

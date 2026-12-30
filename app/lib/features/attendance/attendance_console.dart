@@ -33,6 +33,7 @@ import 'attendance_repository.dart';
 import 'create_attendance_dialog.dart';
 import 'live_banner.dart';
 import 'records_list.dart';
+import 'sheet_opened.dart';
 import 'sheet_row.dart';
 import 'show_on_home_switch.dart';
 
@@ -55,18 +56,14 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
   Future<paged.Page<AttendanceSheet>> _firstPage() => ref.read(attendanceRepositoryProvider).list(widget.courseId);
 
   /// Wide windows: the sheet whose records show in the right pane.
-  String? _selectedId;
-  String? _selectedMode;
+  AttendanceSheet? _selected;
 
   /// The open sheet for which the teacher looks at the past ones instead; the next sheet starts on what runs now.
   String? _pastDuring;
 
   void _openSheet(AttendanceSheet s) {
     if (ListDetail.isSideBySide(context)) {
-      setState(() {
-        _selectedId = s.id;
-        _selectedMode = s.mode;
-      });
+      setState(() => _selected = s);
       return;
     }
     context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}');
@@ -95,31 +92,14 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     // re-read; those confirm the same sheet in the background.
     _history.insertOrReplace((s) => s.id == sheet.id, sheet);
     if (sheet.mode != 'manual') {
-      ref
-          .read(liveProvider(widget.courseId).notifier)
-          .recordAttendanceOpened(
-            id: sheet.id,
-            mode: sheet.mode,
-            title: sheet.title,
-            openedAt: sheet.openedAt ?? 0,
-            onTimeUntil: sheet.onTimeUntil ?? 0,
-            closesAt: sheet.closesAt ?? 0,
-            codeRequired: sheet.codeRequired,
-          );
-      // An open channel says it itself (`attendance.opened`).
-      if (ref.read(liveProvider(widget.courseId)).status != LiveStatus.open) {
-        unawaited(ref.read(liveProvider(widget.courseId).notifier).pollOnce());
-      }
+      recordSheetOpened(ref, widget.courseId, sheet);
       unawaited(_history.reload());
       return;
     }
     // Manual sheets are marked by hand on their records page.
     unawaited(_history.reload());
     if (ListDetail.isSideBySide(context)) {
-      setState(() {
-        _selectedId = sheet.id;
-        _selectedMode = sheet.mode;
-      });
+      setState(() => _selected = sheet);
       return;
     }
     await context.push('/courses/${widget.courseId}/attendance/${sheet.id}');
@@ -170,6 +150,10 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final l10n = AppLocalizations.of(context);
     final live = ref.watch(liveProvider(widget.courseId));
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _history.reload());
+    // Started on its own page while the channel is away: no `attendance.opened` comes to say that its row changed.
+    ref.listen(liveProvider(widget.courseId).select((s) => s.openAttendance?.id), (_, id) {
+      if (id != null && ref.read(liveProvider(widget.courseId)).status != LiveStatus.open) _history.reload();
+    });
     // Another teacher made, edited or deleted a sheet or a schedule (docs/02-SDD.md 9.4.6): the list is read once.
     listenCourseChanged(
       ref,
@@ -269,25 +253,32 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                   itemBuilder: (context, s) => AttendanceSheetRow(
                     courseId: widget.courseId,
                     sheet: s,
-                    selected: twoPanes && s.id == _selectedId,
+                    selected: twoPanes && s.id == _selected?.id,
                     onTap: () => _openSheet(s),
                   ),
                 ),
                 nothingToPick: _history.isEmpty,
-                detail: _selectedId != null
-                    ? AttendanceRecordsPage(
-                        key: ValueKey('records-pane-$_selectedId'),
-                        courseId: widget.courseId,
-                        attendanceId: _selectedId!,
-                        mode: _selectedMode,
-                        embedded: true,
-                        onDeleted: () {
-                          setState(() => _selectedId = null);
-                          _history.reload();
-                        },
-                      )
-                    : null,
-                onCloseDetail: () => setState(() => _selectedId = null),
+                detail: switch (_selected) {
+                  final sheet? => AttendanceRecordsPage(
+                    key: ValueKey('records-pane-${sheet.id}'),
+                    courseId: widget.courseId,
+                    attendanceId: sheet.id,
+                    sheet: sheet,
+                    mode: sheet.mode,
+                    embedded: true,
+                    onDeleted: () {
+                      setState(() => _selected = null);
+                      _history.reload();
+                    },
+                    // The live panel takes the place of the list; coming back to it starts without a choice.
+                    onOpened: (opened) {
+                      setState(() => _selected = null);
+                      _history.insertOrReplace((s) => s.id == opened.id, opened);
+                    },
+                  ),
+                  null => null,
+                },
+                onCloseDetail: () => setState(() => _selected = null),
                 placeholder: EmptyView(icon: AppIcons.userCheck, message: l10n.attPickOne),
               ),
             ),
