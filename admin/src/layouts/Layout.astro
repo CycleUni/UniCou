@@ -13,35 +13,48 @@ interface NavItem {
   href: string;
   label: string;
   key?: string;
-  platform?: boolean;
   count?: string;
+  /** UniAuth's console; shell.ts sets its address. */
+  staff?: boolean;
 }
+// Which items a person sees: lib/access.ts.
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: '審核',
     items: [
       { href: `${base}/teachers/`, label: '教師審核', count: 'pending-teachers' },
-      { href: `${base}/reports/`, label: '檢舉', platform: true, count: 'open-reports' },
+      { href: `${base}/reports/`, label: '檢舉', count: 'open-reports' },
     ],
   },
   {
-    label: '資料',
+    label: '人員與課程',
     items: [
       { href: `${base}/users/`, label: '使用者' },
       { href: `${base}/courses/`, label: '課程', key: '課程#nav' },
-      { href: `${base}/schools/`, label: '學校', key: '學校#nav', platform: true },
-      { href: `${base}/settings/periods/`, label: '節次表' },
+      { href: `${base}/schools/`, label: '學校', key: '學校#nav' },
+    ],
+  },
+  {
+    label: '數據',
+    items: [
       { href: `${base}/stats/`, label: '統計' },
       { href: `${base}/alerts/`, label: '學習預警' },
     ],
   },
   {
-    label: '系統',
+    label: '設定',
     items: [
+      { href: `${base}/settings/periods/`, label: '節次表' },
       { href: `${base}/settings/school-integration/`, label: '校務系統串接' },
+      { href: '', label: '校園登入與管理員', staff: true },
+      { href: `${base}/site-notice/`, label: '全站公告' },
+    ],
+  },
+  {
+    label: '紀錄與文件',
+    items: [
+      { href: `${base}/audit/`, label: '稽核' },
       { href: `${base}/review-pack/`, label: '資料審查包' },
-      { href: `${base}/site-notice/`, label: '全站公告', platform: true },
-      { href: `${base}/audit/`, label: '稽核', platform: true },
     ],
   },
 ];
@@ -100,13 +113,13 @@ const navGroups: { label: string; items: NavItem[] }[] = [
               <span class="nav-toggle-caret" aria-hidden="true">▾</span>
             </button>
             <div id="nav-panel" class="nav-panel">
-              <a href={`${base}/`}>總覽</a>
+              <a href={`${base}/`} data-nav hidden>總覽</a>
               {navGroups.map((g) => (
                 <div class="nav-group">
                   <span class="nav-group-label">{g.label}</span>
                   <div class="nav-group-items">
                     {g.items.map((n) => (
-                      <a href={n.href} data-platform-only={n.platform ? '' : undefined} hidden={n.platform} data-i18n={n.key}>
+                      <a href={n.href || undefined} data-nav={n.staff ? undefined : ''} data-staff={n.staff ? '' : undefined} hidden data-i18n={n.key}>
                         {n.label}
                         {n.count && <span class="count" data-count={n.count} hidden />}
                       </a>
@@ -116,6 +129,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
               ))}
             </div>
           </nav>
+          <div id="school-box" class="school-box" hidden />
           <span class="grow" />
           <a id="who" class="who" href={`${base}/account/`} hidden />
         </header>

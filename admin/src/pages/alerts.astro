@@ -13,12 +13,7 @@ import Layout from '../layouts/Layout.astro';
         <option value="365">近一年</option>
       </select>
     </label>
-    <label class="f" id="school-field" hidden>學校
-      <select name="school_id" id="school">
-        <option value="">全平台</option>
-      </select>
-    </label>
-    <div class="tools">
+    <div class="tools" id="exports" hidden>
       <button class="btn" type="button" id="export-csv">匯出 CSV</button>
       <button class="btn" type="button" id="export-xlsx">匯出 Excel</button>
     </div>
@@ -50,9 +45,9 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, apiDownload, cachedGet, qs, type AdminSchool } from '../lib/api';
+  import { api, apiDownload, qs } from '../lib/api';
   import { numLocale, t } from '../lib/i18n';
-  import { bootstrap, isPlatform } from '../lib/shell';
+  import { bootstrap } from '../lib/shell';
   import { $, clear, errText, fmtTime, guarded, h, toast } from '../lib/ui';
 
   type Rule = 'consecutive_absence' | 'absence_rate' | 'answer_rate' | 'grade' | 'overdue_homework';
@@ -89,17 +84,11 @@ import Layout from '../layouts/Layout.astro';
   const card = (label: string, value: string, sub = '') =>
     h('div', { class: 'card stat' }, h('div', { class: 'n' }, value), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
 
-  const me = await bootstrap();
+  const { may } = await bootstrap();
   const form = $<HTMLFormElement>('#filters');
-  if (isPlatform(me)) {
-    $('#school-field').hidden = false;
-    const schools = await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []);
-    for (const s of schools) $('#school').append(h('option', { value: s.id }, s.name));
-  }
-  const params = () => {
-    const f = new FormData(form);
-    return { days: Number(f.get('days')), school_id: String(f.get('school_id') ?? '') };
-  };
+  // The files name people: the teaching job's.
+  $('#exports').hidden = !may('unicou.school.teaching');
+  const params = () => ({ days: Number(new FormData(form).get('days')) });
 
   async function load() {
     const s = await api<AlertStats>('GET', `/admin/stats/alerts${qs(params())}`);

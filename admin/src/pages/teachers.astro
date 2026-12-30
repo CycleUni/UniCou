@@ -15,12 +15,7 @@ import Layout from '../layouts/Layout.astro';
         <option value="all">全部</option>
       </select>
     </label>
-    <label class="f" id="school-field">申請學校
-      <select name="school" id="school-filter">
-        <option value="">全部</option>
-        <option value="__none">未選學校（不在清單中）</option>
-      </select>
-    </label>
+    <label id="no-school-field" class="row" hidden><input name="no_school" type="checkbox" />未選學校（不在清單中）</label>
     <label class="f">搜尋<input name="q" type="search" placeholder="申請人姓名或 Email" /></label>
     <button class="btn primary" type="submit">搜尋</button>
   </form>
@@ -36,9 +31,9 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, ApiError, cachedGet, qs, type AdminSchool, type AdminTeacherApplication, type Page } from '../lib/api';
+  import { api, ApiError, qs, type AdminTeacherApplication, type Page } from '../lib/api';
   import { t, type Msg } from '../lib/i18n';
-  import { bootstrap, isPlatform, refreshCounts } from '../lib/shell';
+  import { bootstrap, refreshCounts } from '../lib/shell';
   import { $, badge, clear, confirmDialog, fmtTime, guarded, h, pager, roleLabel, toast } from '../lib/ui';
 
   type App = AdminTeacherApplication;
@@ -61,23 +56,18 @@ import Layout from '../layouts/Layout.astro';
   const SELF_APPROVED: Msg = '自助核准（未經審核）';
   const REASON_MAX = 500;
 
-  const me = await bootstrap();
-  const platform = isPlatform(me);
-  // School admins only ever see applications naming their school (the server confines them): no school filter.
-  if (!platform) $('#school-field').remove();
-  const schools: AdminSchool[] = platform ? await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []) : [];
-  for (const s of schools) $('#school-filter').append(h('option', { value: s.id }, s.name));
+  const { access, school } = await bootstrap();
+  // Applications naming no school are the platform's, among all schools.
+  $('#no-school-field').hidden = !access.platform || school !== null;
 
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
 
   function query(cursor: string | undefined): string {
     const f = new FormData(form);
-    const school = String(f.get('school') ?? '');
     return qs({
       status: String(f.get('status') ?? 'pending'),
-      school_id: school && school !== '__none' ? school : undefined,
-      no_school: school === '__none' ? true : undefined,
+      no_school: f.has('no_school') ? true : undefined,
       q: String(f.get('q') ?? '').trim() || undefined,
       cursor,
       limit: 30,
@@ -228,7 +218,7 @@ import Layout from '../layouts/Layout.astro';
     e.preventDefault();
     void list.reload();
   });
-  for (const sel of form.querySelectorAll('select')) sel.addEventListener('change', () => void list.reload());
+  for (const el of form.querySelectorAll('select, input[type=checkbox]')) el.addEventListener('change', () => void list.reload());
   void list.reload();
   // Keep the count in the menu honest even when this page opened from a stale cache.
   void refreshCounts();

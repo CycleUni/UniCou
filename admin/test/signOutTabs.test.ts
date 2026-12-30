@@ -42,6 +42,10 @@ class Browser {
         return open
           ? [Response.json({ id: this.cookie, role: 'admin', admin_scope: 'super', display_name: 'Anna' })]
           : [error(401, 'common.errUnauthorized')];
+      case 'GET /admin/me':
+        return open ? [Response.json({ platform: true, super: true, schools: [] })] : [error(401, 'common.errUnauthorized')];
+      case 'GET /admin/schools':
+        return [Response.json({ results: [] })];
       default:
         return [Response.json({})];
     }
@@ -149,7 +153,7 @@ describe('a sign-out in one tab and a sign-in in another', () => {
     browser.hold.add('POST /auth/login');
     void login(a);
     await vi.waitFor(() => expect(browser.held.size).toBe(1));
-    expect((await b.bootstrap({ counts: false })).id).toBe('old');
+    expect((await b.bootstrap({ counts: false })).me.id).toBe('old');
   });
 });
 

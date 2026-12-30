@@ -1,11 +1,12 @@
-import { api, type AdminSchool, type AdminUser, type Me } from './api';
+import { type Access, isPlatform, isSuper, type SchoolRef } from './access';
+import { api, type AdminUser } from './api';
 import { t } from './i18n';
 import { badge, confirmDialog, guarded, h, roleLabel, toast } from './ui';
 
 export const MASKED_EMAIL = '••••••••';
 
 /** E-mail addresses are masked across the console unless a super admin opts in (per page load), as in UniBooks. */
-export const canRevealEmail = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'super';
+export const canRevealEmail = (access: Access): boolean => isSuper(access);
 export const shownEmail = (email: string | null | undefined, revealed: boolean): string => (revealed ? (email ?? '') : MASKED_EMAIL);
 
 export const userBadges = (u: AdminUser): HTMLElement[] => [
@@ -19,20 +20,26 @@ export const userBadges = (u: AdminUser): HTMLElement[] => [
 export const patchUser = (u: AdminUser, body: Record<string, unknown>) =>
   api<AdminUser>('PATCH', `/admin/users/${u.id}`, { expected_updated_at: u.updated_at, ...body });
 
-/** School admins cannot touch any admin account (backend enforces it too). */
-export const canManage = (me: Me, u: AdminUser): boolean => u.id !== me.id && (me.admin_scope === 'super' || (me.admin_scope === 'platform' && u.admin_scope === 'school') || u.role !== 'admin');
+/** Only a super admin touches platform admins, and schools' administrators no admin account (backend enforces it too). */
+export const canManage = (access: Access, myId: string, u: AdminUser): boolean =>
+  u.id !== myId && (isSuper(access) || (isPlatform(access) && u.admin_scope === 'school') || u.role !== 'admin');
 
-/** `schools` is null when the list could not be loaded, which is not the same as there being none. */
-export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[] | null, onSaved: () => void, emailRevealed = false): void {
-  const platform = me.admin_scope !== 'school';
-  const superAdmin = me.admin_scope === 'super';
+/**
+ * `schools` is null when the list could not be loaded, which is not the same as there being none. `uniauth`: schools'
+ * administrators are named there, so only an account that still is one here keeps that type.
+ */
+export function editDialog(access: Access, u: AdminUser, schools: SchoolRef[] | null, onSaved: () => void, emailRevealed = false, uniauth = false): void {
+  const platform = isPlatform(access);
+  const superAdmin = isSuper(access);
+  const schoolAdmin = !uniauth || (u.role === 'admin' && u.admin_scope === 'school');
   const dlg = h('dialog', { class: 'dlg' });
   const role = h('select', { name: 'role' }) as HTMLSelectElement;
-  const roles: [string, string][] = [['student', t('學生')], ['ta', t('助教')], ['teacher', t('教師')], ...(platform ? ([['admin', t('管理員')]] as [string, string][]) : [])];
+  const roles: [string, string][] = [['student', t('學生')], ['ta', t('助教')], ['teacher', t('教師')], ...(platform && (superAdmin || schoolAdmin) ? ([['admin', t('管理員')]] as [string, string][]) : [])];
   for (const [v, l] of roles) role.append(h('option', { value: v }, l));
   role.value = u.role;
-  const scope = h('select', { name: 'scope' }, ...(superAdmin ? [h('option', { value: 'super' }, t('超級管理員（最高權限）')), h('option', { value: 'platform' }, t('平台管理員（全部學校）'))] : []), h('option', { value: 'school' }, t('校方（限制權限）'))) as HTMLSelectElement;
+  const scope = h('select', { name: 'scope' }, ...(superAdmin ? [h('option', { value: 'super' }, t('超級管理員（最高權限）')), h('option', { value: 'platform' }, t('平台管理員（全部學校）'))] : []), ...(schoolAdmin ? [h('option', { value: 'school' }, t('校方（限制權限）'))] : [])) as HTMLSelectElement;
   scope.value = u.admin_scope;
+  if (scope.selectedIndex < 0) scope.value = 'platform';
   const scopeRow = h('label', { class: 'f' }, t('管理員類型'), scope);
   const sync = () => (scopeRow.hidden = !platform || role.value !== 'admin');
   role.addEventListener('change', sync);

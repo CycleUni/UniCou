@@ -3,6 +3,8 @@ import { t, type Msg } from './i18n';
 
 const MESSAGES: Record<string, Msg> = {
   'admin.errForbiddenTarget': '校方帳號僅能存取自己學校的資料，且無法修改管理員帳號或授予管理員身分。',
+  'admin.errSchoolRequired': '請選擇學校。',
+  'admin.errRolesInUniauth': '校方管理者請在 CycleUni 指派。',
   'admin.errSelfModify': '無法修改自己的帳號。',
   'admin.errApplicationClosed': '這筆教師申請已被其他管理員處理，或申請人已撤回，已重新整理列表。',
   'users.errAlreadyTeacher': '這個帳號已經是教師。',

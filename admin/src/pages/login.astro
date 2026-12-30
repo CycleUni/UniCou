@@ -31,7 +31,7 @@ import Layout from '../layouts/Layout.astro';
   import { accountCenterUrl, finishAccountCenterSignIn, goToAccountCenter } from '../lib/accountCenter';
   import { t } from '../lib/i18n';
   import { languagePicker } from '../lib/shell';
-  import { signIn, signOut, signOutOwed, watchOwedSignOut } from '../lib/signOut';
+  import { signIn, watchOwedSignOut } from '../lib/signOut';
   import { $, showErrorBanner } from '../lib/ui';
 
   $('#language').append(languagePicker(false));
@@ -54,13 +54,8 @@ import Layout from '../layouts/Layout.astro';
 
   async function afterSignIn(user: Me, next = params.get('next')) {
     // The sign-in answer is the same user GET /me returns: the first page uses it instead of asking again.
-    if (user.role === 'admin') remember('/me', user);
-    if (user.role !== 'admin') {
-      await signOut().catch(() => undefined);
-      sayOwed(signOutOwed());
-      show(t('此帳號沒有後台權限。'));
-      return;
-    }
+    // Who may stay is `GET /admin/me`'s to say: that page's bootstrap sends anybody else back here with `?denied=1`.
+    remember('/me', user);
     location.assign(next && next.startsWith(`${BASE}/`) ? next : `${BASE}/`);
   }
 

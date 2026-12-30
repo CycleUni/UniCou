@@ -4,32 +4,30 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
 <Layout title="檢舉詳情">
-  <div id="deny" class="alert bad" hidden>檢舉僅限平台管理員查看。</div>
-  <div id="wrap" hidden>
-    <p><a href={`${base}/reports/`}>← 回檢舉列表</a></p>
-    <p id="loading" class="muted">載入中…</p>
-    <div id="failed" class="alert bad" role="alert" hidden>
-      <p id="failed-text"></p>
-      <button id="retry" class="btn small" type="button">重試</button>
-    </div>
-    <div id="box" class="card" hidden>
-      <div id="report"></div>
-      <div class="row mt-16">
-        <button id="resolve" class="btn primary" type="button">標記為已處理</button>
-        <button id="unshare" class="btn danger" type="button">關閉分享連結</button>
-      </div>
+  <p><a href={`${base}/reports/`}>← 回檢舉列表</a></p>
+  <p id="loading" class="muted">載入中…</p>
+  <div id="failed" class="alert bad" role="alert" hidden>
+    <p id="failed-text"></p>
+    <button id="retry" class="btn small" type="button">重試</button>
+  </div>
+  <div id="box" class="card" hidden>
+    <div id="report"></div>
+    <div class="row mt-16">
+      <button id="resolve" class="btn primary" type="button">標記為已處理</button>
+      <button id="unshare" class="btn danger" type="button">關閉分享連結</button>
     </div>
   </div>
 </Layout>
 
 <script>
+  import { withSchool } from '../../lib/access';
   import { api, BASE, type AdminReportDetail } from '../../lib/api';
   import { t } from '../../lib/i18n';
   import { canStopShare, reportDetail } from '../../lib/reports';
-  import { bootstrap, isPlatform, refreshCounts } from '../../lib/shell';
+  import { bootstrap, keepSchool, refreshCounts } from '../../lib/shell';
   import { $, clear, confirmDialog, errText, guarded, toast } from '../../lib/ui';
 
-  const me = await bootstrap();
+  const { school } = await bootstrap();
   const id = new URLSearchParams(location.search).get('id') ?? '';
   const path = `/admin/reports/${encodeURIComponent(id)}`;
   const resolve = $<HTMLButtonElement>('#resolve');
@@ -41,6 +39,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     const host = $('#report');
     clear(host);
     host.append(reportDetail(r));
+    keepSchool(host, school);
     resolve.hidden = r.status !== 'open';
     unshare.hidden = !canStopShare(r);
     $('#box').hidden = false;
@@ -81,10 +80,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   });
   $('#retry').addEventListener('click', () => void load());
 
-  if (!isPlatform(me)) $('#deny').hidden = false;
-  else if (!id) location.replace(`${BASE}/reports/`);
-  else {
-    $('#wrap').hidden = false;
-    void load();
-  }
+  if (!id) location.replace(withSchool(`${BASE}/reports/`, school));
+  else void load();
 </script>

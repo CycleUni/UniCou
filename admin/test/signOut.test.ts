@@ -54,6 +54,11 @@ class Server {
         return Response.json({ user: { id: 'new', role: 'admin' } });
       case 'GET /me':
         return open ? Response.json({ id: this.access, role: this.role, admin_scope: 'super', display_name: 'A' }) : error(401, 'common.errUnauthorized');
+      case 'GET /admin/me':
+        if (!open) return error(401, 'common.errUnauthorized');
+        return this.role === 'admin' ? Response.json({ platform: true, super: true, schools: [] }) : error(403, 'common.errForbidden');
+      case 'GET /admin/schools':
+        return Response.json({ results: [] });
       default:
         return Response.json({});
     }
@@ -160,7 +165,7 @@ describe('storage that cannot be used', () => {
   });
 
   it('signing out, a page and a sign-in work as ever', async () => {
-    expect((await bootstrap({ counts: false })).id).toBe('old');
+    expect((await bootstrap({ counts: false })).me.id).toBe('old');
     await signOut();
     expect(server.live.size).toBe(0);
     await signIn(() => api('POST', '/auth/login', {}));
@@ -208,9 +213,9 @@ describe('bootstrap() while a sign-out is owed', () => {
     expect(owed()).toBe(true);
   });
 
-  it('nothing owed: one request, for the account', async () => {
-    expect((await bootstrap({ counts: false })).id).toBe('old');
-    expect(server.asked).toEqual(['GET /me']);
+  it('nothing owed: only who is here and what they may do', async () => {
+    expect((await bootstrap({ counts: false })).me.id).toBe('old');
+    expect(server.asked).toEqual(['GET /me', 'GET /admin/me']);
   });
 });
 
@@ -224,7 +229,7 @@ describe('signing in while a sign-out is owed', () => {
     expect(await finishAccountCenterSignIn(back())).toMatchObject({ user: { id: 'new' } });
     expect(server.asked).toEqual(['POST /auth/logout', 'POST /auth/uniauth/exchange']);
     expect([...server.live]).toEqual(['new']);
-    expect((await bootstrap({ counts: false })).id).toBe('new');
+    expect((await bootstrap({ counts: false })).me.id).toBe('new');
   });
 
   it('the server cannot be reached: refused, and the code is kept for a reload', async () => {

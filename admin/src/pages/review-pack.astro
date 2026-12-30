@@ -16,11 +16,11 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { apiDownload, qs } from '../lib/api';
-  import { bootstrap, isPlatform } from '../lib/shell';
+  import { bootstrap } from '../lib/shell';
   import { $, guarded } from '../lib/ui';
 
-  const me = await bootstrap();
-  $('#audit-field').hidden = !isPlatform(me);
+  const { access } = await bootstrap();
+  $('#audit-field').hidden = !access.platform;
   const audit = $<HTMLInputElement>('#include-audit');
   $<HTMLButtonElement>('#download').addEventListener('click', (e) =>
     void guarded(e.currentTarget as HTMLButtonElement, () =>

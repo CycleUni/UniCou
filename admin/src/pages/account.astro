@@ -32,7 +32,7 @@ import Layout from '../layouts/Layout.astro';
   import { type Passkey, registerPasskey, renamePasskey, supportsRelatedOrigins } from '../lib/passkeys';
   import { $, clear, confirmDialog, fmtTime, guarded, h, promptDialog, roleLabel, toast } from '../lib/ui';
 
-  const me = await bootstrap();
+  const { me } = await bootstrap();
   const info = $('#info');
   clear(info);
   const row = (k: string, v: string) => info.append(h('dt', {}, k), h('dd', {}, v));

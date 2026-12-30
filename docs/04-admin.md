@@ -88,7 +88,26 @@
 | `/reports/detail/?id=` | 檢舉詳情 | 被檢舉的內容、理由、檢舉人、所屬帳號與課程；標記為已處理、關閉題目集的分享連結。每次打開寫稽核 | A |
 | `/audit/` | 稽核 | 依操作者、課程篩選，展開 details | A |
 
-導覽列依角色顯示；伺服器端仍會再檢查（前端守衛只為體驗）。
+「角色」欄的 A 是平台管理員，SA 是校方管理者（實際依下面的權限）。導覽與頁面依 `GET /admin/me` 顯示；伺服器端仍會再檢查（前端只是不提供會被拒絕的東西）。
+
+### 3.0 主控台：權限與學校
+
+- **入口**：每頁同時讀 `GET /me` 與 `GET /admin/me`，能否進後台只看後者（`users.role` 不算）：有校方授權的教師或一般使用者可以進入；403（`common.errForbidden`、`admin.errNoSchool`）登出並顯示「此帳號沒有後台權限」。授權休眠照舊導向帳號中心重新登入；503 顯示暫時無法使用。帳號頁在尚未新增第二要素時仍可開啟。判斷都在 `admin/src/lib/access.ts`。
+- **學校**：學校頁的網址帶 `?school_id=`，後台內的連結都帶著它，對接受 `school_id` 且路徑沒有學校的 `/admin/*` 呼叫一併送出（`lib/api.ts`）。頁首的學校選單：平台管理員為「所有學校」加各校；管理多校者只列自己的學校、一定選著一間（本分頁上次用的，否則第一間）；只管一校者只顯示校名。換學校留在原頁，丟掉游標與紀錄代碼（詳情頁回列表）。平台專用頁不顯示選單，但連結保留原選擇。各頁不再另有學校篩選；教師審核只剩平台看全部學校時的「未選學校」。
+- **需要一間學校的頁面**（節次表、校務系統串接）：平台管理員未選時只顯示「請選擇學校」；超級管理員在節次表未選學校即「平台預設」。
+- **失效的網址**：學校不是自己的，改用自己的學校；呼叫得到 403 `admin.errForbiddenTarget` 或 400 `admin.errSchoolRequired` 且該校已不在 `/admin/me` 中，也一樣。
+- **權限**（`unicou.school.*`，平台管理員全部可用）：
+
+| 頁面 | 需要 | 校方看到的 |
+|---|---|---|
+| 總覽、課程、統計、學習預警、節次表、資料審查包 | `view` | 自己學校；學習預警匯出、課程封存與指派教師、節次表編輯另需 `teaching`（沒有就不顯示）；沒有 `teaching` 的課程列表沒有教師信箱 |
+| 教師審核、使用者 | `teaching` | 自己學校 |
+| 校務系統串接 | `import` | 上傳與同步紀錄；`sources` 另有校務 API（`local` 後端另有唯讀的登入設定） |
+| 稽核 | `audit` | 自己學校的紀錄 |
+| 學校、檢舉、全站公告 | 平台 | 不顯示 |
+
+- 選單只列得開的頁面，空的組不顯示。直接以網址開沒有權限的頁面，只顯示一行「你沒有權限執行此操作。」。
+- **校園登入與管理員**：`uniauth` 下，所選學校有 `uniauth_id`，且是平台管理員或有 `sources`（擁有者、資訊人員）時，選單連到帳號中心的 `admin/school-staff?school=<uniauth_id>`（位址取自 `GET /config` 的 `account_center_url`）。使用者頁的角色表單在 `uniauth` 下不提供「校方」，既有的校方帳號仍可改回。
 
 ### 3.1 線框（桌面）
 
@@ -104,11 +123,11 @@
 └───────────────┴──────────────────────────────────────────────┘
 ```
 
-**選單分組**（`admin/src/layouts/Layout.astro` 的 `nav`；新頁面要歸入一組，不另外平鋪）：總覽｜審核（教師審核、檢舉）｜人員與課程（使用者、課程、學校）｜數據（統計、學習預警）｜設定（節次表、校務系統串接、全站公告）｜紀錄與文件（稽核、資料審查包）。
+**選單分組**（`admin/src/layouts/Layout.astro` 的 `navGroups`；新頁面要歸入一組，不另外平鋪，並在 `lib/access.ts` 的 `PAGES` 宣告權限）：總覽｜審核（教師審核、檢舉）｜人員與課程（使用者、課程、學校）｜數據（統計、學習預警）｜設定（節次表、校務系統串接、校園登入與管理員、全站公告）｜紀錄與文件（稽核、資料審查包）。寬螢幕時選單在品牌、學校與帳號下方自成一列。
 
 **按鈕排列**：篩選條件靠左，對篩選結果的動作（匯出）在同一列靠右（`.filters .tools`）；表單的「儲存」在右端，移除設定、立即同步等其他動作在左端（`.apart-start`）；列表每列的刪除排最後、紅色。欄位多的表單依用途分段加小標，寬度足夠時一列兩欄。
 
-行動裝置（寬度 900px 以下）：選單收進右上「選單」按鈕，展開後仍依組顯示，有待處理件數時按鈕上有紅點；表格轉為卡片列。
+行動裝置（寬度 760px 以下）：選單收進右上「選單」按鈕，展開後仍依組顯示，有待處理件數時按鈕上有紅點；表格轉為卡片列。
 
 ## 4. 後端
 
@@ -119,7 +138,7 @@
 - `users.role` 維持四值；新增欄位 `users.admin_scope`（`super`｜`platform`｜`school`，預設 `platform`，migration 0001、0002 加 `super`），只在 `role='admin'` 時有意義。`super` 以上的層級不存在；`super`、`platform` 都看得到所有學校（程式碼用 `adminScope !== 'school'`）。
 - 只有 `super` 能授予、收回或修改 `platform`／`super` 管理員（`updateUser`：平台管理員要把某人升成 admin 時必須明確給 `admin_scope=school`，否則 403 `admin.errForbiddenTarget`）；`/admin/settings/periods` 宣告 `adminRoute('super')`。第一位超級管理員用 SQL 設定（runbook-launch §10）。
 - 為什麼不是新的 `role` 值：改 CHECK 要重建 `users` 表，`DROP TABLE users` 的隱含 DELETE 會觸發子表的 `ON DELETE CASCADE`，有資料遺失風險。欄位新增則零風險，既有 admin 自動是 platform。
-- `/me` 回傳新增 `admin_scope`；前端以 `role==='admin'` 且 `admin_scope` 決定導覽。
+- `/me` 回傳新增 `admin_scope`；前端只把它當文字顯示，導覽與權限取自 `GET /admin/me`（§3.0）。
 - `/admin/*` 的每條路由以 `adminRoute(權限 | 'platform' | 'super')` 宣告需要什麼（`middleware/adminAccess.ts`；`test/authz/adminRoutes.test.ts` 檢查沒有漏掉）；服務層只收到限定的學校 `schoolOf(c)`（平台管理員為 `null`＝全部）。
 - school_admin 不可：修改任何 `admin` 帳號（含同為校方者）、授予 `admin` 角色、設定 `admin_scope`；違者 403 `admin.errForbiddenTarget`。也碰不到他校的資料（§2「學校隔離」）；沒有學校的 school_admin 一律 403 `admin.errNoSchool`。授予校方身分（`local`）＝platform admin 對一般帳號送 `{role:'admin', admin_scope:'school'}`。
 
@@ -208,8 +227,8 @@
 - **Astro 5 靜態輸出**，TypeScript；不引入 UI 框架。每頁一支 `src/scripts/*.ts`，共用 `lib/api.ts`、`lib/auth.ts`、`lib/ui.ts`。
 - **登入**：`POST /auth/uniauth/exchange`（CycleUni 帳號；cookie 模式，`credentials: "include"`）。`GET /config` 的 `password_sign_in` 為 true（只有本機開發）才顯示密碼表單，走 `POST /auth/login`。
 - **Session**：access 過期（`auth.errTokenExpired`，或瀏覽器已在 Max-Age 到時丟掉 access cookie 而回 `common.errUnauthorized`、且 `uc_session` 提示還在）→ 同一頁共用一次 `POST /auth/refresh` 後重試，所以後台開著超過 15 分鐘也不用重新登入；refresh 回 400／401／403 才導向登入，5xx 或連不上只顯示暫時無法使用。需要近期登入（`auth.errRecentSignInRequired`）→ 導向登入並帶 `?reauth=1`。每個請求都有時限（含讀取內容，`lib/api.ts`）：GET、refresh 與登出 30 秒，變更、上傳與檔案下載 120 秒。逾時視同連不上，顯示暫時無法使用；refresh 逾時不會登出，登出逾時仍算尚欠，變更逾時不會自動重送（伺服器可能已經完成）。
-- **守衛**：每頁載入先送出欠的登出（02-SDD §6.2），沒有欠才取 `GET /me`（頁面開著時，其他分頁或 App 登出也會立即清除畫面並回登入頁），角色不是 admin／school_admin 就登出並顯示無權限；導覽依角色渲染。
-- **減少請求**（比照 UniBooks 的 AuthStore：資料取一次，過期才重取）：後台每頁都是整頁載入，所以 `GET /me` 與 `GET /admin/schools` 存在分頁的 sessionStorage 60 秒（`cachedGet`，`lib/api.ts`），換頁不再重問。登入回應的 user 直接當作 `/me` 存起來；任何成功的變更請求（POST／PUT／PATCH／DELETE）、401／403、登出、進登入頁都會清空。學校頁一律重新取（它會改學校）並更新快取。統計頁只重抓請求網址真的變了的區塊（改期間不重抓留存；超過 90 天的期間是同一個活躍使用者請求）。這只是畫面上的捷徑，每個 `/admin/*` 請求伺服器仍會檢查權限。
+- **守衛**：每頁載入先送出欠的登出（02-SDD §6.2），沒有欠才取 `GET /me`（頁面開著時，其他分頁或 App 登出也會立即清除畫面並回登入頁），同時取 `GET /admin/me`（§3.0），被拒就登出並顯示無權限；導覽依權限渲染。
+- **減少請求**（比照 UniBooks 的 AuthStore：資料取一次，過期才重取）：後台每頁都是整頁載入，所以 `GET /me`、`GET /admin/me`、各校的 `GET /admin/overview` 與 `GET /admin/schools` 存在分頁的 sessionStorage 60 秒（`cachedGet`，`lib/api.ts`），換頁不再重問。登入回應的 user 直接當作 `/me` 存起來；任何成功的變更請求（POST／PUT／PATCH／DELETE）、401／403、登出、進登入頁都會清空。學校頁一律重新取（它會改學校）並更新快取。統計頁只重抓請求網址真的變了的區塊（改期間不重抓留存；超過 90 天的期間是同一個活躍使用者請求）。這只是畫面上的捷徑，每個 `/admin/*` 請求伺服器仍會檢查權限。
 - **錯誤**：以後端 `error-codes.json` 的代碼對應訊息（`admin/src/lib/errors.ts` 維護對照表）。
 - **語言**：繁體中文／English，與 App 共用設定（C-AUTH-05）。同源，偏好存在 App `shared_preferences` 在網頁上用的同一個 localStorage 項目 `flutter.uc_language`（JSON 字串 `"system"`／`"zhTw"`／`"en"`）；跟隨系統時取瀏覽器第一個中文或英文語言，其他一律繁中。登入後規則同網頁版 App 的 `locale_sync.dart`（手機 App 只跟隨系統語言，不套用帳號的 `locale`）：跟隨系統就改用帳號的 `locale`，自己選過就以 `PATCH /me` 寫回帳號。字串以中文原文為鍵（`t('…')`），英文對照在 `admin/src/lib/i18n-en.ts`，缺鍵會是型別錯誤；靜態標記在載入時依原文翻譯，中英對不上一詞多譯的用 `原文#情境` 鍵與 `data-i18n`。切換語言在「帳號」頁與登入頁。
 - **安全**：不使用 `innerHTML` 插入任何伺服器資料（一律 `textContent`）；CSP 以 `_headers` 限制 script／connect 來源；無 localStorage 存憑證。

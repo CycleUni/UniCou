@@ -4,12 +4,7 @@ import Layout from '../../layouts/Layout.astro';
 
 <Layout title="節次表">
   <p class="muted" id="intro"></p>
-  <div id="noschool" class="alert bad" hidden>你的帳號尚未指派學校，沒有可管理的節次表。請聯絡平台管理員。</div>
-  <div id="editor" hidden>
-    <div class="filters">
-      <label class="f" id="pick-row">管理對象<select id="target"></select></label>
-      <div id="own-school" class="muted" hidden></div>
-    </div>
+  <div id="editor">
     <div id="src" class="muted mb-8" aria-live="polite"></div>
     <div id="load-failed" class="alert bad row" hidden>
       <span>無法載入節次表。</span>
@@ -18,11 +13,11 @@ import Layout from '../../layouts/Layout.astro';
     <div class="table-wrap">
       <table class="periods">
         <caption class="sr-only">節次清單</caption>
-        <thead><tr><th scope="col">節次名稱</th><th scope="col">開始</th><th scope="col">結束</th><th scope="col"></th></tr></thead>
+        <thead><tr><th scope="col">節次名稱</th><th scope="col">開始</th><th scope="col">結束</th><th scope="col" id="remove-col"></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
-    <div class="row mt-14">
+    <div class="row mt-14" id="actions">
       <button id="add" class="btn">新增節次</button>
       <span class="grow"></span>
       <button id="reset" class="btn danger"></button>
@@ -32,40 +27,43 @@ import Layout from '../../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, cachedGet, type AdminSchool } from '../../lib/api';
+  import { api } from '../../lib/api';
   import { t } from '../../lib/i18n';
   import { schoolView } from '../../lib/perSchool';
-  import { bootstrap, isPlatform, isSuper } from '../../lib/shell';
+  import { bootstrap } from '../../lib/shell';
   import { $, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
 
   interface Period { label: string; start_time: string; end_time: string; code?: string }
   interface Table { periods: Period[]; source: 'school' | 'default'; own: boolean; updated_at: number | null }
 
-  const me = await bootstrap();
-  const platform = isPlatform(me);
+  const { school, schools, may } = await bootstrap();
+  const platformDefault = school === null;
+  // The platform default opens to a super admin only (bootstrap), who may always change it.
+  const edits = may('unicou.school.teaching');
   const rows = $('#rows');
-  const select = $<HTMLSelectElement>('#target');
   const resetBtn = $<HTMLButtonElement>('#reset');
   const saveBtn = $<HTMLButtonElement>('#save');
   const addBtn = $<HTMLButtonElement>('#add');
-
-  let schools: AdminSchool[] = [];
-  try {
-    schools = (await cachedGet<{ results: AdminSchool[] }>('/admin/schools')).results;
-  } catch (e) {
-    toast(errText(e), 'error');
+  if (!edits) {
+    $('#actions').remove();
+    $('#remove-col').remove();
   }
 
-  $('#intro').textContent = platform
+  $('#intro').textContent = platformDefault
     ? t('平台預設節次適用於未自訂節次的學校與未選擇學校的使用者，各校亦可在此自訂節次表。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。')
-    : t('你所屬學校的上課節次。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。');
+    : t('課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。');
+  $('#intro').hidden = !edits;
 
-  /** The choice in the picker: '' = the platform default (platform admins only); otherwise a school id. */
-  let target = '';
-  const schoolName = (id: string) => schools.find((s) => s.id === id)?.name ?? '';
+  /** '' = the platform default; otherwise a school id. */
+  const target = school ?? '';
+  const schoolName = (id: string) => schools?.find((s) => s.id === id)?.name ?? '';
   const path = (id: string) => (id === '' ? '/admin/settings/periods' : `/admin/schools/${id}/periods`);
 
   function addRow(p: Period = { label: '', start_time: '', end_time: '' }) {
+    if (!edits) {
+      rows.append(h('tr', {}, h('td', {}, p.label), h('td', {}, p.start_time), h('td', {}, p.end_time)));
+      return;
+    }
     const inp = (name: Exclude<keyof Period, 'code'>, type: string, extra: Record<string, string> = {}) => h('input', { type, 'data-k': name, value: p[name], ...extra }) as HTMLInputElement;
     const tr = h('tr', {}, h('td', {}, inp('label', 'text', { maxlength: '8', size: '8' })), h('td', {}, inp('start_time', 'time')), h('td', {}, inp('end_time', 'time')), h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => tr.remove() }, t('刪除'))));
     // Not shown: sent back so that a renamed period stays the same one.
@@ -94,7 +92,9 @@ import Layout from '../../layouts/Layout.astro';
       const name = schoolName(id);
       $('#src').textContent = table.own
         ? t('「{name}」使用自訂節次（更新於 {when}）', { name, when })
-        : table.source === 'school'
+        : !edits
+          ? t(table.source === 'school' ? '「{name}」沿用平台預設節次' : '「{name}」沿用系統內建節次', { name })
+          : table.source === 'school'
           ? t('「{name}」尚未自訂，目前沿用平台預設節次；儲存後將成為該校的自訂節次表', { name })
           : t('「{name}」尚未自訂，目前沿用系統內建節次；儲存後將成為該校的自訂節次表', { name });
       resetBtn.textContent = t('改用平台預設');
@@ -124,32 +124,7 @@ import Layout from '../../layouts/Layout.astro';
   const load = () => view.load(target);
   $('#retry').addEventListener('click', () => void load());
 
-  // Who can pick what: platform admins the default or any school, school admins just their own school.
-  if (platform) {
-    // The platform default table is the super admin's; platform admins pick a school.
-    if (isSuper(me)) select.append(h('option', { value: '' }, t('平台預設')));
-    for (const s of schools) select.append(h('option', { value: s.id }, s.name));
-    const wanted = new URLSearchParams(location.search).get('school');
-    target = wanted !== null && schools.some((s) => s.id === wanted) ? wanted : isSuper(me) ? '' : (schools[0]?.id ?? '');
-    select.value = target;
-    select.addEventListener('change', () => {
-      target = select.value;
-      history.replaceState(null, '', target === '' ? location.pathname : `?school=${encodeURIComponent(target)}`);
-      void load();
-    });
-    $('#editor').hidden = false;
-    void load();
-  } else if (schools[0]) {
-    target = schools[0].id;
-    $('#pick-row').hidden = true;
-    const own = $('#own-school');
-    own.textContent = t('學校：{name}', { name: schools[0].name });
-    own.hidden = false;
-    $('#editor').hidden = false;
-    void load();
-  } else {
-    $('#noschool').hidden = false;
-  }
+  void load();
 
   addBtn.addEventListener('click', () => addRow());
   saveBtn.addEventListener('click', async () => {

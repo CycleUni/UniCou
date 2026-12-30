@@ -16,6 +16,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
+  import { withSchool } from '../lib/access';
   import { api, BASE, remember, type Overview } from '../lib/api';
   import { numLocale, t } from '../lib/i18n';
   import { bootstrap, showCounts } from '../lib/shell';
@@ -37,16 +38,16 @@ import Layout from '../layouts/Layout.astro';
       h('a', { href }, linkText),
     );
 
-  await bootstrap({ counts: false });
+  const { school, may } = await bootstrap({ counts: false });
   try {
     const o = await api<Overview>('GET', '/admin/overview');
     remember('/admin/overview', o);
     showCounts(o);
     const todos: HTMLLIElement[] = [];
-    // Pending items scoped by admin role: open_reports is null for school admins.
-    if (o.pending_teachers > 0) todos.push(todoRow(o.pending_teachers, t('筆待審教師申請'), t('前往審核'), `${BASE}/teachers/`));
+    // open_reports is null for one school: reports are the platform's.
+    if (may('unicou.school.teaching') && o.pending_teachers > 0) todos.push(todoRow(o.pending_teachers, t('筆待審教師申請'), t('前往審核'), withSchool(`${BASE}/teachers/`, school)));
     if (typeof o.open_reports === 'number' && o.open_reports > 0) {
-      todos.push(todoRow(o.open_reports, t('筆未處理檢舉'), t('前往處理'), `${BASE}/reports/`));
+      todos.push(todoRow(o.open_reports, t('筆未處理檢舉'), t('前往處理'), withSchool(`${BASE}/reports/`, school)));
     }
     if (todos.length > 0) {
       $('#todo-list').append(...todos);

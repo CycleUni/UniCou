@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const passSecondFactor = vi.fn();
 vi.mock('../src/lib/passkeys', () => ({ passSecondFactor }));
 
-const { api, apiDownload, ApiError, cachedGet, CACHE_TTL_MS, CHANGE_LIMIT_MS, config, forgetAll, READ_LIMIT_MS, remember } = await import('../src/lib/api');
+const { api, apiDownload, ApiError, cachedGet, CACHE_TTL_MS, CHANGE_LIMIT_MS, config, forgetAll, onStaleSchool, READ_LIMIT_MS, remember, scoped, setSchool } = await import('../src/lib/api');
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers });
@@ -20,6 +20,7 @@ beforeEach(() => {
   sessionStorage.clear();
   document.cookie = 'uc_session=; Max-Age=0';
   passSecondFactor.mockReset();
+  setSchool(null);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -241,6 +242,73 @@ describe('cachedGet and the GET cache', () => {
     });
     fetchMock.mockResolvedValue(json(200, { v: 1 }));
     expect(await cachedGet('/me')).toEqual({ v: 1 });
+  });
+});
+
+describe('the school of the page', () => {
+  it('goes with every admin call that takes it', async () => {
+    setSchool('s1');
+    expect(scoped('/admin/users?q=a')).toBe('/admin/users?q=a&school_id=s1');
+    expect(scoped('/admin/courses/c1')).toBe('/admin/courses/c1?school_id=s1');
+    for (const path of ['/me', '/admin/me', '/admin/schools', '/admin/schools/s2/periods', '/admin/settings/periods', '/admin/reports?kind=user', '/admin/site-notice', '/admin/sso/discover']) {
+      expect(scoped(path), path).toBe(path);
+    }
+    fetchMock.mockImplementation(() => Promise.resolve(json(200, {})));
+    await api('PATCH', '/admin/users/u1', {});
+    await apiDownload('/admin/trust-pack', 'a.zip').catch(() => undefined);
+    expect(calls()).toEqual(['PATCH /api/v1/admin/users/u1?school_id=s1', 'GET /api/v1/admin/trust-pack?school_id=s1']);
+  });
+
+  it('keeps the counts of each school apart', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(json(200, { n: fetchMock.mock.calls.length })));
+    setSchool('s1');
+    expect(await cachedGet('/admin/overview')).toEqual({ n: 1 });
+    setSchool('s2');
+    expect(await cachedGet('/admin/overview')).toEqual({ n: 2 });
+    setSchool('s1');
+    expect(await cachedGet('/admin/overview')).toEqual({ n: 1 });
+  });
+
+  it.each([
+    [403, 'admin.errForbiddenTarget'],
+    [400, 'admin.errSchoolRequired'],
+  ])('asks whether the school is stale on %i %s, and stays an error when it is not', async (status, code) => {
+    const stale = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    onStaleSchool(stale);
+    fetchMock.mockImplementation(() => Promise.resolve(fail(status, code)));
+    await expect(api('GET', '/admin/courses')).rejects.toMatchObject({ code });
+    const answered = vi.fn();
+    void api('GET', '/admin/courses').then(answered, answered);
+    await vi.waitFor(() => expect(stale).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r));
+    expect(answered).not.toHaveBeenCalled();
+    onStaleSchool(async () => false);
+  });
+});
+
+describe('the cached rights (GET /admin/me)', () => {
+  const stored = () => sessionStorage.getItem('uc-admin-cache:/admin/me');
+
+  it('are kept for a minute and never with a school', async () => {
+    setSchool('s1');
+    fetchMock.mockImplementation(() => Promise.resolve(json(200, { platform: false })));
+    await cachedGet('/admin/me');
+    await cachedGet('/admin/me');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(calls()).toEqual(['GET /api/v1/admin/me']);
+    expect(stored()).not.toBeNull();
+  });
+
+  it.each([
+    ['a 403', () => api('GET', '/admin/users'), () => fail(403, 'common.errForbidden')],
+    ['a sign-out', () => api('POST', '/auth/logout'), () => json(204, undefined)],
+    ['a sign-in', () => api('POST', '/auth/login', {}), () => json(200, {})],
+    ['any change', () => api('PATCH', '/me', {}), () => json(200, {})],
+  ])('are dropped by %s', async (_, call, answer) => {
+    remember('/admin/me', { platform: true });
+    fetchMock.mockImplementation(() => Promise.resolve(answer()));
+    await call().catch(() => undefined);
+    expect(stored()).toBeNull();
   });
 });
 

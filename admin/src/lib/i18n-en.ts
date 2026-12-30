@@ -32,6 +32,25 @@ export const EN = {
   登入: 'Sign in',
   課程詳情: 'Course details',
 
+  // school of the page and the menu
+  人員與課程: 'People and courses',
+  數據: 'Data',
+  設定: 'Settings',
+  紀錄與文件: 'Records',
+  系統: 'System',
+  校園登入與管理員: 'School sign-in and admins',
+  切換學校: 'Switch school',
+  所有學校: 'All schools',
+  選擇學校: 'Choose a school',
+  請選擇學校: 'Choose a school',
+  課名或教師姓名: 'Course or teacher name',
+  '課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
+    'Periods a course or a person set themselves come first. Changes apply at once to every course that follows this table.',
+  '「{name}」沿用平台預設節次': '{name} follows the platform default periods',
+  '「{name}」沿用系統內建節次': '{name} follows the built-in periods',
+  '請選擇學校。': 'Choose a school.',
+  '校方管理者請在 CycleUni 指派。': 'Name school admins in CycleUni.',
+
   // language
   語言: 'Language',
   跟隨系統: 'System default',
@@ -166,7 +185,6 @@ export const EN = {
   // schools
   '各校可設定自己的節次表。使用者可在 App 選擇學校，管理員也可在「使用者」頁面指派。課程使用主授教師所屬學校的節次表。':
     'Each school has its own period table. Users pick their school in the App, and admins can assign it on the Users page. A course uses the period table of its teacher’s school.',
-  '學校管理僅限平台管理員。': 'School management is for platform admins only.',
   新增學校: 'New school',
   學校名稱: 'School name',
   尚無學校: 'No schools yet',
@@ -186,8 +204,6 @@ export const EN = {
     'Delete “{name}”? Its custom period table is deleted too. This cannot be undone.',
 
   // periods
-  '你的帳號尚未指派學校，沒有可管理的節次表。請聯絡平台管理員。':
-    'Your account has no school yet, so there is no period table to manage. Contact a platform admin.',
   管理對象: 'Table',
   節次名稱: 'Period name',
   開始: 'Start',
@@ -195,8 +211,6 @@ export const EN = {
   新增節次: 'Add period',
   '平台預設節次適用於未自訂節次的學校與未選擇學校的使用者，各校亦可在此自訂節次表。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
     'The platform default is the period table shared by schools without their own and by users with no school; each school can replace it with its own here. Courses and people with their own periods keep using those. Changes apply right away to every course using the table.',
-  '你所屬學校的上課節次。課程與個人自訂的節次優先適用。修改後，所有沿用此表的課程將立即套用新時間。':
-    'These are your school’s class periods. Courses and people with their own periods keep using those. Changes apply right away to every course using the school table.',
   平台預設: 'Platform default',
   '平台預設：自訂節次（更新於 {when}）': 'Platform default: custom periods (updated {when})',
   '平台預設：使用系統內建節次': 'Platform default: built-in periods',
@@ -207,7 +221,6 @@ export const EN = {
   '「{name}」尚未自訂，目前沿用系統內建節次；儲存後將成為該校的自訂節次表':
     '“{name}” has no custom periods and uses the built-in ones; saving makes this the school’s own table',
   改用平台預設: 'Use platform default',
-  '學校：{name}': 'School: {name}',
   '確定要還原為系統內建節次表嗎？': 'Restore the built-in period table?',
   '改用後，學校自訂的節次將被刪除。確定要讓「{name}」改用平台預設節次表嗎？':
     'Switch “{name}” to the platform default? The school’s custom periods are deleted.',
@@ -223,7 +236,6 @@ export const EN = {
   '近 30 天': 'Last 30 days',
   '近 90 天': 'Last 90 days',
   近一年: 'Last year',
-  全平台: 'Whole platform',
   活躍使用者: 'Active users',
   使用趨勢: 'Usage trends',
   教學參與: 'Teaching engagement',
@@ -273,7 +285,6 @@ export const EN = {
   '{retained} / {size} 人': '{retained} / {size} users',
 
   // audit
-  '稽核紀錄僅限平台管理員查看。': 'The audit log is for platform admins only.',
   '操作者 ID': 'Actor ID',
   '課程 ID': 'Course ID',
   動作: 'Action',
@@ -343,7 +354,6 @@ export const EN = {
   '主授教師已刪除帳號，課程已封存（學生仍可查看自己的成績）。指派新的主授教師後才能取消封存。': 'The teacher deleted their account, so the course is archived (students can still see their grades). Assign a new teacher before unarchiving it.',
   '新教師的 Email': 'New teacher’s email',
   '指派主授教師': 'Assign teacher',
-  '請聯絡平台管理員指派新的主授教師。': 'Ask a platform admin to assign a new teacher.',
   '確定要將「{title}」的主授教師指派為 {email} 嗎？': 'Make {email} the teacher of “{title}”?',
   '已指派主授教師': 'Teacher assigned',
   '請先開啟 CycleUni 寄送的確認信，完成 Email 驗證。': 'Confirm your email first, using the message CycleUni sent you.',
@@ -574,7 +584,6 @@ export const EN = {
   '學校代碼格式不正確，例如 TW-NTU。': 'Enter a school code such as TW-NTU.',
   // site notice
   '全站公告': 'Site notice',
-  '全站公告僅限平台管理員管理。': 'Only platform administrators manage the site notice.',
   '公告會以橫幅顯示在 App（使用者可以關閉）與公開的服務狀態頁，同一時間只有一則。不會發送推播。': 'The notice shows as a banner in the App (people can close it) and on the public status page. There is one at a time. No push notification is sent.',
   '開啟服務狀態頁': 'Open the status page',
   '類型': 'Type',
@@ -596,7 +605,6 @@ export const EN = {
   // reports (SDD §22.63)
   '檢舉': 'Reports',
   '檢舉詳情': 'Report details',
-  '檢舉僅限平台管理員查看。': 'Only platform admins can see reports.',
   '檢舉清單': 'List of reports',
   '{n} 筆未處理': '{n} open',
   '未處理': 'Open',
@@ -663,7 +671,6 @@ export const EN = {
 
   // navigation & shell
   審核: 'Review',
-  資料: 'Data',
   '選單：': 'Menu: ',
   '{n} 筆待處理': '{n} pending',
 
@@ -698,7 +705,6 @@ export const EN = {
   // audit filters, actor, actions & target types
   '操作者 ID（選填）': 'Actor ID (optional)',
   '課程 ID（選填）': 'Course ID (optional)',
-  系統: 'System',
   查看使用者清單: 'View user list',
   更新使用者權限或狀態: 'Update user role or status',
   下載資料審查包: 'Download review pack',

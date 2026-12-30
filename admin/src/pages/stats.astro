@@ -14,11 +14,6 @@ import Layout from '../layouts/Layout.astro';
         <option value="0">全部</option>
       </select>
     </label>
-    <label class="f" id="school-field" hidden>學校
-      <select name="school_id" id="school">
-        <option value="">全平台</option>
-      </select>
-    </label>
   </form>
 
   <h2 class="section">活躍使用者</h2>
@@ -54,10 +49,10 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, cachedGet, qs, type AdminSchool } from '../lib/api';
+  import { api, qs } from '../lib/api';
   import { chart, cohortTable } from '../lib/charts';
   import { numLocale, t, type Msg } from '../lib/i18n';
-  import { bootstrap, isPlatform } from '../lib/shell';
+  import { bootstrap } from '../lib/shell';
   import { $, clear, errText, fmtTime, h, toast } from '../lib/ui';
 
   type Rate = number | null;
@@ -106,17 +101,12 @@ import Layout from '../layouts/Layout.astro';
   const card = (label: string, value: string, sub = '') =>
     h('div', { class: 'card stat' }, h('div', { class: 'n' }, value), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
 
-  const me = await bootstrap();
+  const { access } = await bootstrap();
   const form = $<HTMLFormElement>('#filters');
-  if (isPlatform(me)) {
-    $('#school-field').hidden = false;
-    const schools = await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []);
-    for (const s of schools) $('#school').append(h('option', { value: s.id }, s.name));
-  }
 
   const params = () => {
     const f = new FormData(form);
-    return { days: Number(f.get('days')), school_id: String(f.get('school_id') ?? '') };
+    return { days: Number(f.get('days')) };
   };
 
   /**
@@ -133,9 +123,9 @@ import Layout from '../layouts/Layout.astro';
   };
 
   async function loadActive() {
-    const { days, school_id } = params();
+    const { days } = params();
     // Analytics Engine keeps ~90 days: "all" and a year show the last 90.
-    const url = `/admin/stats/active-users${qs({ days: Math.min(Math.max(days, 1), 90), school_id })}`;
+    const url = `/admin/stats/active-users${qs({ days: Math.min(Math.max(days, 1), 90) })}`;
     if (same('active', url)) return;
     const cards = $('#active-cards');
     const charts = $('#active-charts');
@@ -146,7 +136,7 @@ import Layout from '../layouts/Layout.astro';
     mark('active', url);
     note.hidden = a.available;
     if (!a.available) {
-      note.textContent = isPlatform(me)
+      note.textContent = access.platform
         ? t('活躍使用者統計尚未啟用，或暫時無法讀取。請工程人員檢查分析服務設定。')
         : t('活躍使用者統計尚未啟用，或暫時無法讀取。');
       return;
@@ -196,7 +186,7 @@ import Layout from '../layouts/Layout.astro';
 
   async function loadRetention() {
     const f = new FormData($<HTMLFormElement>('#retention-form'));
-    const url = `/admin/stats/retention${qs({ role: String(f.get('role')), terms: String(f.get('terms')), school_id: params().school_id })}`;
+    const url = `/admin/stats/retention${qs({ role: String(f.get('role')), terms: String(f.get('terms')) })}`;
     if (same('retention', url)) return;
     const box = $('#retention');
     clear(box);

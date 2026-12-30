@@ -14,10 +14,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <input name="email" type="email" required placeholder="新教師的 Email" />
         <button class="btn primary" type="submit">指派主授教師</button>
       </form>
-      <p id="assign-note" class="muted" hidden>請聯絡平台管理員指派新的主授教師。</p>
     </div>
-    <div class="row mt-16"><button id="toggle" class="btn"></button></div>
-    <p class="muted">封存後，課程轉為唯讀，不再顯示於學生首頁與課表，並取消排程中的點名。資料與加課碼皆會保留，可隨時取消封存。</p>
+    <div class="row mt-16"><button id="toggle" class="btn" hidden></button></div>
+    <p id="toggle-note" class="muted" hidden>封存後，課程轉為唯讀，不再顯示於學生首頁與課表，並取消排程中的點名。資料與加課碼皆會保留，可隨時取消封存。</p>
   </div>
 </Layout>
 
@@ -28,7 +27,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   import { $, badge, clear, confirmDialog, fmtTime, guarded, h, toast, errText } from '../../lib/ui';
 
   type Detail = AdminCourse & { counts: { activities: number; attendance_sessions: number; assignments: number } };
-  const me = await bootstrap();
+  const { may } = await bootstrap();
+  const teaching = may('unicou.school.teaching');
   const assign = $<HTMLFormElement>('#assign');
   const id = new URLSearchParams(location.search).get('id') ?? '';
   const toggle = $<HTMLButtonElement>('#toggle');
@@ -42,16 +42,16 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     const row = (k: string, ...v: (Node | string)[]) => info.append(h('dt', {}, k), h('dd', {}, ...v));
     row(t('狀態'), c.archived ? badge(t('已封存'), 'muted') : badge(t('使用中'), 'success'));
     row(t('學期'), c.semester ?? '—');
-    row(t('主授教師'), t('{name}（{email}）', { name: c.owner.display_name, email: c.owner.email }));
+    row(t('主授教師'), c.owner.email === null ? c.owner.display_name : t('{name}（{email}）', { name: c.owner.display_name, email: c.owner.email }));
     row(t('成員'), t('學生 {student}・助教 {ta}', { student: c.student_count, ta: c.ta_count }));
     row(t('內容#課程'), t('課堂活動 {activities}・點名 {attendance}・作業 {assignments}', { activities: c.counts.activities, attendance: c.counts.attendance_sessions, assignments: c.counts.assignments }));
     row(t('建立時間'), fmtTime(c.created_at));
     if (c.archived_at) row(t('封存時間'), fmtTime(c.archived_at));
     toggle.textContent = t(c.archived ? '取消封存' : '封存課程');
-    toggle.hidden = c.owner.deleted;
+    toggle.hidden = !teaching || c.owner.deleted;
+    $('#toggle-note').hidden = !teaching;
     $('#ownerless').hidden = !c.owner.deleted;
-    assign.hidden = me.admin_scope === 'school';
-    $('#assign-note').hidden = me.admin_scope !== 'school';
+    assign.hidden = !teaching;
     $('#box').hidden = false;
   }
   try {

@@ -61,12 +61,18 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.35; mar
 /* product tag next to the wordmark, like UniBooks' "EVENT" chip */
 /* top right: the account name (links to the account page) */
 .who { padding: 6px 12px; border-radius: var(--r-button); color: var(--ink-soft); text-decoration: none; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the school of the page: a picker, or the one school's name */
+.school-box { min-width: 0; }
+.school-box select { width: 22rem; max-width: 100%; min-height: 44px; padding: 0 4px; text-overflow: ellipsis; }
+.school-name { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .who:hover { background: var(--accent-soft); color: var(--ink); }
 .who[aria-current='page'] { color: var(--accent); font-weight: 700; }
 .offline p { margin: 6px 0; }
 .offline .btn { margin-top: 6px; }
 .brand-tag { font: 700 11px/1 var(--sans); letter-spacing: 0.14em; padding: 5px 8px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
 nav { display: flex; gap: 2px; flex-wrap: wrap; align-items: center; }
+/* the menu has its own line under the name, the school and the account */
+.main-nav { order: 3; flex: 1 0 100%; }
 .nav-toggle { display: none; }
 .nav-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
 .nav-group { display: flex; align-items: center; gap: 2px; }
@@ -77,7 +83,9 @@ nav a { white-space: nowrap; padding: 6px 10px; border-radius: var(--r-button); 
 nav a:hover { background: var(--accent-soft); color: var(--ink); }
 nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
 @media (max-width: 760px) {
-  .main-nav { order: 3; flex: 1 0 100%; display: block; }
+  .main-nav { display: block; }
+  .school-box { order: 2; flex: 1 0 100%; }
+  .school-box select { width: 100%; }
   .nav-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r-button); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
   .nav-toggle:hover { border-color: var(--accent); background: var(--accent-soft); }
   .nav-toggle-caret { margin-left: auto; color: var(--muted); transition: transform 0.15s ease; }
@@ -221,7 +229,8 @@ dl.kv dd { margin: 0; }
   .periods td:nth-child(2) { grid-area: start; }
   .periods td:nth-child(3) { grid-area: end; }
   .periods td:nth-child(4) { grid-area: del; text-align: right; }
-  .periods td:nth-child(2)::before, .periods td:nth-child(3)::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+  /* a name shown as text (no right to edit) wants its heading, which an input's place does not */
+  .periods td:first-child:not(:has(input))::before, .periods td:nth-child(2)::before, .periods td:nth-child(3)::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
   .periods input { width: 100%; }
   th, td { padding: 8px; }
   dl.kv { grid-template-columns: 88px minmax(0, 1fr); }

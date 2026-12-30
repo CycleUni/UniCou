@@ -27,18 +27,21 @@ import Layout from '../../layouts/Layout.astro';
 </Layout>
 
 <script>
+  import { withSchool } from '../../lib/access';
   import { api, BASE, qs, type AdminCourse, type Page } from '../../lib/api';
   import { bootstrap } from '../../lib/shell';
   import { canRevealEmail, shownEmail } from '../../lib/users';
   import { t } from '../../lib/i18n';
   import { $, badge, clear, fmtTime, h, pager } from '../../lib/ui';
 
-  const me = await bootstrap();
+  const { access, school, may } = await bootstrap();
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
   const showEmails = $<HTMLInputElement>('#show-emails');
-  const revealed = () => canRevealEmail(me) && showEmails.checked;
-  if (canRevealEmail(me)) $('#email-toggle').hidden = false;
+  const revealed = () => canRevealEmail(access) && showEmails.checked;
+  // Without the teaching job the API neither answers nor searches addresses.
+  if (!may('unicou.school.teaching')) (form.elements.namedItem('q') as HTMLInputElement).placeholder = t('課名或教師姓名');
+  if (canRevealEmail(access)) $('#email-toggle').hidden = false;
 
   const list = pager<AdminCourse>(
     (cursor) => {
@@ -52,9 +55,9 @@ import Layout from '../../layouts/Layout.astro';
           h(
             'tr',
             {},
-            h('td', {}, h('a', { href: `${BASE}/courses/detail/?id=${encodeURIComponent(c.id)}` }, c.title), c.archived ? badge(t('已封存'), 'muted') : null),
+            h('td', {}, h('a', { href: withSchool(`${BASE}/courses/detail/?id=${encodeURIComponent(c.id)}`, school) }, c.title), c.archived ? badge(t('已封存'), 'muted') : null),
             h('td', {}, c.semester ?? '—'),
-            h('td', {}, h('span', {}, c.owner.display_name, h('div', { class: 'muted' }, shownEmail(c.owner.email, revealed())))),
+            h('td', {}, h('span', {}, c.owner.display_name, c.owner.email === null ? null : h('div', { class: 'muted' }, shownEmail(c.owner.email, revealed())))),
             h('td', {}, String(c.student_count)),
             h('td', {}, String(c.ta_count)),
             h('td', {}, fmtTime(c.created_at)),

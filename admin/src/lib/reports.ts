@@ -130,7 +130,8 @@ export function reportDetail(r: AdminReportDetail): HTMLElement {
             p.username ? h('span', { class: 'muted' }, ' ', inline(`@${p.username}`)) : null,
             ' ',
             p.suspended ? badge(t('已停權或停用'), 'danger') : null,
-            h('a', { href: `${BASE}/users/?id=${encodeURIComponent(p.id)}` }, t('查看帳號')),
+            // The account may be of any school.
+            h('a', { href: `${BASE}/users/?id=${encodeURIComponent(p.id)}`, 'data-all': true }, t('查看帳號')),
           ]),
     );
   }

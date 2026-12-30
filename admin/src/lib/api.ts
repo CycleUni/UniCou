@@ -24,6 +24,25 @@ function describe(code: string, extra: Record<string, unknown>): string {
   return messageFor(code);
 }
 
+/** The school this page is about (shell.ts); null = none, or all of them. */
+let school: string | null = null;
+export function setSchool(id: string | null): void {
+  school = id;
+}
+/** Routes that are about no school, or name it in their path. */
+const SCHOOL_FREE = /^\/admin\/(me|schools|settings|reports|site-notice|sso)([/?]|$)/;
+/** [path] with the page's `school_id`, where the route takes one (docs/04-admin.md §2). */
+export function scoped(path: string): string {
+  if (school === null || !path.startsWith('/admin/') || SCHOOL_FREE.test(path) || /[?&]school_id=/.test(path)) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}school_id=${encodeURIComponent(school)}`;
+}
+
+/** Asked when an answer may mean that the school of the address is no longer the person's; true = the page is leaving. */
+let staleSchool: (() => Promise<boolean>) | null = null;
+export function onStaleSchool(handler: () => Promise<boolean>): void {
+  staleSchool = handler;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -98,7 +117,8 @@ async function toError(res: Response): Promise<ApiError> {
 
 /**
  * Short-lived GET cache in sessionStorage (this tab only). Every console page is a full page load, so without it
- * each navigation asks again for things that rarely change: who is signed in (`GET /me`) and the school list.
+ * each navigation asks again for things that rarely change: who is signed in (`GET /me`), what they may do
+ * (`GET /admin/me`) and the school list.
  * Like UniBooks' AuthStore (profile fetched once, fetched again only when stale), an entry lives [CACHE_TTL_MS]
  * and is dropped by any successful change (POST/PUT/PATCH/DELETE — rare here, and the page shows its result) and by
  * a 401/403. Purely a UI shortcut: the server still checks admin rights on every `/admin/*` call. Storage that throws
@@ -107,12 +127,12 @@ async function toError(res: Response): Promise<ApiError> {
 const CACHE_KEY = 'uc-admin-cache:';
 export const CACHE_TTL_MS = 60_000;
 /**
- * Only these paths are ever stored: the signed-in admin's own profile, the dashboard counts and the school list. Anything
+ * Only these paths are ever stored: the signed-in admin's own profile and rights, the dashboard counts (per school) and the school list. Anything
  * else (user lists and details, teacher applications, audit and alert rows, exports) holds other people's personal data and
  * is always fetched, never written to sessionStorage.
  */
-const CACHEABLE = new Set(['/me', '/admin/overview', '/admin/schools']);
-export const isCacheable = (path: string): boolean => CACHEABLE.has(path);
+const CACHEABLE = new Set(['/me', '/admin/me', '/admin/overview', '/admin/schools']);
+export const isCacheable = (path: string): boolean => CACHEABLE.has(path.replace(/^(\/admin\/overview)\?school_id=[^&]*$/, '$1'));
 
 function cacheGet<T>(path: string): T | undefined {
   if (!isCacheable(path)) return undefined;
@@ -129,7 +149,8 @@ function cacheGet<T>(path: string): T | undefined {
 }
 
 /** Store [value] for [path], e.g. the user a sign-in returned (so the first page needs no `GET /me`). */
-export function remember(path: string, value: unknown): void {
+export function remember(of: string, value: unknown): void {
+  const path = scoped(of);
   if (!isCacheable(path)) return;
   try {
     sessionStorage.setItem(CACHE_KEY + path, JSON.stringify({ at: Date.now(), value }));
@@ -151,7 +172,8 @@ export function forgetAll(): void {
 }
 
 /** `GET path` answered from the cache when it is fresh; otherwise fetched and cached. */
-export async function cachedGet<T>(path: string): Promise<T> {
+export async function cachedGet<T>(of: string): Promise<T> {
+  const path = scoped(of);
   const hit = cacheGet<T>(path);
   if (hit !== undefined) return hit;
   const value = await api<T>('GET', path);
@@ -159,7 +181,8 @@ export async function cachedGet<T>(path: string): Promise<T> {
   return value;
 }
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+export async function api<T = unknown>(method: string, of: string, body?: unknown, retried = false): Promise<T> {
+  const path = scoped(of);
   // Signing out always drops the cached /me and lists, even when the request itself fails (offline, 5xx).
   if (path === '/auth/logout') forgetAll();
   const init: RequestInit = { method, credentials: 'include', headers: {} };
@@ -214,6 +237,8 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     location.assign(`${BASE}/account/?enrol=1`);
     return new Promise<T>(() => undefined);
   }
+  if ((err.code === 'admin.errForbiddenTarget' || err.code === 'admin.errSchoolRequired') && path.startsWith('/admin/') && (await staleSchool?.()))
+    return new Promise<T>(() => undefined);
   if (err.code === 'auth.errRecentSignInRequired') {
     location.assign(loginUrl(`?reauth=1&next=${encodeURIComponent(location.pathname + location.search)}`));
     return new Promise<T>(() => undefined);
@@ -226,7 +251,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
  * two-step verification; a failure here is thrown as an ApiError like any other call.
  */
 export async function apiDownload(path: string, fallbackName: string): Promise<void> {
-  const file = await request(CHANGE_LIMIT_MS, path, { credentials: 'include' }, async (res) =>
+  const file = await request(CHANGE_LIMIT_MS, scoped(path), { credentials: 'include' }, async (res) =>
     res.ok ? { blob: await res.blob(), name: /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] } : toError(res),
   );
   if (file instanceof ApiError) throw file;
@@ -308,8 +333,8 @@ export interface AdminCourse {
   id: string;
   title: string;
   semester: string | null;
-  /** `deleted`: the teacher deleted their account; a platform admin assigns a new one. */
-  owner: { id: string; display_name: string; email: string; deleted: boolean };
+  /** `deleted`: the teacher deleted their account; a new one is assigned. `email` is null without the teaching job. */
+  owner: { id: string; display_name: string; email: string | null; deleted: boolean };
   archived: boolean;
   archived_at: number | null;
   student_count: number;
