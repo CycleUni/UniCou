@@ -206,7 +206,10 @@ export async function deleteAccount(
       .where(and(eq(files.ownerId, userId), eq(files.purpose, 'set_media')))
       .returning({ id: files.id }),
     // The student number goes in EVERY course they were ever in, removed rows included (SDD §22.69).
-    db.update(courseMembers).set({ studentNo: null, studentNoState: null }).where(eq(courseMembers.userId, userId)),
+    db
+      .update(courseMembers)
+      .set({ studentNo: null, studentNoState: null, studentNoFromRoster: null })
+      .where(eq(courseMembers.userId, userId)),
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })

@@ -15,6 +15,7 @@ import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
 import { capacityCheck, isCapacityExceeded, lockCourse, staffCheck, staffLimit, studentNoFreeCheck } from './capacity';
 import { bumpStatsRev, isUniqueViolation, openFreezeStmt, studentNoHeldStmt } from './members';
+import { settledStateSql } from './studentNo';
 
 const RESTORABLE = POLICY.AI_CHANGE_RETENTION;
 
@@ -112,7 +113,7 @@ export async function restoreMember(
           ? {
               seatNo: seat,
               studentNoState: sql`CASE WHEN ${courseMembers.studentNoState} IS DISTINCT FROM 'conflict' THEN ${courseMembers.studentNoState}
-                                       WHEN ${courseMembers.joinedVia} = 'import' THEN 'confirmed' ELSE 'claimed' END`,
+                                       ELSE ${settledStateSql({ fromRoster: courseMembers.studentNoFromRoster, joinedVia: courseMembers.joinedVia })} END`,
             }
           : {}),
       })

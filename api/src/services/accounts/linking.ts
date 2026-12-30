@@ -223,7 +223,6 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
       ? undefined
       : settleConflictsStmt({
           course: sql`SELECT value FROM ${listTable(sharedCourses)}`,
-          fromRoster: sql`CASE WHEN m.user_id = ${me} THEN ${inList(sql`m.course_id`, sharedMerge.rosterNumbers)} ELSE m.joined_via = 'import' END`,
         });
   const statements: (SQL | { getSQL(): SQL } | Statement)[] = [
     // Not while one of the two is being deleted (deletion.ts): whoever comes second waits here, holding nothing.

@@ -240,6 +240,11 @@ describe('comparing student numbers', () => {
     expect(p.summary).toMatchObject({ total: 2, confirm: 0, name_differs: 0, no_name: 2 });
     expect(await (await s.confirm(p, [a])).json()).toEqual({ confirmed: 1, grouped: 0, changed: 0 });
     expect(await s.states()).toEqual({ [a]: 'confirmed', [b]: 'claimed' });
+    const origin = await d1
+      .prepare('SELECT student_no_from_roster AS r FROM course_members WHERE course_id = ? AND user_id = ?')
+      .bind(s.cid, a)
+      .first();
+    expect(origin).toEqual({ r: 1 });
   });
 });
 

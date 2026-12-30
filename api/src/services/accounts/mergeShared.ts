@@ -38,8 +38,6 @@ export interface SharedMerge {
   papers: string[];
   activities: string[];
   resolve: SQL[];
-  /** The shared courses where the roster (an import) gave the merged membership its student number. */
-  rosterNumbers: string[];
   recount: SQL[];
 }
 
@@ -50,6 +48,7 @@ interface MemberRow {
   seat_no: number | null;
   student_no: string | null;
   student_no_state: string | null;
+  student_no_from_roster: number | null;
   joined_via: string;
   status: 'active' | 'removed';
   created_at: number;
@@ -99,7 +98,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
   };
 
   const members = await all<MemberRow>(
-    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.student_no_state, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
+    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.student_no_state, m.student_no_from_roster, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
             u.email
        FROM course_members m JOIN users u ON u.id = m.user_id
       WHERE m.user_id IN (?, ?)`,
@@ -111,7 +110,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     const t = theirs.get(m.course_id);
     return m.user_id === me && t !== undefined ? [{ mine: m, theirs: t }] : [];
   });
-  const plan: SharedMerge = { courses: [], overridden: [], papers: [], activities: [], resolve: [], rosterNumbers: [], recount: [] };
+  const plan: SharedMerge = { courses: [], overridden: [], papers: [], activities: [], resolve: [], recount: [] };
   if (pairs.length === 0) return plan;
   if (pairs.some((p) => (p.mine.course_role === 'student') !== (p.theirs.course_role === 'student'))) {
     throw new AppError('auth.errMergeRoleConflict');
@@ -144,9 +143,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     const lost = kept === mine ? t : mine;
     loserOf.set(cid, lost.user_id);
     plan.courses.push({ course_id: cid, school_account: kept.user_id, basis });
-    const merged = mergedMembership(kept, lost, taken);
-    plan.resolve.push(...merged.writes);
-    if (merged.rosterNumber) plan.rosterNumbers.push(cid);
+    plan.resolve.push(...mergedMembership(kept, lost, taken));
   }
   const loser = (courseId: string) => loserOf.get(courseId) ?? other;
   const note = (table: string, courseId: string, dropped: string, ref?: string, runNo?: number) =>
@@ -443,12 +440,22 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
   return plan;
 }
 
+/**
+ * Whether the roster gave the row its number (SDD §22.69). Where that was not recorded it is worked out here, as the merged row may
+ * take the other's `joined_via`: a confirmed number is the roster's and a claim is typed; in conflict, `joined_via` says.
+ */
+function numberFromRoster(r: MemberRow): boolean {
+  if (r.student_no_from_roster !== null) return r.student_no_from_roster === 1;
+  if (r.student_no_state === 'confirmed') return true;
+  return r.student_no_state !== 'claimed' && r.joined_via === 'import';
+}
+
 /** The two memberships become one on [kept]'s row: active if either is, the higher staff role, the earlier join date. */
 function mergedMembership(
   kept: MemberRow,
   lost: MemberRow,
   taken: readonly { course_id: string; seat_no: number | null; student_no: string | null }[],
-): { writes: SQL[]; rosterNumber: boolean } {
+): SQL[] {
   const cid = kept.course_id;
   const same = (k: 'seat_no' | 'student_no', a: string | number | null, b: string | number | null) =>
     k === 'student_no' && typeof a === 'string' && typeof b === 'string' ? numberKey(a) === numberKey(b) : a === b;
@@ -464,11 +471,9 @@ function mergedMembership(
   // takes a student's grades out of the course by turning them into an auditor (SDD §22.43).
   const auditing = [kept, lost].filter((r) => !active || r.status === 'active').every((r) => r.auditing === 1);
   const removedAt = active ? null : Math.max(kept.removed_at ?? 0, lost.removed_at ?? 0);
-  // Either account's import row: a conflict between the two was between one person's own accounts.
-  const rosterNumber = [kept, lost].some(
-    (r) => r.joined_via === 'import' && r.student_no !== null && same('student_no', r.student_no, numbered?.student_no ?? null),
-  );
-  const writes = [
+  // The roster gave it if it gave either account this number: a conflict between the two was between one person's own accounts.
+  const fromRoster = numbered && [kept, lost].some((r) => same('student_no', r.student_no, numbered.student_no) && numberFromRoster(r));
+  return [
     sql`DELETE FROM course_members WHERE course_id = ${cid} AND user_id = ${lost.user_id}`,
     sql`UPDATE course_members SET
         course_role = ${higher.course_role},
@@ -477,12 +482,12 @@ function mergedMembership(
         seat_no = ${higher.course_role === 'student' ? (freeRow('seat_no')?.seat_no ?? null) : null},
         student_no = ${numbered?.student_no ?? null},
         student_no_state = ${numbered?.student_no_state ?? null},
+        student_no_from_roster = ${fromRoster === undefined ? null : fromRoster ? 1 : 0},
         status = ${active ? 'active' : 'removed'},
         removed_at = ${removedAt},
         created_at = ${Math.min(kept.created_at, lost.created_at)}
       WHERE course_id = ${cid} AND user_id = ${kept.user_id}`,
   ];
-  return { writes, rosterNumber };
 }
 
 /**

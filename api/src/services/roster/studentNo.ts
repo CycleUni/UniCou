@@ -22,6 +22,17 @@ export const lockRosters = (courses: SQL): Statement =>
 export const coursesWithNumberOf = (userId: string): SQL =>
   sql`SELECT course_id FROM course_members WHERE user_id = ${userId} AND status = 'active' AND student_no IS NOT NULL`;
 
+/**
+ * Whether the roster (a file, the school sync, staff) gave the member of row `m` their number. Not known for a row written before the
+ * column was, or by the Worker before it: then an import row's number counts as the roster's.
+ */
+const fromRosterSql = (m: { fromRoster: SQLWrapper; joinedVia: SQLWrapper }): SQL =>
+  sql`COALESCE(${m.fromRoster} = 1, ${m.joinedVia} = 'import')`;
+
+/** The state of a number in conflict once nobody else holds it: the roster's is confirmed, a typed one is a claim staff still confirm. */
+export const settledStateSql = (m: { fromRoster: SQLWrapper; joinedVia: SQLWrapper }): SQL =>
+  sql`CASE WHEN ${fromRosterSql(m)} THEN 'confirmed' ELSE 'claimed' END`;
+
 /** Whose number was settled by `settleConflicts`. */
 export interface Settled {
   course_id: string;
@@ -29,18 +40,16 @@ export interface Settled {
 }
 
 /**
- * Ends the conflicts that only one active member is left in: confirmed when the roster gave them the number, else a claim that staff
- * still have to confirm. A conflict starts between numbers students typed at joining and rows an import adds, so `joined_via = 'import'`
- * says which of the two it is; `fromRoster` decides otherwise where the caller knows better.
+ * Ends the conflicts that only one active member is left in (`settledStateSql`).
  *
  * It looks at every conflict of the course, so one left behind earlier ends here too. The course must be locked first (`lockCourse`,
  * `lockRosters`), or two members leaving at once each see the other still there. In the same statement as the change (`oneWrite`),
  * which it cannot see, name the members who give up their number in `leaving`.
  */
-export function settleConflicts(o: { course: SQL; leaving?: readonly string[]; fromRoster?: SQL }): SQL {
+export function settleConflicts(o: { course: SQL; leaving?: readonly string[] }): SQL {
   const leaving = o.leaving ?? [];
   return sql`UPDATE course_members m
-      SET student_no_state = CASE WHEN ${o.fromRoster ?? sql`m.joined_via = 'import'`} THEN 'confirmed' ELSE 'claimed' END
+      SET student_no_state = ${settledStateSql({ fromRoster: sql`m.student_no_from_roster`, joinedVia: sql`m.joined_via` })}
     WHERE m.course_id IN (${o.course}) AND m.status = 'active' AND m.student_no_state = 'conflict'
       AND ${notInList(sql`m.user_id`, leaving)}
       AND NOT EXISTS (SELECT 1 FROM course_members x

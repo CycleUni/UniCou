@@ -29,6 +29,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
       // A number the student typed when joining is a claim until the roster matches it or staff confirm it (SDD §22.69);
       // a number staff enter (manual add, import) is the roster itself.
       studentNoState: studentNo === null ? null : via === 'join_code' ? 'claimed' : 'confirmed',
+      studentNoFromRoster: studentNo === null ? null : via !== 'join_code',
       joinedVia: via,
       status: 'active',
       createdAt: now(),
@@ -47,6 +48,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         // confirmed, as it was spelled (SDD §22.69).
         studentNo: sql`CASE WHEN ${sameConfirmed} THEN ${courseMembers.studentNo} ELSE excluded.student_no END`,
         studentNoState: sql`CASE WHEN ${sameConfirmed} THEN 'confirmed' ELSE excluded.student_no_state END`,
+        studentNoFromRoster: sql`CASE WHEN ${sameConfirmed} THEN 1 ELSE excluded.student_no_from_roster END`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
     });

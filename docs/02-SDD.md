@@ -748,6 +748,7 @@ erDiagram
 | seat_no | INTEGER | 學生編號（T-ROS-07）；staff 為 NULL |
 | student_no | TEXT | 學號（D-12），≤ 20 |
 | student_no_state | TEXT | `claimed`（學生加課時自填）/ `confirmed`（名單或教師確認）/ `conflict`（自填與名單相同，待教師決定）；無學號為 NULL（22.69） |
+| student_no_from_roster | INTEGER | 學號的來源（migration 0037）：1＝名單檔案、學校同步或教職員給的，0＝學生自填；NULL＝沒有學號，或來源不明（舊資料）。只供伺服器判斷，不出現在 API 回應（22.69） |
 | joined_via | TEXT | `import` / `manual` / `join_code` / `owner` / `invite` |
 | status | TEXT | `active` / `removed`（T-ROS-04 退選保留歷史） |
 | created_at, removed_at | INTEGER | |
@@ -5348,7 +5349,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：API `api/test/routes/examMonitorSignals.test.ts`（各種訊號去重、可疑判斷、不推播、選取視窗的離開標記、驗證、上限合計與匯出、學生資料匯出、SEB 標準等級＝監控開關且開放後鎖定、SEB 不再有瀏覽器檢查的路由與欄位）、`api/test/jobs/deletedData.test.ts`（刪除後清除訊號與 SEB 紀錄）、`api/test/routes/mergeShared.test.ts`；App `test/features/exam/exam_monitor_test.dart`（5 分鐘合併與上限 1000、離開不帶動訊號提早送、重新載入後補送、網頁失焦與離開、App 的 `inactive`、選取視窗 2 分鐘、訂閱裝置訊號）、`test/features/exam/exam_native_protection_test.dart`（channel 開關、開啟當下的狀態、無 channel 時不出錯、未開監控的考卷不開啟、監控考卷在告知期間不開、接受後開、交卷與離開頁面關閉、iPad 分割畫面）、`test/features/seb/seb_settings_page_test.dart`、`test/features/seb/seb_models_test.dart`。
 
-### 22.69 學號保護：自填、衝突與保留期限（migration 0001_init.sql、0036_student_no_case.sql；修訂 22.37）
+### 22.69 學號保護：自填、衝突與保留期限（migration 0001_init.sql、0036_student_no_case.sql、0037_student_no_origin.sql；修訂 22.37）
 
 學生加課時自己填的學號只是「自稱」，不能讓先填的人占走名單上別人的學號；學號是個資，也不該在不需要後一直留著。
 
@@ -5367,16 +5368,23 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **衝突的結束**
 
-- 持有者離開或換掉學號後，若課程中只剩一位使用中的成員以 `conflict` 持有該學號，那一位在同一個交易內改狀態：學號來自名單（`joined_via = 'import'`）為 `confirmed`，自填的為 `claimed`（仍待教師確認）。還有兩位以上則不變。
-- 適用：改學號、清除學號、教師移除、自行退出、學校同步移除、帳號刪除、過期邀請清除、合併帳號（兩個帳號就是衝突的雙方時，只要其中一個來自名單即為 `confirmed`）。共用 `settleConflicts`；先取課程的名單鎖（`lockCourse`／`lockRosters`），兩位同時離開也不會互相看成還在。移除與退出只有在學號衝突時才取鎖。
+- 持有者離開或換掉學號後，若課程中只剩一位使用中的成員以 `conflict` 持有該學號，那一位在同一個交易內改狀態：學號來自名單（見下方「學號的來源」）為 `confirmed`，自填的為 `claimed`（仍待教師確認）。還有兩位以上則不變。
+- 適用：改學號、清除學號、教師移除、自行退出、學校同步移除、帳號刪除、過期邀請清除、合併帳號（兩個帳號就是衝突的雙方時，只要其中一個的學號來自名單即為 `confirmed`）。共用 `settleConflicts`；先取課程的名單鎖（`lockCourse`／`lockRosters`），兩位同時離開也不會互相看成還在。移除與退出只有在學號衝突時才取鎖。
 - 一次檢查整門課的衝突，所以先前留下的單獨 `conflict` 會在這門課下一次發生上述動作時一併改正；教師也可以直接確認它。沒有為此做 migration。
 - 恢復成員（22.12）：學號已有人持有（任何狀態）回 400 `studentNoTaken`；否則恢復，原本是 `conflict` 的依同一規則改為 `confirmed` 或 `claimed`。
-- 已知限制：合併帳號後，名單帳號的成員列可能帶著另一個帳號自填的學號；這個學號之後又進入衝突並由他單獨留下時，會被當成名單給的而標為 `confirmed`。
+- 學號的來源記在 `course_members.student_no_from_roster`（migration 0037），每次寫入學號時一起寫：
+  - 1：名單匯入、學校同步、教師手動加入、教職員設定或確認學號，以及名單證實了自填的學號（確認匯入、22.88 的確認）。
+  - 0：學生用加課碼加入時自填。重新加入時帶的正是原本已確認的學號，則仍為 1。
+  - NULL：沒有學號。學號清除時（教職員清除、衝突中讓出、帳號刪除、保留期限到期）一併清為 NULL。
+  - 合併帳號：跟著保留下來的學號走；兩個帳號的學號相同時，任一個來自名單即為 1。所以名單帳號的成員列帶著另一個帳號自填的學號時，仍算自填。
+  - 來源不明（0037 之前的列，或舊版 Worker 寫入的列）也是 NULL，以 `joined_via = 'import'` 判斷。`claimed` 的學號一定是自填的，所以匯入使它成為 `conflict` 時補記為 0。
+  - 向後相容：只新增一個可為 NULL 的欄位，不回填。舊版 Worker 的寫入都列明欄位，不受影響，可以回滾；但它改寫學號時不會更新已有的來源，要等新版下一次寫入這個學號才會更正。
 
 **學生看得到自己的狀態**：`GET /courses/{cid}` 對學生多回 `my_student_no`（string | null）與 `my_student_no_state`（`claimed`／`confirmed`／`conflict`／null），只有本人的；教職員的回應沒有這兩欄。每次即時讀取，不進課程快取。
 
 **匯入時遇到自填學號**
 
+- 檔案內重複：要新增的列，學號若也出現在檔案的其他列（已是成員的列或錯誤列，不論先後），該列是錯誤列 `roster.validation.duplicateStudentNo`，其餘照常匯入；已是成員的列不變。兩列都要新增時，第一列照常、之後的列是錯誤。同一個 Email 重複的列只錯在後面那一列。學校同步與其試跑相同（`numbersHeldTwice`，`lib/studentNo.ts`）。成員自填了這個學號，但檔案中他自己的列沒有學號或是別的學號時，不算重複，照下一點處理。
 - 預覽：學號與已確認的成員相同仍是錯誤列；與自填（或衝突中）的相同則照常匯入，該列帶 `claim_conflict: {user_id, display_name}`，`summary.claim_conflicts` 計數。App 在預覽標示「學號衝突」與「與「某某」自填的學號相同」。
 - 確認匯入（同一個 batch）：檔案裡就是本人、學號也相同的自填改為 `confirmed`；其他人自填的學號出現在檔案裡，雙方都標為 `conflict`，由教師決定（不會把檔案列本人的自填標成衝突）。
 
@@ -5395,7 +5403,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 已刪除的課程：下一次清理就清除（課程刪除不能復原）。
 - 帳號刪除：當下清除這個人在所有課程的學號。
 - 每條規則每輪最多 `CRON_BATCH_LIMIT` 列，同一個 batch 遞增受影響課程的 `stats_rev`（統計與匯出快取跟著失效）。
-- 合併帳號（22.40）時，學號與狀態跟著保留下來的那一列走。
+- 合併帳號（22.40）時，學號、狀態與來源跟著保留下來的那一列走（來源的例外見「衝突的結束」）。
 
 **測試**：`api/test/routes/studentNo.test.ts`、`api/test/db/studentNoCase.test.ts`、`api/test/jobs/cleanup.test.ts`（student-number retention）、`app/test/features/roster/student_no_test.dart`、`roster_import_test.dart`。
 

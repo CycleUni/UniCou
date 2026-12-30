@@ -332,8 +332,8 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     const u = await createUser();
     await d1
       .prepare(
-        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, joined_via, status, created_at, removed_at)
-       VALUES (?, ?, 'student', NULL, ?, 'confirmed', 'manual', ?, ?, ?)`,
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, student_no_from_roster, joined_via, status, created_at, removed_at)
+       VALUES (?, ?, 'student', NULL, ?, 'confirmed', 1, 'manual', ?, ?, ?)`,
       )
       .bind(cid, u.id, no, removedAt === null ? 'active' : 'removed', Date.now() - 400 * DAY, removedAt)
       .run();
@@ -341,9 +341,11 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
   }
   const no = async (cid: string, uid: string) =>
     await d1
-      .prepare('SELECT student_no AS n, student_no_state AS s FROM course_members WHERE course_id = ? AND user_id = ?')
+      .prepare(
+        'SELECT student_no AS n, student_no_state AS s, student_no_from_roster AS r FROM course_members WHERE course_id = ? AND user_id = ?',
+      )
       .bind(cid, uid)
-      .first<{ n: string | null; s: string | null }>();
+      .first<{ n: string | null; s: string | null; r: number | null }>();
   const rev = async (cid: string) =>
     (await d1.prepare('SELECT stats_rev AS r FROM courses WHERE id = ?').bind(cid).first<{ r: number }>())?.r ?? 0;
 
@@ -356,9 +358,9 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     const before = await rev(cid);
     const report = await cleanup(env);
     expect(report.studentNosCleared).toBeGreaterThanOrEqual(1);
-    expect(await no(cid, old)).toEqual({ n: null, s: null });
-    expect(await no(cid, recent)).toEqual({ n: 'R2', s: 'confirmed' });
-    expect(await no(cid, active)).toEqual({ n: 'R3', s: 'confirmed' });
+    expect(await no(cid, old)).toEqual({ n: null, s: null, r: null });
+    expect(await no(cid, recent)).toEqual({ n: 'R2', s: 'confirmed', r: 1 });
+    expect(await no(cid, active)).toEqual({ n: 'R3', s: 'confirmed', r: 1 });
     expect(await rev(cid)).toBe(before + 1);
     // Idempotent: a second run has nothing to do for this course.
     await cleanup(env);

@@ -31,7 +31,7 @@ import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, jsonValue } from '../../lib/sql';
-import { numberKey } from '../../lib/studentNo';
+import { numberKey, numbersHeldTwice } from '../../lib/studentNo';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { normaliseEmail } from '../accounts/users';
@@ -420,7 +420,10 @@ export async function setMemberStudentNo(
   if (target !== null && !keeps && holder !== undefined) throw studentNoTaken();
   const writes = [
     settleConflicts({ course: sql`${cid}`, leaving: [userId] }),
-    db.update(courseMembers).set({ studentNo: target, studentNoState: state }).where(mine),
+    db
+      .update(courseMembers)
+      .set({ studentNo: target, studentNoState: state, studentNoFromRoster: target === null ? null : true })
+      .where(mine),
     bumpStatsRev(db, cid),
     audited,
   ];
@@ -429,7 +432,7 @@ export async function setMemberStudentNo(
   const others = keeps
     ? db
         .update(courseMembers)
-        .set({ studentNo: null, studentNoState: null })
+        .set({ studentNo: null, studentNoState: null, studentNoFromRoster: null })
         .where(
           and(
             eq(courseMembers.courseId, cid),
@@ -571,8 +574,8 @@ async function previewAccounts(env: Env, cid: string, actorId: string, input: Pa
   /** E-mail → the student number of its first row. */
   const seenEmails = new Map<string, string | null>();
   const keyOf = (no: string | null) => (no === null ? null : numberKey(no));
-  const seenNos = new Set<string>();
-  const out: PreviewRow[] = parsed.map((p) => {
+  /** What a row is by itself; undefined = someone to add, unless the number says otherwise (below). */
+  const settled = parsed.map((p): PreviewRow | undefined => {
     const row: PreviewRow = { ...p, status: 'error' };
     const fail = (error: string): PreviewRow => ({ ...row, error });
     if (!emailCheck.safeParse(p.email).success || p.email.length > 254) return fail('roster.validation.invalidEmail');
@@ -592,17 +595,18 @@ async function previewAccounts(env: Env, cid: string, actorId: string, input: Pa
       if (role !== 'student') return fail('roster.validation.isStaff');
       return { ...row, status: 'already_member', ...(auditors.has(p.email) ? { auditing: true } : {}) };
     }
-    if (p.student_no !== null) {
-      const key = numberKey(p.student_no);
-      if (seenNos.has(key) || takenNos.has(key)) return fail('roster.validation.duplicateStudentNo');
-      seenNos.add(key);
-    }
-    const existing = accountRole.get(p.email);
-    if (existing !== undefined && existing !== 'student') return fail('roster.validation.notStudentAccount');
+    return (accountRole.get(p.email) ?? 'student') === 'student' ? undefined : fail('roster.validation.notStudentAccount');
+  });
+  const heldTwice = numbersHeldTwice(parsed.map((p, i) => ({ email: p.email, student_no: p.student_no, adds: settled[i] === undefined })));
+  const out = parsed.map((p, i): PreviewRow => {
+    const done = settled[i];
+    if (done !== undefined) return done;
+    if (heldTwice[i] || (p.student_no !== null && takenNos.has(numberKey(p.student_no))))
+      return { ...p, status: 'error', error: 'roster.validation.duplicateStudentNo' };
     const claimant = p.student_no === null ? undefined : claims.get(numberKey(p.student_no));
     return {
-      ...row,
-      status: existing === undefined ? 'new_account' : 'existing_account',
+      ...p,
+      status: !accountRole.has(p.email) ? 'new_account' : 'existing_account',
       ...(claimant ? { claim_conflict: { user_id: claimant.user_id, display_name: claimant.display_name } } : {}),
     };
   });
@@ -738,6 +742,7 @@ export async function commitImport(
         .update(courseMembers)
         .set({
           studentNoState: 'confirmed',
+          studentNoFromRoster: true,
           studentNo: sql`(SELECT ${jsonCol('m', 'student_no')} FROM ${jsonRows(matched, 'm', ['email:text', 'student_no:text'])}
                             JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL WHERE mu.id = ${courseMembers.userId})`,
         })
@@ -752,7 +757,8 @@ export async function commitImport(
       // A file number somebody else typed in: the claim and the roster row both become 'conflict' for staff to settle.
       db
         .update(courseMembers)
-        .set({ studentNoState: 'conflict' })
+        // A claim is a typed number, so one whose origin was never recorded is known here.
+        .set({ studentNoState: 'conflict', studentNoFromRoster: sql`COALESCE(${courseMembers.studentNoFromRoster}, 0)` })
         .where(
           and(
             claimedHere,
@@ -786,7 +792,8 @@ export async function commitImport(
                      CASE WHEN ${jsonCol('j', 'student_no')} IS NULL THEN NULL
                           WHEN EXISTS (SELECT 1 FROM ${courseMembers} x WHERE x.course_id = ${cid} AND x.status = 'active'
                                           AND ${studentNoKeySql(sql`x.student_no`)} = ${studentNoKeySql(jsonCol('j', 'student_no'))} AND x.student_no_state = 'conflict')
-                          THEN 'conflict' ELSE 'confirmed' END
+                          THEN 'conflict' ELSE 'confirmed' END,
+                     CASE WHEN ${jsonCol('j', 'student_no')} IS NULL THEN NULL ELSE 1 END
                 FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
         )
@@ -801,6 +808,7 @@ export async function commitImport(
             // A returning student takes the file's number (or none): the one left on the removed row is not revived (SDD §22.69).
             studentNo: sql`excluded.student_no`,
             studentNoState: sql`excluded.student_no_state`,
+            studentNoFromRoster: sql`excluded.student_no_from_roster`,
           },
           setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
         }),

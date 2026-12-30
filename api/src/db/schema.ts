@@ -199,6 +199,8 @@ export const courseMembers = pgTable(
     auditing: integer('auditing', { mode: 'boolean' }).notNull().default(false),
     /** Trust in `studentNo` (SDD §22.69): claimed (typed at joining) / confirmed (staff or roster) / conflict. NULL = no number. */
     studentNoState: text('student_no_state', { enum: ['claimed', 'confirmed', 'conflict'] }),
+    /** Written with every `studentNo` (SDD §22.69): a file, the school sync or staff gave it / the student typed it. NULL = no number, or unknown. */
+    studentNoFromRoster: integer('student_no_from_roster', { mode: 'boolean' }),
   },
   (t) => [
     primaryKey({ columns: [t.courseId, t.userId] }),
