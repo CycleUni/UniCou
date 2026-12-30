@@ -5,16 +5,17 @@
  * exists only once the question is closed, so nobody can watch a reason appear as one student answers.
  */
 import { and, eq, like } from 'drizzle-orm';
-import { createDb, responses } from '../../db';
+import { activities, createDb, responses, type Database } from '../../db';
 import { activityExplain } from '../../db/explain';
+import { read, readTogether } from '../../db/read';
 import type { Env } from '../../env';
 import { parseAnswer, supportsLearning, type LearningAnswer } from '../../durable-objects/live/units/learning';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import { isLive, type FullActivity } from '../activities/activities';
+import { activityRead, found, isLive, type FullActivity } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
 import { countedResponse } from '../roster/counted';
-import { asksReason } from './explainSetting';
+import { reasonStmt } from './explainSetting';
 
 /** Fewer reasons than this, in the list or behind an option, would point at their authors. */
 export const REASONS_MIN = 3;
@@ -56,31 +57,45 @@ export function anonymousReasons(rows: readonly { reason: string; options: strin
     .sort((a, b) => a.reason.localeCompare(b.reason) || String(a.option_ids).localeCompare(String(b.option_ids)));
 }
 
-export async function reasonsReport(env: Env, a: FullActivity) {
+/** The activity, whether it asks for reasons, and the reasons of its current run once closed; rides the sign-in check. */
+export const reasonsRead = (db: Database, id: string) =>
+  readTogether({
+    activity: activityRead(db, id),
+    asks: read([reasonStmt(db, id)], ([rows]) => rows.length > 0),
+    answers: read(
+      [
+        db
+          .select({ answer_json: responses.answerJson })
+          .from(responses)
+          .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
+          .where(
+            and(
+              eq(responses.activityId, id),
+              eq(activities.status, 'closed'),
+              // Either the vote's own reason or, after a discussion, the first vote's.
+              like(responses.answerJson, '%"reason":%'),
+              countedResponse(activities.courseId, responses.groupId, responses.userId),
+            ),
+          )
+          .limit(REASONS_MAX + 1),
+      ],
+      ([rows]) => rows,
+    ),
+  });
+
+export function reasonsReport(own: ReturnType<ReturnType<typeof reasonsRead>['of']>) {
+  const a = found(own.activity);
   const r = a.row;
   const { id } = r;
-  const db = createDb(env.UNICOU_DB);
   const base = {
     activity_id: id,
     status: r.status,
     supported: supported(a),
-    enabled: await asksReason(db, id),
+    enabled: own.asks,
     minimum: REASONS_MIN,
   };
   if (r.status !== 'closed' || !base.supported) return { ...base, count: null, truncated: false, results: [] };
-  const rows = await db
-    .select({ answer_json: responses.answerJson })
-    .from(responses)
-    .where(
-      and(
-        eq(responses.activityId, id),
-        eq(responses.runNo, r.run_no),
-        // Either the vote's own reason or, after a discussion, the first vote's.
-        like(responses.answerJson, '%"reason":%'),
-        countedResponse(r.course_id, responses.groupId, responses.userId),
-      ),
-    )
-    .limit(REASONS_MAX + 1);
+  const rows = own.answers;
   const truncated = rows.length > REASONS_MAX;
   const reasons = rows.slice(0, REASONS_MAX).map((x) => {
     const p = parseAnswer(x.answer_json);

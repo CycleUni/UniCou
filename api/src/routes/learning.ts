@@ -15,7 +15,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import * as z from 'zod';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
 import { BY_ACTIVITY, getCourse, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
@@ -31,16 +31,18 @@ import {
   transferSuggestions,
   viewDecision,
 } from '../services/learning/decisionCard';
-import { activityLearningReport, pushTransfer, runRound, saveLearningSettings } from '../services/learning/learning';
+import { activityLearningReport, learningRead, pushTransfer, runRound, saveLearningSettings } from '../services/learning/learning';
 import { activityOf, signedInActivity } from './activityReads';
 
 const aidParam = z.object({ aid: uuid });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) => requireCourseRole(roles, BY_ACTIVITY);
 
+const signedInLearning = signedInWith((db, _userId, c) => learningRead(db, c.req.param('aid') ?? ''));
+
 export const activityLearningRoutes = new Hono<AppEnv>()
-  .get('/:aid/learning', signedInActivity.guard, validate('param', aidParam), byActivity(STAFF), async (c) => {
+  .get('/:aid/learning', signedInLearning.guard, validate('param', aidParam), byActivity(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await activityLearningReport(c.env, activityOf(c)));
+    return c.json(await activityLearningReport(c.env, signedInLearning.of(c)));
   })
   .put(
     '/:aid/learning',

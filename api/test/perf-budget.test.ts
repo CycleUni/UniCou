@@ -123,8 +123,10 @@ describe('statements per request', () => {
       // The activity and the student's own window ride the sign-in check too (middleware/sebGate.ts).
       ['GET exam (student)', () => call('GET', `/activities/${id}`, { headers: { ...mine, ...app } }), 1],
       ['GET exam monitor', () => call('GET', `/activities/${id}/monitor`, { headers: lc.staffHeaders }), 2],
-      // The student's own window and the title without its question ride one statement, after the list.
-      ['GET activities (student)', () => call('GET', `/courses/${lc.cid}/activities`, { headers: mine }), 3],
+      // The list, the student's own windows and the titles without their question ride the sign-in check.
+      ['GET activities (student)', () => call('GET', `/courses/${lc.cid}/activities`, { headers: mine }), 1],
+      ['GET activities (staff)', () => call('GET', `/courses/${lc.cid}/activities`, { headers: lc.staffHeaders }), 1],
+      ['GET exam windows', () => call('GET', `/activities/${id}/windows`, { headers: lc.staffHeaders }), 1],
       ['GET folders', () => call('GET', `/courses/${lc.cid}/folders`, { headers: mine }), 1],
       ['GET members', () => call('GET', `/courses/${lc.cid}/members`, { headers: lc.staffHeaders }), 1],
       ['GET groups', () => call('GET', `/courses/${lc.cid}/groups`, { headers: lc.staffHeaders }), 1],
@@ -133,6 +135,19 @@ describe('statements per request', () => {
       const n = await counted(name, send);
       expect.soft({ name, status: n.status, statements: n.statements }).toEqual({ name, status: 200, statements: budget });
     }
+  });
+
+  it("a question's staff panels: one statement each, and the live answers one more for the names", async () => {
+    const lc = await liveCourse(2);
+    const [student = lc.teacher] = lc.students;
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    expect((await answer(student, q, { options: [opt(q, 'B')] })).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 500));
+    const get = (path: string) => counted(`GET ${path}`, () => call('GET', `/activities/${q.id}/${path}`, { headers: lc.staffHeaders }));
+    expect.soft(await get('learning')).toMatchObject({ status: 200, statements: 1 });
+    expect.soft(await get('reasons')).toMatchObject({ status: 200, statements: 1 });
+    expect.soft(await get('responses')).toMatchObject({ status: 200, statements: 2 });
   });
 
   it('a create with an Idempotency-Key costs two statements more than without, a replay only the claim and the read', async () => {

@@ -29,7 +29,7 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { enqueueDeliveries } from '../notify/push';
 import { parseNotifyPrefs } from '../accounts/users';
 import { activeStudentCount } from '../roster/members';
-import { activityRowRead, isLive, loadActivity, makeupUsers, type ActivityRow } from '../activities/activities';
+import { activityRowRead, found, isLive, loadActivity, makeupUsers, type ActivityRow } from '../activities/activities';
 import { configOf } from '../activities/live';
 import { writeCounted, writeTogether } from '../../lib/writeTogether';
 import { withStudentTitles } from '../activities/titles';
@@ -442,12 +442,8 @@ function auditDetails(userId: string, input: WindowFields | null, op: 'put' | 'd
 }
 
 // ── API ─────────────────────────────────────────────────
-/** GET /activities/{aid}/windows (staff). */
-export async function listWindows(env: Env, row: ActivityRow) {
-  assertExam(row);
-  const db = createDb(env.UNICOU_DB);
-  const t = now();
-  const rows = await db
+const windowListStmt = (db: Database, activityId: string) =>
+  db
     .select({
       ...windowCols,
       display_name: users.displayName,
@@ -459,8 +455,9 @@ export async function listWindows(env: Env, row: ActivityRow) {
       started_at: submissions.startedAt,
     })
     .from(w)
+    .innerJoin(activities, and(eq(activities.id, w.activityId), eq(activities.runNo, w.runNo)))
     .innerJoin(users, eq(users.id, w.userId))
-    .leftJoin(courseMembers, and(eq(courseMembers.courseId, row.course_id), eq(courseMembers.userId, w.userId)))
+    .leftJoin(courseMembers, and(eq(courseMembers.courseId, activities.courseId), eq(courseMembers.userId, w.userId)))
     .leftJoin(
       submissions,
       and(
@@ -469,8 +466,19 @@ export async function listWindows(env: Env, row: ActivityRow) {
         eq(submissions.respondentKey, sql`'u:' || ${w.userId}`),
       ),
     )
-    .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no)))
+    .where(eq(w.activityId, activityId))
     .orderBy(asc(courseMembers.seatNo), asc(w.createdAt));
+
+/** The exam and the windows of its current run; rides the sign-in check. */
+export const windowListRead = (db: Database, activityId: string) =>
+  readTogether({ row: activityRowRead(db, activityId), windows: read([windowListStmt(db, activityId)], ([rows]) => rows) });
+
+/** GET /activities/{aid}/windows (staff). */
+export async function listWindows(env: Env, own: ReturnType<ReturnType<typeof windowListRead>['of']>) {
+  const row = found(own.row);
+  assertExam(row);
+  const t = now();
+  const rows = own.windows;
   const personal = isPersonal(row);
   const papers = await Promise.all(
     rows.map(async (r) => {

@@ -798,33 +798,15 @@ export async function activityResponses(
   q: { item?: string | undefined; cursor?: Cursor | undefined; limit: number; view: 'console' | 'projector'; user?: string | undefined },
   viewerId = '',
   /** The activity when the caller has just read it. */
-  known?: FullActivity,
+  given?: FullActivity,
 ) {
-  const a = known ?? (await loadActivity(env, id));
+  const a = given ?? (await loadActivity(env, id));
   const r = a.row;
   let rows: (LiveAnswer & Partial<GradeCols>)[] = [];
   let source: Source = 'none';
   const after = q.cursor ? { at: Number(q.cursor.k), id: q.cursor.id } : undefined;
   const userFilter = r.anonymous === 1 ? null : (q.user ?? null);
   const exam = r.kind === 'exam';
-  // During a make-up the run's answer list is D1's (the make-up students' answers land at its settle, T-EXAM-14).
-  if (readsLive(r)) {
-    const live = unwrap(
-      await liveStub(env, r.course_id).readActivity({
-        courseId: r.course_id,
-        activityId: id,
-        view: 'responses',
-        ...(q.item ? { itemId: q.item } : {}),
-        ...(after ? { after } : {}),
-        limit: q.limit + 1,
-      }),
-    );
-    if (!live.gone && live.view === 'responses') {
-      // M5-B06 per student: while live the user filter applies to the page (grading happens on settled D1 data).
-      rows = userFilter === null ? live.answers : live.answers.filter((x) => x.user_id === userFilter);
-      source = 'live';
-    }
-  }
   const anonymous = r.anonymous === 1;
   const hideNames = anonymous || (q.view === 'projector' && r.show_names !== 1);
   const locale: UiLocale = viewerId === '' ? 'zh-TW' : await localeOf(env, viewerId);
@@ -835,6 +817,33 @@ export async function activityResponses(
   const nameCols = { id: users.id, display_name: users.displayName, display_name_kind: users.displayNameKind };
   let people: { id: string; display_name: string; display_name_kind: string | null }[] = [];
   let groupList: { id: string; name: string }[] = [];
+  // Read next to the live answers instead of after them: the class's names, as nobody knows yet who answered.
+  const classNames = db
+    .select(nameCols)
+    .from(users)
+    .innerJoin(courseMembers, eq(courseMembers.userId, users.id))
+    .where(and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.courseRole, 'student')));
+  // During a make-up the run's answer list is D1's (the make-up students' answers land at its settle, T-EXAM-14).
+  if (readsLive(r)) {
+    const [answered, known] = await Promise.all([
+      liveStub(env, r.course_id).readActivity({
+        courseId: r.course_id,
+        activityId: id,
+        view: 'responses',
+        ...(q.item ? { itemId: q.item } : {}),
+        ...(after ? { after } : {}),
+        limit: q.limit + 1,
+      }),
+      runRead(db, readTogether({ people: hideNames ? nothing([]) : read([classNames], ([list]) => list), groups: groupsNeeded() })),
+    ]);
+    const live = unwrap(answered);
+    ({ people, groups: groupList } = known);
+    if (!live.gone && live.view === 'responses') {
+      // M5-B06 per student: while live the user filter applies to the page (grading happens on settled D1 data).
+      rows = userFilter === null ? live.answers : live.answers.filter((x) => x.user_id === userFilter);
+      source = 'live';
+    }
+  }
   if (source === 'none' && r.status !== 'draft' && r.status !== 'ready') {
     const which = and(
       eq(responses.activityId, id),
@@ -878,17 +887,11 @@ export async function activityResponses(
     people = settled.people;
     groupList = settled.groups;
     source = 'd1';
-  } else if (rows.length > 0) {
-    const authors = db
-      .select(nameCols)
-      .from(users)
-      .where(inList(users.id, [...new Set(rows.map((p) => p.user_id))]));
-    const live = await runRead(
-      db,
-      readTogether({ people: hideNames ? nothing([]) : read([authors], ([list]) => list), groups: groupsNeeded() }),
-    );
-    people = live.people;
-    groupList = live.groups;
+  } else if (!hideNames) {
+    // Someone whose membership row is gone, or who joined since.
+    const seen = new Set(people.map((p) => p.id));
+    const missing = [...new Set(rows.map((p) => p.user_id))].filter((u) => !seen.has(u));
+    if (missing.length > 0) people = [...people, ...(await db.select(nameCols).from(users).where(inList(users.id, missing)))];
   }
   const more = rows.length > q.limit;
   const page = rows.slice(0, q.limit);

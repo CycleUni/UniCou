@@ -18,7 +18,7 @@ import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
 import { monitorEventsBody } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
-import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
+import { bulkWindows, deleteWindow, listWindows, putWindow, windowListRead } from '../services/exams/windows';
 import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
@@ -38,6 +38,8 @@ const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCach
 const byActivity = requireCourseRole(STAFF, BY_ACTIVITY);
 const asStudent = requireCourseRole(['student'], BY_ACTIVITY);
 const asMember = requireCourseRole(MEMBER, BY_ACTIVITY);
+
+const signedInWindows = signedInWith((db, _userId, c) => windowListRead(db, c.req.param('aid') ?? ''));
 
 export const examActivityRoutes = new Hono<AppEnv>()
   // T-EXAM-05: grade one item for the whole class at once.
@@ -163,9 +165,9 @@ export const examActivityRoutes = new Hono<AppEnv>()
   })
   // T-EXAM-14 (SDD §22.32.3): individual extensions and make-up periods of the current run. Staff only; writes need an
   // active course.
-  .get('/:aid/windows', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {
+  .get('/:aid/windows', signedInWindows.guard, validate('param', aidParam), byActivity, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listWindows(c.env, activityRowOf(c)));
+    return c.json(await listWindows(c.env, signedInWindows.of(c)));
   })
   .post(
     '/:aid/windows:bulk',
