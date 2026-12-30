@@ -79,12 +79,13 @@ void main() {
     expect(js, isNot(contains('location.search')));
   });
 
-  test('the web bridge takes the Google tag from the gateway path when there is one, and the service worker leaves it alone', () {
+  // A tag gateway on this origin would get the sign-in cookie with every hit (docs/security-privacy.md).
+  test('the Google tag comes from Google, never from a path of this origin', () {
     final js = File('web/analytics.js').readAsStringSync();
-    expect(js, contains("load(gateway || 'https://www.googletagmanager.com/gtag/js?id='"));
-    final path = RegExp(r'"GA_GATEWAY_PATH": "(/[a-z0-9]+)/"').firstMatch(File('../api/wrangler.jsonc').readAsStringSync())!.group(1);
-    final excluded = File('web/sw.js').readAsLinesSync().singleWhere((l) => l.startsWith('const EXCLUDED'));
-    expect(excluded, contains("'$path'"));
+    expect(js, contains("load('https://www.googletagmanager.com/gtag/js?id='"));
+    expect(js, isNot(contains('transport_url')));
+    expect(js, isNot(contains('server_container_url')));
+    expect(File('../api/wrangler.jsonc').readAsStringSync(), isNot(contains('GA_GATEWAY_PATH')));
   });
 
   test('the web bridge never calls Clarity identify and exposes the pause switch', () {

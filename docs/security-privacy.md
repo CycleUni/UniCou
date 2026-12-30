@@ -116,7 +116,7 @@
 1. **任何人都能自稱老師，並用 email 查出姓名**：`TEACHER_REVIEW` 為 `"0"`。自稱老師的人可用 email 把既有學生帳號加入自己的課程，看到對方的姓名；匯入預覽也會整批顯示哪些 email 有帳號。不會看到學號。
 2. （已處理，2026-12-28）**管理員強制兩步驟驗證**：`ADMIN_PASSKEY_REQUIRED` 為 `"1"`，部署後只用密碼登入進不了後台。
 3. **老師帳號沒有強制兩步驟驗證**，而老師能匯出全班個資。
-4. **App 網頁版載入 Google Analytics 與 Microsoft Clarity**。程式不傳使用者 ID、遮蔽路徑，並要求 Clarity 在有內容的頁面暫停，但腳本仍會載入，暫停的實際效果未驗證。Google Analytics 經由本站的 `/metrics/`（Cloudflare 的 Google tag gateway）載入與回傳，瀏覽器會在這些請求附上登入 Cookie `__Host-uc_at`（`Path=/`）。[Google 說明](https://support.google.com/analytics/answer/16960855)非 Google 的 Cookie 會被丟棄，不處理也不儲存；Cloudflare 是否在轉送前移除，文件沒有寫，未驗證。
+4. **App 網頁版載入 Google Analytics 與 Microsoft Clarity**。程式不傳使用者 ID、遮蔽路徑，並要求 Clarity 在有內容的頁面暫停，但腳本仍會載入，暫停的實際效果未驗證。Google Analytics 直接從 Google 載入與回傳；原本經由本站 `/metrics/`（Cloudflare 的 Google tag gateway）轉送，瀏覽器會在這些請求附上登入 Cookie `__Host-uc_at`，已於 2026-12-30 移除，不要再開啟。
 5. **關懷訊息**經推播服務全文傳送，可能顯示在鎖定畫面。
 6. **共用電腦**：待送作答與 session 過期時的草稿留在瀏覽器本機儲存空間，沒有加密。
 7. **UniAuth（另一個專案）曾有相同的日誌問題**：查詢失敗時會把 email 等參數寫進日誌，也沒有關閉 invocation log。2026-12-27 已在 UniAuth 修正，部署後才生效。

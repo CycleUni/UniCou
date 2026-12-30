@@ -38,7 +38,6 @@ class NoAnalytics implements Analytics {
 final analyticsProvider = Provider<Analytics>(
   (ref) => platform.createAnalytics(
     gaMeasurementId: Env.gaMeasurementId,
-    gaGatewayPath: Env.gaGatewayPath,
     clarityProjectId: Env.clarityProjectId,
   ),
 );

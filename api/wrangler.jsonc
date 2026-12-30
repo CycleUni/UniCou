@@ -117,9 +117,6 @@
     // passes them to the build, and the App's CSP then allows the tags): Google Analytics 4 measurement id (G-…) and
     // Microsoft Clarity project id. Empty = no tag is loaded.
     "GA_MEASUREMENT_ID": "G-V15SSBK9G9",
-    // Google tag gateway: the path on this zone where Cloudflare serves the Google tag and takes its hits, with both slashes.
-    // It must be the `endpoint` in CycleUni/cloudflare-infra (unicou_edge.tf). Empty = the tag comes from Google itself.
-    "GA_GATEWAY_PATH": "/metrics/",
     "CLARITY_PROJECT_ID": "zud36z3mfu",
     // "1" = Cloudflare Web Analytics is on for this zone (dashboard, automatic setup): Cloudflare itself adds the script to
     // the pages, and the App's CSP then lets it run. Not on /admin/ or /demo/. Empty = the CSP blocks it.

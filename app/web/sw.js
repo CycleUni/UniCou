@@ -3,9 +3,9 @@
 // The same origin also serves other sites that must never be touched by it: the admin console (/admin/), the help
 // centre (/about/, a separate Worker), the API (/api/), the status page (/status/), the help centre's
 // demo (/demo/, its own build of the App), the MCP server's sign-in pages (/mcp/, which must never end up in the
-// cache), the way back from CycleUni's sign-in (/auth/callback) and the Google tag gateway (/metrics/, answered by
-// Cloudflare). Requests to those paths are not intercepted at all (no respondWith), so they behave as if no service worker existed, and a navigation to them is never answered with the app shell.
-
+// cache) and the way back from CycleUni's sign-in (/auth/callback). Requests to those paths are not intercepted at all
+// (no respondWith), so they behave as if no service worker existed, and a navigation to them is never answered with the
+// app shell.
 //
 // Web push (FCM web, docs/runbook-push.md §8): this worker is also the one FCM subscribes with, so it shows the
 // notification itself. The Firebase SDK is not loaded here, so a push that arrives while a page is in front is
@@ -15,7 +15,7 @@ const CACHE = 'unicou-v2';
 // Big files that hardly ever change (the CanvasKit engine, the CJK fonts, icons): answered from the cache at once and
 // refreshed in the background, so a visit does not download ~9 MB again. The app code itself stays network first.
 const STATIC_PREFIXES = ['/canvaskit/', '/assets/', '/icons/'];
-const EXCLUDED = ['/about', '/admin', '/api', '/status', '/demo', '/mcp', '/auth', '/metrics'];
+const EXCLUDED = ['/about', '/admin', '/api', '/status', '/demo', '/mcp', '/auth'];
 
 function isExcluded(pathname) {
   return EXCLUDED.some((p) => pathname === p || pathname.startsWith(p + '/'));

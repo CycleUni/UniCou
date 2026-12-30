@@ -5,15 +5,14 @@ import 'analytics.dart';
 
 /// Talks to `web/analytics.js` (a static file, since the CSP allows no inline scripts), which loads gtag.js and the
 /// Clarity tag on first use.
-Analytics createAnalytics({required String gaMeasurementId, required String gaGatewayPath, required String clarityProjectId}) {
+Analytics createAnalytics({required String gaMeasurementId, required String clarityProjectId}) {
   final ga = RegExp(r'^G-[A-Z0-9]{4,20}$').hasMatch(gaMeasurementId) ? gaMeasurementId : '';
-  final gateway = RegExp(r'^/[a-z0-9]+/$').hasMatch(gaGatewayPath) ? gaGatewayPath : '';
   final clarity = RegExp(r'^[a-z0-9]{4,20}$').hasMatch(clarityProjectId) ? clarityProjectId : '';
   if (ga.isEmpty && clarity.isEmpty) return const NoAnalytics();
   final bridge = globalContext['unicouAnalytics'];
   if (bridge == null) return const NoAnalytics();
   final b = bridge as JSObject;
-  b.callMethod('init'.toJS, ga.toJS, clarity.toJS, gateway.toJS);
+  b.callMethod('init'.toJS, ga.toJS, clarity.toJS);
   return _WebAnalytics(b);
 }
 
