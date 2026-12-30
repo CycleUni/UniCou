@@ -22,6 +22,7 @@ import 'demo_backend.dart';
 import 'demo_exams.dart';
 import 'demo_frame.dart';
 import 'demo_page_native.dart' if (dart.library.js_interop) 'demo_page_web.dart';
+import 'demo_welcome.dart';
 import 'reload_native.dart' if (dart.library.js_interop) 'reload_web.dart';
 
 /// The demo as the page's query asks for it: `?lang=en` English, `?as=student` the student's side. `?exam=` (with `-en`
@@ -40,10 +41,12 @@ DemoBackend demoBackendFor(Map<String, String> query, {Uri? page, bool inSeb = f
 
 /// The real App on [backend]: nothing in it has a network client (test/demo/demo_app_test.dart opens every page of it
 /// with real clients forbidden). [opened] is the route it starts on, which Safe Exam Browser's lock is made from.
+/// [welcome] shows the welcome page in place of the App (demo_welcome.dart).
 Future<Widget> demoApp(
   DemoBackend backend, {
   Map<String, String> query = const {},
   String opened = '',
+  bool welcome = false,
   Future<List<int>?> Function(String path)? staticFile,
   List<Override> extra = const [],
 }) async {
@@ -90,7 +93,15 @@ Future<Widget> demoApp(
         sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: true, opened: Uri.parse(opened), stored: storedSebLock())),
       ...extra,
     ],
-    child: DemoFrame(banner: showDemoBanner(query), child: const UniCouApp()),
+    child: DemoFrame(
+      banner: showDemoBanner(query),
+      child: welcome
+          ? DemoWelcome(
+              start: (ref, role) =>
+                  ref.read(openDemoProvider)(demoRoleQuery(role, english: backend.english, banner: showDemoBanner(query))),
+            )
+          : const UniCouApp(),
+    ),
   );
 }
 

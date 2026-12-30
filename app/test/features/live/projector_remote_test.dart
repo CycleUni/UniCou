@@ -3,9 +3,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/ui_finders.dart';
 
 const phone = Size(390, 844);
 const wide = Size(1280, 900);
@@ -107,6 +109,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('remote-stop')));
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
+    // "Stopped, undo" floats above the four buttons: lying on "next", a tap meant for it would open the question again.
+    final card = tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice)));
+    expect(card.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('remote-open'))).top));
   });
 
   testWidgets('remote: next puts the next saved question on the projector without opening it', (tester) async {

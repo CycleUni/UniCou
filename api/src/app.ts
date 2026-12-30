@@ -175,3 +175,8 @@ export function createApp(): Hono<AppEnv> {
 }
 
 export const app = createApp();
+/**
+ * Hono files the routes into its router at the first match. Done here, when the isolate starts: start-up is not part of any request's
+ * CPU time, and is often over before the first request arrives.
+ */
+app.router.match('GET', '/');

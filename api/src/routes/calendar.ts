@@ -8,7 +8,7 @@
  *    calendar-service IPs are never throttled by it.
  */
 import { type Context, Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { AppError } from '../lib/errors';

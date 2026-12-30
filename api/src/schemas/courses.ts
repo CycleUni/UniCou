@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 import { isoDate, studentNo, uuid } from './common';
 import { periodTable } from './periods';

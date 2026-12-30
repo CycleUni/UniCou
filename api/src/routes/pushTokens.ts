@@ -1,6 +1,6 @@
 /** /api/v1/me/push-tokens/{token} (SDD §9.2, accounts; C-FBK-01). iOS, Android and the Web App (FCM web, a browser or an installed PWA). */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';

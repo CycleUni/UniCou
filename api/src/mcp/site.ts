@@ -5,6 +5,7 @@
  * documents OAuth clients look for under /.well-known. The same paths are in wrangler.jsonc's `run_worker_first`.
  */
 import type { McpEnv } from '../../../mcp-server/src/env';
+import { serveMcpSite } from '../../../mcp-server/src/index';
 import type { Env } from '../env';
 import { SIGN_IN_CALLBACK } from '../lib/signInCallback';
 import { mcpGateway } from './gateway';
@@ -30,11 +31,14 @@ function mcpEnv(env: Env, ctx: ExecutionContext, origin: string): McpEnv {
   };
 }
 
-/** The answer to a request that is not the API's; null = it is. */
+/**
+ * The answer to a request that is not the API's; null = it is.
+ *
+ * The MCP server is a static import on purpose: loaded at the first MCP request instead, evaluating it was most of that request's CPU
+ * time, and nearly every MCP request is the first one of its isolate.
+ */
 export async function mcpSite(request: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   // Without the site's address there is nothing to bind tokens to, so no MCP server either.
   if (!isMcpPath(new URL(request.url).pathname) || !env.SITE_ORIGIN) return null;
-  // Loaded at the first such request: the App's own requests never pay for the OAuth and MCP libraries, nor fail with them.
-  const { serveMcpSite } = await import('../../../mcp-server/src/index');
   return serveMcpSite(request, mcpEnv(env, ctx, new URL(env.SITE_ORIGIN).origin), ctx);
 }

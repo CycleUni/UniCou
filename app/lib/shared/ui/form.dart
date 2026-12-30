@@ -5,6 +5,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import 'choice.dart';
 import 'field.dart';
+import 'keep_clear.dart';
 import 'surfaces.dart';
 
 /// Marks what stands in a [UFormColumn]: switch and check rows there take the label style and the text indent of the fields.
@@ -203,7 +204,9 @@ class UFormActions extends StatelessWidget {
       Align(
         alignment: AlignmentDirectional.centerEnd,
         heightFactor: 1,
-        child: Wrap(alignment: WrapAlignment.end, spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: children),
+        child: UKeepClear(
+          child: Wrap(alignment: WrapAlignment.end, spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: children),
+        ),
       ),
       ?note,
     ],

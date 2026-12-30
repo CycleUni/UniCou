@@ -3,7 +3,7 @@
  * a person, so one validation key covers every shape problem. Client times are the device's clock and only
  * kept for reference; the server stamps its own receive time.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { MONITOR_SIGNAL_ACTIONS, MONITOR_SIGNAL_KINDS } from '../db/schema';
 import { POLICY } from '../lib/policy';
 

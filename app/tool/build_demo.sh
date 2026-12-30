@@ -35,9 +35,9 @@ rm -f "$OUT/index.html.bak"
 grep -q 'name="robots"' "$OUT/index.html" || { echo "noindex tag missing from $OUT/index.html" >&2; exit 1; }
 ! grep -q 'sw-register.js\|analytics.js\|app-banner.js' "$OUT/index.html" || { echo "App scripts left in $OUT/index.html" >&2; exit 1; }
 
-# The question-import templates it offers: the demo loads nothing from outside its own folder.
+# The question and roster import templates it offers: the demo loads nothing from outside its own folder.
 mkdir -p "$OUT/templates"
-cp ../site/templates/question-import-template* "$OUT/templates/"
+cp ../site/templates/*-template* "$OUT/templates/"
 
 rm -rf build/demo
 cp -R "$OUT" build/demo

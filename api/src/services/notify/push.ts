@@ -12,7 +12,7 @@
  * Producers are best-effort: a failed enqueue never fails the write that triggered it.
  * Attendance never sends push (D-18): students see an open sheet on Home (show_on_home) or inside the course.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { traceField } from '../../lib/requestId';
 import type { Env } from '../../env';
 import { log } from '../../lib/log';

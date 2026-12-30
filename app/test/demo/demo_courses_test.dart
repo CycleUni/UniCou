@@ -247,6 +247,161 @@ void main() {
     expect((await ask(b, 'DELETE', '/courses/$newCid/members/$aliceId')).$1, 204);
   });
 
+  /// The main course's students whose number is [no], by name.
+  Future<Map<String, Member>> byName(DemoBackend b) async {
+    final (_, body) = await ask(b, 'GET', '/courses/$cid/members', 'limit=100');
+    return {for (final m in (body as Map)['results'] as List) Member.fromJson(m as Map<String, dynamic>).displayName: Member.fromJson(m)};
+  }
+
+  Future<int> conflicts(DemoBackend b) async => ((await ask(b, 'GET', '/courses/$cid/members')).$2 as Map)['student_no_conflicts'] as int;
+
+  Future<(int, dynamic)> setNo(DemoBackend b, Member m, [Map<String, dynamic> body = const {}]) =>
+      ask(b, 'PATCH', '/courses/$cid/members/${m.userId}/student-no', '', body);
+
+  test('student numbers: the main course starts with one conflict and one typed-in number, in both languages', () async {
+    for (final english in [false, true]) {
+      final b = DemoBackend(english: english);
+      final all = (await byName(b)).values;
+      final conflict = [
+        for (final m in all)
+          if (m.isConflict) m,
+      ];
+      expect(conflict.map((m) => m.studentNo).toSet(), hasLength(1));
+      expect(conflict.map((m) => m.joinedVia), unorderedEquals(['import', 'join_code']));
+      expect(all.where((m) => m.isClaimed), hasLength(1));
+      expect(await conflicts(b), 2);
+      // Not the demo's own student, who keeps a confirmed number.
+      expect(conflict.map((m) => m.userId), isNot(contains(b.world.roster.first['user_id'])));
+    }
+  });
+
+  test('student numbers: confirming one side clears the other; changing or removing one side settles the other', () async {
+    Future<(DemoBackend, Member, Member)> pair() async {
+      final b = DemoBackend();
+      final all = (await byName(b)).values.where((m) => m.isConflict).toList();
+      return (b, all.firstWhere((m) => m.joinedVia == 'import'), all.firstWhere((m) => m.joinedVia == 'join_code'));
+    }
+
+    Future<Member> read(DemoBackend b, Member m) async => (await byName(b))[m.displayName]!;
+
+    var (b, listed, typed) = await pair();
+    expect((await setNo(b, listed)).$1, 200);
+    expect((await read(b, listed)).studentNoState, 'confirmed');
+    expect((await read(b, typed)).studentNo, isNull);
+    expect(await conflicts(b), 0);
+    // The one who lost it can be given their own, but not a number somebody holds, whatever its case.
+    final claimed = (await byName(b)).values.firstWhere((m) => m.isClaimed);
+    expect((await setNo(b, typed, {'student_no': claimed.studentNo})).$1, 400);
+    expect((await setNo(b, typed, {'student_no': 'AB1'})).$1, 200);
+    expect((await setNo(b, listed, {'student_no': 'ab1'})).$1, 400);
+    expect((await ask(b, 'POST', '/courses/$cid/members', '', {'email': 'x@stu.demo.edu.tw', 'student_no': 'Ab1'})).$1, 400);
+
+    // Change the typed side: the listed one is left alone with a number from the roster.
+    (b, listed, typed) = await pair();
+    expect((await setNo(b, typed, {'student_no': 'Z1'})).$1, 200);
+    expect((await read(b, listed)).studentNoState, 'confirmed');
+
+    // Clear the listed side: the typed one is left alone with a claim.
+    (b, listed, typed) = await pair();
+    expect((await setNo(b, listed, {'student_no': null})).$1, 200);
+    expect((await read(b, typed)).studentNoState, 'claimed');
+
+    (b, listed, typed) = await pair();
+    expect((await ask(b, 'DELETE', '/courses/$cid/members/${listed.userId}')).$1, 204);
+    expect((await read(b, typed)).studentNoState, 'claimed');
+    expect(await conflicts(b), 0);
+  });
+
+  test('student numbers: the sample import meets the typed-in number; committing marks both as a conflict', () async {
+    final b = DemoBackend();
+    final claimed = (await byName(b)).values.firstWhere((m) => m.isClaimed);
+    final (status, body) = await ask(b, 'POST', '/courses/$cid/roster-imports', '', {'csv': 'dummy'});
+    expect(status, 201);
+    final preview = ImportPreview.fromJson(body as Map<String, dynamic>);
+    expect(preview.claimConflicts, 1);
+    final row = preview.rows.singleWhere((r) => r.claimedBy != null);
+    expect(row.claimedBy, claimed.displayName);
+    expect(row.studentNo, claimed.studentNo);
+    expect((await ask(b, 'POST', '/roster-imports/${preview.importId}/commit')).$1, 200);
+    final after = (await byName(b)).values.where((m) => m.studentNo == claimed.studentNo).toList();
+    expect(after, hasLength(2));
+    expect(after.every((m) => m.isConflict), isTrue);
+    expect(await conflicts(b), 4);
+  });
+
+  test('student numbers: a preview compares without case and refuses a confirmed or repeated number', () async {
+    final b = DemoBackend();
+    final all = (await byName(b)).values;
+    final confirmed = all.firstWhere((m) => m.studentNoState == 'confirmed' && m.displayName != '');
+    final (_, body) = await ask(b, 'POST', '/courses/$cid/roster-imports', '', {
+      'rows': [
+        {'account': 'new1@stu.demo.edu.tw', 'name': 'A', 'student_no': confirmed.studentNo},
+        {'account': 'new2@stu.demo.edu.tw', 'name': 'B', 'student_no': 'q7'},
+        {'account': 'new3@stu.demo.edu.tw', 'name': 'C', 'student_no': 'Q7'},
+      ],
+    });
+    final preview = ImportPreview.fromJson(body as Map<String, dynamic>);
+    expect(preview.rows.map((r) => r.status), ['error', 'new_account', 'error']);
+    expect(preview.claimConflicts, 0);
+  });
+
+  test("student numbers: a new row with the number on a member's own row of the file is refused", () async {
+    final b = DemoBackend();
+    final claimed = (await byName(b)).values.firstWhere((m) => m.isClaimed);
+    final (_, body) = await ask(b, 'POST', '/courses/$cid/roster-imports', '', {
+      'rows': [
+        {'account': 'new1@stu.demo.edu.tw', 'name': 'A', 'student_no': claimed.studentNo},
+        {'account': claimed.email, 'name': claimed.displayName, 'student_no': claimed.studentNo},
+      ],
+    });
+    final preview = ImportPreview.fromJson(body as Map<String, dynamic>);
+    expect(preview.rows.map((r) => r.status), ['error', 'already_member']);
+    expect(preview.claimConflicts, 0);
+  });
+
+  test("student numbers: every page and export shows the roster's number of today", () async {
+    final b = DemoBackend();
+    final typed = (await byName(b)).values.firstWhere((m) => m.isConflict && m.joinedVia == 'join_code');
+    final (_, work) = await ask(b, 'GET', '/courses/$cid/assignments');
+    final homework = ((work as Map)['results'] as List).first as Map;
+    final (_, sheets) = await ask(b, 'GET', '/courses/$cid/attendance');
+    final sheet = ((sheets as Map)['results'] as List).cast<Map<String, dynamic>>().firstWhere((s) => s['status'] == 'closed');
+    final pages = [
+      '/courses/$cid/stats/summary',
+      '/courses/$cid/stats/students',
+      '/courses/$cid/attendance/summary',
+      '/attendance/${sheet['id']}/records',
+      '/activities/${DemoBackend.examId}/exam-stats',
+      '/assignments/${homework['id']}/submissions',
+    ];
+
+    Iterable<Object?> numbers(Object? v) sync* {
+      if (v is List) yield* v.expand(numbers);
+      if (v is! Map) return;
+      if (v['user_id'] == typed.userId && v.containsKey('student_no')) yield v['student_no'];
+      yield* v.values.expand(numbers);
+    }
+
+    Future<void> expectEverywhere(String? no) async {
+      for (final path in pages) {
+        final (status, body) = await ask(b, 'GET', path);
+        expect(status, 200, reason: path);
+        expect(numbers(body).toSet(), {no}, reason: path);
+      }
+      for (final path in ['/courses/$cid/attendance/export', '/exports/demo-export/download']) {
+        final (status, body) = await ask(b, 'GET', path);
+        expect(status, 200, reason: path);
+        expect(utf8.decode((body as List).cast<int>()), contains('${no ?? ''},${typed.displayName},'), reason: path);
+      }
+    }
+
+    await expectEverywhere(typed.studentNo);
+    expect((await setNo(b, typed, {'student_no': 'Z9'})).$1, 200);
+    await expectEverywhere('Z9');
+    expect((await setNo(b, typed, {'student_no': null})).$1, 200);
+    await expectEverywhere(null);
+  });
+
   test('staff and groups: tas, teachers, create/auto/rename/members/delete per course', () async {
     final b = DemoBackend();
     final (_, created) = await ask(b, 'POST', '/courses', '', {'title': 'Group Course'});

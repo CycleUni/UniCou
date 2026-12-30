@@ -228,8 +228,14 @@ class DemoWorld {
     ...c,
     'badges': _badgesOf('${c['id']}'),
     'live_ticket': ticket,
-    if (student) ...{'my_student_no': _person(0)['student_no'], 'my_student_no_state': 'confirmed', 'join_code': null},
+    if (student) ...{..._myStudentNo('${c['id']}'), 'join_code': null},
   };
+
+  /// The student's own number in course [id], as the server tells them (SDD §22.69).
+  DemoJson _myStudentNo(String id) {
+    final mine = studentsOf(id).where((m) => m['user_id'] == me['id']).firstOrNull;
+    return {'my_student_no': mine?['student_no'], 'my_student_no_state': mine?['student_no_state']};
+  }
 
   // ── the rest of the state ─────────────────────────────────
 
@@ -366,6 +372,11 @@ class DemoWorld {
     for (final c in courses.values) {
       members[c['id'] as String] = _rows(recorded('/courses/$cid/members')).take((c['student_count'] as num).toInt()).toList();
     }
+    // A student number conflict to settle (SDD §22.69): one who joined with the code typed a classmate's number. Far down the
+    // list from the people the rest of the demo speaks of; another student's number is already typed in and unconfirmed.
+    final listed = studentsOf(cid)[22];
+    listed['student_no_state'] = 'conflict';
+    studentsOf(cid)[23].addAll({'student_no': listed['student_no'], 'student_no_state': 'conflict', 'joined_via': 'join_code'});
     if (student) {
       for (final c in courses.values) {
         c['role'] = 'student';
@@ -2118,9 +2129,38 @@ class DemoWorld {
   DemoAnswer? answer(String method, String path, Map<String, String> query, Map<String, dynamic> body) {
     for (final (pattern, handler) in _table) {
       final m = pattern.firstMatch('$method $path');
-      if (m != null) return handler(DemoRequest([for (var i = 1; i <= m.groupCount; i++) m.group(i)!], query, body));
+      if (m == null) continue;
+      final (status, body0) = handler(DemoRequest([for (var i = 1; i <= m.groupCount; i++) m.group(i)!], query, body));
+      return (status, method == 'GET' ? _withRosterNumbers(body0, _courseOfPath(path)) : body0);
     }
     return null;
+  }
+
+  /// The course a read is about; null when its path names none.
+  String? _courseOfPath(String path) => switch (path.split('/')) {
+    ['', 'courses', final id, ...] => id,
+    ['', 'activities', final id, ...] => _activity(id)?['course_id'] as String?,
+    ['', 'attendance', final id, ...] => liveDesk.courseOfSheet(id),
+    ['', 'assignments', final id, ...] => _workDesk._findAssignment(id)?['course_id'] as String?,
+    _ => null,
+  };
+
+  /// [v] with each student's number as the roster of [course] has it now, like the server, which reads it when asked: the recording
+  /// and the answers made from it have the number of that day. Somebody no longer on the roster keeps theirs.
+  Object? _withRosterNumbers(Object? v, String? course) {
+    final numbers = {for (final s in members[course] ?? const <DemoJson>[]) s['user_id']: s['student_no']};
+    if (numbers.isEmpty) return v;
+    Object? walk(Object? x) => switch (x) {
+      final DemoFile f => f,
+      final List<int> bytes => bytes,
+      final List<dynamic> l => [for (final e in l) walk(e)],
+      final Map<String, dynamic> m => {
+        for (final MapEntry(:key, :value) in m.entries)
+          key: key == 'student_no' && numbers.containsKey(m['user_id']) ? numbers[m['user_id']] : walk(value),
+      },
+      _ => x,
+    };
+    return walk(v);
   }
 
   /// Whether the demo has a plan for a request of the App: an answer or a refusal.
@@ -2412,7 +2452,7 @@ class DemoWorld {
 
   String _attendanceCsv() => [
     t('學號,姓名,準時,遲到,缺席,請假', 'Student no.,Name,On time,Late,Absent,Leave'),
-    for (final r in _rows(recorded('/courses/$cid/attendance/summary')))
-      '${r['student_no']},${r['display_name']},${r['on_time']},${r['late']},${r['absent']},${r['leave']}',
+    for (final r in _rows(_withRosterNumbers(recorded('/courses/$cid/attendance/summary'), cid)))
+      '${r['student_no'] ?? ''},${r['display_name']},${r['on_time']},${r['late']},${r['absent']},${r['leave']}',
   ].join('\r\n');
 }

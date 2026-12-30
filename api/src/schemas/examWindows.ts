@@ -3,7 +3,7 @@
  * for one student in the exam's current run. Cross-field rules (one of extension / make-up, the make-up range against the
  * server clock, a multiplier only on a timed exam) are checked by the service.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 

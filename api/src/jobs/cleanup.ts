@@ -228,8 +228,8 @@ async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: 
 }
 
 /**
- * SDD §22.69: clear the student numbers past their retention, at most CRON_BATCH_LIMIT rows per rule: a student removed or
- * left STUDENT_NO_REMOVED_RETENTION ago, every member of a course archived STUDENT_NO_ARCHIVED_RETENTION ago, every member of
+ * SDD §22.69: clear the student numbers (those that were taken at joining too) past their retention, at most CRON_BATCH_LIMIT rows
+ * per rule: a student removed or left STUDENT_NO_REMOVED_RETENTION ago, every member of a course archived STUDENT_NO_ARCHIVED_RETENTION ago, every member of
  * a deleted course. The members first, then their courses by id (stats and export caches), as whoever changes a class list takes
  * them; a member somebody is changing at this moment waits for the next run.
  */
@@ -243,7 +243,7 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
     db
       .select({ r: sql`ctid` })
       .from(courseMembers)
-      .where(and(sql`${courseMembers.studentNo} IS NOT NULL`, rule))
+      .where(and(sql`(${courseMembers.studentNo} IS NOT NULL OR ${courseMembers.studentNoTaken} IS NOT NULL)`, rule))
       .limit(limit);
   // One read first: on most days no rule has a row.
   const found = await runBatch(
@@ -256,7 +256,8 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
     if (found[i]?.length === 0) continue;
     const [row] = (await db.execute(sql`
       WITH due (r) AS MATERIALIZED (${dueOf(rule, POLICY.CRON_BATCH_LIMIT).for('no key update', { skipLocked: true })}),
-        cleared AS (UPDATE course_members SET student_no = NULL, student_no_state = NULL
+        cleared AS (UPDATE course_members SET student_no = NULL, student_no_state = NULL, student_no_from_roster = NULL,
+            student_no_taken = NULL
           WHERE ctid IN (SELECT r FROM due) RETURNING course_id),
         held AS MATERIALIZED (SELECT id FROM courses WHERE id IN (SELECT course_id FROM cleared) ORDER BY id FOR NO KEY UPDATE),
         bumped AS (UPDATE courses SET stats_rev = stats_rev + 1 WHERE id IN (SELECT id FROM held))

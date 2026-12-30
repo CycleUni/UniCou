@@ -5,7 +5,7 @@
  *  - GET /courses/{cid}/learning-gain?pre=&post=     pre-test → post-test over the same students
  */
 import { Hono, type MiddlewareHandler } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { requireAuth, signedInWith } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';

@@ -43,12 +43,13 @@ import {
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
 import { POLICY } from '../../lib/policy';
-import { inList } from '../../lib/sql';
+import { inList, listTable } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { audit } from '../admin/audit';
 import { courseNs } from '../courses/courses';
 import { activateInvited, uniauthEnabled, unwrapAuth } from './uniauth';
 import { bumpStatsRev } from '../roster/members';
+import { coursesWithNumberOf, lockRosters, type Settled, settleConflictsStmt, tellSettled } from '../roster/studentNo';
 
 /** When an invitation made (or renewed) at [t] expires. */
 export const inviteExpiry = (t: number): number => t + POLICY.INVITE_TTL;
@@ -160,7 +161,10 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
   const memberships = (await db.select({ c: courseMembers.courseId }).from(courseMembers).where(eq(courseMembers.userId, userId))).map(
     (r) => r.c,
   );
+  // Whoever typed the invited student's number may now be the only one holding it (SDD §22.69).
+  const settle = settleConflictsStmt({ course: sql`SELECT value FROM ${listTable(memberships)}` });
   const queries: [Statement, ...Statement[]] = [
+    lockRosters(coursesWithNumberOf(userId)),
     // Answers, papers and (below) courses by id, as every write that touches scores takes them (SDD §22.58.2): no deadlock with one.
     raw(sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE user_id = ${userId} AND ${guard} ORDER BY id FOR UPDATE) l`),
     raw(sql`SELECT COUNT(*) FROM (SELECT id FROM submissions WHERE user_id = ${userId} AND ${guard} ORDER BY id FOR UPDATE) l`),
@@ -175,6 +179,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     db.delete(announcementReads).where(and(eq(announcementReads.userId, userId), guard)),
     db.delete(groupMembers).where(and(eq(groupMembers.userId, userId), guard)),
     db.delete(courseMembers).where(and(eq(courseMembers.userId, userId), guard)),
+    settle,
     // Account-side rows (normally none for a pending account).
     db.delete(userIdentities).where(and(eq(userIdentities.userId, userId), guard)),
     db.delete(friendships).where(and(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId)), guard)),
@@ -220,6 +225,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
   const last = results[results.length - 1] as D1Result | undefined;
   if (writtenRows(last) === 0) return 'kept';
   await bumpVersions(env, memberships.map(courseNs));
+  await tellSettled(env, results[queries.indexOf(settle)] as Settled[]);
   await audit(env, {
     actorId: null,
     action: 'account.invite_expired',

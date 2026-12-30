@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/network/static_template.dart';
 import '../../shared/paging/paged.dart';
 
 /// `GET /courses/{cid}/members` row (T-ROS-03).
@@ -17,6 +18,7 @@ class Member {
     required this.courseRole,
     this.studentNo,
     this.studentNoState,
+    this.studentNoTaken,
     this.seatNo,
     this.activated = true,
     this.joinedVia,
@@ -32,6 +34,7 @@ class Member {
     email: j['email'] as String? ?? '',
     studentNo: j['student_no'] as String?,
     studentNoState: j['student_no_state'] as String?,
+    studentNoTaken: j['student_no'] == null ? j['student_no_taken'] as String? : null,
     seatNo: (j['seat_no'] as num?)?.toInt(),
     courseRole: j['course_role'] as String? ?? 'student',
     activated: j['activated'] as bool? ?? true,
@@ -51,6 +54,9 @@ class Member {
 
   /// `claimed` (typed in when joining, not on the roster yet) / `confirmed` / `conflict` (SDD §22.69); null = no number.
   final String? studentNoState;
+
+  /// The number they joined with and did not get, as somebody in the course held it (SDD §22.69); null once they have a number.
+  final String? studentNoTaken;
   final int? seatNo;
   final String courseRole;
 
@@ -82,6 +88,7 @@ class Member {
     courseRole: courseRole,
     studentNo: studentNo,
     studentNoState: studentNoState,
+    studentNoTaken: studentNoTaken,
     seatNo: seat,
     activated: activated,
     joinedVia: joinedVia,
@@ -96,7 +103,7 @@ class Member {
     return s.isEmpty ||
         displayName.toLowerCase().contains(s) ||
         email.toLowerCase().contains(s) ||
-        (studentNo ?? '').toLowerCase().contains(s);
+        (studentNo ?? studentNoTaken ?? '').toLowerCase().contains(s);
   }
 }
 
@@ -507,8 +514,12 @@ class RosterRepository {
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
 
-  /// Downloadable roster template (`format` csv / xlsx, `kind` full / numbers, `lang` zh / en).
+  /// Downloadable roster template (`format` csv / xlsx, `kind` full / numbers, `lang` zh / en): the site's static file
+  /// first (no Worker run), else the API route.
   Future<Uint8List> template(String cid, {String format = 'xlsx', String kind = 'full', String lang = 'zh'}) => apiCall(() async {
+    final stem = kind == 'numbers' ? 'roster-numbers-template' : 'roster-import-template';
+    final file = await staticTemplate(_api, '$stem${lang == 'en' ? '-en' : ''}.$format');
+    if (file != null) return file;
     final res = await _api.dio.get<List<int>>(
       '/courses/$cid/roster-imports/template',
       queryParameters: {'format': format, 'kind': kind, 'lang': lang},

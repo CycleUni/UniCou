@@ -34,7 +34,8 @@ import 'student_no_actions.dart';
 /// T-ROS-07: a seat-order mode (drag on wide windows, up/down buttons on compact ones); groups live on
 /// a view of their own beside students and staff (T-ROS-08～10).
 /// Unclaimed invitations show their end date and can be renewed; suspected duplicate accounts are marked (§22.36, §22.37).
-/// Typed-in and conflicting student numbers are marked and settled from the row; a notice filters the conflicts (§22.69).
+/// Typed-in and conflicting student numbers are marked and settled from the row, a student without one can be given one,
+/// and a notice filters the conflicts (§22.69).
 class RosterPage extends ConsumerStatefulWidget {
   const RosterPage({super.key, required this.courseId});
   final String courseId;
@@ -77,7 +78,12 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     Future<MemberPage> read() => ref
         .read(rosterRepositoryProvider)
         .members(widget.courseId, role: _role, cursor: cursor, studentNoState: _conflictsOnly ? 'conflict' : null);
-    final page = await (cursor == null ? _ledger.during(read) : read());
+    var page = await (cursor == null ? _ledger.during(read) : read());
+    // Nothing left to filter (settled here or by somebody else): the whole roster instead of an empty list (SDD §22.69).
+    if (cursor == null && mounted && _conflictsOnly && page.studentNoConflicts == 0) {
+      _conflictsOnly = false;
+      page = await _ledger.during(read);
+    }
     if (cursor == null && mounted) {
       setState(() {
         _invites = page.invites;
@@ -138,11 +144,15 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final view = View.of(context);
     final dir = Directionality.of(context);
     ref.invalidate(savedRosterProvider(widget.courseId));
+    final filtered = _conflictsOnly;
     final r = await _paged.refresh((m) => m.userId);
     if (!mounted) return;
     if (_stale) setState(() => _stale = false);
     if (r == null) return;
-    final text = r.added > 0
+    // The filter went off with the last conflict: the rows that came back are not new members.
+    final text = filtered && !_conflictsOnly
+        ? l10n.studentNoConflictsSummary(0)
+        : r.added > 0
         ? l10n.rosterLiveAdded(r.added)
         : r.removed > 0
         ? l10n.rosterLiveRemoved(r.removed)
@@ -331,8 +341,8 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       await ref.read(rosterRepositoryProvider).remove(widget.courseId, m.userId);
       if (!mounted) return;
       _paged.removeWhere((x) => x.userId == m.userId);
-      // Its twin's mark and the invitation counts change with it.
-      if (m.duplicates.isNotEmpty || !m.activated) {
+      // Its twin's mark and the invitation counts change with it, and so does a conflict's other side (SDD §22.69).
+      if (m.duplicates.isNotEmpty || !m.activated || m.isConflict || m.studentNoTaken != null) {
         unawaited(ref.read(courseBadgesProvider(widget.courseId).notifier).refresh());
         await _reload();
       }
@@ -384,6 +394,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final renewable = !archived && !m.activated && m.inviteExpiresAt != null;
     final student = m.courseRole == 'student';
     final settle = !archived && student && (m.isClaimed || m.isConflict);
+    final unset = !archived && student && m.studentNo == null;
     final remove = UIconButton(tooltip: l10n.memberRemove, icon: AppIcons.userMinus, onPressed: () => _remove(m));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -400,14 +411,15 @@ class _RosterPageState extends ConsumerState<RosterPage> {
             MemberStatus(member: m, warningDays: _invites.warningDays, onShowDuplicates: () => _showDuplicates(m)),
           ],
         ),
-        // A pending invitation or a number to settle puts the actions behind "more"; anyone else has only "remove".
-        trailing: renewable || settle
+        // A pending invitation or a number to settle or set puts the actions behind "more"; anyone else has only "remove".
+        trailing: renewable || settle || unset
             ? UMenuButton<VoidCallback>(
                 key: ValueKey('member-menu-${m.userId}'),
                 tooltip: l10n.actMore,
                 onSelected: (run) => run(),
                 items: [
                   if (settle) ...studentNoMenuItems(l10n, (a) => _settleNo(m, a)),
+                  if (unset) ...studentNoSetMenuItems(l10n, m, (a) => _settleNo(m, a)),
                   if (renewable)
                     UMenuItem(
                       key: const ValueKey('renew-invite'),

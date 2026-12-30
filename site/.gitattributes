@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# The CSV templates are compared byte for byte (CRLF) with what the API answers (api/test/lib/questionTemplateFiles.test.ts).
+templates/*.csv -text

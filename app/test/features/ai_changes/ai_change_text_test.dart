@@ -156,7 +156,18 @@ void main() {
       ...['code_required', 'date_mode', 'decision', 'department', 'exam', 'extra_sec', 'graded_by_hand', 'hidden', 'images_expire_at'],
       ...['key_after', 'key_before', 'makeup_ends_at', 'makeup_starts_at', 'multiplier_pct', 'op', 'peer', 'point', 'prompt', 'radius_m'],
       ...['record_late', 'region', 'requested', 'results', 'revealed', 'run_no', 'scope', 'scores_released', 'show_names', 'show_on_home'],
-      ...['did', 'step', 'student_history_enabled', 'student_no_state', 'students', 'user', 'username', 'visible_to_students', 'weights'],
+      ...[
+        'did',
+        'step',
+        'student_history_enabled',
+        'student_no_state',
+        'student_no_taken',
+        'students',
+        'user',
+        'username',
+        'visible_to_students',
+        'weights',
+      ],
     ];
     for (final f in fields) {
       expect(aiFieldLabel(zh, f), isNot(zh.aiFieldOther), reason: f);

@@ -13,7 +13,7 @@
  *  - GET  /courses/{cid}/my-calibration     student: own calibration and what to look at again
  */
 import { Hono, type MiddlewareHandler } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';

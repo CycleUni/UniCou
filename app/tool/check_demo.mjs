@@ -116,6 +116,10 @@ for (const policy of [true, false]) {
 const course = '/courses/01a28bda-6bdf-7366-b486-75cb911f5b38';
 const exam = '01a28bef-33bb-759e-929c-4b9f9fd7b804';
 for (const [name, query, to] of [
+  // The welcome page stands alone; a side in the address goes past it to Home.
+  ['welcome', '', ''],
+  ['as-teacher', '&as=teacher', ''],
+  ['as-student', '&as=student', ''],
   ['home', '', '/home'],
   ['attendance', '', `${course}/attendance`],
   ['live', '', `${course}/live`],
@@ -139,6 +143,8 @@ for (const [name, query, to] of [
     await page.waitForTimeout(3000);
     const landed = await page.evaluate(() => location.hash);
     if (name.startsWith('try-') && !landed.endsWith(`/exam/demo-exam-${name.slice(4)}`)) bad(`landed on ${landed}`);
+    if (name === 'welcome' && !['', '#/'].includes(landed)) bad(`landed on ${landed}`);
+    if (name.startsWith('as-') && landed !== '#/home') bad(`landed on ${landed}`);
     const first = await page.screenshot();
     await page.waitForTimeout(250);
     if (!first.equals(await page.screenshot())) bad('still moving after three seconds');

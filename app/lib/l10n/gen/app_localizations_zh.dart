@@ -7179,6 +7179,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateReady => '新版本已下載完成';
 
   @override
+  String updateAvailable(String version) {
+    return '有新版本 $version';
+  }
+
+  @override
   String get updateRestart => '重新啟動';
 
   @override
@@ -7576,28 +7581,47 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get welcomeCheckInTitle => '點名簽到';
+  String get welcomeDemoCheckedIn => '簽到成功';
 
   @override
-  String get welcomeCheckInBody => '掃描 QR 或輸入簽到碼完成簽到';
+  String get welcomeDemoCourseA => '統計學';
 
   @override
-  String get welcomeLiveTitle => '即時作答';
+  String get welcomeDemoCourseB => '英文寫作';
 
   @override
-  String get welcomeLiveBody => '老師在課堂上出題，當場作答';
+  String get welcomeDemoCourseC => '普通物理';
 
   @override
-  String get welcomeWorkTitle => '作業與考試';
+  String get welcomeDemoWork => '習題 3-2';
 
   @override
-  String get welcomeWorkBody => '線上繳交作業、作答考卷';
+  String get welcomeDemoDue => '明天 23:59 截止';
 
   @override
-  String get welcomeStudyTitle => '課表與複習';
+  String welcomeDemoNext(String course) {
+    return '下一節：$course';
+  }
 
   @override
-  String get welcomeStudyBody => '查看課表，複習答錯的題目';
+  String get welcomeDemoRoom => '理學院 201';
+
+  @override
+  String welcomeDemoAnswered(int count) {
+    return '$count 人已作答';
+  }
+
+  @override
+  String get welcomeDemoNow => '現在';
+
+  @override
+  String get welcomeDemoHourAgo => '1 小時前';
+
+  @override
+  String get welcomeDemoAnnouncement => '新公告：下週改到線上上課';
+
+  @override
+  String get welcomeDemoGrades => '期中考成績已公布';
 
   @override
   String get welcomeNotifyTitle => '課程通知';
@@ -8614,7 +8638,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studentNoChange => '改成其他學號';
 
   @override
+  String get studentNoSet => '設定學號';
+
+  @override
   String get studentNoClear => '清除學號';
+
+  @override
+  String studentNoTakenAtJoin(String no) {
+    return '加入時填的學號 $no 已有人使用';
+  }
+
+  @override
+  String get studentNoTakenDismiss => '略過這個衝突';
+
+  @override
+  String studentNoTakenDismissMessage(String name, String no) {
+    return '「$name」將維持沒有學號，名單不再提示學號 $no 已有人使用。之後仍可設定學號。確定略過嗎？';
+  }
 
   @override
   String studentNoConfirmMessage(String name, String no) {
@@ -9030,6 +9070,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gbNotInFile => '課程學生不在檔案中';
+
+  @override
+  String get gbConflictHelp => '課程中有兩位以上學生使用這個學號，無法判斷成績屬於誰，因此整列不填。請到名單處理學號衝突後，再產生一次預檢報告。';
+
+  @override
+  String get gbOtherIssue => '其他項目';
 
   @override
   String gbSourceComponent(String title) {
@@ -12280,6 +12326,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiFieldNumberState => '學號狀態';
+
+  @override
+  String get aiFieldNumberTaken => '加入時已有人使用的學號';
 
   @override
   String get aiFieldStudents => '學生';

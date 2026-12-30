@@ -3,8 +3,8 @@
  * numbers and which columns get which score, reads the preflight report, and downloads the same file with those cells
  * filled. Nothing is stored: every call carries the file.
  *
- * The preflight flags five problems — a missing score, a student number twice in the file, a withdrawn student, a
- * score outside 0–100 and an item not handed in — plus what would otherwise be silently skipped. A cell with a problem
+ * The preflight flags six problems — a missing score, a student number twice in the file, one that two students of the course
+ * share, a withdrawn student, a score outside 0–100 and an item not handed in — plus what would otherwise be silently skipped. A cell with a problem
  * is left exactly as the school had it, except that a computed grade (total, component) is still written when some
  * item behind it was never handed in (the grade counts it as 0; the report says which).
  *
@@ -33,6 +33,7 @@ import { localeOf } from '../accounts/users';
 export type GradebookIssueType =
   | 'missing_score'
   | 'duplicate_student_no'
+  | 'student_no_conflict'
   | 'withdrawn'
   | 'out_of_range'
   | 'not_submitted'
@@ -315,11 +316,15 @@ async function build(env: Env, courseId: string, input: { file: string; mapping:
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student')))
     .orderBy(courseMembers.seatNo, courseMembers.userId);
-  // An active membership wins over an old removed one with the same number.
+  // An active membership wins over an old removed one with the same number. Two active ones (a conflict staff have not settled,
+  // SDD §22.69): nobody knows whose row it is.
+  const shared = new Set<string>();
   const byNo = new Map<string, (typeof members)[number]>();
   for (const m of members) {
     const no = studentKey(m.student_no ?? '');
-    if (no !== '' && byNo.get(no)?.status !== 'active') byNo.set(no, m);
+    if (no === '') continue;
+    if (byNo.get(no)?.status !== 'active') byNo.set(no, m);
+    else if (m.status === 'active') shared.add(no);
   }
   const counted = members.filter((m) => m.status === 'active' && !m.auditing);
   const lookup = await valuesFor(
@@ -342,6 +347,10 @@ async function build(env: Env, courseId: string, input: { file: string; mapping:
       issues.push({ type, row: l.row, column: null, student_no: l.no, name: m?.name ?? null, items: [], value: null, ...more });
     if ((times.get(l.no) ?? 0) > 1) {
       flag('duplicate_student_no');
+      continue;
+    }
+    if (shared.has(l.no)) {
+      flag('student_no_conflict', { name: null });
       continue;
     }
     if (!m) {

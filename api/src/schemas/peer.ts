@@ -2,7 +2,7 @@
  * Peer review inputs (SDD §8.3 peer review, §9.2; T-PEER-01～04, S-PEER-01～02, D-01).
  * Messages are i18n keys (SDD §7 #16).
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { uuid } from './common';
 
 /** D-01: each criterion scores 1..max_score, max_score 1..30 (default 10). */

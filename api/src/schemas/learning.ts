@@ -1,5 +1,5 @@
 /** Bodies of /activities/{aid}/learning and /rounds (SDD §22.49). */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 

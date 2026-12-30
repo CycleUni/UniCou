@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { alwaysFinite, choiceCount, isReservedName, parseFormula, placeholdersOf } from '../durable-objects/live/policies/numeric';
 import { POLICY } from '../lib/policy';
 

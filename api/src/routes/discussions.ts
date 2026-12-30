@@ -1,6 +1,6 @@
 /** /api/v1/courses/{cid}/discussions, /api/v1/discussions/*, /api/v1/courses/{cid}/messages/* (SDD §22.24; T-FBK-04, S-FBK-03). */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';

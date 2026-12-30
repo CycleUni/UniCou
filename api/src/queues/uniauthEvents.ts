@@ -14,7 +14,7 @@
  *   school.changed  : fetch what changed in the shared school registry (SDD §22.42).
  */
 import { and, eq, isNull, lt, or } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 import { createDb, runBatch, users } from '../db';
 import type { Env } from '../env';
 import { log } from '../lib/log';

@@ -1,6 +1,6 @@
 /** /api/v1/courses/{cid}/activities, /api/v1/activities/* (SDD §9.2, questions and activities). v1.1 grading, peer and draws come later. */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
 import { uiLocale } from '../lib/localeText';

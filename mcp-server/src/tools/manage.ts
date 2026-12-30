@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { apiPage, ToolError, type ToolApi } from './api';
 import { defineTool, empty, moment, paging, toMs, uuid, type Tool } from './define';
 import { together } from './many';

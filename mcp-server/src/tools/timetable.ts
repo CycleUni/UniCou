@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { ToolError, type ToolApi } from './api';
 import { defineTool, empty, uuid, type Tool } from './define';
 import { pick, row, rows, WEEKDAYS, type Row } from './shape';

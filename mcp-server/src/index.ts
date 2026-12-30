@@ -53,6 +53,9 @@ app.onError((error, c) => {
   return c.json({ error: 'server_error' }, 500);
 });
 
+// Hono files the routes into its router at the first match: now, when the isolate starts, not in its first request.
+app.router.match('GET', '/');
+
 /** The whole MCP server. The `unicou` Worker calls it for the addresses that are its own (api/src/mcp/site.ts). */
 export function serveMcpSite(request: Request, env: McpEnv, ctx: ExecutionContext): Response | Promise<Response> {
   return app.fetch(request, { ...env, OAUTH_KV: kvOn(env.OAUTH_STORE) }, ctx);

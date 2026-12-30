@@ -15,12 +15,14 @@ import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
 import { jsonCol, jsonRows } from '../../lib/sql';
+import { numberKey } from '../../lib/studentNo';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { groupNamesStmt, importGroupQueries, importGroups } from './groups';
 import type { ParsedImport, RawRow } from './importParse';
 import { bumpStatsRev } from './members';
+import { studentNoKeySql } from './studentNo';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
 
@@ -60,7 +62,6 @@ export interface MatchRow {
 export const MATCH_MODE = 'match';
 
 const nameKey = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-export const numberKey = (s: string) => s.trim().toUpperCase();
 const joined = (r: MatchRow) => r.user_id !== undefined;
 
 export const activeStudentsStmt = (db: Database, cid: string) =>
@@ -209,9 +210,7 @@ export async function commitMatch(env: Env, importId: string, actorId: string, u
       );
     };
     const confirming = chosen.filter((r) => still(r, 'claimed'));
-    const payload = JSON.stringify(
-      confirming.map((r) => ({ id: r.user_id, name: r.display_name, student_no: students.get(r.user_id ?? '')?.student_no })),
-    );
+    const payload = JSON.stringify(confirming.map((r) => ({ id: r.user_id, name: r.display_name, student_no: r.student_no })));
     const placed = [...confirming, ...rows.filter((r) => r.status === 'matched' && still(r, 'confirmed'))].filter((r) => r.group !== null);
     const assign = placed.map((r) => ({ email: students.get(r.user_id ?? '')?.email, group: r.group }));
     const newGroups = importGroups(groupNames, placed).filter((g) => !g.exists);
@@ -227,7 +226,14 @@ export async function commitMatch(env: Env, importId: string, actorId: string, u
         .where(and(eq(rosterImports.id, importId), eq(rosterImports.status, 'preview'), sql`${rosterImports.expiresAt} > ${t}`)),
       db
         .update(courseMembers)
-        .set({ studentNoState: 'confirmed' })
+        // In the file's spelling: it may differ from what the student typed in letter case.
+        .set({
+          studentNoState: 'confirmed',
+          studentNoFromRoster: true,
+          studentNoTaken: null,
+          studentNo: sql`(SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload, 'j', ['id:text', 'name:text', 'student_no:text'])}
+                           WHERE ${jsonCol('j', 'id')} = ${courseMembers.userId})`,
+        })
         .where(
           and(
             eq(courseMembers.courseId, cid),
@@ -236,11 +242,11 @@ export async function commitMatch(env: Env, importId: string, actorId: string, u
             committed,
             sql`EXISTS (SELECT 1 FROM ${jsonRows(payload, 'j', ['id:text', 'name:text', 'student_no:text'])} JOIN ${users} u ON u.id = ${jsonCol('j', 'id')}
                          WHERE u.id = ${courseMembers.userId} AND u.display_name = ${jsonCol('j', 'name')}
-                           AND ${jsonCol('j', 'student_no')} = ${courseMembers.studentNo})`,
+                           AND ${studentNoKeySql(jsonCol('j', 'student_no'))} = ${studentNoKeySql(courseMembers.studentNo)})`,
             // Nobody else in the course has typed this number, in any letter case, since the preview either.
             sql`NOT EXISTS (SELECT 1 FROM course_members x JOIN users xu ON xu.id = x.user_id
                              WHERE x.course_id = ${cid} AND x.status = 'active' AND x.course_role = 'student' AND x.user_id <> ${courseMembers.userId}
-                               AND UPPER(TRIM(COALESCE(x.student_no, xu.default_student_no))) = UPPER(TRIM(${courseMembers.studentNo})))`,
+                               AND ${studentNoKeySql(sql`COALESCE(x.student_no, xu.default_student_no)`)} = ${studentNoKeySql(courseMembers.studentNo)})`,
           ),
         ),
       ...(assign.length > 0

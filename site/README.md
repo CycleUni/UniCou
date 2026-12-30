@@ -6,7 +6,7 @@ Static files of the site that belong to neither the App nor the admin console. `
 | --- | --- | --- |
 | `src/` | The service status page (Astro) | `/status/` |
 | `shared/` | Its base styles and logo; the MCP sign-in pages are compared with them (`mcp-server/test/pages.test.ts`) | - |
-| `templates/` | Question-import templates | `/templates/` |
+| `templates/` | Question- and roster-import templates | `/templates/` |
 | `well-known/` | Lets links open the installed App | `/.well-known/` |
 
 The page about UniCou is in the help centre (UniCou-About), at `/about/welcome`.

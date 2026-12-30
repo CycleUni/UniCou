@@ -7374,6 +7374,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateReady => 'A new version is ready';
 
   @override
+  String updateAvailable(String version) {
+    return 'Version $version is available';
+  }
+
+  @override
   String get updateRestart => 'Restart';
 
   @override
@@ -7788,28 +7793,47 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get welcomeCheckInTitle => 'Check-in';
+  String get welcomeDemoCheckedIn => 'Checked in';
 
   @override
-  String get welcomeCheckInBody => 'Scan a QR code or enter a check-in code';
+  String get welcomeDemoCourseA => 'Statistics';
 
   @override
-  String get welcomeLiveTitle => 'Live questions';
+  String get welcomeDemoCourseB => 'Academic Writing';
 
   @override
-  String get welcomeLiveBody => 'Answer in class as the teacher asks';
+  String get welcomeDemoCourseC => 'General Physics';
 
   @override
-  String get welcomeWorkTitle => 'Assignments and exams';
+  String get welcomeDemoWork => 'Problem set 3-2';
 
   @override
-  String get welcomeWorkBody => 'Submit work and take exams online';
+  String get welcomeDemoDue => 'Due tomorrow 23:59';
 
   @override
-  String get welcomeStudyTitle => 'Timetable and review';
+  String welcomeDemoNext(String course) {
+    return 'Next: $course';
+  }
 
   @override
-  String get welcomeStudyBody => 'See your classes and go over questions you missed';
+  String get welcomeDemoRoom => 'Science Hall 201';
+
+  @override
+  String welcomeDemoAnswered(int count) {
+    return '$count answered';
+  }
+
+  @override
+  String get welcomeDemoNow => 'now';
+
+  @override
+  String get welcomeDemoHourAgo => '1 h ago';
+
+  @override
+  String get welcomeDemoAnnouncement => 'New: next week\'s class is online';
+
+  @override
+  String get welcomeDemoGrades => 'Midterm grades are out';
 
   @override
   String get welcomeNotifyTitle => 'Course notifications';
@@ -8878,7 +8902,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get studentNoChange => 'Change ID';
 
   @override
+  String get studentNoSet => 'Set student ID';
+
+  @override
   String get studentNoClear => 'Clear ID';
+
+  @override
+  String studentNoTakenAtJoin(String no) {
+    return 'Joined with $no, an ID already in use';
+  }
+
+  @override
+  String get studentNoTakenDismiss => 'Dismiss the conflict';
+
+  @override
+  String studentNoTakenDismissMessage(String name, String no) {
+    return 'Leave \"$name\" without a student ID and stop showing that $no was already in use? You can still set an ID later.';
+  }
 
   @override
   String studentNoConfirmMessage(String name, String no) {
@@ -9332,6 +9372,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gbNotInFile => 'Course student not in the file';
+
+  @override
+  String get gbConflictHelp =>
+      'Two or more students in the course use this student ID, so there is no telling whose score it is and the row is not filled. Settle the ID conflict in the roster, then run the check again.';
+
+  @override
+  String get gbOtherIssue => 'Other items';
 
   @override
   String gbSourceComponent(String title) {
@@ -12694,6 +12741,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiFieldNumberState => 'Student ID state';
+
+  @override
+  String get aiFieldNumberTaken => 'Student ID already in use on joining';
 
   @override
   String get aiFieldStudents => 'Students';
