@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/selection_gate.dart' show SafeSlideTransition;
 import 'keep_clear.dart';
+import 'selection.dart';
 
 /// A [notice] ([UNotice]) that floats over the bottom of [child] until it is closed: across a phone, in the right-hand corner of a
 /// wider window. Nothing is painted around it and beside it the page can be used. What it covers is added to the bottom of the
@@ -174,7 +175,12 @@ class _DockedState extends State<_Docked> with SingleTickerProviderStateMixin {
                 opacity: _in,
                 child: SafeSlideTransition(
                   position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(_in),
-                  child: UKeepClear(child: widget.child),
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    child: Overlay.maybeOf(context) != null
+                        ? UPageSelection(child: UKeepClear(child: widget.child))
+                        : UKeepClear(child: widget.child),
+                  ),
                 ),
               ),
             ),

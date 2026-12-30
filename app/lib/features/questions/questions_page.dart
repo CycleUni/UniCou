@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/layout/selection_gate.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -96,9 +97,13 @@ class _QuestionsPageState extends ConsumerState<QuestionsPage> {
                         Offstage(
                           key: ValueKey(s),
                           offstage: s != _current,
-                          child: TickerMode(
+                          child: SelectionGate(
                             enabled: s == _current,
-                            child: s == QuestionsSection.review ? const ReviewSection() : const QuestionSetsSection(),
+                            offstage: s != _current,
+                            child: TickerMode(
+                              enabled: s == _current,
+                              child: s == QuestionsSection.review ? const ReviewSection() : const QuestionSetsSection(),
+                            ),
                           ),
                         ),
                   ],

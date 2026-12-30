@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
+import '../../core/layout/selection_gate.dart';
 import '../../core/push/push_messaging.dart';
 import '../../core/push/push_service.dart';
 import '../../core/theme/app_icons.dart';
@@ -27,7 +28,11 @@ Future<void> showWelcome(BuildContext context, WidgetRef ref) async {
   await Navigator.of(context, rootNavigator: true).push<void>(
     PageRouteBuilder<void>(
       fullscreenDialog: true,
-      pageBuilder: (_, _, _) => WelcomePage(me: me),
+      pageBuilder: (_, animation, secondaryAnimation) => RouteSelectionGate(
+        animation: animation,
+        secondaryAnimation: secondaryAnimation,
+        child: WelcomePage(me: me),
+      ),
       transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
     ),
   );

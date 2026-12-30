@@ -56,6 +56,9 @@ class _GatedSelectionDelegate extends StaticSelectionContainerDelegate {
     _enabled = value;
     if (!value) {
       for (final s in _forwarded.toList(growable: false)) {
+        if (!_isSelectableDropped(s) && s.value.hasSelection) {
+          s.dispatchSelectionEvent(const ClearSelectionEvent());
+        }
         _forwarded.remove(s);
         _held.add(s);
         super.remove(s);
@@ -262,6 +265,30 @@ class _SelectionGateState extends State<SelectionGate> {
   );
 }
 
+/// Gates a route's selectables so they only participate in the root `SelectionArea` while this
+/// route is the topmost active route and its transitions have settled.
+class RouteSelectionGate extends StatelessWidget {
+  const RouteSelectionGate({super.key, required this.animation, required this.secondaryAnimation, required this.child});
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    return ListenableBuilder(
+      listenable: Listenable.merge([animation, secondaryAnimation]),
+      builder: (context, child) {
+        final settled =
+            isCurrent && animation.status == AnimationStatus.completed && secondaryAnimation.status == AnimationStatus.dismissed;
+        return SelectionGate(enabled: settled, offstage: secondaryAnimation.status == AnimationStatus.completed, child: child!);
+      },
+      child: child,
+    );
+  }
+}
+
 /// The branch container for a StatefulShellRoute: go_router's IndexedStack container (only the
 /// current branch laid out, the rest ticker-muted), with the hidden branches — and any branch
 /// whose own route is currently offstage or covered by an opaque route — selection-gated.
@@ -285,7 +312,8 @@ class _ShellBranchGate extends StatelessWidget {
       final routeOffstage = route?.secondaryAnimation?.status == AnimationStatus.completed;
       final routeSettled =
           route == null ||
-          ((route.animation?.status ?? AnimationStatus.completed) == AnimationStatus.completed &&
+          (route.isCurrent &&
+              (route.animation?.status ?? AnimationStatus.completed) == AnimationStatus.completed &&
               (route.secondaryAnimation?.status ?? AnimationStatus.dismissed) == AnimationStatus.dismissed);
       return IndexedStack(
         index: shell.currentIndex,
@@ -293,7 +321,11 @@ class _ShellBranchGate extends StatelessWidget {
           for (var i = 0; i < children.length; i++)
             TickerMode(
               enabled: i == shell.currentIndex,
-              child: SelectionGate(enabled: routeSettled && i == shell.currentIndex, offstage: routeOffstage, child: children[i]),
+              child: SelectionGate(
+                enabled: routeSettled && i == shell.currentIndex,
+                offstage: routeOffstage || i != shell.currentIndex,
+                child: children[i],
+              ),
             ),
         ],
       );
