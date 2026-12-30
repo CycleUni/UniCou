@@ -4259,7 +4259,7 @@ App：
 - 課程列表的三步驟引導（匯入名單 → 開第一堂課 → 匯出成績），只給能開課、且自己的非範例課程少於兩門的人；可關閉，記在本機（`uc_onboarding_hidden`）。引導內有「建立範例課程」；教師常見問題頁頂端也一直有這顆按鈕（引導關閉後仍可建立）。
 - 範例課程頁頂端橫幅可一鍵刪除（主授教師）。
 - 教師常見問題 `/help/teacher`（引導與帳號頁可進入）。客服信箱取 `GET /config` 的 `support_email`（`SUPPORT_EMAIL`），空值顯示尚未提供。
-- 課程設定頁的「不使用第三方 AI 模型」徽章：點開說明資料去向；該建置有載入 GA 時一併列出。
+- 課程設定頁的「不使用第三方 AI 模型」徽章：點開說明資料去向；該建置有使用 GA 時一併列出。
 
 **公開介紹頁**
 
@@ -4415,7 +4415,8 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 #### 22.46.3 網站分析與第三方腳本
 
 - 2026-12-30 移除 Microsoft Clarity。網頁版的 App 畫在 canvas 上，Clarity 錄不到內容。行動版 SDK 也不採用：官方列出 [P95 畫面時間增加 3–5%、錄製時每秒約上傳 10 KiB](https://learn.microsoft.com/en-us/clarity/mobile-sdk/mobile-sdk-overview)，兩者都會增加耗電（官方沒有公布電量數字）。
-- GA4 直接從 Google 載入。不使用 Cloudflare 的 Google tag gateway：它把回傳放在本站路徑下，瀏覽器會附上登入 Cookie `__Host-uc_at`。
+- 手機 App 的 GA4 走 Firebase Analytics（`analytics_native.dart`）：畫面名稱是遮蔽後的路徑，事件與網頁版相同，角色是 user property，不送使用者 ID。原生設定預設不蒐集，正式建置且 `GA_MEASUREMENT_ID` 有值時才由程式開啟；廣告識別碼、IDFV、廣告儲存與個人化、自動畫面名稱全部關閉（SDK 仍可能讀取 Android ID，沒有可關閉的設定）。Firebase 仍會自行記錄首次開啟、使用時間與推播的收到與開啟。外掛在網頁版也會註冊，所以 `web_push_support_web.dart` 把 `analytics` 列入不載入的清單。
+- 網頁版的 GA4 直接從 Google 載入。不使用 Cloudflare 的 Google tag gateway：它把回傳放在本站路徑下，瀏覽器會附上登入 Cookie `__Host-uc_at`。
 - `accounts.google.com/gsi/client` 只在顯示 Google 按鈕時載入。原本是 `google_sign_in_web` 外掛註冊時就載入；`app/packages/google_sign_in_web_off` 取代它（網頁版的按鈕本來就直接用 Google Identity Services）。CSP 只在有 `GOOGLE_CLIENT_ID` 時放行該腳本。
 
 #### 22.46.4 上線設定與法務連結

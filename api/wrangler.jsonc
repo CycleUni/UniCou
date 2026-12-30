@@ -115,7 +115,7 @@
     "MCP_DCR_ENABLED": "0",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart
     // passes it to the build, and the App's CSP then allows the tag): Google Analytics 4 measurement id (G-…).
-    // Empty = no tag is loaded.
+    // Empty = no tag is loaded, and the phone apps (Firebase Analytics) send nothing either.
     "GA_MEASUREMENT_ID": "G-V15SSBK9G9",
     // "1" = Cloudflare Web Analytics is on for this zone (dashboard, automatic setup): Cloudflare itself adds the script to
     // the pages, and the App's CSP then lets it run. Not on /admin/ or /demo/. Empty = the CSP blocks it.

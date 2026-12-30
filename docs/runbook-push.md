@@ -29,6 +29,7 @@ App 登入 → 要通知權限 → (iOS) 等 APNs token → FCM getToken()
 
 - [ ] 在 [Firebase console](https://console.firebase.google.com/) 建立專案（或使用既有的 GCP 專案），記下 **Project ID**
 - [ ] 確認專案已啟用 **Firebase Cloud Messaging API (V1)**（專案設定 › Cloud Messaging）；舊版 Legacy API 不需要
+- [ ] 手機 App 的 GA4：專案設定 › 整合 › **Google Analytics** 啟用，並連結到與網頁版 `GA_MEASUREMENT_ID` 相同的 GA4 資源（會自動建立 iOS 與 Android 資料串流）。沒有連結時 App 送出的數據不會出現在任何報表。連結後重新下載下面兩個設定檔，並更新 GitHub secrets
 - [ ] 新增 **Android 應用程式**：套件名稱 `com.cycleuni.unicou`（`app/android/app/build.gradle.kts` 的 `applicationId`），下載 `google-services.json`
 - [ ] 新增 **iOS 應用程式**：Bundle ID 與 Xcode `Runner` target 的 `PRODUCT_BUNDLE_IDENTIFIER` 相同，下載 `GoogleService-Info.plist`
 - [ ] 專案設定 › 服務帳戶 › 產生新的私密金鑰，下載**服務帳戶 JSON**（給 API 用，只放 secret，用完刪除本機檔案）

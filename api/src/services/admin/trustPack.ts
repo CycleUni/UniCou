@@ -133,16 +133,16 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
     },
     {
       name: 'Google Analytics 4',
-      hosts: ['www.googletagmanager.com', '*.google-analytics.com'],
+      hosts: ['www.googletagmanager.com', '*.google-analytics.com', 'app-measurement.com', 'app-analytics-services.com'],
       enabled: set(env.GA_MEASUREMENT_ID),
-      purpose: t('網頁版使用量分析', 'Usage analytics for the web app'),
+      purpose: t('網頁版與手機 App 使用量分析', 'Usage analytics for the web app and the mobile app'),
       data: t(
-        '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的使用者名稱也以代號取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。腳本與數據由瀏覽器直接與 Google 往來，不會附上本站的 Cookie。',
-        'Page paths (UUIDs and course join codes in URLs are replaced with placeholders, as are usernames on public profile pages), event names such as sign-in, course join, attendance, and answering, and whether the user is signed in and their role. No user ID is sent. The Google script also collects browser information and cookies on its own. The browser exchanges the script and its data directly with Google, without this site\u2019s cookies.',
+        '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的使用者名稱也以代號取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。腳本與數據由瀏覽器直接與 Google 往來，不會附上本站的 Cookie。手機 App 使用 Google Analytics for Firebase，送出相同的頁面、事件與角色，另有 Google 自行蒐集的裝置與 App 資訊、安裝識別碼、使用時間，以及推播的收到與開啟（含通知種類，不含內容）；已關閉廣告識別碼與廣告個人化；Android 版的 Google 程式仍可能讀取 Android ID，沒有可關閉的設定。',
+        'Page paths (UUIDs and course join codes in URLs are replaced with placeholders, as are usernames on public profile pages), event names such as sign-in, course join, attendance, and answering, and whether the user is signed in and their role. No user ID is sent. The Google script also collects browser information and cookies on its own. The browser exchanges the script and its data directly with Google, without this site\u2019s cookies. The mobile app uses Google Analytics for Firebase and sends the same pages, events, and role; Google also collects device and app information, an installation identifier, engagement time, and the receipt and opening of push notifications (with the kind of notification, not its content) on its own. Advertising identifiers and ad personalization are turned off; on Android, Google\u2019s code may still read the Android ID, which no setting disables.',
       ),
       source: t(
-        'app/web/analytics.js、app/lib/core/analytics/analytics.dart',
-        'app/web/analytics.js, app/lib/core/analytics/analytics.dart',
+        'app/web/analytics.js、app/lib/core/analytics/（analytics.dart、analytics_native.dart）',
+        'app/web/analytics.js, app/lib/core/analytics/ (analytics.dart, analytics_native.dart)',
       ),
     },
     {

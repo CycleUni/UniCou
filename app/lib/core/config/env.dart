@@ -30,7 +30,8 @@ class Env {
   /// the Web build's CSP does not allow Apple JS (tool/gen_headers.dart).
   static const String appleServicesId = String.fromEnvironment('APPLE_SERVICES_ID');
 
-  /// Web analytics (like UniBooks): Google Analytics 4 measurement id. Empty = off.
+  /// Google Analytics 4 (like UniBooks): the Web App's measurement id. Empty = off, in the phone apps too (they report
+  /// through Firebase, to the property its project is linked to).
   static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
 
   /// Cloudflare adds its own analytics script to the web pages (nothing in the App loads it).

@@ -47,7 +47,7 @@ class UniCouApp extends ConsumerWidget {
     ref.listen(appUpdatesProvider, (_, _) {});
     // SDD §22.83: the desktop apps' menu commands, dropped files and Finder / Explorer.
     ref.watch(desktopShellProvider);
-    // Web analytics (GA4, like UniBooks): page views and the signed-in user.
+    // Analytics (GA4, like UniBooks): page views and the signed-in user.
     ref.watch(analyticsTrackingProvider);
     return MaterialApp.router(
       routerConfig: ref.watch(routerProvider),

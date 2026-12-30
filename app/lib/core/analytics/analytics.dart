@@ -1,7 +1,8 @@
 /// Product analytics (Google Analytics 4), modelled on UniBooks' GoogleAnalyticsService: page views on every route
 /// change, a few named events (sign-in / sign-up / joining a course / checking in / answering), and whether someone
-/// is signed in and with which role, never who. Web only, and only when the build has GA_MEASUREMENT_ID; native builds
-/// and tests use [NoAnalytics]. Never sends tokens: paths lose their query and fragment, and ids in paths are
+/// is signed in and with which role, never who. Only when the build has GA_MEASUREMENT_ID: gtag.js in the Web App,
+/// Firebase Analytics in the phone apps (analytics_native.dart, set in main()); desktop builds and tests use
+/// [NoAnalytics]. Never sends tokens: paths lose their query and fragment, and ids in paths are
 /// replaced by `:id`.
 library;
 
