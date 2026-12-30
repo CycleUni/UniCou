@@ -83,9 +83,7 @@ class _AddToCourseDialogState extends ConsumerState<_AddToCourseDialog> {
     return UDialog(
       scrollable: true,
       title: Text(l10n.qsetAddToCourse),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
           USelect<String>(
             key: const ValueKey('qadd-course'),
@@ -102,7 +100,6 @@ class _AddToCourseDialogState extends ConsumerState<_AddToCourseDialog> {
                     _folder = null;
                   }),
           ),
-          const SizedBox(height: 16),
           USelect<String>(
             key: const ValueKey('qadd-folder'),
             label: l10n.actFolder,
@@ -114,7 +111,6 @@ class _AddToCourseDialogState extends ConsumerState<_AddToCourseDialog> {
             helper: folders != null && folders.hasError ? l10n.qsetChapterLoadFailed : null,
             onChanged: _busy || folders?.value == null ? null : (v) => setState(() => _folder = v.isEmpty ? null : v),
           ),
-          const SizedBox(height: 16),
           USelect<String>(
             key: const ValueKey('qadd-status'),
             label: l10n.qimpSaveAs,
@@ -122,11 +118,8 @@ class _AddToCourseDialogState extends ConsumerState<_AddToCourseDialog> {
             options: [USelectOption('ready', l10n.qimpStatusReady), USelectOption('draft', l10n.qimpStatusDraft)],
             onChanged: _busy ? null : (v) => setState(() => _status = v),
           ),
-          if (widget.pictures > 0) ...[
-            const SizedBox(height: 12),
-            Text(l10n.qsetAddPictures(widget.pictures), key: const ValueKey('qadd-pictures')),
-          ],
-          if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
+          if (widget.pictures > 0) ...[Text(l10n.qsetAddPictures(widget.pictures), key: const ValueKey('qadd-pictures'))],
+          if (_error != null) ...[ErrorBanner(error: _error)],
           // Too many pictures to copy at once is said of the chosen questions.
           if (ErrorCodeMapper.fieldError(l10n, _error, 'item_ids') case final problem?)
             Text(problem, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),

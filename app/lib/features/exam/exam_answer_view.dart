@@ -1482,7 +1482,6 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                           enabled: !_busy,
                           maxLength: 200,
                           hint: l10n.liveOtherHint,
-                          boxed: true,
                           onChanged: (_) => _changed(() {}),
                         )
                       : Text(input.otherText.text, key: ValueKey(_k(index, 'exam-my-other'))),
@@ -1536,7 +1535,6 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 enabled: !_busy,
                 maxLength: item.maxChars ?? 1000,
                 label: l10n.liveImageNote,
-                boxed: true,
                 onChanged: (_) => _changed(() {}),
               )
             else if (input.note.text.trim().isNotEmpty)
@@ -1550,7 +1548,6 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               maxLines: 10,
               maxLength: item.maxChars ?? 1000,
               hint: l10n.liveTextHint,
-              boxed: true,
               onChanged: (_) => _changed(() {}),
             )
           else

@@ -116,24 +116,19 @@ class _AlertSettingsDialogState extends ConsumerState<_AlertSettingsDialog> {
       title: Text(l10n.alertsSettings),
       scrollable: true,
       maxWidth: 520,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
-          if (_error != null) ErrorBanner(error: _error),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
           USwitchRow(
             key: const ValueKey('alert-enabled'),
-            padding: EdgeInsets.zero,
             title: Text(l10n.alertSettingsEnabled),
             subtitle: Text(l10n.alertSettingsDaily),
             value: _enabled,
             onChanged: _busy ? null : (v) => setState(() => _enabled = v),
           ),
           for (final r in alertRules) ...[
-            const SizedBox(height: 12),
             USwitchRow(
               key: ValueKey('alert-rule-$r'),
-              padding: EdgeInsets.zero,
               title: Text(alertRuleLabel(l10n, r)),
               value: _on[r]!,
               onChanged: _busy || !_enabled ? null : (v) => setState(() => _on[r] = v),
@@ -159,7 +154,6 @@ class _AlertSettingsDialogState extends ConsumerState<_AlertSettingsDialog> {
               ],
             ),
           ],
-          const SizedBox(height: 16),
           UTextField(
             key: const ValueKey('alert-department'),
             controller: _department,
@@ -167,7 +161,6 @@ class _AlertSettingsDialogState extends ConsumerState<_AlertSettingsDialog> {
             label: l10n.alertDepartment,
             maxLength: 60,
           ),
-          const SizedBox(height: 8),
           Text(l10n.alertsPrivacyNote, style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
         ],
       ),

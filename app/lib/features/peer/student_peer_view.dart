@@ -273,7 +273,6 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
               maxLines: 4,
               maxLength: peerCommentMax,
               hint: l10n.peerCommentHint,
-              boxed: true,
               onChanged: (_) => _changed(() {}),
             ),
           ),

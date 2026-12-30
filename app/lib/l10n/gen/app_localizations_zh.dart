@@ -695,6 +695,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fieldDisplayName => '姓名';
 
   @override
+  String get fieldDate => '日期';
+
+  @override
+  String get fieldTime => '時間';
+
+  @override
   String get accountTitle => '帳號';
 
   @override

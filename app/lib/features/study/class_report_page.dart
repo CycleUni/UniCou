@@ -277,7 +277,7 @@ class _ReportState extends ConsumerState<_Report> {
         if (r.timeline.length > 1) ...[
           const SizedBox(height: 24),
           Text(l10n.reportGainTitle, style: text.titleSmall),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           USelect<String>(
             key: const ValueKey('gain-pre'),
             label: l10n.reportPre,
@@ -285,7 +285,7 @@ class _ReportState extends ConsumerState<_Report> {
             options: options,
             onChanged: (v) => _compare(pre: v),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           USelect<String>(
             key: const ValueKey('gain-post'),
             label: l10n.reportPost,

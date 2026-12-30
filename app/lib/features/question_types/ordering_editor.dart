@@ -58,15 +58,12 @@ class OrderingEditor extends StatelessWidget {
       onChanged();
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         Text(l10n.orderingEditorHint, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 8),
         for (var i = 0; i < steps.length; i++)
           UObjectCard(
             key: steps[i].key,
-            margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,7 +72,6 @@ class OrderingEditor extends StatelessWidget {
                   key: ValueKey('order-step-$i'),
                   controller: steps[i].text,
                   enabled: enabled,
-                  boxed: true,
                   maxLength: orderingStepMaxChars,
                   label: l10n.orderingStep(i + 1),
                 ),
@@ -137,7 +133,7 @@ class OrderingEditor extends StatelessWidget {
             ),
           ),
         Text(l10n.orderingInterchangeableHint, style: theme.textTheme.bodyMedium),
-        if (error != null) Text(error!, style: TextStyle(color: context.appColors.danger)),
+        if (error != null) UFormError(error!),
       ],
     );
   }

@@ -479,8 +479,6 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                     width: 200,
                     child: USelect<_Sort>(
                       key: const ValueKey('exam-monitor-sort'),
-                      dense: true,
-                      boxed: true,
                       value: _sort,
                       options: [for (final s in sorts) USelectOption(s, _sortLabel(l10n, s))],
                       // Names and seats read best A→Z; counts most first.

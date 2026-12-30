@@ -388,7 +388,14 @@ class _TimelineRow extends StatelessWidget {
                   children: [
                     // Alone, the tag ends the last line instead: a line of its own would be empty but for it.
                     if (tail != null) ...[
-                      Row(children: [tag, const Spacer(), tail]),
+                      // Side by side, or under each other where a phone with large text has no room for both.
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [tag, tail],
+                      ),
                       const SizedBox(height: 8),
                     ],
                     Text(
@@ -416,7 +423,9 @@ class _TimelineRow extends StatelessWidget {
                           children: [
                             Icon(AppIcons.clock, size: 15, color: c.muted),
                             const SizedBox(width: 6),
-                            Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                            Flexible(
+                              child: Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                            ),
                           ],
                         ),
                         if (tail == null) tag,

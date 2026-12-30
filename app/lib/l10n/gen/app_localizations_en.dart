@@ -706,6 +706,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fieldDisplayName => 'Name';
 
   @override
+  String get fieldDate => 'Date';
+
+  @override
+  String get fieldTime => 'Time';
+
+  @override
   String get accountTitle => 'Account';
 
   @override

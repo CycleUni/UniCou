@@ -576,12 +576,9 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
         return StatefulBuilder(
           builder: (context, setState) => UDialog(
             title: Text(l10n.deleteAccountTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            content: UFormColumn(
               children: [
                 Text(l10n.deleteAccountMessage),
-                const SizedBox(height: 12),
                 UTextField(
                   key: const ValueKey('delete-account-confirm-text'),
                   controller: ctrl,

@@ -992,7 +992,6 @@ class _TextKeyDialogState extends State<_TextKeyDialog> {
             controller: _text,
             minLines: 2,
             maxLines: 6,
-            boxed: true,
             label: l10n.examKeyLabel,
             helper: l10n.examKeyHint,
           ),

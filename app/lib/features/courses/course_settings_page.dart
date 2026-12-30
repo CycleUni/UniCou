@@ -60,8 +60,6 @@ class CourseSettingsPage extends ConsumerWidget {
               children: [
                 _CourseInfoCard(course: c, editable: false),
                 const SizedBox(height: 16),
-                LeaveCourseCard(course: c),
-                const SizedBox(height: 16),
                 const DataBadge(),
               ],
             ),
@@ -118,6 +116,8 @@ class _Stack extends StatelessWidget {
 class _CourseInfoCard extends ConsumerWidget {
   const _CourseInfoCard({required this.course, this.editable = true});
   final CourseDetail course;
+
+  /// A teacher edits the course here; a student, who has nothing to edit, leaves it.
   final bool editable;
 
   @override
@@ -153,6 +153,7 @@ class _CourseInfoCard extends ConsumerWidget {
           if (course.dates.text(l10n) case final dates?)
             Text(dates, key: const ValueKey('course-dates'), style: theme.textTheme.bodyMedium),
           if (course.description != null && course.description!.isNotEmpty) ...[const SizedBox(height: 8), Text(course.description!)],
+          if (!editable) ...[const SizedBox(height: 16), LeaveCourseButton(course: course)],
         ],
       ),
     );

@@ -223,7 +223,11 @@ class _DurationFieldState extends State<DurationField> {
           ),
         ),
         const SizedBox(width: 12),
-        SizedBox(width: 120, child: unit),
+        // Its box beside that of the number.
+        SizedBox(
+          width: 120,
+          child: UFieldLabelRoom(label: widget.label, child: unit),
+        ),
       ],
     );
   }

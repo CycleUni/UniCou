@@ -278,7 +278,6 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     // Toolbar controls, built once and arranged by the available width below (the master column is at most 360 wide).
     final folderSelect = USelect<String?>(
       key: const ValueKey('folder-filter'),
-      dense: true,
       value: folders.any((f) => f.id == _folder) ? _folder : null,
       options: [USelectOption(null, l10n.actAllFolders), for (final f in folders) USelectOption(f.id, f.name)],
       onChanged: (v) {
@@ -344,7 +343,6 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       child: UTextField(
         key: const ValueKey('bank-search'),
         controller: _search,
-        dense: true,
         prefixIcon: AppIcons.search,
         hint: l10n.pickSearch,
         onChanged: _onSearch,
@@ -352,7 +350,6 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     );
     final kindSelect = USelect<String?>(
       key: const ValueKey('kind-filter'),
-      dense: true,
       value: _kind,
       options: [
         USelectOption(null, l10n.actKindAll),

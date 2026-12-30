@@ -205,7 +205,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     final theme = Theme.of(context);
     return PageInsets(
       width: PageWidth.form,
-      padding: const EdgeInsets.all(24).clearOfBottom(context),
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
       builder: (context, padding) => ListView(
         padding: padding,
         children: [
@@ -519,7 +519,6 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                         width: 240,
                         child: USelect<String>(
                           key: const ValueKey('qimp-status'),
-                          dense: true,
                           label: l10n.qimpSaveAs,
                           value: _status,
                           options: [USelectOption('ready', l10n.qimpStatusReady), USelectOption('draft', l10n.qimpStatusDraft)],
@@ -551,7 +550,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
 
   Widget _doneStep(AppLocalizations l10n, QuestionImportResult r) => PageInsets(
     width: PageWidth.reading,
-    padding: const EdgeInsets.all(24).clearOfBottom(context),
+    padding: const EdgeInsets.all(16).clearOfBottom(context),
     builder: (context, padding) => ListView(
       padding: padding,
       children: [

@@ -123,7 +123,6 @@ class _ReviewBody extends StatelessWidget {
                   child: USelect<int>(
                     key: const ValueKey('review-run'),
                     value: r.runNo,
-                    dense: true,
                     options: [for (var n = r.currentRunNo; n >= 1; n--) USelectOption(n, l10n.liveRunNo(n))],
                     onChanged: (n) {
                       if (n != r.runNo) onRun(n);

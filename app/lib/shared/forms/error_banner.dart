@@ -19,6 +19,10 @@ class ErrorBanner extends StatefulWidget {
   /// its own button and needs none.
   final VoidCallback? onRetry;
 
+  /// Whether there is anything to draw for [error]: a form leaves the banner out otherwise, and its gap with it.
+  static bool shows(Object? error) =>
+      error != null && !(error is AppError && error.code == 'common.errValidation' && error.fields['_'] == null);
+
   @override
   State<ErrorBanner> createState() => _ErrorBannerState();
 }
@@ -60,13 +64,11 @@ class _ErrorBannerState extends State<ErrorBanner> {
   @override
   Widget build(BuildContext context) {
     final e = widget.error;
-    if (e == null) return const SizedBox.shrink();
+    if (e == null || !ErrorBanner.shows(e)) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final String message;
     if (e is AppError && e.code == 'common.errValidation') {
-      final whole = e.fields['_'];
-      if (whole == null) return const SizedBox.shrink();
-      message = ErrorCodeMapper.field(l10n, whole);
+      message = ErrorCodeMapper.field(l10n, e.fields['_']!);
     } else {
       message = ErrorCodeMapper.describe(context, e);
     }

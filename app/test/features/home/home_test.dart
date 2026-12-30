@@ -407,6 +407,20 @@ void main() {
       expect(find.byKey(const ValueKey('personal-entry-dialog')), findsOneWidget);
     });
 
+    testWidgets('in progress on a phone with large text: the time left goes on to a line of its own', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await bootAt(
+        tester,
+        mondayMorning,
+        () => homeJson(serverNow: mondayMorning.millisecondsSinceEpoch, today: rows),
+        size: const Size(320, 1600),
+      );
+      expect(tester.takeException(), isNull);
+      final card = tester.getRect(find.byKey(const ValueKey('home-today-m2')));
+      expect(tester.getRect(find.byKey(const ValueKey('home-today-current'))).right, lessThanOrEqualTo(card.right));
+    });
+
     testWidgets('between classes: the next one within 2 h counts down', (tester) async {
       final now = taipeiAt(12, 40);
       await bootAt(tester, now, () => homeJson(serverNow: now.millisecondsSinceEpoch, today: rows));

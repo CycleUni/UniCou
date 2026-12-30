@@ -112,11 +112,9 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
                   onEdit: () => setState(() => _error = null),
                   onSignOut: () => ref.read(sessionProvider).logout(),
                 )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              : UFormColumn(
                   children: [
                     Text(l10n.courseJoinIntro),
-                    const SizedBox(height: 16),
                     UTextField(
                       key: const ValueKey('join-code'),
                       controller: _code,
@@ -133,7 +131,6 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
                       error: ErrorCodeMapper.fieldError(l10n, _error, 'code'),
                     ),
                     if (isStudent) ...[
-                      const SizedBox(height: 12),
                       UTextField(
                         key: const ValueKey('join-student-no'),
                         controller: _studentNo,
@@ -145,9 +142,7 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
                         error: ErrorCodeMapper.fieldError(l10n, _error, 'student_no'),
                       ),
                     ],
-                    const SizedBox(height: 8),
-                    ErrorBanner(error: _error),
-                    const SizedBox(height: 12),
+                    if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
                     SubmitButton(label: l10n.courseJoinAction, busy: _busy, onPressed: _code.text.length == length ? _join : null),
                   ],
                 ),

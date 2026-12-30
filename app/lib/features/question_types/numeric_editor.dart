@@ -159,7 +159,7 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
 
   Widget _field(String key, TextEditingController c, String label, {double width = 88}) => SizedBox(
     width: width,
-    child: UTextField(key: ValueKey(key), controller: c, enabled: widget.enabled, dense: true, label: label, onChanged: (_) => _changed()),
+    child: UTextField(key: ValueKey(key), controller: c, enabled: widget.enabled, label: label, onChanged: (_) => _changed()),
   );
 
   @override
@@ -170,14 +170,12 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
     final previewError = _previewError == null
         ? null
         : numericError(l10n, _previewError, 'numeric') ?? ErrorCodeMapper.describe(context, _previewError!);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         Text(l10n.numericEditorHint('{{a}}'), style: theme.textTheme.bodyMedium),
         for (final (i, v) in d.variables.indexed)
           UObjectCard(
             key: v.key,
-            margin: const EdgeInsets.only(top: 12),
             padding: const EdgeInsets.all(16),
             child: Wrap(
               spacing: 8,
@@ -203,7 +201,6 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
               ],
             ),
           ),
-        const SizedBox(height: 8),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: UButton.quiet(
@@ -221,17 +218,14 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
             label: Text(l10n.numericAddVariable),
           ),
         ),
-        const SizedBox(height: 8),
         UTextField(
           key: const ValueKey('numeric-formula'),
           controller: d.formula,
           enabled: widget.enabled,
-          boxed: true,
           label: l10n.numericFormula,
           helper: l10n.numericFormulaHint('+ - * / ^ ( ) sqrt abs ln log exp sin cos tan round floor ceil min max pi e'),
           onChanged: (_) => _changed(),
         ),
-        const SizedBox(height: 8),
         Wrap(
           spacing: 12,
           runSpacing: 8,
@@ -255,7 +249,6 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: UButton.secondary(
@@ -269,7 +262,6 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
           for (final (i, s) in samples.indexed)
             UObjectCard(
               key: ValueKey('numeric-sample-$i'),
-              margin: const EdgeInsets.only(top: 12),
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,15 +271,7 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
                 ],
               ),
             ),
-        if (previewError ?? widget.error case final e?)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              e,
-              key: const ValueKey('numeric-error'),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ),
+        if (previewError ?? widget.error case final e?) UFormError(e, key: const ValueKey('numeric-error')),
       ],
     );
   }

@@ -296,7 +296,6 @@ class _PracticePageState extends ConsumerState<PracticePage> {
             key: const ValueKey('qprac-text'),
             controller: _text,
             readOnly: _answered,
-            boxed: true,
             label: l10n.qsetYourAnswer,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) {

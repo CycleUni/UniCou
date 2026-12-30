@@ -7,7 +7,7 @@ import '../../shared/ui/ui.dart';
 
 /// "Show on students' Home page" (SDD §22.10): off = students only see the open sheet after opening the course.
 /// Attendance never sends push (D-18), so this is the only way it reaches students' Home page.
-class ShowOnHomeSwitch extends StatelessWidget {
+class ShowOnHomeSwitch extends StatelessWidget implements UFormRow {
   const ShowOnHomeSwitch({required this.value, required this.onChanged, super.key});
 
   final bool value;
@@ -18,7 +18,6 @@ class ShowOnHomeSwitch extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return USwitchRow(
       key: const ValueKey('show-on-home'),
-      padding: EdgeInsets.zero,
       value: value,
       onChanged: onChanged,
       title: Text(l10n.attShowOnHome),

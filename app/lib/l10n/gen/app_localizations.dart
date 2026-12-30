@@ -1451,6 +1451,18 @@ abstract class AppLocalizations {
   /// **'姓名'**
   String get fieldDisplayName;
 
+  /// No description provided for @fieldDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期'**
+  String get fieldDate;
+
+  /// No description provided for @fieldTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間'**
+  String get fieldTime;
+
   /// No description provided for @accountTitle.
   ///
   /// In zh, this message translates to:

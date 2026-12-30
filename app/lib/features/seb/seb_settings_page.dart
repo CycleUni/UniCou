@@ -578,20 +578,12 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   }
 
   Widget _section(BuildContext context, String title, List<Widget> children, {Key? key}) {
-    final theme = Theme.of(context);
     return Padding(
       key: key,
       padding: const EdgeInsets.only(bottom: 16),
       child: UObjectCard(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 12),
-            ...children,
-          ],
-        ),
+        child: UFormGroup(title: title, children: children),
       ),
     );
   }
@@ -610,28 +602,28 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         USegment(value: 2, label: l10n.sebFeatureOff),
       ],
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Narrow: label above, segments full width below, instead of squeezing the
-          // label into the leftover space beside an intrinsic-width segmented row.
-          // Chrome label beside/above a control: never selectable, never I-beam.
-          final labelText = SelectionContainer.disabled(child: Text(label));
-          if (constraints.maxWidth < 480) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [labelText, const SizedBox(height: 6), segmented(expand: true)],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: labelText),
-              segmented(),
-            ],
-          );
-        },
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Narrow: label above, segments full width below, instead of squeezing the
+        // label into the leftover space beside an intrinsic-width segmented row.
+        if (constraints.maxWidth < 480) {
+          return UFieldFrame(label: label, enabled: !_busy, child: segmented(expand: true));
+        }
+        return Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: uFieldIndent),
+                // Chrome label beside a control: never selectable, never I-beam.
+                child: SelectionContainer.disabled(
+                  child: Text(label, style: uFieldLabelStyle(context, enabled: !_busy)),
+                ),
+              ),
+            ),
+            segmented(),
+          ],
+        );
+      },
     );
   }
 
@@ -660,45 +652,45 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   Widget _levelSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.secLevelLabel, [
-      USegmented<_Level>(
-        key: const ValueKey('sec-level'),
-        selected: _level,
-        onChanged: _busy ? null : _setLevel,
-        segments: [
-          USegment(value: _Level.off, label: l10n.secLevelOff),
-          USegment(value: _Level.standard, label: l10n.secLevelStandard),
-          USegment(value: _Level.full, label: l10n.secLevelFull),
-          if (_method != _Method.tat) USegment(value: _Level.strict, label: l10n.secLevelStrict),
-        ],
-      ),
-      const SizedBox(height: 8),
-      switch (_level) {
-        _Level.off => Text(l10n.secLevelOffHelp, style: theme.textTheme.bodyMedium),
-        _Level.standard => UHelpText(l10n.secLevelStandardHelp),
-        // In full: it says what the level cannot prevent.
-        _Level.full => Text(l10n.secLevelFullHelp, style: theme.textTheme.bodyMedium),
-        _Level.strict => UHelpText(l10n.secLevelStrictHelp),
-      },
-      if (_method != _Method.none) ...[
-        const SizedBox(height: 16),
-        Text(l10n.secTitle, style: theme.textTheme.labelMedium),
-        USelect<_Method>(
-          key: const ValueKey('sec-method'),
-          value: _method,
-          onChanged: _busy ? null : _setMethod,
-          options: [
-            USelectOption(_Method.seb, l10n.secMethodSeb),
-            USelectOption(_Method.tat, l10n.secMethodTat),
-            USelectOption(_Method.either, l10n.secMethodEither),
+      UFieldFrame(
+        help: switch (_level) {
+          _Level.off => Text(l10n.secLevelOffHelp),
+          _Level.standard => UHelpText(l10n.secLevelStandardHelp),
+          // In full: it says what the level cannot prevent.
+          _Level.full => Text(l10n.secLevelFullHelp),
+          _Level.strict => UHelpText(l10n.secLevelStrictHelp),
+        },
+        child: USegmented<_Level>(
+          key: const ValueKey('sec-level'),
+          selected: _level,
+          onChanged: _busy ? null : _setLevel,
+          segments: [
+            USegment(value: _Level.off, label: l10n.secLevelOff),
+            USegment(value: _Level.standard, label: l10n.secLevelStandard),
+            USegment(value: _Level.full, label: l10n.secLevelFull),
+            if (_method != _Method.tat) USegment(value: _Level.strict, label: l10n.secLevelStrict),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(switch (_method) {
-          _Method.tat => l10n.secTatHelp,
-          _Method.either => l10n.secEitherHelp,
-          _ => l10n.secSebHelp,
-        }, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 8),
+      ),
+      if (_method != _Method.none) ...[
+        UFieldFrame(
+          helper: switch (_method) {
+            _Method.tat => l10n.secTatHelp,
+            _Method.either => l10n.secEitherHelp,
+            _ => l10n.secSebHelp,
+          },
+          child: USelect<_Method>(
+            label: l10n.secTitle,
+            key: const ValueKey('sec-method'),
+            value: _method,
+            onChanged: _busy ? null : _setMethod,
+            options: [
+              USelectOption(_Method.seb, l10n.secMethodSeb),
+              USelectOption(_Method.tat, l10n.secMethodTat),
+              USelectOption(_Method.either, l10n.secMethodEither),
+            ],
+          ),
+        ),
         Text(l10n.secPresetNote, style: theme.textTheme.bodyMedium),
       ],
     ]);
@@ -724,20 +716,16 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         enableSuggestions: false,
       ),
       if (_method.usesSeb) ...[
-        const SizedBox(height: 8),
         USwitchRow(
           key: const ValueKey('seb-strict-nonce'),
-          padding: EdgeInsets.zero,
           title: Text(l10n.sebStrictNonce),
           subtitle: Text(l10n.sebStrictNonceHelp),
           value: _nonceAllowed && _strictNonce,
           onChanged: _nonceAllowed ? (v) => setState(() => _strictNonce = v) : null,
         ),
         if (!_nonceAllowed) Text(l10n.sebStrictNonceTatOff, key: const ValueKey('seb-strict-nonce-tat'), style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 8),
         USwitchRow(
           key: const ValueKey('seb-open-book'),
-          padding: EdgeInsets.zero,
           title: Text(l10n.sebOptOpenBook),
           subtitle: Text(l10n.sebOptOpenBookHelp),
           value: _openBook,
@@ -745,25 +733,24 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         ),
         USwitchRow(
           key: const ValueKey('seb-narrow-filter'),
-          padding: EdgeInsets.zero,
           title: Text(l10n.sebOptNarrowFilter),
           subtitle: Text(l10n.sebOptNarrowFilterHelp),
           value: _narrowFilter,
           onChanged: (v) => setState(() => _narrowFilter = v),
         ),
-        const SizedBox(height: 12),
-        UTextField(
-          key: const ValueKey('seb-proctor-password'),
-          controller: _proctor,
-          label: l10n.sebProctorPasswordLabel,
-          helper: s.hasProctorPassword ? l10n.sebProctorPasswordSet : null,
-          error: _proctorError,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
+        UFieldFrame(
+          helper: l10n.sebProctorPasswordHelp,
+          child: UTextField(
+            key: const ValueKey('seb-proctor-password'),
+            controller: _proctor,
+            label: l10n.sebProctorPasswordLabel,
+            helper: s.hasProctorPassword ? l10n.sebProctorPasswordSet : null,
+            error: _proctorError,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+          ),
         ),
-        const SizedBox(height: 4),
-        Text(l10n.sebProctorPasswordHelp, style: theme.textTheme.bodyMedium),
         if (s.hasProctorPassword)
           UCheckRow(
             key: const ValueKey('seb-proctor-clear'),
@@ -779,10 +766,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   Widget _monitorSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.sebMonitorTitle, [
       Text(l10n.sebMonitorHelp, style: theme.textTheme.bodyMedium),
-      const SizedBox(height: 8),
       USwitchRow(
         key: const ValueKey('seb-monitor-fullscreen'),
-        padding: EdgeInsets.zero,
         title: Text(l10n.examMonitorFullscreenSetting),
         subtitle: Text(l10n.examMonitorFullscreenSettingHint),
         value: _monitor.fullscreen,
@@ -807,15 +792,16 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           ],
         ),
         if (_verify == SebVerify.both) ...[
-          const SizedBox(height: 8),
           Text(l10n.sebVerifyBothHelp, key: const ValueKey('seb-verify-both-help'), style: theme.textTheme.bodyMedium),
         ],
-        const SizedBox(height: 12),
-        Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
-        const SizedBox(height: 4),
-        USelectableText(s.configKey, key: const ValueKey('seb-config-key'), style: theme.textTheme.bodySmall),
+        UFieldFrame(
+          label: l10n.sebConfigKeyLabel,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: uFieldIndent),
+            child: USelectableText(s.configKey, key: const ValueKey('seb-config-key'), style: theme.textTheme.bodySmall),
+          ),
+        ),
         if (_verify.needsBek) ...[
-          const SizedBox(height: 12),
           UTextField(
             key: const ValueKey('seb-bek'),
             controller: _bek,
@@ -838,7 +824,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         _feature('taskbar', l10n.sebOptTaskbar, _taskbar, (v) => setState(() => _taskbar = v)),
         _feature('audio', l10n.sebOptAudio, _audio, (v) => setState(() => _audio = v)),
         _feature('clear-cookies', l10n.sebOptClearCookies, _clearCookies, (v) => setState(() => _clearCookies = v)),
-        const SizedBox(height: 12),
         UTextField(
           key: const ValueKey('seb-hosts'),
           controller: _hosts,
@@ -849,18 +834,19 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           autocorrect: false,
           enableSuggestions: false,
         ),
-        const SizedBox(height: 12),
-        UTextField(
-          key: const ValueKey('seb-quit-password'),
-          controller: _quit,
-          label: l10n.sebQuitPasswordLabel,
-          helper: s.hasQuitPassword ? l10n.sebQuitPasswordSet : null,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
+        UFieldFrame(
+          helper: l10n.sebQuitPasswordWarn,
+          helperKey: const ValueKey('seb-quit-warn'),
+          child: UTextField(
+            key: const ValueKey('seb-quit-password'),
+            controller: _quit,
+            label: l10n.sebQuitPasswordLabel,
+            helper: s.hasQuitPassword ? l10n.sebQuitPasswordSet : null,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+          ),
         ),
-        const SizedBox(height: 4),
-        Text(l10n.sebQuitPasswordWarn, key: const ValueKey('seb-quit-warn'), style: theme.textTheme.bodyMedium),
         if (s.hasQuitPassword)
           UCheckRow(
             key: const ValueKey('seb-quit-clear'),
@@ -871,7 +857,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       ]),
       _section(context, l10n.sebProgramsTitle, [
         Text(l10n.sebProgramsHelp, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 12),
         UTextField(
           key: const ValueKey('seb-prohibited'),
           controller: _prohibited,
@@ -882,7 +867,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           autocorrect: false,
           enableSuggestions: false,
         ),
-        const SizedBox(height: 12),
         UTextField(
           key: const ValueKey('seb-permitted'),
           controller: _permitted,
@@ -897,12 +881,9 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _section(context, l10n.sebTemplateTitle, [
         Text(l10n.sebTemplateHelp, style: theme.textTheme.bodyMedium),
         if (!s.hasProctorPassword) ...[
-          const SizedBox(height: 4),
           Text(l10n.sebTemplateEncryptionNotKept, key: const ValueKey('seb-template-encryption'), style: theme.textTheme.bodyMedium),
         ],
-        const SizedBox(height: 8),
         if (s.templatePresent) Text(l10n.sebTemplatePresent, key: const ValueKey('seb-template-present')),
-        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -944,54 +925,47 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       Text(l10n.tatAlwaysLocked, key: const ValueKey('tat-always-locked'), style: theme.textTheme.bodyMedium),
       USwitchRow(
         key: const ValueKey('tat-text-suggestions'),
-        padding: EdgeInsets.zero,
         title: Text(l10n.tatTextSuggestions),
         value: _tat.textSuggestions,
         onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
       ),
       USwitchRow(
         key: const ValueKey('tat-printing'),
-        padding: EdgeInsets.zero,
         title: Text(l10n.tatPrinting),
         value: _tat.printing,
         onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
       ),
       USwitchRow(
         key: const ValueKey('tat-screen-capture'),
-        padding: EdgeInsets.zero,
         title: Text(l10n.tatScreenCapture),
         value: _tat.screenCapture,
         onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
       ),
-      const SizedBox(height: 8),
-      Text(l10n.tatLink, style: theme.textTheme.labelMedium),
-      const SizedBox(height: 4),
-      USelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
+      UFieldFrame(
+        label: l10n.tatLink,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: uFieldIndent),
+          child: USelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
+        ),
+      ),
     ]);
   }
 
   Widget _actionButtons(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: UFormActions(
+        // D36: a disabled save says why, next to the button.
+        note: _busy ? DisabledReason(key: const ValueKey('seb-save-disabled-reason'), reason: l10n.disabledReasonBusy) : null,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
-              if (s.mode != SebMode.off)
-                UButton.secondary(
-                  key: const ValueKey('seb-config-download'),
-                  onPressed: _busy ? null : _download,
-                  icon: AppIcons.download,
-                  label: Text(l10n.sebDownload),
-                ),
-            ],
-          ),
-          // D36: a disabled save says why, next to the button.
-          if (_busy) DisabledReason(key: const ValueKey('seb-save-disabled-reason'), reason: l10n.disabledReasonBusy),
+          if (s.mode != SebMode.off)
+            UButton.secondary(
+              key: const ValueKey('seb-config-download'),
+              onPressed: _busy ? null : _download,
+              icon: AppIcons.download,
+              label: Text(l10n.sebDownload),
+            ),
+          UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
         ],
       ),
     );
@@ -1000,7 +974,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   Widget _exemptSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.sebExemptTitle, [
       Text(l10n.sebExemptHelp, style: theme.textTheme.bodyMedium),
-      const SizedBox(height: 8),
       for (final e in s.exempt)
         URow(
           key: ValueKey('seb-exempt-${e.userId}'),
@@ -1013,7 +986,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             icon: AppIcons.x,
           ),
         ),
-      const SizedBox(height: 8),
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: UButton.secondary(
@@ -1071,7 +1043,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                     if (_previous != null && !_dirty)
                       _section(context, l10n.sebApplyPrevious, [
                         Text(l10n.sebApplyPreviousHint, style: theme.textTheme.bodyMedium),
-                        const SizedBox(height: 12),
                         Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: UButton.secondary(

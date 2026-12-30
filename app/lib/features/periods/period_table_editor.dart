@@ -350,12 +350,13 @@ class _PeriodRow extends StatelessWidget {
     return UObjectCard(
       key: ValueKey('period-row-$i'),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
+      padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
       frame: rowErrors.isEmpty ? null : context.appColors.danger,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
                 width: 72,
@@ -364,46 +365,54 @@ class _PeriodRow extends StatelessWidget {
                   controller: row.label,
                   enabled: enabled,
                   onChanged: (_) => onLabel(),
-                  dense: true,
                   label: l10n.periodLabel,
                 ),
               ),
               const SizedBox(width: 4),
-              UButton.quiet(
-                key: ValueKey('period-start-$i'),
-                compact: true,
-                onPressed: enabled ? onPickStart : null,
-                label: Semantics(label: l10n.periodStart, child: Text(hhmmOf(row.start))),
-              ),
-              // Chrome separator between controls: never selectable, never I-beam.
-              const SelectionContainer.disabled(child: Text('–')),
-              UButton.quiet(
-                key: ValueKey('period-end-$i'),
-                compact: true,
-                onPressed: enabled ? onPickEnd : null,
-                label: Semantics(label: l10n.periodEnd, child: Text(hhmmOf(row.end))),
-              ),
-              const Spacer(),
-              UIconButton(
-                key: ValueKey('period-up-$i'),
-                compact: true,
-                tooltip: l10n.moveUp,
-                icon: AppIcons.arrowUp,
-                onPressed: enabled && i > 0 ? () => onMove(-1) : null,
-              ),
-              UIconButton(
-                key: ValueKey('period-down-$i'),
-                compact: true,
-                tooltip: l10n.moveDown,
-                icon: AppIcons.arrowDown,
-                onPressed: enabled && i < count - 1 ? () => onMove(1) : null,
-              ),
-              UIconButton(
-                key: ValueKey('period-remove-$i'),
-                compact: true,
-                tooltip: l10n.periodRemove,
-                icon: AppIcons.trash2,
-                onPressed: enabled ? onRemove : null,
+              Expanded(
+                child: UFieldLabelRoom(
+                  label: l10n.periodLabel,
+                  child: Row(
+                    children: [
+                      UButton.quiet(
+                        key: ValueKey('period-start-$i'),
+                        compact: true,
+                        onPressed: enabled ? onPickStart : null,
+                        label: Semantics(label: l10n.periodStart, child: Text(hhmmOf(row.start))),
+                      ),
+                      // Chrome separator between controls: never selectable, never I-beam.
+                      const SelectionContainer.disabled(child: Text('–')),
+                      UButton.quiet(
+                        key: ValueKey('period-end-$i'),
+                        compact: true,
+                        onPressed: enabled ? onPickEnd : null,
+                        label: Semantics(label: l10n.periodEnd, child: Text(hhmmOf(row.end))),
+                      ),
+                      const Spacer(),
+                      UIconButton(
+                        key: ValueKey('period-up-$i'),
+                        compact: true,
+                        tooltip: l10n.moveUp,
+                        icon: AppIcons.arrowUp,
+                        onPressed: enabled && i > 0 ? () => onMove(-1) : null,
+                      ),
+                      UIconButton(
+                        key: ValueKey('period-down-$i'),
+                        compact: true,
+                        tooltip: l10n.moveDown,
+                        icon: AppIcons.arrowDown,
+                        onPressed: enabled && i < count - 1 ? () => onMove(1) : null,
+                      ),
+                      UIconButton(
+                        key: ValueKey('period-remove-$i'),
+                        compact: true,
+                        tooltip: l10n.periodRemove,
+                        icon: AppIcons.trash2,
+                        onPressed: enabled ? onRemove : null,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),

@@ -223,8 +223,9 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
                         child: Text(l10n.pickNoSources, key: const ValueKey('pick-no-sources'), style: theme.textTheme.bodyMedium),
                       ),
                     if (_source != null) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 16),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             child: USelect<String?>(
@@ -249,7 +250,6 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
                               key: const ValueKey('pick-search'),
                               controller: _search,
                               label: l10n.pickSearch,
-                              dense: true,
                               onChanged: (_) => setState(() {}),
                             ),
                           ),

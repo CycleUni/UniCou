@@ -211,14 +211,14 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
     return UDialog(
       title: Text(l10n.staffAdd),
+      scrollable: true,
       content: SizedBox(
         width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              USegmented<bool>(
+        child: UFormColumn(
+          children: [
+            UFieldFrame(
+              helper: _teacher ? l10n.staffTeacherHint : l10n.staffTaHint,
+              child: USegmented<bool>(
                 key: const ValueKey('staff-kind'),
                 expand: true,
                 segments: [
@@ -228,31 +228,28 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
                 selected: _teacher,
                 onChanged: _busy ? null : (v) => setState(() => _teacher = v),
               ),
-              const SizedBox(height: 8),
-              Text(_teacher ? l10n.staffTeacherHint : l10n.staffTaHint, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            UTextField(
+              key: const ValueKey('ta-email'),
+              controller: _email,
+              enabled: !_busy,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              label: l10n.fieldEmail,
+              error: err('email'),
+            ),
+            if (!_teacher)
               UTextField(
-                key: const ValueKey('ta-email'),
-                controller: _email,
+                key: const ValueKey('ta-name'),
+                controller: _name,
                 enabled: !_busy,
-                autofocus: true,
-                keyboardType: TextInputType.emailAddress,
-                label: l10n.fieldEmail,
-                error: err('email'),
+                onSubmitted: (_) => _save(),
+                label: l10n.fieldDisplayName,
+                helper: l10n.optional,
+                error: err('display_name'),
               ),
-              if (!_teacher)
-                UTextField(
-                  key: const ValueKey('ta-name'),
-                  controller: _name,
-                  enabled: !_busy,
-                  onSubmitted: (_) => _save(),
-                  label: l10n.fieldDisplayName,
-                  helper: l10n.optional,
-                  error: err('display_name'),
-                ),
-              const SizedBox(height: 12),
-              ErrorBanner(error: _error),
-            ],
-          ),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          ],
         ),
       ),
       actions: [

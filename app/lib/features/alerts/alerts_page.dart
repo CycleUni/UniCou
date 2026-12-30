@@ -286,21 +286,23 @@ class _AlertDialogState extends ConsumerState<_AlertDialog> {
       title: Text(l10n.alertHandle),
       scrollable: true,
       maxWidth: 480,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
-          if (_error != null) ErrorBanner(error: _error),
-          Text('${a.studentLabel} · ${alertRuleLabel(l10n, a.rule)}', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(alertValueText(l10n, a)),
-          Text(l10n.alertTriggeredOn(_date(l10n, a.triggeredAt)), style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
-          if (a.handledAt != null && a.handledByName != null)
-            Text(
-              l10n.alertHandledBy(a.handledByName!, _date(l10n, a.handledAt!)),
-              style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-            ),
-          const SizedBox(height: 12),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${a.studentLabel} · ${alertRuleLabel(l10n, a.rule)}', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(alertValueText(l10n, a)),
+              Text(l10n.alertTriggeredOn(_date(l10n, a.triggeredAt)), style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+              if (a.handledAt != null && a.handledByName != null)
+                Text(
+                  l10n.alertHandledBy(a.handledByName!, _date(l10n, a.handledAt!)),
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                ),
+            ],
+          ),
           USegmented<String>(
             key: const ValueKey('alert-status'),
             showIcons: false,
@@ -311,7 +313,6 @@ class _AlertDialogState extends ConsumerState<_AlertDialog> {
               for (final s in alertStatuses) USegment(key: ValueKey('alert-status-$s'), value: s, label: alertStatusLabel(l10n, s)),
             ],
           ),
-          const SizedBox(height: 12),
           UTextField(
             key: const ValueKey('alert-note'),
             controller: _note,
@@ -321,7 +322,6 @@ class _AlertDialogState extends ConsumerState<_AlertDialog> {
             maxLength: 1000,
             maxLines: 3,
           ),
-          const SizedBox(height: 8),
           if (a.careSentAt != null)
             Text(l10n.alertCareSentOn(_date(l10n, a.careSentAt!)), key: const ValueKey('alert-care-sent'))
           else if (!_caring)

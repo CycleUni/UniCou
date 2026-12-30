@@ -868,7 +868,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                         enabled: !_busy,
                         maxLength: otherTextMaxChars,
                         hint: l10n.liveOtherHint,
-                        boxed: true,
                         onChanged: (_) => _changed(() {}),
                       )
                     : Text(input.otherText.text, key: ValueKey(_k(index, 'my-other'))),
@@ -904,7 +903,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
               enabled: !_busy,
               maxLength: item.maxChars ?? 1000,
               label: l10n.liveImageNote,
-              boxed: true,
               onChanged: (_) => _changed(() {}),
             )
           else if (mine?.answer.note != null)
@@ -918,7 +916,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             maxLines: 8,
             maxLength: item.maxChars ?? 1000,
             hint: l10n.liveTextHint,
-            boxed: true,
             onChanged: (_) => _changed(() {}),
           )
         else

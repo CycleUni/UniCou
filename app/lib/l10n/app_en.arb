@@ -234,6 +234,8 @@
   "fieldEmail": "Email",
   "fieldPassword": "Password",
   "fieldDisplayName": "Name",
+  "fieldDate": "Date",
+  "fieldTime": "Time",
   "accountTitle": "Account",
   "accountGroupAccount": "Personal",
   "accountGroupClasses": "Classes",

@@ -7,7 +7,6 @@ import '../../core/realtime/changed_reader.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -312,51 +311,49 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
               builder: (context, padding) => ListView(
                 padding: padding,
                 children: [
-                  Text(l10n.corrIntro, style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: 12),
-                  USelect<String>(
-                    key: const ValueKey('corr-item'),
-                    label: l10n.corrQuestion,
-                    value: _itemId,
-                    options: [
-                      for (var i = 0; i < exam.items.length; i++)
-                        USelectOption(
-                          exam.items[i].id!,
-                          '${l10n.actItemNo(i + 1)} · ${actTypeLabel(l10n, exam.items[i].type)} · ${exam.items[i].prompt}',
+                  UFormColumn(
+                    children: [
+                      Text(l10n.corrIntro, style: theme.textTheme.bodyMedium),
+                      USelect<String>(
+                        key: const ValueKey('corr-item'),
+                        label: l10n.corrQuestion,
+                        value: _itemId,
+                        options: [
+                          for (var i = 0; i < exam.items.length; i++)
+                            USelectOption(
+                              exam.items[i].id!,
+                              '${l10n.actItemNo(i + 1)} · ${actTypeLabel(l10n, exam.items[i].type)} · ${exam.items[i].prompt}',
+                            ),
+                        ],
+                        onChanged: _busy ? null : (id) => _pickItem(exam.items.firstWhere((i) => i.id == id)),
+                      ),
+                      if (item != null) ...[
+                        USegmented<String>(
+                          key: const ValueKey('corr-op'),
+                          segments: [for (final op in correctionOps(item)) USegment(value: op, label: _opLabel(l10n, op))],
+                          selected: _op,
+                          showIcons: false,
+                          onChanged: _busy
+                              ? null
+                              : (op) => _edit(() {
+                                  _op = op;
+                                  _fill(item, op);
+                                }),
                         ),
+                        ..._keyInputs(l10n, theme, item),
+                        UFormActions(
+                          children: [
+                            UButton.secondary(
+                              key: const ValueKey('corr-preview'),
+                              onPressed: _busy ? null : _runPreview,
+                              label: Text(l10n.corrPreview),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
                     ],
-                    onChanged: _busy ? null : (id) => _pickItem(exam.items.firstWhere((i) => i.id == id)),
                   ),
-                  if (item != null) ...[
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: USegmented<String>(
-                        key: const ValueKey('corr-op'),
-                        segments: [for (final op in correctionOps(item)) USegment(value: op, label: _opLabel(l10n, op))],
-                        selected: _op,
-                        showIcons: false,
-                        onChanged: _busy
-                            ? null
-                            : (op) => _edit(() {
-                                _op = op;
-                                _fill(item, op);
-                              }),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ..._keyInputs(l10n, theme, item),
-                    const SizedBox(height: 12),
-                    ActionBar(
-                      padding: EdgeInsets.zero,
-                      primary: UButton.secondary(
-                        key: const ValueKey('corr-preview'),
-                        onPressed: _busy ? null : _runPreview,
-                        label: Text(l10n.corrPreview),
-                      ),
-                    ),
-                  ],
-                  ErrorBanner(error: _error),
                   if (_preview != null) ..._previewSection(l10n, theme, _preview!),
                   const SizedBox(height: 24),
                   Text(l10n.corrHistory, style: theme.textTheme.titleMedium),
@@ -404,7 +401,6 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
           label: l10n.corrFormula,
           onChanged: (_) => _edit(() {}),
         ),
-        const SizedBox(height: 8),
         USegmented<String>(
           key: const ValueKey('corr-tolerance-mode'),
           segments: [
@@ -498,7 +494,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
             onChanged: _busy ? null : (v) => setState(() => _acknowledged = v),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         UTextField(
           key: const ValueKey('corr-reason'),
           controller: _reason,
@@ -508,13 +504,14 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),
-        ActionBar(
-          padding: EdgeInsets.zero,
-          primary: UButton(
-            key: const ValueKey('corr-apply'),
-            onPressed: _busy || _reason.text.trim().isEmpty || (p.rosterFrozen && !_acknowledged) ? null : _apply,
-            label: Text(l10n.corrApply),
-          ),
+        UFormActions(
+          children: [
+            UButton(
+              key: const ValueKey('corr-apply'),
+              onPressed: _busy || _reason.text.trim().isEmpty || (p.rosterFrozen && !_acknowledged) ? null : _apply,
+              label: Text(l10n.corrApply),
+            ),
+          ],
         ),
       ],
     ];

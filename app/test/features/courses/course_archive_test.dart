@@ -259,6 +259,8 @@ void main() {
     final c = await bootApp(tester, api, location: '/courses/c1/settings');
     // One action: no "…" menu, a danger button on the student's settings page.
     expect(find.byKey(const ValueKey('course-menu')), findsNothing);
+    // It stands under the course's details, not alone in a card of its own.
+    expect(find.ancestor(of: find.byKey(const ValueKey('leave-course')), matching: find.widgetWithText(UCard, '課程資訊')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('leave-course')));
     await tester.pumpAndSettle();
     expect(find.textContaining('之後可使用加課碼重新加入'), findsOneWidget);

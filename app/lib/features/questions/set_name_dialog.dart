@@ -82,9 +82,7 @@ class _SetNameDialogState<T> extends State<_SetNameDialog<T>> {
     return UDialog(
       scrollable: true,
       title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
           UTextField(
             key: const ValueKey('qset-name'),
@@ -95,7 +93,7 @@ class _SetNameDialogState<T> extends State<_SetNameDialog<T>> {
             error: _missing ? l10n.qsetNameRequired : _fieldError(l10n),
             onSubmitted: (_) => _save(),
           ),
-          ErrorBanner(error: _error),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
         ],
       ),
       actions: [

@@ -534,7 +534,6 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         onChanged: _onSearch,
         prefixIcon: AppIcons.search,
         hint: l10n.rosterSearchHint,
-        dense: true,
       ),
     );
     // "Add" is the one main action and stays in view; import and seat order go into "more" (two lines).

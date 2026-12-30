@@ -261,8 +261,9 @@ class _OverrideSheetState extends State<_OverrideSheet> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: UTextField(
@@ -274,12 +275,15 @@ class _OverrideSheetState extends State<_OverrideSheet> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                UButton.secondary(
-                  key: const ValueKey('set-leave'),
-                  onPressed: () =>
-                      Navigator.of(context)
-                          .pop(_Override(status: 'leave', leaveType: _leaveType.text.trim().isEmpty ? null : _leaveType.text.trim())),
-                  label: Text(l10n.attLeave),
+                UFieldLabelRoom(
+                  label: l10n.attLeaveType,
+                  child: UButton.secondary(
+                    key: const ValueKey('set-leave'),
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .pop(_Override(status: 'leave', leaveType: _leaveType.text.trim().isEmpty ? null : _leaveType.text.trim())),
+                    label: Text(l10n.attLeave),
+                  ),
                 ),
               ],
             ),

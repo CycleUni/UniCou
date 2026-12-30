@@ -228,8 +228,8 @@ class _ExamCodePageState extends ConsumerState<ExamCodePage> {
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => _submit(),
           ),
-          const SizedBox(height: 12),
-          if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],
+          const SizedBox(height: 16),
+          if (ErrorBanner.shows(_error)) ...[ErrorBanner(error: _error), const SizedBox(height: 16)],
           UButton(
             key: const ValueKey('exam-code-submit'),
             onPressed: _busy ? null : _submit,

@@ -19,9 +19,15 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | destructive `FilledButton` (error colour) | `UButton.danger(...)` | |
 | `IconButton` | `UIconButton(icon: AppIcons.x, tooltip:, onPressed:)` | `icon:` is the `IconData`, not an `Icon` |
 | `FloatingActionButton(.extended)` | a `UButton.quiet(icon:, label:)` in `UPage(actions:)` | no floating buttons: the main action sits in the head (or first in a course tab's toolbar) |
-| `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, boxed:, dense:, …)` | still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
+| `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, …)` | one outlined box for every kind of field, the label always on its top line; still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
 | `InputDecorator` with a decoration | `InputDecorator(decoration: uFieldDecoration(context, label: …))` | |
 | `DropdownButtonFormField` | `USelect<T>(value:, options: [USelectOption(v, 'label', short: '…')], onChanged:, label:)` | opens a menu; tests tap the field then `find.text('label').last` |
+| `Column` of fields with `SizedBox` gaps | `UFormColumn(children:)`, `UFormGroup(title:, action:, hint:, children:)` | 16 between fields, 24 around a group; switch and check rows take the label style. Leave a child out (`if (ErrorBanner.shows(_error)) …`) instead of passing an empty one |
+| a label or helper text around a control without a box | `UFieldFrame(label:, helper:, error:, child:)` | for `USegmented`, `USlider`, chips; `UFormError` for the error of several fields together |
+| a button beside a labelled field | `UFieldLabelRoom(label: theFieldsLabel, child: button)` in a `Row` with `CrossAxisAlignment.start` | the label stands above the box, so the button has to start as far down |
+| two or three short fields on one line | `UFieldRow(children:)` | equal shares, or under each other where a share would be too narrow |
+| a value that is picked, not typed | `UPickerField(label:, value:, icon:, onTap:)`, `UDateField`, `UDateTimeField` | never a button that shows the value |
+| the buttons that end a form | `UFormActions(children: [cancel, secondary, primary])` | at the end edge, in the order of a dialog |
 | `showDialog` + `AlertDialog` | `showUDialog(context:, builder: (_) => UDialog(title:, titleAction:, content:, actions:, scrollable:))` | `confirm()` in `shared/widgets/confirm_dialog.dart` for yes/no; deleting what is being edited is a `titleAction` that asks first, never a button beside Cancel |
 | `showModalBottomSheet` | `showUSheet(context:, builder:)` | |
 | `showDatePicker` / `showTimePicker` | `showUDatePicker(...)` / `showUTimePicker(context:, initialTime:)` | keys: `date-day-N`, `date-ok`, `time-ok` |

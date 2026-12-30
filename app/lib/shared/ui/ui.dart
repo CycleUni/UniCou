@@ -15,6 +15,7 @@ export 'dialog.dart';
 export 'document_title.dart';
 export 'field.dart';
 export 'fit_row.dart';
+export 'form.dart';
 export 'help_text.dart';
 export 'inset_ground.dart';
 export 'keep_clear.dart';

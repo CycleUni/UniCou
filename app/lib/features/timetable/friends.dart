@@ -450,8 +450,8 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                 ),
               ),
               const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
+              UFieldLabelRoom(
+                label: l10n.friendsAddByUsername,
                 child: UButton(
                   key: const ValueKey('friends-send'),
                   onPressed: _busy || !_usernameReady ? null : _send,

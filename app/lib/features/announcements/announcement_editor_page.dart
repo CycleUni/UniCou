@@ -14,7 +14,6 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_validation.dart';
-import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -330,29 +329,24 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
         padding: const EdgeInsets.all(16).clearOfBottom(context),
         child: PageColumn.inset(
           width: PageWidth.form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: UFormColumn(
             children: [
               if (_draftRestored)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(l10n.annDraftRestored, key: const ValueKey('ann-draft-restored'))),
-                      UButton.quiet(
-                        key: const ValueKey('ann-draft-discard'),
-                        onPressed: _busy ? null : _discardDraft,
-                        label: Text(l10n.annDiscardDraft),
-                      ),
-                    ],
-                  ),
+                Row(
+                  children: [
+                    Expanded(child: Text(l10n.annDraftRestored, key: const ValueKey('ann-draft-restored'))),
+                    UButton.quiet(
+                      key: const ValueKey('ann-draft-discard'),
+                      onPressed: _busy ? null : _discardDraft,
+                      label: Text(l10n.annDiscardDraft),
+                    ),
+                  ],
                 ),
               UTextField(
                 key: const ValueKey('ann-title'),
                 controller: _title,
                 enabled: !_busy,
                 maxLength: annTitleMax,
-                boxed: true,
                 required: true,
                 label: l10n.annFieldTitle,
                 error:
@@ -360,7 +354,6 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                     ErrorCodeMapper.fieldError(l10n, _error, 'title'),
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: 8),
               UTextField(
                 key: const ValueKey('ann-body'),
                 controller: _body,
@@ -368,50 +361,41 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                 minLines: 4,
                 maxLines: 12,
                 maxLength: annBodyMax,
-                boxed: true,
                 label: l10n.annFieldBody,
                 error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
               ),
-              const RuleDivider(height: 32),
-              UTextAction(
-                text: Text(l10n.annAttachments, style: theme.textTheme.titleMedium),
+              UFormGroup(
+                title: l10n.annAttachments,
+                hint: l10n.annAttachmentsHint(annMaxAttachments),
                 action: UButton.quiet(
                   key: const ValueKey('ann-add-attachment'),
                   onPressed: !_busy && _attachmentCount < annMaxAttachments ? _addAttachment : null,
                   icon: AppIcons.paperclip,
                   label: Text(l10n.annAddAttachment),
                 ),
-              ),
-              Text(l10n.annAttachmentsHint(annMaxAttachments), style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 8),
-              for (final f in _kept)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: UObjectRow(
-                    key: ValueKey('ann-kept-${f.fileId}'),
-                    dense: true,
-                    leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
-                    title: Text(f.displayName),
-                    trailing: UIconButton(
-                      key: ValueKey('ann-kept-remove-${f.fileId}'),
-                      tooltip: l10n.uploadRemove,
-                      onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
-                      icon: AppIcons.trash2,
+                children: [
+                  for (final f in _kept)
+                    UObjectRow(
+                      key: ValueKey('ann-kept-${f.fileId}'),
+                      dense: true,
+                      leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
+                      title: Text(f.displayName),
+                      trailing: UIconButton(
+                        key: ValueKey('ann-kept-remove-${f.fileId}'),
+                        tooltip: l10n.uploadRemove,
+                        onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
+                        icon: AppIcons.trash2,
+                      ),
                     ),
-                  ),
+                  for (final u in _uploads) UploadTile(controller: u, onRemove: _busy ? null : () => _removeUpload(u)),
+                ],
+              ),
+              if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+              UFormActions(
+                note: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(l10n.annDraftHint, style: theme.textTheme.bodySmall),
                 ),
-              for (final u in _uploads)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: UploadTile(controller: u, onRemove: _busy ? null : () => _removeUpload(u)),
-                ),
-              const SizedBox(height: 16),
-              ErrorBanner(error: _error),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
                 children: [
                   // D52: local draft only (title and body on this device); no backend draft yet.
                   UButton.secondary(
@@ -425,11 +409,6 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                     label: Text(widget.announcement == null ? l10n.annPost : l10n.save),
                   ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Text(l10n.annDraftHint, style: theme.textTheme.bodySmall),
               ),
             ],
           ),

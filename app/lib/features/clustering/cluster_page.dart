@@ -384,6 +384,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
           if (answering) ...[const SizedBox(height: 8), Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodyMedium)],
           const SizedBox(height: 24),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: UTextField(
@@ -395,11 +396,14 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                   onSubmitted: (_) => _addKeyword(),
                 ),
               ),
-              UIconButton(
-                key: const ValueKey('cluster-keyword-add'),
-                icon: AppIcons.plus,
-                tooltip: l10n.clusterKeywordAdd,
-                onPressed: _addKeyword,
+              UFieldLabelRoom(
+                label: l10n.clusterKeywordLabel,
+                child: UIconButton(
+                  key: const ValueKey('cluster-keyword-add'),
+                  icon: AppIcons.plus,
+                  tooltip: l10n.clusterKeywordAdd,
+                  onPressed: _addKeyword,
+                ),
               ),
             ],
           ),

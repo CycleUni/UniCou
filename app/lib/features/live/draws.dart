@@ -222,15 +222,12 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
     final pickable = _pickable(l10n);
     return UDialog(
       title: Text(l10n.drawTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Control label is chrome, not content: never selectable, never I-beam.
-            SelectionContainer.disabled(child: Text(l10n.drawScope, style: Theme.of(context).textTheme.labelLarge)),
-            const SizedBox(height: 8),
-            USegmented<String>(
+      scrollable: true,
+      content: UFormColumn(
+        children: [
+          UFieldFrame(
+            label: l10n.drawScope,
+            child: USegmented<String>(
               key: const ValueKey('draw-scope'),
               expand: true,
               segments: [
@@ -247,45 +244,43 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
                       if (_scope == 'option') _optionId ??= pickable.first.value;
                     }),
             ),
-            if (_scope == 'option') ...[
-              const SizedBox(height: 12),
-              USelect<String>(
-                key: const ValueKey('draw-option'),
-                value: _optionId,
-                label: l10n.drawOptionLabel,
-                options: [for (final o in pickable) USelectOption(o.value, o.label)],
-                onChanged: _busy ? null : (v) => setState(() => _optionId = v),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  // Stepper value is chrome, not content: never selectable, never I-beam.
-                  child: SelectionContainer.disabled(
-                    child: Text(
-                      _scope == 'group' ? l10n.drawCountGroups(_count) : l10n.drawCountPeople(_count),
-                      key: const ValueKey('draw-count'),
-                    ),
+          ),
+          if (_scope == 'option') ...[
+            USelect<String>(
+              key: const ValueKey('draw-option'),
+              value: _optionId,
+              label: l10n.drawOptionLabel,
+              options: [for (final o in pickable) USelectOption(o.value, o.label)],
+              onChanged: _busy ? null : (v) => setState(() => _optionId = v),
+            ),
+          ],
+          Row(
+            children: [
+              Expanded(
+                // Stepper value is chrome, not content: never selectable, never I-beam.
+                child: SelectionContainer.disabled(
+                  child: Text(
+                    _scope == 'group' ? l10n.drawCountGroups(_count) : l10n.drawCountPeople(_count),
+                    key: const ValueKey('draw-count'),
                   ),
                 ),
-                UIconButton(
-                  key: const ValueKey('draw-count-minus'),
-                  onPressed: _busy || _count <= 1 ? null : () => setState(() => _count--),
-                  tooltip: l10n.drawCountDecrease,
-                  icon: AppIcons.minus,
-                ),
-                UIconButton(
-                  key: const ValueKey('draw-count-plus'),
-                  onPressed: _busy || _count >= drawCountMax ? null : () => setState(() => _count++),
-                  tooltip: l10n.drawCountIncrease,
-                  icon: AppIcons.plus,
-                ),
-              ],
-            ),
-            ErrorBanner(error: _error),
-          ],
-        ),
+              ),
+              UIconButton(
+                key: const ValueKey('draw-count-minus'),
+                onPressed: _busy || _count <= 1 ? null : () => setState(() => _count--),
+                tooltip: l10n.drawCountDecrease,
+                icon: AppIcons.minus,
+              ),
+              UIconButton(
+                key: const ValueKey('draw-count-plus'),
+                onPressed: _busy || _count >= drawCountMax ? null : () => setState(() => _count++),
+                tooltip: l10n.drawCountIncrease,
+                icon: AppIcons.plus,
+              ),
+            ],
+          ),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+        ],
       ),
       actions: [
         UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
@@ -397,64 +392,63 @@ class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateM
     return UDialog(
       key: const ValueKey('draw-reveal'),
       title: Text(l10n.drawResultTitle),
+      scrollable: true,
       content: SizedBox(
         width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (r.you)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    l10n.drawYou,
-                    key: const ValueKey('draw-you'),
-                    style: theme.textTheme.headlineSmall?.copyWith(color: theme.colorScheme.primary),
-                  ),
-                ),
-              // D53: tapping the cards skips the flip; the hint shows only while it runs.
-              GestureDetector(
-                key: const ValueKey('draw-skip'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _skip,
-                child: AnimatedBuilder(
-                  animation: _flip,
-                  builder: (context, _) {
-                    final cards = Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        for (var i = 0; i < faces.length; i++)
-                          _FlipCard(
-                            key: ValueKey('draw-card-$i'),
-                            progress: _progress(i),
-                            title: faces[i].title,
-                            subtitle: faces[i].subtitle,
-                          ),
-                      ],
-                    );
-                    // While the flip runs the cards are a tap-to-skip control: no text selection, pointer cursor.
-                    // Face up, the names are the result and stay selectable like other content.
-                    if (_flip.value >= 1) return cards;
-                    return MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      hitTestBehavior: HitTestBehavior.opaque,
-                      child: SelectionContainer.disabled(child: cards),
-                    );
-                  },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (r.you)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  l10n.drawYou,
+                  key: const ValueKey('draw-you'),
+                  style: theme.textTheme.headlineSmall?.copyWith(color: theme.colorScheme.primary),
                 ),
               ),
-              const SizedBox(height: 12),
-              AnimatedBuilder(
+            // D53: tapping the cards skips the flip; the hint shows only while it runs.
+            GestureDetector(
+              key: const ValueKey('draw-skip'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _skip,
+              child: AnimatedBuilder(
                 animation: _flip,
-                builder: (context, _) => _flip.value < 1
-                    ? Text(l10n.drawTapToReveal, key: const ValueKey('draw-tap-hint'), style: theme.textTheme.bodySmall)
-                    : const SizedBox.shrink(),
+                builder: (context, _) {
+                  final cards = Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (var i = 0; i < faces.length; i++)
+                        _FlipCard(
+                          key: ValueKey('draw-card-$i'),
+                          progress: _progress(i),
+                          title: faces[i].title,
+                          subtitle: faces[i].subtitle,
+                        ),
+                    ],
+                  );
+                  // While the flip runs the cards are a tap-to-skip control: no text selection, pointer cursor.
+                  // Face up, the names are the result and stay selectable like other content.
+                  if (_flip.value >= 1) return cards;
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    hitTestBehavior: HitTestBehavior.opaque,
+                    child: SelectionContainer.disabled(child: cards),
+                  );
+                },
               ),
-              Text(l10n.drawPool(r.poolSize), style: theme.textTheme.bodySmall),
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+            AnimatedBuilder(
+              animation: _flip,
+              builder: (context, _) => _flip.value < 1
+                  ? Text(l10n.drawTapToReveal, key: const ValueKey('draw-tap-hint'), style: theme.textTheme.bodySmall)
+                  : const SizedBox.shrink(),
+            ),
+            Text(l10n.drawPool(r.poolSize), style: theme.textTheme.bodySmall),
+          ],
         ),
       ),
       actions: [

@@ -597,28 +597,25 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                           ),
                         ),
                       const SizedBox(height: 4),
-                      UWidePrimary(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: SizedBox(
-                          height: 52,
-                          child: SubmitButton(
-                            key: const ValueKey('check-in'),
-                            // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
-                            label: _locating
-                                ? l10n.attLocating
-                                : sending
-                                ? l10n.outboxSending
-                                : pending
-                                ? l10n.outboxRetryNow
-                                : l10n.attCheckIn,
-                            busy: sending,
-                            // Offline still presses (D1): the check-in queues and goes out when the connection returns.
-                            onPressed: pending
-                                ? () => unawaited(ref.read(outboxProvider.notifier).flush())
-                                : codeOk
-                                ? _submit
-                                : null,
-                          ),
+                      SizedBox(
+                        height: 52,
+                        child: SubmitButton(
+                          key: const ValueKey('check-in'),
+                          // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+                          label: _locating
+                              ? l10n.attLocating
+                              : sending
+                              ? l10n.outboxSending
+                              : pending
+                              ? l10n.outboxRetryNow
+                              : l10n.attCheckIn,
+                          busy: sending,
+                          // Offline still presses (D1): the check-in queues and goes out when the connection returns.
+                          onPressed: pending
+                              ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                              : codeOk
+                              ? _submit
+                              : null,
                         ),
                       ),
                     ],
@@ -917,7 +914,6 @@ class _CodeBoxes extends StatelessWidget {
                 controller: controller,
                 focusNode: focusNode,
                 autofocus: autofocus,
-                dense: true,
                 showCounter: false,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,

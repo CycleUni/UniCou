@@ -189,7 +189,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
             ],
             const SizedBox(height: 8),
             if (_blocked) Text(l10n.accountWindowBlocked, key: const ValueKey('reauth-blocked'), style: theme.textTheme.bodyMedium),
-            ErrorBanner(error: _error),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
           ],
         ),
       ),

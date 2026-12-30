@@ -101,10 +101,9 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
     final center = _center = ref.watch(appConfigProvider).accountCenterUrl;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: UFormColumn(
         children: [
-          if (widget.showTitle) ...[Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
+          if (widget.showTitle) ...[Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleMedium)],
           // Said once for the page: the name below, and the username under it once there is one, are read-only here.
           if (center.isNotEmpty) ...[
             UObjectRow(
@@ -114,7 +113,6 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
               subtitle: Text(widget.me.username == null ? l10n.profileNameInAccountCenter : l10n.profileNamesInAccountCenter),
               onTap: () => openAccountPage(context, ref, center),
             ),
-            const SizedBox(height: 16),
           ],
           UTextField(
             key: const ValueKey('profile-name'),
@@ -126,7 +124,6 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
             error: ErrorCodeMapper.fieldError(l10n, _error, 'display_name'),
           ),
           if (_showStudentNo) ...[
-            const SizedBox(height: 8),
             UTextField(
               key: const ValueKey('profile-student-no'),
               controller: _studentNo,
@@ -136,15 +133,12 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
               error: ErrorCodeMapper.fieldError(l10n, _error, 'default_student_no'),
             ),
           ],
-          const SizedBox(height: 8),
-          ErrorBanner(error: _error),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
           // Only where something here can be changed: the name is kept in the account center (read-only here, like the
           // username), so without the student number field there is nothing to save.
           if (center.isEmpty || _showStudentNo) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: SubmitButton(key: const ValueKey('profile-save'), label: l10n.profileSave, busy: _busy, onPressed: _save),
+            UFormActions(
+              children: [SubmitButton(key: const ValueKey('profile-save'), label: l10n.profileSave, busy: _busy, onPressed: _save)],
             ),
           ],
         ],
@@ -387,14 +381,10 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
     final link = current == null ? null : profileLink(ref.watch(siteBaseProvider), current).toString();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: UFormColumn(
         children: [
           // With an account center it is one more line of the profile above; its label is enough.
-          if (widget.showTitle && center.isEmpty) ...[
-            Text(l10n.usernameTitle, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-          ],
+          if (widget.showTitle && center.isEmpty) ...[Text(l10n.usernameTitle, style: Theme.of(context).textTheme.titleMedium)],
           UTextField(
             key: const ValueKey('username-field'),
             controller: _name,
@@ -417,9 +407,8 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
             }),
             onSubmitted: (_) => _save(),
           ),
-          if (fieldError == null) ErrorBanner(error: _error),
+          if (fieldError == null && ErrorBanner.shows(_error)) ErrorBanner(error: _error),
           if (link != null) ...[
-            const SizedBox(height: 12),
             UObjectRow(
               key: const ValueKey('username-link'),
               leading: const Icon(AppIcons.link),
@@ -436,7 +425,6 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
             ),
           ],
           if (!managed) ...[
-            const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
               child: SubmitButton(key: const ValueKey('username-save'), label: l10n.save, busy: _busy, onPressed: _save),
@@ -485,7 +473,6 @@ class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final c = context.appColors;
     final visibility = _visibility ?? widget.me.timetableVisibility;
     final open = _open ?? widget.me.friendRequestsOpen;
     final saving = _visibility != null || _open != null;
@@ -498,41 +485,38 @@ class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
             child: Text(l10n.privacyTitle, style: theme.textTheme.titleMedium),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text(l10n.privacyTimetable, style: theme.textTheme.titleSmall),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: USegmented<TimetableVisibility>(
-            key: const ValueKey('privacy-visibility'),
-            expand: true,
-            segments: [
-              USegment(key: const ValueKey('privacy-private'), value: TimetableVisibility.private, label: l10n.visibilityPrivate),
-              USegment(key: const ValueKey('privacy-friends'), value: TimetableVisibility.friends, label: l10n.visibilityFriends),
-              USegment(key: const ValueKey('privacy-public'), value: TimetableVisibility.public, label: l10n.visibilityPublic),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: UFormColumn(
+            children: [
+              UFieldFrame(
+                label: l10n.privacyTimetable,
+                helper: switch (visibility) {
+                  TimetableVisibility.private => l10n.visibilityHelpPrivate,
+                  TimetableVisibility.friends => l10n.visibilityHelpFriends,
+                  TimetableVisibility.public => l10n.visibilityHelpPublic,
+                },
+                helperKey: const ValueKey('privacy-visibility-help'),
+                child: USegmented<TimetableVisibility>(
+                  key: const ValueKey('privacy-visibility'),
+                  expand: true,
+                  segments: [
+                    USegment(key: const ValueKey('privacy-private'), value: TimetableVisibility.private, label: l10n.visibilityPrivate),
+                    USegment(key: const ValueKey('privacy-friends'), value: TimetableVisibility.friends, label: l10n.visibilityFriends),
+                    USegment(key: const ValueKey('privacy-public'), value: TimetableVisibility.public, label: l10n.visibilityPublic),
+                  ],
+                  selected: visibility,
+                  onChanged: saving ? null : (v) => v == visibility ? null : _save(visibility: v),
+                ),
+              ),
+              USwitchRow(
+                key: const ValueKey('privacy-requests-open'),
+                title: Text(l10n.privacyRequestsOpen),
+                subtitle: Text(open ? l10n.privacyRequestsOpenOn : l10n.privacyRequestsOpenOff),
+                value: open,
+                onChanged: saving ? null : (v) => _save(open: v),
+              ),
             ],
-            selected: visibility,
-            onChanged: saving ? null : (v) => v == visibility ? null : _save(visibility: v),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          child: Text(
-            switch (visibility) {
-              TimetableVisibility.private => l10n.visibilityHelpPrivate,
-              TimetableVisibility.friends => l10n.visibilityHelpFriends,
-              TimetableVisibility.public => l10n.visibilityHelpPublic,
-            },
-            key: const ValueKey('privacy-visibility-help'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
-          ),
-        ),
-        USwitchRow(
-          key: const ValueKey('privacy-requests-open'),
-          title: Text(l10n.privacyRequestsOpen),
-          subtitle: Text(open ? l10n.privacyRequestsOpenOn : l10n.privacyRequestsOpenOff),
-          value: open,
-          onChanged: saving ? null : (v) => _save(open: v),
         ),
         const SizedBox(height: 12),
         // Both rows are UObjectRows at the same level: same 16px page inset (DataExportRow carries

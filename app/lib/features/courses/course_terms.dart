@@ -125,9 +125,7 @@ class CourseTermFields extends ConsumerWidget {
         ? l10n.courseTermNext(t)
         : t;
     final change = onChanged;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         if (showRegion)
           USelect<String>(

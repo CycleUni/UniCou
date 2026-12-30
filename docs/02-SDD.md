@@ -6437,8 +6437,15 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 - 頁面占滿導覽右邊的全部空間，不再有整體上限（原本 1440）。底色、標題列、分隔線與捲動區都到兩側邊緣；標題、分頁、按鈕與內容從同一個左邊距開始。
 - 寬度限制只加在捲動區**裡面**（`PageInsets`、`PageColumn`、`UHeadBody.width`），種類只有 `PageWidth` 幾種：列表、紀錄與表格用滿；表單與詳情最寬 992（內容 960）並靠左；帳號設定亦同；只有文章（教師常見問題）與單一任務（登入、簽到、進入考試、投影遙控、一次一題）置中。
-- 課程清單是卡片格，每張至少 420，依寬度決定一列幾張；首頁兩欄用滿寬度。list-detail 的清單在 360 之後取可用寬度的四分之一，最寬 480。`USegmented` 在桌面視窗最寬 720，靠左。
+- 課程清單是卡片格，每張至少 420，依寬度決定一列幾張；首頁兩欄用滿寬度。list-detail 的清單在 360 之後取可用寬度的四分之一，最寬 480。`USegmented` 在桌面視窗最寬 720，靠左；表單裡與欄位同寬。
 - 同頁切換的表格，座號與學生欄固定寬度（`UColumn.seatWidth`、`studentWidth`），切換分頁時不移動；欄名與儲存格對齊同一邊。
+
+**表單欄位**（`app/lib/shared/ui/field.dart`、`form.dart`）
+
+- 所有欄位（單行、多行、選單、日期時間、時長、搜尋與篩選）都是同一種外框：同樣的圓角、框線與內距，單行高度與按鈕相同；不再有底線樣式。標籤固定在框的上緣，說明、字數與錯誤和欄內文字對齊同一個左邊。停用時底色與頁面相同。
+- 間距由 `UFormColumn` 決定：欄位之間 16，`UFormGroup`（有標題的一組）前後 24。表單裡的開關、`USegmented`、滑桿用同樣的標籤樣式與縮排（`UFormScope`、`UFieldFrame`）。
+- 表單最後的按鈕靠右，順序與對話框相同：取消、次要、主要（`UFormActions`）。
+- 上課時間的星期、開始與結束節次都有標籤，放得下時並排，否則上下排列。
 
 **捲動**
 
@@ -6447,4 +6454,4 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 **同一個動作只出現一次**：清單是空的時候，「新增」這類按鈕只在空白畫面中央，工具列不再重複（`PagedListView.emptyHead`）；工具列的搜尋、篩選與其他按鈕保留。匯出頁相反，按鈕留在所選種類與格式旁。list-detail 的清單是空的時候只顯示一欄，不再請人選擇（`ListDetail.nothingToPick`）。
 
-**測試**：`app/test/demo/wide_pages_test.dart` 以 1920 寬打開示範模式的每一頁（投影畫面除外），檢查捲動區到右緣，並在左、右、標題列與導覽上轉滾輪；`app/test/shared/ui/page_wheel_test.dart`、`app/test/features/one_action_test.dart`。
+**測試**：`app/test/demo/wide_pages_test.dart` 以 1920 寬打開示範模式的每一頁（投影畫面除外），檢查捲動區到右緣，並在左、右、標題列與導覽上轉滾輪；`app/test/shared/ui/page_wheel_test.dart`、`app/test/shared/ui/form_test.dart`、`app/test/features/one_action_test.dart`。

@@ -472,7 +472,7 @@ class _EntryContent extends StatelessWidget {
                     padding: const EdgeInsets.only(top: AppSpacing.xs),
                     child: DefaultTextStyle(
                       style: text.bodyMedium!.tinted(pending || !enabled ? c.muted : c.inkSoft),
-                      maxLines: threeLine ? 6 : 2,
+                      maxLines: threeLine ? 12 : 2,
                       overflow: TextOverflow.ellipsis,
                       child: _facts(subtitle!),
                     ),
@@ -650,7 +650,7 @@ class URow extends StatelessWidget {
                               padding: const EdgeInsets.only(top: AppSpacing.xs),
                               child: DefaultTextStyle(
                                 style: text.bodyMedium!.tinted(enabled ? c.inkSoft : c.muted),
-                                maxLines: threeLine ? 6 : 2,
+                                maxLines: threeLine ? 12 : 2,
                                 overflow: TextOverflow.ellipsis,
                                 child: subtitle!,
                               ),

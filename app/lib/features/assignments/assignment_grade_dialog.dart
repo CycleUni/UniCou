@@ -328,9 +328,10 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
                 const SizedBox(height: 8),
               ],
               _files(context),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               if (max != null)
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
                       width: 160,
@@ -346,7 +347,6 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
                           onEditingComplete: _enter,
                           enabled: !_busy,
                           autofocus: true,
-                          boxed: true,
                           label: l10n.hwScore,
                           suffixText: '/ ${formatScore(max)}',
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -355,21 +355,23 @@ class _HwGradeDialogState extends ConsumerState<_HwGradeDialog> {
                         ),
                       ),
                     ),
-                    UIconButton(
-                      key: const ValueKey('hw-grade-full'),
-                      tooltip: l10n.hwGiveFullMarks,
-                      onPressed: _busy ? null : () => setState(() => _score.text = formatScore(max)),
-                      icon: AppIcons.checkCheck,
+                    UFieldLabelRoom(
+                      label: l10n.hwScore,
+                      child: UIconButton(
+                        key: const ValueKey('hw-grade-full'),
+                        tooltip: l10n.hwGiveFullMarks,
+                        onPressed: _busy ? null : () => setState(() => _score.text = formatScore(max)),
+                        icon: AppIcons.checkCheck,
+                      ),
                     ),
                   ],
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               UTextField(
                 key: const ValueKey('hw-grade-feedback'),
                 controller: _feedback,
                 focusNode: _feedbackFocus,
                 enabled: !_busy,
-                boxed: true,
                 minLines: 3,
                 maxLines: 8,
                 maxLength: 2000,

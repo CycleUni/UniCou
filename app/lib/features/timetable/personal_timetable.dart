@@ -227,9 +227,7 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
       scrollable: true,
       content: SizedBox(
         width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: UFormColumn(
           children: [
             UTextField(
               key: const ValueKey('personal-title'),
@@ -246,7 +244,6 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
               options: [for (final d in weekdayOrder) USelectOption(d, l10n.weekdayFull(weekdayLabel(l10n, d)))],
               onChanged: _busy ? null : (v) => setState(() => _weekday = v),
             ),
-            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -281,19 +278,11 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
             UTextField(key: const ValueKey('personal-location'), controller: _location, maxLength: 50, label: l10n.ttPersonalLocation),
             UTextField(key: const ValueKey('personal-teacher'), controller: _teacher, maxLength: 50, label: l10n.ttPersonalTeacher),
             if (personalEntryError(l10n, _error) case final why?)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  why,
-                  key: const ValueKey('personal-refused'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              )
-            else
+              Semantics(liveRegion: true, child: UFormError(why, key: const ValueKey('personal-refused')))
+            else if (ErrorBanner.shows(_error))
               ErrorBanner(error: _error),
           ],
         ),

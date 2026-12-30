@@ -63,6 +63,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the button is as wide as the countdown card above it, in every window', (tester) async {
+    final api = await studentApi();
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in const [Size(1280, 900), Size(840, 900), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      await open(tester, api, liveSheet());
+      final card = tester.getRect(
+        find
+            .ancestor(of: find.byKey(const ValueKey('countdown')), matching: find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Panel'))
+            .first,
+      );
+      final button = tester.getRect(find.byKey(const ValueKey('check-in')));
+      expect((button.left, button.right), (card.left, card.right), reason: '$size');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('pressed: the button says it is being sent, never "send again", until the server answers', (tester) async {
     final answer = Completer<FakeResponse>();
     final api = await studentApi({'POST /attendance/a1/check-in': (o) => answer.future});

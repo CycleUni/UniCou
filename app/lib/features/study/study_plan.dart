@@ -246,9 +246,7 @@ class _AddExamDialogState extends ConsumerState<_AddExamDialog> {
     return UDialog(
       title: Text(l10n.studyAddExam),
       scrollable: true,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+      content: UFormColumn(
         children: [
           UTextField(
             key: const ValueKey('study-exam-title'),
@@ -257,30 +255,37 @@ class _AddExamDialogState extends ConsumerState<_AddExamDialog> {
             maxLength: 100,
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: 8),
-          UButton.secondary(
-            key: const ValueKey('study-exam-date'),
-            onPressed: () async {
-              final now = DateTime.now();
-              final picked = await showUDatePicker(
-                context: context,
-                initialDate: date ?? now.add(const Duration(days: 7)),
-                firstDate: now,
-                lastDate: now.add(const Duration(days: 365)),
-              );
-              if (picked != null && mounted) setState(() => _date = picked);
-            },
-            label: Text(date == null ? l10n.studyExamDate : dateText(l10n, date)),
+          UFieldRow(
+            children: [
+              UPickerField(
+                key: const ValueKey('study-exam-date'),
+                label: l10n.fieldDate,
+                hint: l10n.studyExamDate,
+                value: date == null ? null : dateText(l10n, date),
+                icon: AppIcons.calendar,
+                onTap: () async {
+                  final now = DateTime.now();
+                  final picked = await showUDatePicker(
+                    context: context,
+                    initialDate: date ?? now.add(const Duration(days: 7)),
+                    firstDate: now,
+                    lastDate: now.add(const Duration(days: 365)),
+                  );
+                  if (picked != null && mounted) setState(() => _date = picked);
+                },
+              ),
+              UPickerField(
+                label: l10n.fieldTime,
+                value: '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
+                icon: AppIcons.clock,
+                onTap: () async {
+                  final picked = await showUTimePicker(context: context, initialTime: _time, minuteStep: 5);
+                  if (picked != null && mounted) setState(() => _time = picked);
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          UButton.secondary(
-            onPressed: () async {
-              final picked = await showUTimePicker(context: context, initialTime: _time, minuteStep: 5);
-              if (picked != null && mounted) setState(() => _time = picked);
-            },
-            label: Text('${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}'),
-          ),
-          if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
+          if (_error != null) ...[ErrorBanner(error: _error)],
         ],
       ),
       actions: [

@@ -244,7 +244,7 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
                       ],
                       onChanged: _busy ? null : _pickSource,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     USelect<String?>(
                       key: const ValueKey('copy-folder'),
                       value: _folder,
@@ -291,7 +291,7 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
                 ],
               ),
             ),
-            if (fieldError != null) Text(fieldError, style: TextStyle(color: theme.colorScheme.error)),
+            if (fieldError != null) UFormError(fieldError),
             ErrorBanner(error: _error),
           ],
         ),
@@ -405,12 +405,9 @@ class _DeleteCourseDialogState extends State<_DeleteCourseDialog> {
       title: Text(l10n.courseDeleteConfirmTitle(widget.title)),
       content: SizedBox(
         width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: UFormColumn(
           children: [
             Text(l10n.courseDeleteHint),
-            const SizedBox(height: 12),
             UTextField(
               key: const ValueKey('delete-course-name'),
               controller: _typed,

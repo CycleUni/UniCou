@@ -439,12 +439,9 @@ class _AutoGroupDialogState extends State<_AutoGroupDialog> {
       title: Text(l10n.groupAuto),
       content: SizedBox(
         width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: UFormColumn(
           children: [
             Text(l10n.groupAutoHint(widget.students)),
-            const SizedBox(height: 12),
             UTextField(
               key: const ValueKey('auto-count'),
               controller: _count,

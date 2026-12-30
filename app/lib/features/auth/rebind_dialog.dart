@@ -163,7 +163,7 @@ class _RebindDialogState extends ConsumerState<RebindDialog> {
               ],
             ],
             const SizedBox(height: 8),
-            ErrorBanner(error: _error),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
           ],
         ),
       ),

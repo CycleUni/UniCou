@@ -78,9 +78,7 @@ class _TopicFormState extends ConsumerState<_TopicForm> {
     return UDialog(
       title: Text(editing ? l10n.discEdit : l10n.discNew),
       scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
           UTextField(
             key: const ValueKey('disc-title'),
@@ -94,7 +92,6 @@ class _TopicFormState extends ConsumerState<_TopicForm> {
                 ErrorCodeMapper.fieldError(l10n, _error, 'title'),
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: 12),
           UTextField(
             key: const ValueKey('disc-body'),
             controller: _body,
@@ -104,7 +101,7 @@ class _TopicFormState extends ConsumerState<_TopicForm> {
             maxLines: 8,
             error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
           ),
-          ErrorBanner(error: _error),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
         ],
       ),
       actions: [

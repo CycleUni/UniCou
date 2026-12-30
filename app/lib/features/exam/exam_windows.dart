@@ -816,7 +816,6 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
         UTextField(
           key: const ValueKey('window-search'),
           controller: _search,
-          dense: true,
           prefixIcon: AppIcons.search,
           hint: l10n.examWindowSearch,
           onChanged: (_) => setState(() {}),
@@ -863,18 +862,21 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
     return UDialog(
       key: const ValueKey('exam-window-dialog'),
       title: Text(w == null ? l10n.examWindowsAdd : l10n.examWindowEdit),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.examWindowStudents, style: theme.textTheme.labelLarge),
-            const SizedBox(height: 4),
-            if (w != null) Text(w.name, key: const ValueKey('window-student-fixed')) else _students(context),
-            const SizedBox(height: 16),
-            Text(l10n.examWindowExtra, style: theme.textTheme.labelLarge),
-            const SizedBox(height: 4),
-            USegmented<_Extra>(
+      scrollable: true,
+      content: UFormColumn(
+        children: [
+          UFieldFrame(
+            label: l10n.examWindowStudents,
+            child: w != null
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: uFieldIndent),
+                    child: Text(w.name, key: const ValueKey('window-student-fixed')),
+                  )
+                : _students(context),
+          ),
+          UFieldFrame(
+            label: l10n.examWindowExtra,
+            child: USegmented<_Extra>(
               key: const ValueKey('window-extra'),
               expand: true,
               segments: [
@@ -887,132 +889,104 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
               selected: _extra,
               onChanged: (v) => setState(() => _extra = v),
             ),
-            if (_extra == _Extra.minutes) ...[
-              const SizedBox(height: 8),
-              UTextField(
-                key: const ValueKey('window-minutes'),
-                controller: _minutes,
-                dense: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                label: l10n.examWindowMinutes,
-                error: _tried ? _minutesError : null,
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
-            if (_extra == _Extra.multiplier) ...[
-              const SizedBox(height: 8),
-              UTextField(
-                key: const ValueKey('window-multiplier'),
-                controller: _pct,
-                dense: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                label: l10n.examWindowMultiplierLabel,
-                error: _tried ? _pctError : null,
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
-            if (_personal && _extra != _Extra.none && !widget.view.makeupOpen) ...[
-              const SizedBox(height: 4),
-              Text(l10n.examTeachExtraHint, key: const ValueKey('window-extra-hint'), style: theme.textTheme.bodyMedium),
-            ],
-            // SDD §22.32.12 #2: during a make-up reopen only make-up periods count.
-            if (widget.view.makeupOpen && _extra != _Extra.none) ...[
-              const SizedBox(height: 8),
-              Text(
-                _personal ? l10n.examTeachMakeupOpenHint : l10n.examWindowMakeupOpenHint,
-                key: const ValueKey('window-makeup-open-hint'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
-              ),
-            ],
-            const SizedBox(height: 12),
-            USwitchRow(
-              key: const ValueKey('window-makeup'),
-              title: Text(l10n.examWindowMakeup),
-              value: _makeup,
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() {
-                      _makeup = v;
-                      if (v && w?.hasMakeup != true) _length.text = '${_defaultLength()}';
-                    }),
+          ),
+          if (_extra == _Extra.minutes) ...[
+            UTextField(
+              key: const ValueKey('window-minutes'),
+              controller: _minutes,
+              keyboardType: TextInputType.number,
+              inputFormatters: digits,
+              label: l10n.examWindowMinutes,
+              error: _tried ? _minutesError : null,
+              onChanged: (_) => setState(() {}),
             ),
-            if (_makeup) ...[
-              const SizedBox(height: 8),
-              UFitRow(
+          ],
+          if (_extra == _Extra.multiplier) ...[
+            UTextField(
+              key: const ValueKey('window-multiplier'),
+              controller: _pct,
+              keyboardType: TextInputType.number,
+              inputFormatters: digits,
+              label: l10n.examWindowMultiplierLabel,
+              error: _tried ? _pctError : null,
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+          if (_personal && _extra != _Extra.none && !widget.view.makeupOpen) ...[
+            Text(l10n.examTeachExtraHint, key: const ValueKey('window-extra-hint'), style: theme.textTheme.bodyMedium),
+          ],
+          // SDD §22.32.12 #2: during a make-up reopen only make-up periods count.
+          if (widget.view.makeupOpen && _extra != _Extra.none) ...[
+            Text(
+              _personal ? l10n.examTeachMakeupOpenHint : l10n.examWindowMakeupOpenHint,
+              key: const ValueKey('window-makeup-open-hint'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
+            ),
+          ],
+          USwitchRow(
+            key: const ValueKey('window-makeup'),
+            title: Text(l10n.examWindowMakeup),
+            value: _makeup,
+            onChanged: _busy
+                ? null
+                : (v) => setState(() {
+                    _makeup = v;
+                    if (v && w?.hasMakeup != true) _length.text = '${_defaultLength()}';
+                  }),
+          ),
+          if (_makeup) ...[
+            UFieldFrame(
+              note: switch (zone.note(l10n, startMs)) {
+                final note? => Text(note, key: const ValueKey('course-zone-note')),
+                _ => null,
+              },
+              child: UFieldRow(
                 children: [
-                  UButton.secondary(
+                  UPickerField(
                     key: const ValueKey('window-makeup-date'),
-                    expand: true,
-                    onPressed: _busy ? null : _pickDate,
+                    label: l10n.fieldDate,
+                    value: zone.date(startMs),
                     icon: AppIcons.calendar,
-                    label: Text(zone.date(startMs)),
+                    onTap: _busy ? null : _pickDate,
                   ),
-                  UButton.secondary(
+                  UPickerField(
                     key: const ValueKey('window-makeup-time'),
-                    expand: true,
-                    onPressed: _busy ? null : _pickTime,
+                    label: l10n.fieldTime,
+                    value: zone.clock(startMs),
                     icon: AppIcons.clock,
-                    label: Text(zone.clock(startMs)),
+                    onTap: _busy ? null : _pickTime,
                   ),
                 ],
               ),
-              if (zone.note(l10n, startMs) case final note?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(note, key: const ValueKey('course-zone-note'), style: theme.textTheme.bodySmall),
-                ),
-              const SizedBox(height: 8),
-              UTextField(
-                key: const ValueKey('window-makeup-length'),
-                controller: _length,
-                dense: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                label: _personal ? l10n.examTeachMakeupLength : l10n.examWindowMakeupLength,
-                error: _tried ? _lengthError : ErrorCodeMapper.fieldError(l10n, _error, 'makeup_ends_at'),
-                onChanged: (_) => setState(() {}),
-              ),
-              if (_personal) ...[
-                const SizedBox(height: 4),
-                Text(
-                  _timed ? l10n.examTeachMakeupHint : l10n.examTeachMakeupHintNoLimit,
-                  key: const ValueKey('window-makeup-hint'),
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ],
-            ],
-            const SizedBox(height: 12),
-            USelect<String>(
-              key: const ValueKey('window-reason'),
-              label: l10n.examWindowReason,
-              dense: true,
-              value: _reason,
-              options: [for (final r in examWindowReasons) USelectOption(r, examWindowReasonLabel(l10n, r))],
-              onChanged: _busy ? null : (r) => setState(() => _reason = r),
             ),
-            const SizedBox(height: 8),
             UTextField(
-              key: const ValueKey('window-note'),
-              controller: _note,
-              dense: true,
-              maxLength: 200,
-              maxLines: 2,
-              label: l10n.examWindowNote,
+              key: const ValueKey('window-makeup-length'),
+              controller: _length,
+              keyboardType: TextInputType.number,
+              inputFormatters: digits,
+              label: _personal ? l10n.examTeachMakeupLength : l10n.examWindowMakeupLength,
+              error: _tried ? _lengthError : ErrorCodeMapper.fieldError(l10n, _error, 'makeup_ends_at'),
+              onChanged: (_) => setState(() {}),
             ),
-            if (formError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  formError,
-                  key: const ValueKey('window-form-error'),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-                ),
+            if (_personal) ...[
+              Text(
+                _timed ? l10n.examTeachMakeupHint : l10n.examTeachMakeupHintNoLimit,
+                key: const ValueKey('window-makeup-hint'),
+                style: theme.textTheme.bodyMedium,
               ),
-            ErrorBanner(error: _error),
+            ],
           ],
-        ),
+          USelect<String>(
+            key: const ValueKey('window-reason'),
+            label: l10n.examWindowReason,
+            value: _reason,
+            options: [for (final r in examWindowReasons) USelectOption(r, examWindowReasonLabel(l10n, r))],
+            onChanged: _busy ? null : (r) => setState(() => _reason = r),
+          ),
+          UTextField(key: const ValueKey('window-note'), controller: _note, maxLength: 200, maxLines: 2, label: l10n.examWindowNote),
+          if (formError != null) UFormError(formError, key: const ValueKey('window-form-error')),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+        ],
       ),
       actions: [
         UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),

@@ -219,7 +219,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
 
   Widget _pickStep(AppLocalizations l10n) => PageInsets(
     width: PageWidth.form,
-    padding: const EdgeInsets.all(24).clearOfBottom(context),
+    padding: const EdgeInsets.all(16).clearOfBottom(context),
     builder: (context, padding) => ListView(
       padding: padding,
       children: [
@@ -276,7 +276,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     Text(l10n.importPasteIntro),
     const SizedBox(height: 8),
     Text(l10n.importMatchHint, style: Theme.of(context).textTheme.bodyMedium),
-    const SizedBox(height: 8),
+    const SizedBox(height: 16),
     UTextField(
       key: const ValueKey('paste-roster'),
       controller: _paste,
@@ -286,20 +286,20 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
       label: l10n.importPasteLabel,
       hint: l10n.rosterSamplePasted,
-      boxed: true,
       error: ErrorCodeMapper.fieldError(l10n, _error, 'paste'),
       onChanged: (_) => setState(() {}),
     ),
     const SizedBox(height: 16),
-    ErrorBanner(error: _error),
-    const SizedBox(height: 16),
-    Align(
-      child: SubmitButton(
-        key: const ValueKey('preview-paste'),
-        label: l10n.importPastePreview,
-        busy: _busy,
-        onPressed: _paste.text.trim().isEmpty ? null : _previewPaste,
-      ),
+    if (ErrorBanner.shows(_error)) ...[ErrorBanner(error: _error), const SizedBox(height: 16)],
+    UFormActions(
+      children: [
+        SubmitButton(
+          key: const ValueKey('preview-paste'),
+          label: l10n.importPastePreview,
+          busy: _busy,
+          onPressed: _paste.text.trim().isEmpty ? null : _previewPaste,
+        ),
+      ],
     ),
   ];
 
@@ -600,7 +600,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
 
   Widget _matchDoneStep(AppLocalizations l10n, MatchResult r) => PageInsets(
     width: PageWidth.reading,
-    padding: const EdgeInsets.all(24).clearOfBottom(context),
+    padding: const EdgeInsets.all(16).clearOfBottom(context),
     builder: (context, padding) => ListView(
       padding: padding,
       children: [
@@ -619,7 +619,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
 
   Widget _doneStep(AppLocalizations l10n, ImportResult r) => PageInsets(
     width: PageWidth.reading,
-    padding: const EdgeInsets.all(24).clearOfBottom(context),
+    padding: const EdgeInsets.all(16).clearOfBottom(context),
     builder: (context, padding) => ListView(
       padding: padding,
       children: [

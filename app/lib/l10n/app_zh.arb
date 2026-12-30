@@ -243,6 +243,8 @@
   "fieldEmail": "Email",
   "fieldPassword": "密碼",
   "fieldDisplayName": "姓名",
+  "fieldDate": "日期",
+  "fieldTime": "時間",
   "accountTitle": "帳號",
   "accountGroupAccount": "我的",
   "accountGroupClasses": "上課",
