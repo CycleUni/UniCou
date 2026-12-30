@@ -1,6 +1,6 @@
 # Web exam integrity: entry, cover, one device, paged paper, answer pairs
 
-Status: direction approved by the owner (2026-12-31); this document awaits approval. Checked against `9ec6ea4`.
+Status: approved by the owner (2026-12-31). Checked against `9ec6ea4`.
 Builds on `2026-12-24-exam-integrity-design.md`, `2026-12-25-exam-rules-design.md` and SDD 22.28 / 22.68 / 22.70 / 22.93 / 22.94.
 
 ## Why
