@@ -46,6 +46,7 @@ import {
   restoreActivity,
   getActivityFor,
   viewedRead,
+  activityListRead,
   listActivities,
   assertReleasedToAi,
   setMisconceptions,
@@ -95,6 +96,13 @@ const signedInExamEntry = signedInWith((db, userId, c) => {
 const signedInQuick = signedInWith((db, userId, c) =>
   quickRead(db, c.req.param('cid') ?? '', userId, c.req.header(IDEMPOTENCY_HEADER)?.toLowerCase() || undefined),
 );
+
+// A bad id or query reads nothing and is refused by `validate` right after.
+const signedInList = signedInWith((db, userId, c) => {
+  const id = params.cid.safeParse(c.req.param()).data;
+  const q = listActivitiesQuery.safeParse(c.req.query()).data;
+  return id && q && activityListRead(db, id.cid, userId, q);
+});
 
 const aidParam = z.object({ aid: uuid });
 const lockScreenParam = z.object({
@@ -152,14 +160,14 @@ const signedInImport = signedInWith((db, userId, c) =>
 export const courseActivityRoutes = new Hono<AppEnv>()
   .get(
     '/:cid/activities',
-    requireAuth(),
+    signedInList.guard,
     validate('param', params.cid),
     requireCourseRole(MEMBER),
     validate('query', listActivitiesQuery),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const view = { ...viewOf(c), released: getAuth(c).mcp !== null };
-      return c.json(await listActivities(c.env, getCourse(c).courseId, view, c.req.valid('query')));
+      return c.json(await listActivities(c.env, getCourse(c).courseId, view, c.req.valid('query'), signedInList.of(c)));
     },
   )
   .post(

@@ -3,7 +3,7 @@
  * activity unit (same phases, outbox and D1 status row) whose accepted writes are reviews instead of
  * answers. Flush steps: peer_targets → peer_reviews → verify (counts + rev sum of the run's reviews).
  */
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 import { activities, createDb, peerCriteria, peerReviews, peerTargets, type Database, runBatch } from '../../../db';
 import { POLICY } from '../../../lib/policy';
 import type { Phase } from '../policies/checkIn';
@@ -296,7 +296,7 @@ export async function hydratePeerReviews(d1: Hyperdrive, activityId: string, run
 }
 
 /** Criteria and mode of a peer activity from D1 (adopting a unit whose DO copy was lost). */
-export const peerCriteriaStmt = (db: Database, activityId: string) =>
+export const peerCriteriaStmt = (db: Database, activityId: string | SQL) =>
   db
     .select({
       id: peerCriteria.id,
