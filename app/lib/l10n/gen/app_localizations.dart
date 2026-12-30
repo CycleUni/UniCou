@@ -23981,6 +23981,12 @@ abstract class AppLocalizations {
   /// **'仍然無法鎖定這台電腦。'**
   String get tatUnlockedRetryFailed;
 
+  /// No description provided for @tatUnlockedRetryRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。'**
+  String get tatUnlockedRetryRefused;
+
   /// No description provided for @tatUnlockedElse.
   ///
   /// In zh, this message translates to:

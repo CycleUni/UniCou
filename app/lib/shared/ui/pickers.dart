@@ -249,7 +249,7 @@ class UPickerField extends StatelessWidget {
     final text = value;
     return UTappable(
       onTap: onTap,
-      semanticLabel: [?label, ?text, if (onClear == null && error == null) ?helper].join(', '),
+      semanticLabel: [?label, ?(text ?? hint), if (onClear == null) ?(error ?? helper)].join(', '),
       excludeChildSemantics: onClear == null,
       builder: (context, s) => UFieldLabelRoom(
         label: label,

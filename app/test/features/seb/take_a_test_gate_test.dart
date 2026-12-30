@@ -131,15 +131,24 @@ void main() {
     await close(tester, w);
   });
 
-  testWidgets('locked, but the server refuses: it is asked once, and again only by the button', (tester) async {
+  testWidgets('locked, but the server refuses: it is asked again only now and then, and by the button, which says that the PC is locked', (
+    tester,
+  ) async {
     final w = _Window()
       ..locked = true
       ..accepts = false;
     await open(tester, w);
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pump(const Duration(seconds: 20));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
     expect(_key('tat-insecure'), findsOneWidget);
     expect(w.statuses, 2);
+    await tester.pump(const Duration(seconds: 2));
+    expect(w.statuses, 3);
+    await tester.tap(_key('tat-lock-retry'));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<Text>(_key('tat-lock-failed')).data, startsWith('電腦已鎖定'));
     w.accepts = true;
     await tester.tap(_key('tat-lock-retry'));
     await tester.pump();

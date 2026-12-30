@@ -423,7 +423,7 @@ class USelect<T> extends StatelessWidget {
               );
               if (picked != null && picked.value != value) onChanged!(picked.value);
             },
-      semanticLabel: [?label, ?current?.label].join(', '),
+      semanticLabel: [?label, ?(current?.label ?? hint), ?(error ?? helper)].join(', '),
       excludeChildSemantics: true,
       builder: (context, s) => UFieldLabelRoom(
         label: label,

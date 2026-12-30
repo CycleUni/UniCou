@@ -534,6 +534,8 @@ class _Facts extends Text {
   Widget build(BuildContext context) {
     final facts = data!.split(dot);
     final around = DefaultTextStyle.of(context);
+    // What [Text] does by itself: the system's bold text, and selection where the row allows it.
+    final own = around.style.merge(style).merge(MediaQuery.boldTextOf(context) ? const TextStyle(fontWeight: FontWeight.bold) : null);
     return Semantics(
       label: data,
       excludeSemantics: true,
@@ -542,10 +544,12 @@ class _Facts extends Text {
           // No-break spaces: they count in the width, so that one line looks as if it were a single text.
           for (final (i, f) in facts.indexed)
             RichText(
-              text: TextSpan(text: i < facts.length - 1 ? '$f\u00a0·\u00a0' : f, style: around.style.merge(style)),
+              text: TextSpan(text: i < facts.length - 1 ? '$f\u00a0·\u00a0' : f, style: own),
               maxLines: around.maxLines,
               overflow: around.overflow,
               textScaler: MediaQuery.textScalerOf(context),
+              selectionRegistrar: SelectionContainer.maybeOf(context),
+              selectionColor: DefaultSelectionStyle.of(context).selectionColor ?? DefaultSelectionStyle.defaultColor,
             ),
         ],
       ),

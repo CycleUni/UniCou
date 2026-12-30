@@ -46,8 +46,11 @@ class _TakeATestUnlockedViewState extends ConsumerState<TakeATestUnlockedView> {
   bool _busy = false;
   bool _failed = false;
 
-  /// The server was asked since the PC became locked: it may still refuse, and is not asked every [TakeATestUnlockedView.interval].
-  bool _asked = false;
+  /// The last try locked the PC, but the server did not agree yet.
+  bool _refused = false;
+
+  /// Polls that found the PC locked. The server may refuse all the same: it is asked at the first and then at every fifth.
+  int _lockedPolls = 0;
 
   @override
   void initState() {
@@ -66,9 +69,9 @@ class _TakeATestUnlockedViewState extends ConsumerState<TakeATestUnlockedView> {
   Future<void> _poll() async {
     final secure = await ref.read(takeATestSecureProvider)() ?? false;
     if (!mounted) return;
-    if (secure && !_asked) await widget.onRecheck();
+    if (secure && _lockedPolls % 5 == 0) await widget.onRecheck();
     if (!mounted) return;
-    _asked = secure;
+    _lockedPolls = secure ? _lockedPolls + 1 : 0;
     _next = Timer(TakeATestUnlockedView.interval, _poll);
   }
 
@@ -84,6 +87,7 @@ class _TakeATestUnlockedViewState extends ConsumerState<TakeATestUnlockedView> {
     setState(() {
       _busy = false;
       _failed = true;
+      _refused = locked;
     });
   }
 
@@ -134,7 +138,7 @@ class _TakeATestUnlockedViewState extends ConsumerState<TakeATestUnlockedView> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  l10n.tatUnlockedRetryFailed,
+                  _refused ? l10n.tatUnlockedRetryRefused : l10n.tatUnlockedRetryFailed,
                   key: const ValueKey('tat-lock-failed'),
                   textAlign: TextAlign.center,
                   style: text.bodyMedium!.tinted(context.appColors.danger),

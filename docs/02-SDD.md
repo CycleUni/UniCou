@@ -6470,7 +6470,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 ### 22.110 寬螢幕的版面與捲動（2026-12-30；不需 migration）
 
-只改 App。1200 dp 以下的版面不變。與前面各節描述的寬度、按鈕位置不同時，以本節為準。
+只改 App。1200 dp 以下的頁面寬度上限不變（清單與詳情並排的起點見 §16.5，表單欄位的外框在所有寬度都相同）。與前面各節描述的寬度、按鈕位置不同時，以本節為準。
 
 **寬度**（`app/lib/shared/ui/page_width.dart`）
 

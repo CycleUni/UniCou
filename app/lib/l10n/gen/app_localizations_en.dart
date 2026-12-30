@@ -13684,6 +13684,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tatUnlockedRetryFailed => 'This PC still could not be locked.';
 
   @override
+  String get tatUnlockedRetryRefused => 'This PC is locked, but the exam could not be confirmed yet. Wait a moment, or try again.';
+
+  @override
   String get tatUnlockedElse => 'If it still does not lock, close this window, use another Windows PC and tell your teacher.';
 
   @override

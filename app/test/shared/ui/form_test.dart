@@ -195,4 +195,20 @@ void main() {
       expect(tester.getSize(inside(k, find.byType(InputDecorator)).first).height, greaterThanOrEqualTo(55.5), reason: k);
     }
   });
+
+  testWidgets('a picker reads its error, and what to choose while it is empty', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpApp(
+      tester,
+      page([
+        UDateField(value: null, label: '開始日期', hint: '選擇日期', error: '必須晚於今天', onChanged: (_) {}),
+        USelect<int>(value: null, label: '題型', hint: '選擇題型', error: '必填', options: const [USelectOption(1, '一')], onChanged: (_) {}),
+        UDateField(label: '結束日期', helper: '可留空', value: day, valueText: '9/1', onChanged: (_) {}),
+      ]),
+    );
+    expect(find.bySemanticsLabel('開始日期, 選擇日期, 必須晚於今天'), findsOneWidget);
+    expect(find.bySemanticsLabel('題型, 選擇題型, 必填'), findsOneWidget);
+    expect(find.bySemanticsLabel('結束日期, 9/1, 可留空'), findsOneWidget);
+    handle.dispose();
+  });
 }

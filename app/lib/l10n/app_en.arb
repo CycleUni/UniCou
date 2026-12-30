@@ -4792,6 +4792,7 @@
   "tatUnlockedRetry": "Try locking again",
   "tatUnlockedRetryHint": "The exam opens by itself once the PC is locked.",
   "tatUnlockedRetryFailed": "This PC still could not be locked.",
+  "tatUnlockedRetryRefused": "This PC is locked, but the exam could not be confirmed yet. Wait a moment, or try again.",
   "tatUnlockedElse": "If it still does not lock, close this window, use another Windows PC and tell your teacher.",
   "tatUnlockedElseSeb": "If it still does not lock, close this window, use another Windows PC or open the exam in Safe Exam Browser, and tell your teacher.",
   "tatUnlockedIt": "For IT staff",

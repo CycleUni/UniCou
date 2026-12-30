@@ -171,7 +171,11 @@ class _StudyPlanSectionState extends ConsumerState<StudyPlanSection> {
 
     Widget event(StudyEvent e) {
       final tag = PaperTag(daysLeftText(l10n, e.daysLeft), variant: e.daysLeft <= 3 ? PaperTagVariant.brick : PaperTagVariant.normal);
-      final details = Text([?e.courseTitle, when(e.at)].join('\n'));
+      // The date is never what a long course name pushes out.
+      final details = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [if (e.courseTitle case final course?) Text(course, maxLines: 1), Text(when(e.at))],
+      );
       final remove = e.kind == 'exam'
           ? UIconButton(
               key: ValueKey('study-remove-${e.id}'),

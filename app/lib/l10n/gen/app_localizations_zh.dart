@@ -13212,6 +13212,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tatUnlockedRetryFailed => '仍然無法鎖定這台電腦。';
 
   @override
+  String get tatUnlockedRetryRefused => '電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。';
+
+  @override
   String get tatUnlockedElse => '如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，並告知教師。';
 
   @override
