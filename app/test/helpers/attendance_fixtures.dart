@@ -81,6 +81,9 @@ Map<String, dynamic> recordJson(
   'rev': rev,
 };
 
+/// As the server rounds it; null when no sheet counts.
+double? rateOf(int attended, int sheets) => sheets == 0 ? null : (attended / sheets * 10000).round() / 10000;
+
 /// `GET /courses/c1/attendance/matrix`: [sheets] by id, and for each student the marks in their order.
 Map<String, dynamic> matrixJson(List<Map<String, Object?>> sheets, Map<String, List<String?>> marks, {bool inProgress = false}) => {
   'in_progress': inProgress,
@@ -94,6 +97,7 @@ Map<String, dynamic> matrixJson(List<Map<String, Object?>> sheets, Map<String, L
         'seat_no': i + 1,
         'marks': e.value,
         for (final s in const ['on_time', 'late', 'absent', 'leave']) s: e.value.where((m) => m == s).length,
+        'attendance_rate': rateOf(e.value.nonNulls.where((m) => m == 'on_time' || m == 'late').length, e.value.nonNulls.length),
       },
   ],
 };

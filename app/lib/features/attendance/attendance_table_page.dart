@@ -19,6 +19,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../courses/courses_repository.dart' show courseZoneProvider;
+import '../stats/stats_models.dart' show formatRate;
 import 'attendance_csv.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -333,12 +334,15 @@ class _ClassTable extends StatelessWidget {
     child: Padding(padding: const EdgeInsets.all(_padding), child: child),
   );
 
-  static int _total(SummaryRow r, int i) => switch (i) {
-    0 => r.onTime,
-    1 => r.late,
-    2 => r.absent,
-    _ => r.leave,
-  };
+  /// What the columns after the sheets are called: the four statuses, then the rate.
+  static List<String> _totalNames(AppLocalizations l10n) => [
+    for (final s in _Mark.statuses) attStatusLabel(l10n, s),
+    l10n.statsAttendanceRate,
+  ];
+
+  static List<int> _counts(SummaryRow r) => [r.onTime, r.late, r.absent, r.leave];
+
+  static String _total(SummaryRow r, int i) => i < _Mark.statuses.length ? '${_counts(r)[i]}' : formatRate(r.attendanceRate);
 
   @override
   Widget build(BuildContext context) {
@@ -365,8 +369,11 @@ class _ClassTable extends StatelessWidget {
       context.ui.minTarget,
       (_padding * 2 + _textSize(context, l10n.attTableStudent, nameStyle).height + lineHeight * aboutLines).ceilToDouble(),
     );
+    final totalNames = _totalNames(l10n);
+    final rateWidth = _textSize(context, formatRate(1), nameStyle).width;
     final totals = [
-      for (final s in _Mark.statuses) math.max(48.0, _textSize(context, attStatusLabel(l10n, s), headStyle).width + _padding * 2),
+      for (final (i, name) in totalNames.indexed)
+        math.max(48.0, math.max(_textSize(context, name, headStyle).width, i == _Mark.statuses.length ? rateWidth : 0) + _padding * 2),
     ];
     final leastSheet = [
       56.0,
@@ -399,10 +406,11 @@ class _ClassTable extends StatelessWidget {
           label: (row, column) {
             final total = column - sheets.length;
             if (row == UFrozenTable.headerRow) {
-              return total < 0 ? _name(l10n, sheets[column]) : attStatusLabel(l10n, _Mark.statuses[total]);
+              return total < 0 ? _name(l10n, sheets[column]) : totalNames[total];
             }
             final s = students[row];
-            if (total >= 0) return l10n.attTableTotal(s.who.displayName, attStatusLabel(l10n, _Mark.statuses[total]), _total(s.who, total));
+            if (total == _Mark.statuses.length) return l10n.attTableCell(s.who.displayName, totalNames[total], _total(s.who, total));
+            if (total >= 0) return l10n.attTableTotal(s.who.displayName, totalNames[total], _counts(s.who)[total]);
             final mark = s.marks.elementAtOrNull(column);
             return l10n.attTableCell(
               s.who.displayName,
@@ -425,7 +433,7 @@ class _ClassTable extends StatelessWidget {
                 total,
                 Align(
                   alignment: AlignmentDirectional.bottomEnd,
-                  child: Text(attStatusLabel(l10n, _Mark.statuses[total]), maxLines: 1, softWrap: false, style: headStyle),
+                  child: Text(totalNames[total], maxLines: 1, softWrap: false, style: headStyle),
                 ),
               );
             }
@@ -484,8 +492,8 @@ class _ClassTable extends StatelessWidget {
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: Text(
-                    '${_total(s.who, total)}',
-                    key: ValueKey('table-total-${s.who.userId}-${_Mark.statuses[total]}'),
+                    _total(s.who, total),
+                    key: ValueKey('table-total-${s.who.userId}-${_Mark.statuses.elementAtOrNull(total) ?? 'rate'}'),
                     style: nameStyle,
                   ),
                 ),

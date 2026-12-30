@@ -930,6 +930,12 @@ class LiveDesk {
 
   static const _statuses = ['on_time', 'late', 'absent', 'leave'];
 
+  /// On time or late, out of the sheets the student has a record on; null when there is none.
+  static double? _attendanceRate(Map<String, int> n) {
+    final all = n.values.fold(0, (a, b) => a + b);
+    return all == 0 ? null : ((n['on_time']! + n['late']!) / all * 10000).round() / 10000;
+  }
+
   /// The students of a course by its closed sheets, the oldest first: what the summary, the table and the file are made of.
   ({List<_Sheet> sheets, List<({DemoJson who, List<DemoJson?> marks, Map<String, int> totals})> students}) _attendanceTable(String cid) {
     int at(_Sheet s) => _asInt(s.data['opened_at']) ?? _asInt(s.data['created_at']) ?? 0;
@@ -961,7 +967,7 @@ class LiveDesk {
       {
         'closed_sessions': t.sheets.length,
         'results': [
-          for (final s in t.students) {...s.who, ...s.totals},
+          for (final s in t.students) {...s.who, ...s.totals, 'attendance_rate': _attendanceRate(s.totals)},
         ],
       },
     );
@@ -984,6 +990,7 @@ class LiveDesk {
               ...s.who,
               'marks': [for (final m in s.marks) m?['status']],
               ...s.totals,
+              'attendance_rate': _attendanceRate(s.totals),
             },
         ],
       },
@@ -1005,13 +1012,28 @@ class LiveDesk {
       return s.contains(RegExp('[",\r\n]')) ? '"${s.replaceAll('"', '""')}"' : s;
     }
 
+    // As the server writes it: without a trailing `.0`.
+    String percent(double? r) => r == null ? '' : '${(r * 10000).round() / 100}'.replaceFirst(RegExp(r'\.0$'), '');
     final emails = {for (final s in w.studentsOf(cid)) s['user_id']: s['email']};
     final rows = <List<Object?>>[
       if (_somethingOpen(cid))
         [w.t('註：進行中或結算中的活動與點名未納入', 'Note: activities and attendance sheets in progress or being settled are not included')],
-      [...w.t('座號,學號,姓名,Email', 'Seat no.,Student no.,Name,Email').split(','), for (final s in t.sheets) s.data['title'], ...word.values],
+      [
+        ...w.t('座號,學號,姓名,Email', 'Seat no.,Student no.,Name,Email').split(','),
+        for (final s in t.sheets) s.data['title'],
+        ...word.values,
+        w.t('出席率（%）', 'Attendance rate (%)'),
+      ],
       for (final s in t.students)
-        [s.who['seat_no'], s.who['student_no'], s.who['display_name'], emails[s.who['user_id']], ...s.marks.map(mark), ...s.totals.values],
+        [
+          s.who['seat_no'],
+          s.who['student_no'],
+          s.who['display_name'],
+          emails[s.who['user_id']],
+          ...s.marks.map(mark),
+          ...s.totals.values,
+          percent(_attendanceRate(s.totals)),
+        ],
     ];
     return (200, DemoWorld.csv([for (final r in rows) r.map(cell).join(',')].join('\r\n')));
   }
@@ -1051,7 +1073,6 @@ class LiveDesk {
         'checked_in_at': rec?['checked_in_at'],
       });
     }
-    final rate = closed.isEmpty ? null : (((onTime + late) / closed.length) * 10000).round() / 10000;
     return (
       200,
       {
@@ -1061,7 +1082,7 @@ class LiveDesk {
           'late': late,
           'absent': absent,
           'leave': leave,
-          'attendance_rate': rate,
+          'attendance_rate': _attendanceRate({'on_time': onTime, 'late': late, 'absent': absent, 'leave': leave}),
         },
         'results': rows,
       },

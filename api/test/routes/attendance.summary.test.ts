@@ -54,7 +54,7 @@ describe('attendance summary and export', () => {
     const csv = await call('GET', `/courses/${lc.cid}/attendance/export`, { headers: lc.staffHeaders });
     expect(csv.status).toBe(200);
     const text = await csv.text();
-    expect(text).toContain('Seat no.,Student no.,Name,Email,On time,Late,Absent,Leave');
+    expect(text).toContain('Seat no.,Student no.,Name,Email,On time,Late,Absent,Leave,Attendance rate (%)');
   });
 
   it('leaves an audit row of who took which course, without anything from the file', async () => {

@@ -153,7 +153,12 @@ void main() {
     final lines = const LineSplitter().convert(utf8.decode((file! as List).cast<int>().skip(3).toList()));
     final head = lines.indexWhere((l) => l.startsWith('座號,學號,姓名,Email,'));
     expect(head, before.inProgress ? 1 : 0);
-    expect(lines[head], endsWith(',準時,遲到,未到,請假'));
+    expect(lines[head], endsWith(',準時,遲到,未到,請假,出席率（%）'));
+    for (final (i, s) in (await table()).students.indexed) {
+      final rate = s.who.attendanceRate!;
+      expect(rate, closeTo((s.who.onTime + s.who.late) / s.marks.nonNulls.length, 0.0001));
+      expect(double.parse(lines[head + 1 + i].split(',').last), closeTo(rate * 100, 0.001));
+    }
     expect(lines.length - head - 1, before.students.length);
   });
 

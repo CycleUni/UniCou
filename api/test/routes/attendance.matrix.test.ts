@@ -18,7 +18,7 @@ interface Matrix {
     student_no: string | null;
     seat_no: number | null;
     marks: (string | null)[];
-  } & Record<'on_time' | 'late' | 'absent' | 'leave', number>)[];
+  } & Record<'on_time' | 'late' | 'absent' | 'leave', number> & { attendance_rate: number | null })[];
 }
 
 const get = (lc: LiveCourse, headers = lc.staffHeaders) => call('GET', `/courses/${lc.cid}/attendance/matrix`, { headers });
@@ -42,6 +42,7 @@ const WORDS = {
     header: ['座號', '學號', '姓名', 'Email'],
     marks: { on_time: '準時', late: '遲到', absent: '未到', leave: '請假' } as Record<string, string>,
     none: '不在名單',
+    rate: '出席率（%）',
     leave: '請假（公假）',
     note: '註：進行中或結算中的活動與點名未納入',
   },
@@ -49,6 +50,7 @@ const WORDS = {
     header: ['Seat no.', 'Student no.', 'Name', 'Email'],
     marks: { on_time: 'On time', late: 'Late', absent: 'Absent', leave: 'Leave' } as Record<string, string>,
     none: 'Not on roster',
+    rate: 'Attendance rate (%)',
     leave: 'Leave (公假)',
     note: 'Note: activities and attendance sheets in progress or being settled are not included',
   },
@@ -89,10 +91,11 @@ describe('the whole class over the whole term', () => {
     const m = await res.json<Matrix>();
     expect(m.in_progress).toBe(false);
     expect(m.sheets).toEqual(sheets.map((s) => ({ id: s.id, title: s.title, mode: s.mode, opened_at: s.opened_at })));
-    expect(m.students.map((s) => [s.user_id, s.seat_no, s.marks, s.on_time, s.late, s.absent, s.leave])).toEqual([
-      [a.id, 1, ['on_time', 'absent', 'on_time'], 2, 0, 1, 0],
-      [b.id, 2, ['absent', 'leave', 'on_time'], 1, 0, 1, 1],
-      [late.id, 3, [null, 'late', 'on_time'], 1, 1, 0, 0],
+    expect(m.students.map((s) => [s.user_id, s.seat_no, s.marks, s.on_time, s.late, s.absent, s.leave, s.attendance_rate])).toEqual([
+      [a.id, 1, ['on_time', 'absent', 'on_time'], 2, 0, 1, 0, 0.6667],
+      [b.id, 2, ['absent', 'leave', 'on_time'], 1, 0, 1, 1, 0.3333],
+      // Out of the two sheets since they joined.
+      [late.id, 3, [null, 'late', 'on_time'], 1, 1, 0, 0, 1],
     ]);
     const summary = await (
       await call('GET', `/courses/${lc.cid}/attendance/summary`, { headers: lc.staffHeaders })
@@ -115,7 +118,7 @@ describe('the whole class over the whole term', () => {
     const text = await directCsv(lc);
     const rows = parseCsv(text);
     expect(rows).toEqual([
-      [...w.header, ...m.sheets.map((s) => s.title), ...Object.values(w.marks)],
+      [...w.header, ...m.sheets.map((s) => s.title), ...Object.values(w.marks), w.rate],
       ...m.students.map((s) => [
         String(s.seat_no ?? ''),
         s.student_no ?? '',
@@ -123,6 +126,7 @@ describe('the whole class over the whole term', () => {
         emails.find((e) => e.id === s.user_id)?.email,
         ...s.marks.map((x) => (x === null ? w.none : x === 'leave' ? w.leave : w.marks[x])),
         ...[s.on_time, s.late, s.absent, s.leave].map(String),
+        s.attendance_rate === null ? '' : String(Math.round(s.attendance_rate * 10_000) / 100),
       ]),
     ]);
     expect(rows.find((r) => r[3] === late.email)?.[4]).toBe(w.none);
@@ -143,6 +147,34 @@ describe('the whole class over the whole term', () => {
     await closeAndSettle(lc, s.id);
     expect(await matrix(lc)).toMatchObject({ in_progress: false, sheets: [{ id: s.id }] });
     expect(parseCsv(await directCsv(lc))[0]?.[0]).toBe(WORDS[locale].header[0]);
+  });
+
+  it('the attendance rate is the same everywhere, and leaves out the sheets from before a student joined', async () => {
+    const { lc, a, b, late } = await term();
+    const newcomer = await createUser();
+    await addMember(lc.cid, newcomer, 'student', 9);
+    await d1.prepare(`UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ?`).bind(lc.cid).run();
+    type Rates = { results: { user_id: string; attendance_rate: number | null }[] };
+    const read = async <T>(path: string, headers = lc.staffHeaders) =>
+      (await call('GET', `/courses/${lc.cid}${path}`, { headers })).json<T>();
+    const [m, summary, stats] = [await matrix(lc), await read<Rates>('/attendance/summary'), await read<Rates>('/stats/summary')];
+    // On leave counts as not there; nobody took attendance since the newcomer came, so there is no rate.
+    const expected = new Map<string, number | null>([
+      [a.id, 0.6667],
+      [b.id, 0.3333],
+      [late.id, 1],
+      [newcomer.id, null],
+    ]);
+    for (const rows of [m.students, summary.results, stats.results])
+      expect(new Map(rows.map((r) => [r.user_id, r.attendance_rate]))).toEqual(expected);
+    for (const u of [a, b, late, newcomer]) {
+      const h = await bearer(u);
+      const own = await read<{ attendance_rate: number | null }>('/me/stats', h);
+      const mine = await read<{ summary: { closed_sessions: number; attendance_rate: number | null } }>('/me/attendance', h);
+      expect(own.attendance_rate).toBe(expected.get(u.id));
+      expect(mine.summary).toMatchObject({ closed_sessions: 3, attendance_rate: expected.get(u.id) });
+    }
+    expect(parseCsv(await directCsv(lc)).map((r) => r.at(-1))).toEqual(['出席率（%）', '66.67', '33.33', '100', '']);
   });
 
   it('is stored per version of the statistics, and is staff-only', async () => {

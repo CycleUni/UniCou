@@ -18,7 +18,7 @@ check-in warnings are invisible, and a teacher cannot see the whole class over t
 
 ## Not in this batch
 
-Attendance-rate rule, per-student page, single-sheet export, adding late joiners to closed sheets, extending an open sheet, date range.
+Attendance-rate rule (done next: SDD 10.6), per-student page, single-sheet export, adding late joiners to closed sheets, extending an open sheet, date range.
 Coordinates, device ids and review flags never go into the table or a file.
 
 ## Approaches

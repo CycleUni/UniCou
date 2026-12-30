@@ -64,6 +64,16 @@ Map<String, Object?> myAttendanceJson() => {
 };
 
 void main() {
+  testWidgets('who joined later: the attendance card counts out of the sheets since then, as its rate does', (tester) async {
+    final api = await studentApi({
+      'GET /courses/c1/me/stats': (o) async => json({...myStatsJson(closed: 11), 'attendance_rate': 0.875}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/stats', settle: false);
+    await tester.pumpAndSettle();
+    expect(find.text('87.5%'), findsOneWidget);
+    expect(find.text('8 次點名中出席 7 次'), findsOneWidget);
+  });
+
   group('my statistics (S-GRD-01)', () {
     testWidgets('students get the stats tab with their own rates and chapters', (tester) async {
       final api = await studentApi({'GET /courses/c1/me/stats': (o) async => json(myStatsJson())});

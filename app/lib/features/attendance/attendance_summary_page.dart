@@ -12,6 +12,8 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../stats/stats_models.dart' show formatRate;
+import '../stats/stats_table.dart' show rateKey;
 import 'attendance_csv.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -50,6 +52,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
       2 => r.late,
       3 => r.absent,
       4 => r.leave,
+      5 => rateKey(r.attendanceRate),
       _ => r.seatNo ?? 1 << 30,
     };
     final out = [...rows]..sort((a, b) => key(a).compareTo(key(b)));
@@ -119,7 +122,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
               // UTable scrolls sideways by itself when names are long.
               UTable(
                 key: const ValueKey('summary-table'),
-                // Phones: tighter columns so all five fit.
+                // Phones: tighter columns so the counts fit.
                 columnSpacing: WindowSize.of(context).isCompact ? 20 : 56,
                 horizontalMargin: WindowSize.of(context).isCompact ? 8 : 24,
                 sortColumn: _sortColumn,
@@ -130,6 +133,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                   UColumn(label: l10n.attLate, numeric: true, onSort: sort),
                   UColumn(label: l10n.attAbsent, numeric: true, onSort: sort),
                   UColumn(label: l10n.attLeave, numeric: true, onSort: sort),
+                  UColumn(label: l10n.statsAttendanceRate, numeric: true, onSort: sort),
                 ],
                 rows: [
                   for (final r in _sorted(s.rows))
@@ -144,6 +148,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                         Text('${r.late}'),
                         Text('${r.absent}'),
                         Text('${r.leave}'),
+                        Text(formatRate(r.attendanceRate)),
                       ],
                     ),
                 ],

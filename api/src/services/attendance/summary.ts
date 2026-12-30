@@ -12,6 +12,7 @@ import { countedStudents } from '../roster/counted';
 import { localized, type UiLocale } from '../../lib/localeText';
 import { localeOf } from '../accounts/users';
 import { audit, type RequestMeta } from '../admin/audit';
+import { attendanceRate, type AttendanceCounts } from './rate';
 
 interface StudentRow {
   user_id: string;
@@ -55,7 +56,7 @@ export async function attendanceSummary(env: Env, courseId: string) {
   ]);
   return {
     closed_sessions: sessions[0]?.n ?? 0,
-    results: rows as (StudentRow & { on_time: number; late: number; absent: number; leave: number })[],
+    results: (rows as (Omit<StudentRow, 'email'> & AttendanceCounts)[]).map((r) => ({ ...r, attendance_rate: attendanceRate(r) })),
   };
 }
 
@@ -109,7 +110,7 @@ async function attendanceTable(env: Env, courseId: string) {
   );
   const records = new Map<string, Mark>(rows.records.map((r) => [`${r.attendance_id}:${r.user_id}`, r]));
   const students = rows.students.map((student: StudentRow) => {
-    const totals: Record<Status, number> = { on_time: 0, late: 0, absent: 0, leave: 0 };
+    const totals: AttendanceCounts = { on_time: 0, late: 0, absent: 0, leave: 0 };
     const marks = rows.sheets.map((sheet) => {
       const mark = records.get(`${sheet.id}:${student.user_id}`) ?? null;
       if (mark !== null) totals[mark.status] += 1;
@@ -133,14 +134,15 @@ export async function attendanceMatrix(env: Env, courseId: string) {
       seat_no: st.seat_no,
       marks: st.marks.map((m) => m?.status ?? null),
       ...st.totals,
+      attendance_rate: attendanceRate(st.totals),
     })),
   };
 }
 
 /** Words of a cell, paired by locale; the Chinese variants of the statuses are the historical output. */
-const LABEL: Record<UiLocale, Record<Status | 'not_on_roster', string>> = {
-  'zh-TW': { on_time: '準時', late: '遲到', absent: '未到', leave: '請假', not_on_roster: '不在名單' },
-  en: { on_time: 'On time', late: 'Late', absent: 'Absent', leave: 'Leave', not_on_roster: 'Not on roster' },
+const LABEL: Record<UiLocale, Record<Status | 'not_on_roster' | 'rate', string>> = {
+  'zh-TW': { on_time: '準時', late: '遲到', absent: '未到', leave: '請假', not_on_roster: '不在名單', rate: '出席率（%）' },
+  en: { on_time: 'On time', late: 'Late', absent: 'Absent', leave: 'Leave', not_on_roster: 'Not on roster', rate: 'Attendance rate (%)' },
 };
 
 /** Student identity column titles, paired by locale. */
@@ -181,11 +183,13 @@ export async function attendanceRows(env: Env, courseId: string, locale: UiLocal
     label.late,
     label.absent,
     label.leave,
+    label.rate,
   ];
+  const percent = (rate: number | null) => (rate === null ? null : Math.round(rate * 10_000) / 100);
   const body = students.map((st) => [
     ...[st.seat_no, st.student_no, st.display_name, st.email],
     ...st.marks.map(cell),
-    ...[st.totals.on_time, st.totals.late, st.totals.absent, st.totals.leave],
+    ...[st.totals.on_time, st.totals.late, st.totals.absent, st.totals.leave, percent(attendanceRate(st.totals))],
   ]);
   return [...(in_progress ? [[inProgressNote(locale)]] : []), header, ...body];
 }

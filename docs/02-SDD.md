@@ -1191,7 +1191,7 @@ erDiagram
 | GET | `/attendance-schedules/{sid}` | S；單一排程 | R | — | 11 §4.3.2 |
 | POST | `/attendance-schedules/{sid}/restore` | S；還原 30 天內刪除的排程，以及當時一併取消、開放時間仍未到的點名單 | 10/min | 未刪除回 404 | 11 §8 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
-| GET | `/courses/{cid}/attendance/matrix` | S；全班 × 已結束點名單：`{in_progress, sheets: [{id, title, mode, opened_at}], students: [{user_id, display_name, student_no, seat_no, marks: [status \| null], on_time, late, absent, leave}]}`。點名單由舊到新，`marks` 同順序，null＝當時不在名單；學生與 `/summary`、匯出檔相同；不含 email、假別、座標與核對標記。`in_progress`＝有活動或點名單進行中或結算中（未納入） | R | — | T-ATT-06、T-ATT-07 |
+| GET | `/courses/{cid}/attendance/matrix` | S；全班 × 已結束點名單：`{in_progress, sheets: [{id, title, mode, opened_at}], students: [{user_id, display_name, student_no, seat_no, marks: [status \| null], on_time, late, absent, leave, attendance_rate}]}`。點名單由舊到新，`marks` 同順序，null＝當時不在名單；學生與 `/summary`、匯出檔相同；不含 email、假別、座標與核對標記。`in_progress`＝有活動或點名單進行中或結算中（未納入） | R | — | T-ATT-06、T-ATT-07 |
 | GET | `/courses/{cid}/attendance/export` | S | 10/min | — | 出缺席 CSV（含學號、姓名、email）；先寫稽核 `attendance.export` 才送出檔案，寫不進去就不給檔案 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
 
@@ -1774,6 +1774,7 @@ API 層每次讀取都已為授權載入 `activities`（或 `attendance_sessions
 - API 讀到 `ready` 但 DO 正在開放（開放是先 DO 後 D1，10.3.6）：回空結果，數百毫秒內 D1 即為 `open`；前端以 WS `activity.opened` 為準重新查詢。
 - 讀取路由只影響讀；送出永遠由 DO 判定，不依賴 D1 狀態。
 - 課程層統計（T-GRD-01～04、S-GRD-01）**只納入 `closed` 的活動與點名單**；進行中或結算中的單位顯示為「進行中，結束後計入」。因此統計只讀 D1，快取版本只需在 `closed` 與 D1 修改時遞增。
+- **出席率**只有一種算法（`services/attendance/rate.ts` 的 `attendanceRate`）：（準時＋遲到）÷ 該生有紀錄的已結束點名單數。學生加入課程前的點名單沒有紀錄，不列入分母，與平時成績（22.19）和學習預警一致；請假仍算未出席。沒有可計的點名單時為 null，畫面顯示「—」、檔案留空。用於 `/stats/summary`、`/attendance/summary`、`/attendance/matrix`、`/me/stats`、`/me/attendance` 與匯出檔；`closed_sessions` 仍是課程已結束的點名單總數。
 
 DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 
@@ -2308,7 +2309,7 @@ sequenceDiagram
 
 | 匯出類型（kind） | 內容 | 格式 | 功能 |
 |---|---|---|---|
-| `attendance` | 每生一列，歷次點名狀態與準時／遲到／未到／請假次數；當時不在名單的格子寫「不在名單」（英文 `Not on roster`） | CSV（MVP）、xlsx（v1.1） | T-ATT-07 |
+| `attendance` | 每生一列，歷次點名狀態、準時／遲到／未到／請假次數與出席率（%，10.6）；當時不在名單的格子寫「不在名單」（英文 `Not on roster`） | CSV（MVP）、xlsx（v1.1） | T-ATT-07 |
 | `grade_summary` | 每生一列：出席率、作答率、答對率（D-08：不算加權總成績） | CSV、xlsx | T-GRD-04、T-GRD-05、T-GRD-06 |
 | `weighted_grades` | 每生一列：各計分項目得分率（%）與平時成績；沒有資料的項目在欄名註明「未納入」（22.17） | CSV、xlsx | T-GRD-08 |
 | `activity_result` | 單題所有學生回答（匿名題不含身分） | CSV、xlsx | T-LIVE-12 |

@@ -4504,7 +4504,8 @@
      "on_time": 1,
      "late": 0,
      "absent": 0,
-     "leave": 0
+     "leave": 0,
+     "attendance_rate": 1.0
     },
     {
      "user_id": "00000000-0000-7000-8000-000000000059",
@@ -4514,7 +4515,8 @@
      "on_time": 0,
      "late": 0,
      "absent": 1,
-     "leave": 0
+     "leave": 0,
+     "attendance_rate": 0.0
     },
     {
      "user_id": "00000000-0000-7000-8000-000000000057",
@@ -4524,7 +4526,8 @@
      "on_time": 0,
      "late": 0,
      "absent": 1,
-     "leave": 0
+     "leave": 0,
+     "attendance_rate": 0.0
     }
    ]
   },
@@ -4550,7 +4553,8 @@
      "on_time": 1,
      "late": 0,
      "absent": 0,
-     "leave": 0
+     "leave": 0,
+     "attendance_rate": 1.0
     },
     {
      "user_id": "00000000-0000-7000-8000-000000000059",
@@ -4563,7 +4567,8 @@
      "on_time": 0,
      "late": 0,
      "absent": 1,
-     "leave": 0
+     "leave": 0,
+     "attendance_rate": 0.0
     },
     {
      "user_id": "00000000-0000-7000-8000-000000000057",
@@ -4576,7 +4581,8 @@
      "on_time": 0,
      "late": 0,
      "absent": 1,
-     "leave": 0
+     "leave": 0,
+     "attendance_rate": 0.0
     }
    ]
   },
