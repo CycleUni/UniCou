@@ -413,13 +413,21 @@ class _CourseDesk {
     w.members[cid] ??= [for (final s in w.roster.take((target['student_count'] as num?)?.toInt() ?? 0)) DemoJson.from(s)];
     final list = w.studentsOf(cid);
     if (!list.any((m) => m['user_id'] == w.me['id'])) {
-      final studentNo = (r.body['student_no'] as String?)?.trim();
+      var studentNo = (r.body['student_no'] as String?)?.trim();
+      var fallback = w.me['default_student_no'] as String?;
+      // Somebody holds it already: they join without one (SDD §22.69).
+      if (studentNo != null && studentNo.isNotEmpty && _holds(list, studentNo)) studentNo = fallback = null;
+      if (fallback != null && _holds(list, fallback)) fallback = null;
       list.add({
         'user_id': w.me['id'],
         'display_name': w.me['display_name'],
         'email': w.me['email'],
-        'student_no': (studentNo != null && studentNo.isNotEmpty) ? studentNo : w.me['default_student_no'],
-        'student_no_state': (studentNo != null && studentNo.isNotEmpty) ? 'claimed' : 'confirmed',
+        'student_no': (studentNo != null && studentNo.isNotEmpty) ? studentNo : fallback,
+        'student_no_state': (studentNo != null && studentNo.isNotEmpty)
+            ? 'claimed'
+            : fallback != null
+            ? 'confirmed'
+            : null,
         'seat_no': list.length + 1,
         'course_role': 'student',
         'joined_via': 'join_code',
@@ -482,6 +490,7 @@ class _CourseDesk {
     if (_isFrozen(cid)) return DemoWorld._refusal(409, 'roster.errFrozen');
     final uid = w.me['id'] as String;
     w.studentsOf(cid).removeWhere((m) => m['user_id'] == uid);
+    _settleConflicts(cid);
     for (final g in _groupsOf(cid)) {
       (g['members'] as List).removeWhere((m) => (m as Map)['user_id'] == uid);
     }
@@ -859,7 +868,7 @@ class _CourseDesk {
     final auditing = r.body['auditing'] == true;
     if (_isFrozen(cid) && !auditing) return DemoWorld._refusal(409, 'roster.errFrozen');
     final studentNo = (r.body['student_no'] as String?)?.trim();
-    if (studentNo != null && studentNo.isNotEmpty && list.any((m) => m['student_no'] == studentNo)) {
+    if (studentNo != null && studentNo.isNotEmpty && _holds(list, studentNo)) {
       return DemoWorld._refusal(400, 'common.errValidation', {'student_no': 'roster.validation.studentNoTaken'});
     }
     final uid = w._id('user');
@@ -908,6 +917,7 @@ class _CourseDesk {
     if (_isFrozen(cid) && m['auditing'] != true) return DemoWorld._refusal(409, 'roster.errFrozen');
     list.remove(m);
     (_withdrawn[cid] ??= []).add(m);
+    _settleConflicts(cid);
     for (final g in _groupsOf(cid)) {
       (g['members'] as List).removeWhere((x) => (x as Map)['user_id'] == uid);
     }
@@ -950,6 +960,24 @@ class _CourseDesk {
     return (200, {'students': out});
   }
 
+  // ── student numbers (SDD §22.69), by the server's rules ───
+
+  /// Spaces around it and letter case do not make another number.
+  static String _noKey(Object? no) => '$no'.trim().toUpperCase();
+
+  static bool _holds(List<DemoJson> list, String no, {String? except}) =>
+      list.any((m) => m['user_id'] != except && m['student_no'] != null && _noKey(m['student_no']) == _noKey(no));
+
+  /// A conflict with one holder left ends: confirmed when the roster gave them the number, else still to be confirmed.
+  void _settleConflicts(String cid) {
+    final list = w.studentsOf(cid);
+    for (final m in list) {
+      if (m['student_no_state'] != 'conflict') continue;
+      if (_holds(list, '${m['student_no']}', except: '${m['user_id']}')) continue;
+      m['student_no_state'] = m['joined_via'] == 'import' ? 'confirmed' : 'claimed';
+    }
+  }
+
   DemoAnswer _setStudentNo(DemoRequest r) {
     final cid = r.p[0];
     final uid = r.p[1];
@@ -965,15 +993,19 @@ class _CourseDesk {
     if (target == null || target.isEmpty) {
       m['student_no'] = null;
       m['student_no_state'] = null;
+      _settleConflicts(cid);
       return (200, {'user_id': uid, 'student_no': null, 'student_no_state': null});
     }
-    if (hasKey && target != m['student_no'] && list.any((x) => x['user_id'] != uid && x['student_no'] == target)) {
+    final keeps = m['student_no'] != null && _noKey(target) == _noKey(m['student_no']);
+    if (!keeps && _holds(list, target, except: uid)) {
       return DemoWorld._refusal(400, 'common.errValidation', {'student_no': 'roster.validation.studentNoTaken'});
     }
-    if (!hasKey) {
+    // Confirming the number held: the others who typed it in, or are in conflict over it, lose it.
+    if (keeps) {
       for (final x in list) {
         if (x['user_id'] != uid &&
-            x['student_no'] == target &&
+            x['student_no'] != null &&
+            _noKey(x['student_no']) == _noKey(target) &&
             (x['student_no_state'] == 'claimed' || x['student_no_state'] == 'conflict')) {
           x['student_no'] = null;
           x['student_no_state'] = null;
@@ -982,6 +1014,7 @@ class _CourseDesk {
     }
     m['student_no'] = target;
     m['student_no_state'] = 'confirmed';
+    _settleConflicts(cid);
     return (200, {'user_id': uid, 'student_no': target, 'student_no_state': 'confirmed'});
   }
 
@@ -1008,10 +1041,13 @@ class _CourseDesk {
 
   // ── roster imports ────────────────────────────────────────
 
-  List<DemoJson> _fixedFileImportRows() => [
+  /// What any file picked in the demo holds. In the main course the last row has the number a student typed in by themself.
+  List<DemoJson> _fixedFileImportRows(String cid) => [
     {'line': 2, 'name': w.t('林佳穎', 'Chia-Ying Lin'), 'student_no': '11314091', 'account': '11314091@stu.demo.edu.tw', 'group': null},
     {'line': 3, 'name': w.t('陳冠宇', 'Kuan-Yu Chen'), 'student_no': '11314092', 'account': '11314092@stu.demo.edu.tw', 'group': null},
     {'line': 4, 'name': w.t('張雅筑', 'Ya-Chu Chang'), 'student_no': '11314093', 'account': '11314093@stu.demo.edu.tw', 'group': null},
+    if (cid == DemoWorld.cid)
+      {'line': 5, 'name': w.t('王品妍', 'Pin-Yen Wang'), 'student_no': '11314031', 'account': '11314031@stu.demo.edu.tw', 'group': null},
   ];
 
   List<DemoJson> _parsePasteRows(String paste) {
@@ -1056,7 +1092,7 @@ class _CourseDesk {
           },
       ];
     } else {
-      rawRows = _fixedFileImportRows();
+      rawRows = _fixedFileImportRows(cid);
     }
     if (rawRows.isEmpty) return DemoWorld._refusal(400, 'common.errValidation', {'csv': 'roster.validation.csvEmpty'});
 
@@ -1140,6 +1176,17 @@ class _CourseDesk {
     final byEmail = {for (final s in students) '${s['email']}'.toLowerCase(): s};
     final outRows = <DemoJson>[];
     final seenEmails = <String>{};
+    // A number staff confirmed fails the row; one typed in (or in conflict) imports and is marked (SDD §22.69).
+    bool claim(DemoJson s) => s['student_no_state'] == 'claimed' || s['student_no_state'] == 'conflict';
+    final taken = {
+      for (final s in students)
+        if (s['student_no'] != null && !claim(s)) _noKey(s['student_no']),
+    };
+    final claims = {
+      for (final s in students)
+        if (s['student_no'] != null && claim(s)) _noKey(s['student_no']): s,
+    };
+    final seenNos = <String>{};
     for (final x in rawRows) {
       final email = '${x['account'] ?? ''}'.trim().toLowerCase();
       final name = '${x['name'] ?? ''}'.trim();
@@ -1163,8 +1210,15 @@ class _CourseDesk {
       final existing = byEmail[email];
       if (existing != null) {
         outRows.add({...base, 'status': 'already_member', if (existing['auditing'] == true) 'auditing': true});
+      } else if (no != null && no.isNotEmpty && (taken.contains(_noKey(no)) || !seenNos.add(_noKey(no)))) {
+        outRows.add({...base, 'status': 'error', 'error': 'roster.validation.duplicateStudentNo'});
       } else {
-        outRows.add({...base, 'status': 'new_account'});
+        final claimant = no == null || no.isEmpty ? null : claims[_noKey(no)];
+        outRows.add({
+          ...base,
+          'status': 'new_account',
+          if (claimant != null) 'claim_conflict': {'user_id': claimant['user_id'], 'display_name': claimant['display_name']},
+        });
       }
     }
     final summary = {
@@ -1173,7 +1227,7 @@ class _CourseDesk {
       'existing_accounts': 0,
       'already_members': outRows.where((x) => x['status'] == 'already_member').length,
       'errors': outRows.where((x) => x['status'] == 'error').length,
-      'claim_conflicts': 0,
+      'claim_conflicts': outRows.where((x) => x['claim_conflict'] != null).length,
     };
     final groups = _importGroups(existingGroups, outRows);
     _imports[importId] = {'course_id': cid, 'mode': 'accounts', 'status': 'preview', 'rows': outRows, 'expires_at': t + 3600000};
@@ -1234,6 +1288,24 @@ class _CourseDesk {
     var maxSeat = students.fold<int>(0, (mx, m) => max(mx, (m['seat_no'] as num?)?.toInt() ?? 0));
     final t = w.now();
     final addedPeople = <DemoJson>[];
+    // A typed-in number the file has: the same person's is confirmed (spelled as in the file), somebody else's is a conflict.
+    final fileNos = {
+      for (final row in toAdd)
+        if (row['student_no'] != null) _noKey(row['student_no']),
+    };
+    for (final s in students) {
+      if (s['student_no'] == null || s['student_no_state'] != 'claimed') continue;
+      final own = rows
+          .where((x) => x['status'] == 'already_member' && x['student_no'] != null)
+          .where((x) => x['email'] == '${s['email']}'.toLowerCase() && _noKey(x['student_no']) == _noKey(s['student_no']))
+          .firstOrNull;
+      if (own != null) {
+        s['student_no'] = own['student_no'];
+        s['student_no_state'] = 'confirmed';
+      } else if (fileNos.contains(_noKey(s['student_no']))) {
+        s['student_no_state'] = 'conflict';
+      }
+    }
     for (final row in toAdd) {
       final uid = w._id('user');
       final email = row['email'] as String;
@@ -1243,7 +1315,11 @@ class _CourseDesk {
         'display_name': name,
         'email': email,
         'student_no': row['student_no'],
-        'student_no_state': row['student_no'] != null ? 'confirmed' : null,
+        'student_no_state': row['student_no'] == null
+            ? null
+            : students.any((s) => s['student_no_state'] == 'conflict' && _noKey(s['student_no']) == _noKey(row['student_no']))
+            ? 'conflict'
+            : 'confirmed',
         'seat_no': ++maxSeat,
         'course_role': 'student',
         'joined_via': 'import',

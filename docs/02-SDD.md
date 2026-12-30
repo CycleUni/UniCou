@@ -4221,7 +4221,7 @@ App：
 - 回填只改指定儲存格，且只寫數字（沒有公式注入的可能），其餘 zip 內容原樣保留，並要求開檔時重算。拒絕含巨集的檔案；解壓上限 300 個項目、單一部分 8 MB、合計 20 MB。讀不了回 400 `grades.errGradebookUnreadable`。
 - 尚未以任何學校的實際範本驗證。
 
-**App**：名單頁選單「加退選對帳」（`/courses/{cid}/roster/enrolment`）；匯出頁的「校務匯出格式」與「回填學校計分簿」（`/courses/{cid}/stats/gradebook`）。
+**App**：名單頁選單「加退選對帳」（`/courses/{cid}/roster/enrolment`）；匯出頁的「校務匯出格式」與「回填學校計分簿」（`/courses/{cid}/stats/gradebook`）。預檢報告的 `student_no_conflict` 顯示「學號衝突」，展開後說明該列不填、到名單處理衝突後再產生一次預檢報告；App 不認得的類型列在「其他項目」。
 
 **測試**：`api/test/routes/rosterEnrolment.test.ts`、`exportLayouts.test.ts`、`gradebook.test.ts`、授權矩陣；`app/test/features/roster/enrolment_test.dart`、`grades/gradebook_test.dart`、`exports/exports_test.dart`。
 
@@ -5386,7 +5386,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - `student_no` 為字串：改成這個學號並標為確認；已有人持有則回 400 `fields.student_no = roster.validation.studentNoTaken`。
 - `student_no: null`：清除。
 - 一個 batch：成員更新、`stats_rev` +1、稽核 `roster.student_no`（只記結果 `confirmed`／`cleared`，不記學號）。不推播、不遞增快取版本（沒有快取的畫面顯示學號）。寫入後送 `roster` 提示（9.4.4）給教職員，以及每一位狀態有變的成員：本人、學號被清除的人、衝突因此結束的人。
-- 名單（`GET /members?role=student`）每列多 `student_no_state`，第一頁多 `student_no_conflicts`（全課程衝突人數，一次 COUNT；之後的頁為 0）；`student_no_state=claimed|conflict` 可篩選。App：自填顯示「自填學號，待確認」、衝突顯示「學號衝突」（文字與圖示，不只靠顏色）；有衝突時名單上方提示並可「只看學號衝突」；這兩種列的「更多」選單有確認、改成其他學號、清除。封存的課程只顯示，不能處理。
+- 名單（`GET /members?role=student`）每列多 `student_no_state`，第一頁多 `student_no_conflicts`（全課程衝突人數，一次 COUNT；之後的頁為 0）；`student_no_state=claimed|conflict` 可篩選。App：自填顯示「自填學號，待確認」、衝突顯示「學號衝突」（文字與圖示，不只靠顏色）；有衝突時名單上方提示並可「僅顯示學號衝突」；這兩種列的「更多」選單有確認、改成其他學號、清除。沒有學號的使用中學生（衝突中讓出、被清除、加入時沒填）同一個選單有「設定學號」，用同一個對話框與 API；已確認的學號沒有學號動作，教職員列與封存的課程也沒有。篩選中重讀名單時（自己處理或別人處理後的即時提示）若已無衝突，App 關閉篩選、顯示整份名單，不會停在「名單中尚無學生」。封存的課程只顯示，不能處理。學生端課程各頁上方的橫幅依 `my_student_no_state` 顯示 `claimed` 或 `conflict` 的說明，`confirmed` 與 null（含剛被清除）不顯示；收到 `roster` 提示就重讀課程。
 
 **保留期限**（每日清理，`STUDENT_NO_*_RETENTION`）
 
@@ -5714,7 +5714,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **示範站（`/demo/`）**：真的 App（`lib/main_demo.dart`）接上頁面裡的假資料，教師與學生（`?as=student`）兩種身分、中英文（`?lang=zh|en`）都能走完每一頁。
 
 - 資料：`demo_fixtures.dart` 是錄下的一門課（英文對照在 `demo_english.dart`），其餘由 `DemoWorld` 產生；點名、即時題、批改由 `DemoBackend` 演出。學期跟著日曆，課程有學期制、自訂日期、無期限、學校名單、下學期與封存各一。題目集、公告、討論、好友、課表等在記憶體裡可以修改，重新整理就還原。
-- 使用者能做的事都在記憶體裡真的做得到：建立、加入、複製與封存課程，出題、開放與作答，點名，作業與檔案，名單、助教與分組，互評，提問牆與即時回饋。同學的反應由示範演出；檔案留在頁面裡，邀請只顯示為待接受，不寄信。各領域的路由在 `lib/demo/world/`，同一路徑優先於 `DemoWorld` 的基本答案。
+- 使用者能做的事都在記憶體裡真的做得到：建立、加入、複製與封存課程，出題、開放與作答，點名，作業與檔案，名單、助教與分組，互評，提問牆與即時回饋。同學的反應由示範演出；檔案留在頁面裡，邀請只顯示為待接受，不寄信。主要示範課程的名單預先放一組學號衝突（一人來自名單、一人自填）與一位自填學號待確認的學生；學號的確認、修改、清除、移除與匯入（不分大小寫、預覽的 `claim_conflict`、確認匯入後雙方標為衝突）照伺服器規則（22.69），在主要示範課程任選一個檔案匯入時，最後一列會撞到那個自填的學號。各領域的路由在 `lib/demo/world/`，同一路徑優先於 `DemoWorld` 的基本答案。
 - 仍然不做的動作（刪除帳號、通行密鑰、重新驗證、推播 token、資料匯出、教師申請、考試登入碼、儲存考試的安全設定與 SEB 範本、投影片、填入成績表、匯出 QTI、刪除主要示範課程）列在 `DemoWorld.refused` 或由路由拒絕，回 403 `client.errDemoReadOnly`；沒準備的讀取回 404 `client.errDemoNoData`。兩者只在用戶端，伺服器沒有這兩個代碼。App 新增端點時 `test/demo/demo_endpoints_test.dart` 會失敗，要在兩張表擇一加入。「登出」在示範站改名「清除示範資料並重新開始」：重新載入頁面（保留網址的語言、身分與橫條參數），資料都在記憶體，載入後就是原始內容；不會到登入頁，也不碰 unicou.app 的 localStorage。
 - **考試安全試考**：主要示範課程有三份考試（全螢幕、Take a Test、SEB），老師在列表按「以學生身分試考」（開新分頁），或直接開 `?exam=fullscreen|tat|seb`（加 `-en` 為英文，都是學生身分）。只由頁面判斷是否在 SEB／Take a Test 內，沒有金鑰與伺服器檢查。建置時（`tool/gen_demo_seb.dart`，`scripts/build-site.sh` 用第一個 `SITE_ORIGIN`）寫出靜態的 `/demo/seb/exam-zh.seb`、`exam-en.seb`（不加密、沒有結束密碼，格式與 `docs/05-seb-api.md` §1 相同），結束網址是 `/demo/?quit=seb[-en]`。真的 SEB 與 Take a Test 無法在 CI 或開發容器執行，**部署後要各手動試一次**。
 - 不連外：沒有 API、WebSocket、分析、推播與 service worker；設定存在記憶體，不碰正式 App 的 localStorage。文件一律開新分頁，匯入範本複製到 `/demo/templates/`。CSP 的來源寫成 `<SITE_ORIGIN>/demo/`（本機為 `wrangler dev` 的兩個位址），連同站的 `/api` 也連不到；網站換網域時要一起改 `SITE_ORIGIN`，否則示範站會是空白。只有同源的說明中心可以用 iframe 放它，`noindex`。

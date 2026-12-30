@@ -15683,6 +15683,12 @@ abstract class AppLocalizations {
   /// **'改成其他學號'**
   String get studentNoChange;
 
+  /// No description provided for @studentNoSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定學號'**
+  String get studentNoSet;
+
   /// No description provided for @studentNoClear.
   ///
   /// In zh, this message translates to:
@@ -16390,6 +16396,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'課程學生不在檔案中'**
   String get gbNotInFile;
+
+  /// No description provided for @gbConflictHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程中有兩位以上學生使用這個學號，無法判斷成績屬於誰，因此整列不填。請到名單處理學號衝突後，再產生一次預檢報告。'**
+  String get gbConflictHelp;
+
+  /// No description provided for @gbOtherIssue.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他項目'**
+  String get gbOtherIssue;
 
   /// No description provided for @gbSourceComponent.
   ///

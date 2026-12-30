@@ -26,6 +26,7 @@ class GradebookPage extends ConsumerStatefulWidget {
 const _issueOrder = [
   'missing_score',
   'duplicate_student_no',
+  'student_no_conflict',
   'withdrawn',
   'out_of_range',
   'not_submitted',
@@ -38,6 +39,7 @@ const _issueOrder = [
 String _issueLabel(AppLocalizations l10n, String type) => switch (type) {
   'missing_score' => l10n.gbMissingScore,
   'duplicate_student_no' => l10n.gbDuplicate,
+  'student_no_conflict' => l10n.studentNoStateConflict,
   'withdrawn' => l10n.gbWithdrawn,
   'out_of_range' => l10n.gbOutOfRange,
   'not_submitted' => l10n.gbNotSubmitted,
@@ -45,7 +47,8 @@ String _issueLabel(AppLocalizations l10n, String type) => switch (type) {
   'unknown_student' => l10n.gbUnknown,
   'auditor' => l10n.gbAuditor,
   'not_in_file' => l10n.gbNotInFile,
-  _ => type,
+  // A type a newer server reports: still counted and listed.
+  _ => l10n.gbOtherIssue,
 };
 
 String _sourceLabel(AppLocalizations l10n, GradeSource s) => switch (s.kind) {
@@ -278,7 +281,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
       const SizedBox(height: 24),
       Text(l10n.gbReport, style: theme.textTheme.titleMedium),
       Text(l10n.gbSummary(r.studentsInFile, r.changes.length, r.issues.length), key: const ValueKey('gb-summary')),
-      for (final type in _issueOrder)
+      for (final type in {..._issueOrder, for (final i in r.issues) i.type})
         if (r.issues.any((i) => i.type == type))
           UObjectCard(
             margin: const EdgeInsets.only(bottom: 12),
@@ -287,6 +290,11 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
               leading: const Icon(AppIcons.circleAlert),
               title: Text(l10n.labelWithNote(_issueLabel(l10n, type), '${r.issues.where((i) => i.type == type).length}')),
               children: [
+                if (type == 'student_no_conflict')
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: UHelpText(l10n.gbConflictHelp, key: const ValueKey('gb-conflict-help')),
+                  ),
                 for (final i in r.issues.where((i) => i.type == type))
                   URow(
                     dense: true,

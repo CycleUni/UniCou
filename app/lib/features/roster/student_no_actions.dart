@@ -10,7 +10,8 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import 'roster_repository.dart';
 
-/// What staff can do with a student number that was typed in or is in conflict (SDD §22.69).
+/// What staff can do with a student's number (SDD §22.69): settle a typed-in or conflicting one, or [change] (for a student
+/// without one: set).
 enum StudentNoAction { confirm, change, clear }
 
 /// The menu entries for [action]s, for a member row's "more" menu. [run] performs one.
@@ -30,6 +31,10 @@ List<UMenuItem<VoidCallback>> studentNoMenuItems(AppLocalizations l10n, void Fun
     destructive: true,
   ),
 ];
+
+/// For a student without a number: the same dialog and request as changing one.
+UMenuItem<VoidCallback> studentNoSetMenuItem(AppLocalizations l10n, void Function(StudentNoAction) run) =>
+    UMenuItem(key: const ValueKey('no-set'), value: () => run(StudentNoAction.change), icon: AppIcons.pencil, label: l10n.studentNoSet);
 
 /// Runs one action, asking first where it takes a number away; true when the server changed it.
 Future<bool> runStudentNoAction(BuildContext context, RosterRepository repo, String cid, Member m, StudentNoAction action) async {
@@ -113,7 +118,7 @@ class _ChangeDialogState extends ConsumerState<_ChangeDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return UDialog(
-      title: Text(l10n.studentNoChange),
+      title: Text(widget.member.studentNo == null ? l10n.studentNoSet : l10n.studentNoChange),
       content: SizedBox(
         width: 420,
         child: Column(

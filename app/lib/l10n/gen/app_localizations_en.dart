@@ -8805,6 +8805,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get studentNoChange => 'Change ID';
 
   @override
+  String get studentNoSet => 'Set student ID';
+
+  @override
   String get studentNoClear => 'Clear ID';
 
   @override
@@ -9259,6 +9262,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gbNotInFile => 'Course student not in the file';
+
+  @override
+  String get gbConflictHelp =>
+      'Two or more students in the course use this student ID, so there is no telling whose score it is and the row is not filled. Settle the ID conflict in the roster, then run the check again.';
+
+  @override
+  String get gbOtherIssue => 'Other items';
 
   @override
   String gbSourceComponent(String title) {
