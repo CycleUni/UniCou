@@ -1187,6 +1187,12 @@ class _CourseDesk {
         if (s['student_no'] != null && claim(s)) _noKey(s['student_no']): s,
     };
     final seenNos = <String>{};
+    // A number on a member's own row of the file is not free for somebody new in it.
+    final memberRowNos = {
+      for (final x in rawRows)
+        if (byEmail.containsKey('${x['account'] ?? ''}'.trim().toLowerCase()) && '${x['student_no'] ?? ''}'.trim().isNotEmpty)
+          _noKey(x['student_no']),
+    };
     for (final x in rawRows) {
       final email = '${x['account'] ?? ''}'.trim().toLowerCase();
       final name = '${x['name'] ?? ''}'.trim();
@@ -1210,7 +1216,9 @@ class _CourseDesk {
       final existing = byEmail[email];
       if (existing != null) {
         outRows.add({...base, 'status': 'already_member', if (existing['auditing'] == true) 'auditing': true});
-      } else if (no != null && no.isNotEmpty && (taken.contains(_noKey(no)) || !seenNos.add(_noKey(no)))) {
+      } else if (no != null &&
+          no.isNotEmpty &&
+          (taken.contains(_noKey(no)) || memberRowNos.contains(_noKey(no)) || !seenNos.add(_noKey(no)))) {
         outRows.add({...base, 'status': 'error', 'error': 'roster.validation.duplicateStudentNo'});
       } else {
         final claimant = no == null || no.isEmpty ? null : claims[_noKey(no)];

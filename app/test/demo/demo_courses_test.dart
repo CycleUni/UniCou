@@ -345,6 +345,20 @@ void main() {
     expect(preview.claimConflicts, 0);
   });
 
+  test("student numbers: a new row with the number on a member's own row of the file is refused", () async {
+    final b = DemoBackend();
+    final claimed = (await byName(b)).values.firstWhere((m) => m.isClaimed);
+    final (_, body) = await ask(b, 'POST', '/courses/$cid/roster-imports', '', {
+      'rows': [
+        {'account': 'new1@stu.demo.edu.tw', 'name': 'A', 'student_no': claimed.studentNo},
+        {'account': claimed.email, 'name': claimed.displayName, 'student_no': claimed.studentNo},
+      ],
+    });
+    final preview = ImportPreview.fromJson(body as Map<String, dynamic>);
+    expect(preview.rows.map((r) => r.status), ['error', 'already_member']);
+    expect(preview.claimConflicts, 0);
+  });
+
   test('staff and groups: tas, teachers, create/auto/rename/members/delete per course', () async {
     final b = DemoBackend();
     final (_, created) = await ask(b, 'POST', '/courses', '', {'title': 'Group Course'});
