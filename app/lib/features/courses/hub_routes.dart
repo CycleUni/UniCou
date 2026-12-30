@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/routing/keyed_route.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../activities/activities_tab.dart';
 import '../courses/course_hub_page.dart';
 import '../stats/my_stats_view.dart' show MyGradeSection;
@@ -19,10 +20,14 @@ List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
     builder: (context, state) => HubEntryPage(
       courseId: state.pathParameters['cid']!,
       title: AppLocalizations.of(context).gradeTab,
-      child: ListView(
-        key: const ValueKey('hub-grades'),
-        padding: const EdgeInsets.all(16),
-        children: [MyGradeSection(courseId: state.pathParameters['cid']!)],
+      child: PageInsets(
+        width: PageWidth.form,
+        padding: const EdgeInsets.all(16).clearOfBottom(context),
+        builder: (context, padding) => ListView(
+          key: const ValueKey('hub-grades'),
+          padding: padding,
+          children: [MyGradeSection(courseId: state.pathParameters['cid']!)],
+        ),
       ),
     ),
   ),

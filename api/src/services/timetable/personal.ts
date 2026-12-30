@@ -14,7 +14,7 @@ import {
   writtenRows,
   type Database,
 } from '../../db';
-import { readTogether, runRead, type Read } from '../../db/read';
+import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { versionsRead } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -40,7 +40,7 @@ export interface PersonalEntryJson {
   teacher: string | null;
 }
 
-/** GET /me/timetable: the entries, with the times of the user's effective period table. */
+/** A person's entries, with the times of their effective period table. */
 export function personalEntriesRead(db: Database, userId: string): Read<{ periods: EffectivePeriods; entries: PersonalEntryJson[] }> {
   const table = userPeriodsRead(db, userId);
   const rows = db.select().from(pte).where(eq(pte.userId, userId)).orderBy(asc(pte.weekday), asc(pte.periodFrom), asc(pte.sort));
@@ -64,6 +64,19 @@ export function personalEntriesRead(db: Database, userId: string): Read<{ period
 export function listPersonalEntries(env: Env, userId: string) {
   const db = createDb(env.UNICOU_DB);
   return runRead(db, personalEntriesRead(db, userId));
+}
+
+/** The versions of this person's classes that are still young enough to be listed and put back. */
+const restorable = (userId: string) => and(eq(pth.userId, userId), gt(pth.removedAt, new Date(now() - POLICY.TIMETABLE_HISTORY_RETENTION)));
+
+/**
+ * GET /me/timetable, for the owner only: their entries, and `has_history`, whether there is anything to put back, so
+ * that the App offers the history only then.
+ */
+export function ownTimetableRead(db: Database, userId: string) {
+  const entries = personalEntriesRead(db, userId);
+  const kept = db.select({ id: pth.id }).from(pth).where(restorable(userId)).limit(1);
+  return read([kept, ...entries.statements], ([found, ...rest]) => ({ ...entries.of(rest), has_history: found.length > 0 }));
 }
 
 /** Somebody's week: their classes added by hand and their courses, whose cached list needs no statement of its own then. */
@@ -193,7 +206,7 @@ export async function listTimetableHistory(env: Env, userId: string): Promise<{ 
   const rows = db
     .select()
     .from(pth)
-    .where(and(eq(pth.userId, userId), gt(pth.removedAt, new Date(now() - POLICY.TIMETABLE_HISTORY_RETENTION))))
+    .where(restorable(userId))
     .orderBy(desc(pth.removedAt), asc(pth.id))
     .limit(POLICY.TIMETABLE_HISTORY_MAX);
   return runRead(db, {

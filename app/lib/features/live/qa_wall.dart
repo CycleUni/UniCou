@@ -15,7 +15,6 @@ import '../../shared/projector/projector_shell.dart';
 import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import '../../shared/widgets/page_column.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
 import '../safety/safety_repository.dart';
@@ -209,19 +208,23 @@ class _QaStripState extends ConsumerState<QaStrip> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+        // The switch brings 4 of its own: it ends in line with the rest of the page, clear of the scrollbar.
+        padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
         child: Row(
           children: [
             Icon(AppIcons.messageCircleQuestion, size: 18, color: c.inkSoft),
             const SizedBox(width: 8),
             Text(l10n.qaTitle, style: theme.textTheme.titleSmall),
             const SizedBox(width: 12),
-            Text(
-              l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length),
-              key: const ValueKey('qa-count'),
-              style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+            Expanded(
+              child: Text(
+                l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length),
+                key: const ValueKey('qa-count'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+              ),
             ),
-            const Spacer(),
             UButton.quiet(
               key: const ValueKey('qa-view'),
               compact: true,
@@ -340,6 +343,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
     final archived = ref.watch(courseArchivedProvider(cid));
     final qa = ref.watch(liveProvider(cid).select((s) => s.qa));
     final list = _order.apply(qa, _sort);
+    final asking = !staff && qa.open && !archived;
     return UPage(
       title: Text(l10n.qaTitle),
       actions: [
@@ -359,91 +363,104 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageColumn(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(
-                children: [
-                  // Chips wrap and the count ellipsizes: narrow screens at large text sizes
-                  // squeeze instead of overflowing the row.
-                  Expanded(
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        for (final s in QaSort.values) ...[
-                          UChip(
-                            key: ValueKey('qa-sort-${s.name}'),
-                            label: s == QaSort.top ? l10n.qaSortTop : l10n.qaSortNewest,
-                            selected: _sort == s,
-                            showCheck: false,
-                            // Choosing a sort (including the current one) takes the order again; votes alone never move a row.
-                            onSelected: (_) => setState(() {
-                              _sort = s;
-                              _order.reset();
-                            }),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              // The composer keeps clear of the bottom itself.
+              removeBottom: asking,
+              child: UHeadBody(
+                width: PageWidth.list,
+                head: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Row(
+                        children: [
+                          // Chips wrap and the count ellipsizes: narrow screens at large text sizes
+                          // squeeze instead of overflowing the row.
+                          Expanded(
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final s in QaSort.values) ...[
+                                  UChip(
+                                    key: ValueKey('qa-sort-${s.name}'),
+                                    label: s == QaSort.top ? l10n.qaSortTop : l10n.qaSortNewest,
+                                    selected: _sort == s,
+                                    showCheck: false,
+                                    // Choosing a sort (including the current one) takes the order again; votes alone never move a row.
+                                    onSelected: (_) => setState(() {
+                                      _sort = s;
+                                      _order.reset();
+                                    }),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          // Takes its share whole, or the count would end short of the column's edge.
+                          Expanded(
+                            child: Text(
+                              l10n.qaQuestions(list.length),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                            ),
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Takes its share whole, or the count would end short of the column's edge.
-                  Expanded(
-                    child: Text(
-                      l10n.qaQuestions(list.length),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                    ),
-                  ),
+                    if (!qa.open)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Text(
+                          l10n.qaClosedNote,
+                          key: const ValueKey('qa-closed'),
+                          style: theme.textTheme.bodyMedium?.copyWith(color: c.brick),
+                        ),
+                      ),
+                  ],
+                ),
+                slivers: [
+                  list.isEmpty
+                      ? UFillSliver(
+                          child: Center(child: Text(l10n.qaEmpty, key: const ValueKey('qa-empty'))),
+                        )
+                      : SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          sliver: SliverList.separated(
+                            itemCount: list.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (context, i) {
+                              final q = list[i];
+                              return QaQuestionTile(
+                                key: ValueKey('qa-${q.id}'),
+                                question: q,
+                                staff: staff,
+                                canAct: qa.open && !archived,
+                                canModerate: !archived,
+                                busy: _busy.contains(q.id),
+                                onVote: () => _on(q, () => _repo.vote(cid, q.id, up: !q.voted)),
+                                onWithdraw: () => _on(q, () async {
+                                  await _repo.withdraw(cid, q.id);
+                                  return null;
+                                }),
+                                onModerate: (answered, pinned, hidden) =>
+                                    _on(q, () => _repo.moderate(cid, q.id, answered: answered, pinned: pinned, hidden: hidden)),
+                                onReport: () => showReportDialog(context, kind: ReportKind.question, targetId: q.id, courseId: cid),
+                              );
+                            },
+                          ),
+                        ),
                 ],
               ),
             ),
           ),
-          if (!qa.open)
-            PageColumn(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  l10n.qaClosedNote,
-                  key: const ValueKey('qa-closed'),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: c.brick),
-                ),
-              ),
-            ),
-          Expanded(
-            child: list.isEmpty
-                ? Center(child: Text(l10n.qaEmpty, key: const ValueKey('qa-empty')))
-                : PageColumn(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, i) {
-                        final q = list[i];
-                        return QaQuestionTile(
-                          key: ValueKey('qa-${q.id}'),
-                          question: q,
-                          staff: staff,
-                          canAct: qa.open && !archived,
-                          canModerate: !archived,
-                          busy: _busy.contains(q.id),
-                          onVote: () => _on(q, () => _repo.vote(cid, q.id, up: !q.voted)),
-                          onWithdraw: () => _on(q, () async {
-                            await _repo.withdraw(cid, q.id);
-                            return null;
-                          }),
-                          onModerate: (answered, pinned, hidden) =>
-                              _on(q, () => _repo.moderate(cid, q.id, answered: answered, pinned: pinned, hidden: hidden)),
-                          onReport: () => showReportDialog(context, kind: ReportKind.question, targetId: q.id, courseId: cid),
-                        );
-                      },
-                    ),
-                  ),
-          ),
-          if (!staff && qa.open && !archived) UKeepClear(child: _composer(l10n, c, theme)),
+          if (asking) UKeepClear(child: _composer(l10n, c, theme)),
         ],
       ),
     );

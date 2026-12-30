@@ -109,6 +109,7 @@ Future<void> _lifecycle(WidgetTester tester, List<AppLifecycleState> states) asy
 
 Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f);
+  await tester.pump();
   await tester.tap(f);
   await pumpFrames(tester);
 }

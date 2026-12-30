@@ -30,7 +30,7 @@ export const frozenFlag = (cid: string) =>
   sql<boolean>`(CASE WHEN EXISTS (SELECT 1 FROM roster_freezes rf WHERE rf.course_id = ${cid} AND rf.unfrozen_at IS NULL) THEN 1 ELSE 0 END)`;
 
 /** notAuditor for `responses`: a group's answer is the group's, whoever sent it. */
-export const countedResponse = (courseId: string, groupId: SQLWrapper, userId: SQLWrapper): SQL =>
+export const countedResponse = (courseId: string | SQLWrapper, groupId: SQLWrapper, userId: SQLWrapper): SQL =>
   or(isNotNull(groupId), notAuditor(courseId, userId)) as SQL;
 
 /**

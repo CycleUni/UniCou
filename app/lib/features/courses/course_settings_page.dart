@@ -51,16 +51,18 @@ class CourseSettingsPage extends ConsumerWidget {
       data: (c) {
         // A student has no settings to change: the course's details and the way out.
         if (c.role == CourseRole.student) {
-          return ListView(
-            key: const ValueKey('student-settings'),
-            padding: const EdgeInsets.all(16),
-            children: [
-              _CourseInfoCard(course: c, editable: false),
-              const SizedBox(height: 16),
-              LeaveCourseCard(course: c),
-              const SizedBox(height: 16),
-              const DataBadge(),
-            ],
+          return PageInsets(
+            width: PageWidth.detail,
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
+            builder: (context, padding) => ListView(
+              key: const ValueKey('student-settings'),
+              padding: padding,
+              children: [
+                _CourseInfoCard(course: c, editable: false),
+                const SizedBox(height: 16),
+                const DataBadge(),
+              ],
+            ),
           );
         }
         // Archived: read-only, so restoring comes first (full width above both columns).
@@ -75,7 +77,7 @@ class CourseSettingsPage extends ConsumerWidget {
           DeleteCourseCard(course: c),
         ];
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             if (restore != null) ...[restore, const SizedBox(height: 16)],
             // Wide windows: details on the left, what the course does and the dangerous ones on the right.
@@ -114,6 +116,8 @@ class _Stack extends StatelessWidget {
 class _CourseInfoCard extends ConsumerWidget {
   const _CourseInfoCard({required this.course, this.editable = true});
   final CourseDetail course;
+
+  /// A teacher edits the course here; a student, who has nothing to edit, leaves it.
   final bool editable;
 
   @override
@@ -149,6 +153,7 @@ class _CourseInfoCard extends ConsumerWidget {
           if (course.dates.text(l10n) case final dates?)
             Text(dates, key: const ValueKey('course-dates'), style: theme.textTheme.bodyMedium),
           if (course.description != null && course.description!.isNotEmpty) ...[const SizedBox(height: 8), Text(course.description!)],
+          if (!editable) ...[const SizedBox(height: 16), LeaveCourseButton(course: course)],
         ],
       ),
     );

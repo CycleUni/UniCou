@@ -12,6 +12,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
 import '../../core/layout/fold_split.dart';
 import '../../core/platform/device_id.dart';
 import '../../core/platform/location.dart';
@@ -75,42 +76,52 @@ class CheckInPage extends ConsumerWidget {
       icon: AppIcons.history,
       label: Text(l10n.myAttendance),
     );
-    // White paper page: the course shows as text, not as a color wash.
-    return UHeadBody(
-      head: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LiveBanner(courseId: courseId, state: live),
-          // Kept above the sheet: it must still say what happened once the sheet is gone.
-          OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-        ],
-      ),
-      body: ColoredBox(
-        color: context.appColors.card,
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LiveBanner(courseId: courseId, state: live),
+        // Kept above the sheet: it must still say what happened once the sheet is gone.
+        OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+      ],
+    );
+    // White paper page: the course shows as text, not as a color wash. Beside the desktop navigation it is on the ground of the head
+    // and every other page, not a white sheet between them.
+    return ColoredBox(
+      color: _onPaper(context) ? context.appColors.paper : context.appColors.card,
+      child: SafeArea(
+        top: false,
         child: OneSideOfFold(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
                 child: sheet == null
-                    ? (live.synced
-                          ? EmptyView(
-                              key: const ValueKey('no-open-attendance'),
-                              icon: AppIcons.calendarCheck,
-                              kind: EmptyKind.ended,
-                              message: l10n.attNoneOpen,
-                              // S-ATT-03: nothing to sign — the history is the useful thing here.
-                              action: UButton.secondary(
-                                key: const ValueKey('my-attendance'),
-                                onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-                                icon: AppIcons.history,
-                                label: Text(l10n.myAttendance),
-                              ),
-                            )
-                          : const ULoading())
+                    ? UHeadBody(
+                        head: head,
+                        slivers: [
+                          UFillSliver(
+                            child: live.synced
+                                ? EmptyView(
+                                    key: const ValueKey('no-open-attendance'),
+                                    icon: AppIcons.calendarCheck,
+                                    kind: EmptyKind.ended,
+                                    message: l10n.attNoneOpen,
+                                    // S-ATT-03: nothing to sign — the history is the useful thing here.
+                                    action: UButton.secondary(
+                                      key: const ValueKey('my-attendance'),
+                                      onPressed: () => context.push('/courses/$courseId/attendance/mine'),
+                                      icon: AppIcons.history,
+                                      label: Text(l10n.myAttendance),
+                                    ),
+                                  )
+                                : const ULoading(),
+                          ),
+                        ],
+                      )
                     : _CheckInCard(
                         key: ValueKey('checkin-${sheet.id}'),
                         courseId: courseId,
+                        head: head,
                         sheet: sheet,
                         offsetMs: live.offsetMs,
                         autoSubmit: autoSheetId == sheet.id,
@@ -155,6 +166,7 @@ class _CheckInCard extends ConsumerStatefulWidget {
   const _CheckInCard({
     super.key,
     required this.courseId,
+    required this.head,
     required this.sheet,
     required this.offsetMs,
     this.autoSubmit = false,
@@ -164,6 +176,9 @@ class _CheckInCard extends ConsumerStatefulWidget {
   final String? linkCode;
   final int? linkExpiresAt;
   final String courseId;
+
+  /// The page's notices; they scroll with the card.
+  final Widget head;
   final LiveAttendance sheet;
   final int offsetMs;
   final bool autoSubmit;
@@ -442,171 +457,175 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       onClose: _closeCamera,
       height: height,
     );
-    Widget page({required bool withCamera}) => Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (courseTitle != null && courseTitle.isNotEmpty)
-                Text(courseTitle, style: theme.textTheme.labelLarge?.copyWith(color: c.muted, letterSpacing: 0.5)),
-              const SizedBox(height: 2),
-              // Side by side; under each other when they do not fit.
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.end,
-                spacing: 10,
-                children: [
-                  Text(l10n.attCheckIn, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      sheetTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (done)
-                _Result(mine: mine!)
-              else if (!open)
-                _Panel(
-                  child: Row(
-                    children: [
-                      Icon(AppIcons.lockKeyhole, color: c.muted),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          l10n.err_attendance_errClosed,
-                          key: const ValueKey('attendance-closed'),
-                          style: theme.textTheme.bodyLarge,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else ...[
-                if (withCamera) ...[cameraPanel(), const SizedBox(height: 12)],
-                _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
-                const SizedBox(height: 20),
-                if (s.codeRequired) ...[
-                  if (_linkExpired)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        l10n.qrCodeExpired,
-                        key: const ValueKey('qr-code-expired'),
-                        style: TextStyle(color: c.onCautionContainer),
-                      ),
-                    ),
-                  // The field carries the label for screen readers.
-                  ExcludeSemantics(
-                    child: Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                  ),
-                  const SizedBox(height: 4),
-                  _CodeBoxes(
-                    controller: _code,
-                    focusNode: _codeFocus,
-                    length: digits,
-                    locked: _busy,
-                    // The camera reads it: no keyboard over the picture until the cells are tapped.
-                    autofocus: _typeFirst,
-                    onChanged: _onCodeChanged,
-                  ),
-                  if (camera.available && !scanning) ...[
-                    const SizedBox(height: 12),
-                    UButton.secondary(
-                      key: const ValueKey('att-scan'),
-                      onPressed: _busy || pending ? null : _openCamera,
-                      icon: AppIcons.scanQrCode,
-                      label: Text(l10n.attScanButton),
-                    ),
-                  ],
-                  if (_scanProblem != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          _scanProblem!,
-                          key: const ValueKey('att-scan-problem'),
-                          style: TextStyle(color: c.onCautionContainer),
-                        ),
-                      ),
-                    ),
-                  if (fieldError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          Icon(AppIcons.circleAlert, size: 18, color: c.danger),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(fieldError, style: TextStyle(color: c.danger)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 20),
-                ],
-                if (s.mode == 'gps')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
+    Widget page({required bool withCamera}) => UHeadBody(
+      head: widget.head,
+      slivers: [
+        UFillSliver(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (courseTitle != null && courseTitle.isNotEmpty)
+                      Text(courseTitle, style: theme.textTheme.labelLarge?.copyWith(color: c.muted, letterSpacing: 0.5)),
+                    const SizedBox(height: 2),
+                    // Side by side; under each other when they do not fit.
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 10,
                       children: [
-                        Icon(AppIcons.mapPin, size: 18, color: c.info),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(l10n.attGpsNotice, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                        Text(l10n.attCheckIn, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            sheetTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
-                ErrorBanner(error: _error),
-                if (!online)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      l10n.offlineNotice,
-                      key: const ValueKey('offline'),
-                      style: TextStyle(color: c.danger),
-                    ),
-                  ),
-                const SizedBox(height: 4),
-                UWidePrimary(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox(
-                    height: 52,
-                    child: SubmitButton(
-                      key: const ValueKey('check-in'),
-                      // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
-                      label: _locating
-                          ? l10n.attLocating
-                          : sending
-                          ? l10n.outboxSending
-                          : pending
-                          ? l10n.outboxRetryNow
-                          : l10n.attCheckIn,
-                      busy: sending,
-                      // Offline still presses (D1): the check-in queues and goes out when the connection returns.
-                      onPressed: pending
-                          ? () => unawaited(ref.read(outboxProvider.notifier).flush())
-                          : codeOk
-                          ? _submit
-                          : null,
-                    ),
-                  ),
+                    const SizedBox(height: 16),
+                    if (done)
+                      _Result(mine: mine!)
+                    else if (!open)
+                      _Panel(
+                        child: Row(
+                          children: [
+                            Icon(AppIcons.lockKeyhole, color: c.muted),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                l10n.err_attendance_errClosed,
+                                key: const ValueKey('attendance-closed'),
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      if (withCamera) ...[cameraPanel(), const SizedBox(height: 12)],
+                      _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
+                      const SizedBox(height: 20),
+                      if (s.codeRequired) ...[
+                        if (_linkExpired)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              l10n.qrCodeExpired,
+                              key: const ValueKey('qr-code-expired'),
+                              style: TextStyle(color: c.onCautionContainer),
+                            ),
+                          ),
+                        // The field carries the label for screen readers.
+                        ExcludeSemantics(
+                          child: Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                        const SizedBox(height: 4),
+                        _CodeBoxes(
+                          controller: _code,
+                          focusNode: _codeFocus,
+                          length: digits,
+                          locked: _busy,
+                          // The camera reads it: no keyboard over the picture until the cells are tapped.
+                          autofocus: _typeFirst,
+                          onChanged: _onCodeChanged,
+                        ),
+                        if (camera.available && !scanning) ...[
+                          const SizedBox(height: 12),
+                          UButton.secondary(
+                            key: const ValueKey('att-scan'),
+                            onPressed: _busy || pending ? null : _openCamera,
+                            icon: AppIcons.scanQrCode,
+                            label: Text(l10n.attScanButton),
+                          ),
+                        ],
+                        if (_scanProblem != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _scanProblem!,
+                                key: const ValueKey('att-scan-problem'),
+                                style: TextStyle(color: c.onCautionContainer),
+                              ),
+                            ),
+                          ),
+                        if (fieldError != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              children: [
+                                Icon(AppIcons.circleAlert, size: 18, color: c.danger),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(fieldError, style: TextStyle(color: c.danger)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 20),
+                      ],
+                      if (s.mode == 'gps')
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(
+                            children: [
+                              Icon(AppIcons.mapPin, size: 18, color: c.info),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(l10n.attGpsNotice, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
+                      ErrorBanner(error: _error),
+                      if (!online)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            l10n.offlineNotice,
+                            key: const ValueKey('offline'),
+                            style: TextStyle(color: c.danger),
+                          ),
+                        ),
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        height: 52,
+                        child: SubmitButton(
+                          key: const ValueKey('check-in'),
+                          // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+                          label: _locating
+                              ? l10n.attLocating
+                              : sending
+                              ? l10n.outboxSending
+                              : pending
+                              ? l10n.outboxRetryNow
+                              : l10n.attCheckIn,
+                          busy: sending,
+                          // Offline still presses (D1): the check-in queues and goes out when the connection returns.
+                          onPressed: pending
+                              ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                              : codeOk
+                              ? _submit
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
         ),
-      ),
+      ],
     );
     // Standing half open on a table: the picture fills the upper half, the code and the button lie on the lower one.
     return FoldSplit(
@@ -639,6 +658,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   }
 }
 
+bool _onPaper(BuildContext context) => WindowSize.of(context) == WindowSize.large;
+
 /// Rounded paper surface the page's blocks sit on.
 class _Panel extends StatelessWidget {
   const _Panel({required this.child});
@@ -649,7 +670,7 @@ class _Panel extends StatelessWidget {
     final c = context.appColors;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.paper,
+        color: _onPaper(context) ? c.card : c.paper,
         border: Border.all(color: c.line),
         borderRadius: BorderRadius.circular(AppRadius.dialog),
       ),
@@ -893,7 +914,6 @@ class _CodeBoxes extends StatelessWidget {
                 controller: controller,
                 focusNode: focusNode,
                 autofocus: autofocus,
-                dense: true,
                 showCounter: false,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,

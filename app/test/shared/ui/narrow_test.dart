@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,17 +121,63 @@ void main() {
     );
   });
 
-  testWidgets('a head that is taller than the window scrolls and leaves room for the body', (tester) async {
+  testWidgets('a head and its list are one scroll: the wheel over the head moves both', (tester) async {
     await show(
       tester,
-      const UHeadBody(
-        head: SizedBox(height: 900),
-        body: SizedBox.expand(key: ValueKey('body')),
+      UHeadBody(
+        head: const SizedBox(key: ValueKey('head'), height: 900),
+        slivers: [SliverList.builder(itemCount: 40, itemBuilder: (_, i) => SizedBox(height: 50, child: Text('row $i')))],
       ),
       size: const Size(320, 568),
     );
     expect(tester.takeException(), isNull);
-    expect(tester.getSize(find.byKey(const ValueKey('body'))).height, closeTo(568 * 0.4, 1));
+    expect(find.byType(Scrollable), findsOneWidget);
+    await tester.sendEventToBinding(const PointerScrollEvent(position: Offset(100, 100), scrollDelta: Offset(0, 800)));
+    await tester.pump();
+    expect(tester.getTopLeft(find.byKey(const ValueKey('head'))).dy, -800);
+    expect(tester.getTopLeft(find.text('row 0')).dy, 100);
+  });
+
+  testWidgets('what is no list fills the window under a head, and is not cut off under one taller than it', (tester) async {
+    Widget page(double head) => UHeadBody(
+      head: SizedBox(height: head),
+      slivers: const [
+        UFillSliver(
+          child: Center(child: SizedBox(key: ValueKey('body'), height: 80)),
+        ),
+      ],
+    );
+    await show(tester, page(168), size: const Size(320, 568));
+    expect(tester.getCenter(find.byKey(const ValueKey('body'))).dy, 168 + 200);
+    expect(tester.state<ScrollableState>(find.byType(Scrollable)).position.maxScrollExtent, 0);
+    await show(tester, page(900), size: const Size(320, 568));
+    expect(tester.state<ScrollableState>(find.byType(Scrollable)).position.maxScrollExtent, 900 + 80 - 568);
+  });
+
+  testWidgets('the last row can be scrolled clear of what lies over the bottom of the page', (tester) async {
+    await show(
+      tester,
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(bottom: 90)),
+          child: UHeadBody(
+            width: PageWidth.reading,
+            slivers: [SliverList.builder(itemCount: 40, itemBuilder: (_, i) => SizedBox(height: 50, child: Text('row $i')))],
+          ),
+        ),
+      ),
+      size: const Size(1000, 568),
+    );
+    final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+    for (var i = 0; i < 3; i++) {
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+    }
+    final last = tester.getRect(find.ancestor(of: find.text('row 39'), matching: find.byType(SizedBox)).first);
+    expect(last.bottom, 568 - 90);
+    // Centred, and the empty sides scroll as well.
+    expect((last.left, last.right), (124, 876));
+    expect(tester.getSize(find.byType(Scrollable)).width, 1000);
   });
 
   testWidgets('an empty view scrolls by itself only outside a list', (tester) async {

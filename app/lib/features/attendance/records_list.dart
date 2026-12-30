@@ -23,7 +23,7 @@ import 'attendance_repository.dart';
 /// Every record of one sheet (≤ roster size, so all pages are loaded) with staff overrides
 /// (T-ATT-02/05/08). While the sheet is live, `attendance.updated` changes patch rows in place.
 class RecordsList extends ConsumerStatefulWidget {
-  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.maxWidth = 720});
+  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.head});
 
   final String courseId;
   final String attendanceId;
@@ -31,8 +31,8 @@ class RecordsList extends ConsumerStatefulWidget {
   /// Server counts when the list came from the DO (live sheets).
   final ValueChanged<Map<String, int>?>? onCounts;
 
-  /// Widest a row gets, centred: on a wide window a name and its status stay close enough to read as one line.
-  final double maxWidth;
+  /// The sheet's own card; it scrolls with the rows.
+  final Widget? head;
 
   @override
   ConsumerState<RecordsList> createState() => RecordsListState();
@@ -124,78 +124,89 @@ class RecordsListState extends ConsumerState<RecordsList> {
         _replace(c.userId, (old) => old.merge({'status': c.status, 'gps_flag': c.gpsFlag}));
       }
     });
+    return URefresh(
+      onRefresh: reload,
+      child: UHeadBody(
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ?widget.head,
+            if (_actionError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ErrorBanner(error: _actionError),
+              ),
+          ],
+        ),
+        slivers: [_body(l10n)],
+      ),
+    );
+  }
+
+  Widget _body(AppLocalizations l10n) {
     final rows = _rows;
     if (rows == null) {
-      if (_loadError != null) return ErrorView(error: _loadError!, onRetry: reload, describe: ErrorCodeMapper.describe);
-      return const SkeletonList(count: 6, itemHeight: 56, ruled: true);
+      return UFillSliver(
+        child: _loadError != null
+            ? ErrorView(error: _loadError!, onRetry: reload, describe: ErrorCodeMapper.describe)
+            : const SkeletonList(count: 6, itemHeight: 56, ruled: true),
+      );
     }
     if (rows.isEmpty) {
       // D22: an empty sheet means an empty roster; the next step is the roster page, not this sheet.
-      return EmptyView(
-        key: const ValueKey('records-empty'),
-        icon: AppIcons.userPlus,
-        message: l10n.rosterEmpty,
-        hint: l10n.emptyRosterHint,
-        action: UButton(
-          key: const ValueKey('records-empty-roster'),
-          onPressed: () => context.go('/courses/${widget.courseId}/roster'),
-          icon: AppIcons.users,
-          label: Text(l10n.emptyGoRoster),
+      return UFillSliver(
+        child: EmptyView(
+          key: const ValueKey('records-empty'),
+          icon: AppIcons.userPlus,
+          message: l10n.rosterEmpty,
+          hint: l10n.emptyRosterHint,
+          action: UButton(
+            key: const ValueKey('records-empty-roster'),
+            onPressed: () => context.go('/courses/${widget.courseId}/roster'),
+            icon: AppIcons.users,
+            label: Text(l10n.emptyGoRoster),
+          ),
         ),
       );
     }
-    return Column(
-      children: [
-        if (_actionError != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ErrorBanner(error: _actionError),
-          ),
-        Expanded(
-          child: URefresh(
-            onRefresh: reload,
-            child: ListView.builder(
-              key: const ValueKey('records'),
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              itemCount: rows.length,
-              itemBuilder: (context, i) {
-                final r = rows[i];
-                final flag = gpsFlagLabel(l10n, r.gpsFlag);
-                final subtitle = Text(
-                  [
-                    if (r.studentNo != null) r.studentNo!,
-                    if (r.checkedInAt != null) clockTime(r.checkedInAt!),
-                    if (r.leaveType != null) r.leaveType!,
-                    if (flag != null) r.distanceM == null ? flag : '$flag (${r.distanceM} m)',
-                  ].join(' · '),
-                  style: r.suspicious ? Theme.of(context).textTheme.bodyMedium?.copyWith(color: suspiciousColor(context)) : null,
-                );
-                final trailing = Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (r.suspicious) ...[Icon(AppIcons.circleAlert, size: 18, color: suspiciousColor(context)), const SizedBox(width: 8)],
-                    PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
-                  ],
-                );
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: widget.maxWidth),
-                    child: UListRow(
-                      key: ValueKey('record-${r.userId}'),
-                      first: i == 0,
-                      leading: SeatNo(r.seatNo),
-                      title: _name(r),
-                      subtitle: subtitle,
-                      trailing: trailing,
-                      onTap: () => _override(r),
-                    ),
-                  ),
-                );
-              },
+    return SliverPadding(
+      key: const ValueKey('records'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      sliver: SliverList.builder(
+        itemCount: rows.length,
+        itemBuilder: (context, i) {
+          final r = rows[i];
+          final flag = gpsFlagLabel(l10n, r.gpsFlag);
+          final subtitle = Text(
+            [
+              if (r.studentNo != null) r.studentNo!,
+              if (r.checkedInAt != null) clockTime(r.checkedInAt!),
+              if (r.leaveType != null) r.leaveType!,
+              if (flag != null) r.distanceM == null ? flag : '$flag (${r.distanceM} m)',
+            ].join(' · '),
+            style: r.suspicious ? Theme.of(context).textTheme.bodyMedium?.copyWith(color: suspiciousColor(context)) : null,
+          );
+          final trailing = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (r.suspicious) ...[Icon(AppIcons.circleAlert, size: 18, color: suspiciousColor(context)), const SizedBox(width: 8)],
+              PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
+            ],
+          );
+          return PageColumn.inset(
+            width: PageWidth.list,
+            child: UListRow(
+              key: ValueKey('record-${r.userId}'),
+              first: i == 0,
+              leading: SeatNo(r.seatNo),
+              title: _name(r),
+              subtitle: subtitle,
+              trailing: trailing,
+              onTap: () => _override(r),
             ),
-          ),
-        ),
-      ],
+          );
+        },
+      ),
     );
   }
 }
@@ -250,8 +261,9 @@ class _OverrideSheetState extends State<_OverrideSheet> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: UTextField(
@@ -263,12 +275,15 @@ class _OverrideSheetState extends State<_OverrideSheet> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                UButton.secondary(
-                  key: const ValueKey('set-leave'),
-                  onPressed: () =>
-                      Navigator.of(context)
-                          .pop(_Override(status: 'leave', leaveType: _leaveType.text.trim().isEmpty ? null : _leaveType.text.trim())),
-                  label: Text(l10n.attLeave),
+                UFieldLabelRoom(
+                  label: l10n.attLeaveType,
+                  child: UButton.secondary(
+                    key: const ValueKey('set-leave'),
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .pop(_Override(status: 'leave', leaveType: _leaveType.text.trim().isEmpty ? null : _leaveType.text.trim())),
+                    label: Text(l10n.attLeave),
+                  ),
                 ),
               ],
             ),

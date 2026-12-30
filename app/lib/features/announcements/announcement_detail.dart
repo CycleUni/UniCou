@@ -15,7 +15,6 @@ import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import '../../shared/widgets/page_column.dart';
 import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
@@ -93,6 +92,7 @@ class AnnouncementRoutePage extends ConsumerWidget {
         describeError: ErrorCodeMapper.describe,
         errorSubject: l10n.annTitle,
         data: (a) => SingleChildScrollView(
+          padding: EdgeInsets.zero.clearOfBottom(context),
           child: AnnouncementView(
             courseId: courseId,
             announcement: a,
@@ -199,6 +199,7 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
       if (a.edited) l10n.annEditedAt(dateTime(a.updatedAt)),
     ].join(' · ');
     return PageColumn(
+      width: PageWidth.form,
       child: Padding(
         key: ValueKey('ann-view-${a.id}'),
         padding: const EdgeInsets.all(16),

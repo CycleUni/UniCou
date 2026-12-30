@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -25,7 +24,10 @@ import 'grades_repository.dart';
 /// A component the course has no data for yet is struck out above the table and left out of the total.
 /// Then one column per assignment (T-HW-03): the score for scored ones, handed in or not for the others.
 class GradesView extends ConsumerStatefulWidget {
-  const GradesView({super.key, required this.courseId});
+  const GradesView({super.key, required this.courseId, this.head});
+
+  /// The tools of the page it is a view of; they scroll with it.
+  final Widget? head;
   final String courseId;
 
   @override
@@ -115,93 +117,73 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
     }
     listenReconnect(ref, widget.courseId, _reader);
     listenAiUndone(ref, widget.courseId, const {'grade', 'grade_scheme'}, _refresh);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: _c,
-                  builder: (context, _) => Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    children: [
-                      for (final k in _components)
-                        Text(
-                          '${gradeComponentLabel(l10n, k.key)} ${k.weight}%',
-                          key: ValueKey('grade-component-${k.key}'),
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            decoration: k.available ? null : TextDecoration.lineThrough,
-                            color: k.available ? null : theme.colorScheme.outline,
+    return StatsStateView<GradeRow>(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?widget.head,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: _c,
+                    builder: (context, _) => Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        for (final k in _components)
+                          Text(
+                            '${gradeComponentLabel(l10n, k.key)} ${k.weight}%',
+                            key: ValueKey('grade-component-${k.key}'),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              decoration: k.available ? null : TextDecoration.lineThrough,
+                              color: k.available ? null : theme.colorScheme.outline,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              // D52: export entry on the grades page itself (the exports page under stats).
-              UButton.secondary(
-                key: const ValueKey('grade-export'),
-                onPressed: () => context.push('/courses/${widget.courseId}/stats/exports'),
-                icon: AppIcons.download,
-                label: Text(l10n.exportTitle),
-              ),
-              const SizedBox(width: 8),
-              UButton.secondary(
-                key: const ValueKey('grade-settings'),
-                onPressed: _editScheme,
-                icon: AppIcons.settings,
-                label: Text(l10n.gradeSettings),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: StatsStateView<GradeRow>(
-            controller: _c,
-            onRefresh: () {
-              ref.invalidate(gradeSchemeProvider(widget.courseId));
-              return _c.refresh();
-            },
-            isEmpty: (c) => c.items.isEmpty || !_components.any((k) => k.available),
-            empty: EmptyView(key: const ValueKey('grades-empty'), icon: AppIcons.table, kind: EmptyKind.ended, message: l10n.gradeEmpty),
-            data: (context, c) => ListView(
-              key: const ValueKey('grades'),
-              padding: const EdgeInsets.all(16),
-              children: [
-                SortableStatsTable<GradeRow>(
-                  key: const ValueKey('grades-table'),
-                  rowKey: (r) => ValueKey('grade-${r.userId}'),
-                  rows: c.items,
-                  columns: [
-                    StatsColumn<GradeRow>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—'),
-                    StatsColumn<GradeRow>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false),
-                    for (final k in _components.where((k) => k.available))
-                      StatsColumn<GradeRow>(
-                        gradeComponentLabel(l10n, k.key),
-                        (r) => rateKey(r.scores[k.key]),
-                        (r) => formatRate(r.scores[k.key]),
-                      ),
-                    StatsColumn<GradeRow>(l10n.gradeTab, (r) => r.total ?? -1, (r) => formatScore(r.total)),
-                    for (final a in _assignments)
-                      StatsColumn<GradeRow>(
-                        _hwHeader(l10n, a),
-                        (r) => _hwSortKey(r.homework[a.id]),
-                        (r) => _hwCell(l10n, a, r.homework[a.id]),
-                      ),
-                  ],
-                ),
-                if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(l10n.statsClosedOnly, style: theme.textTheme.bodyMedium),
+                UButton.secondary(
+                  key: const ValueKey('grade-settings'),
+                  onPressed: _editScheme,
+                  icon: AppIcons.settings,
+                  label: Text(l10n.gradeSettings),
                 ),
               ],
             ),
           ),
+        ],
+      ),
+      controller: _c,
+      onRefresh: () {
+        ref.invalidate(gradeSchemeProvider(widget.courseId));
+        return _c.refresh();
+      },
+      isEmpty: (c) => c.items.isEmpty || !_components.any((k) => k.available),
+      empty: EmptyView(key: const ValueKey('grades-empty'), icon: AppIcons.table, kind: EmptyKind.ended, message: l10n.gradeEmpty),
+      listKey: const ValueKey('grades'),
+      data: (context, c) => [
+        SortableStatsTable<GradeRow>(
+          key: const ValueKey('grades-table'),
+          rowKey: (r) => ValueKey('grade-${r.userId}'),
+          rows: c.items,
+          columns: [
+            StatsColumn<GradeRow>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—', width: UColumn.seatWidth),
+            StatsColumn<GradeRow>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false, width: UColumn.studentWidth),
+            for (final k in _components.where((k) => k.available))
+              StatsColumn<GradeRow>(gradeComponentLabel(l10n, k.key), (r) => rateKey(r.scores[k.key]), (r) => formatRate(r.scores[k.key])),
+            StatsColumn<GradeRow>(l10n.gradeTab, (r) => r.total ?? -1, (r) => formatScore(r.total)),
+            for (final a in _assignments)
+              StatsColumn<GradeRow>(_hwHeader(l10n, a), (r) => _hwSortKey(r.homework[a.id]), (r) => _hwCell(l10n, a, r.homework[a.id])),
+          ],
+        ),
+        if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(l10n.statsClosedOnly, style: theme.textTheme.bodyMedium),
         ),
       ],
     );

@@ -1,7 +1,7 @@
 part of '../demo_world.dart';
 
 /// The three exams with real exam security (demo_exams.dart): their papers, and what their `seb/*` requests answer. The
-/// page only says which exam browser it is in; no keys are checked.
+/// page only says which exam browser it is in, and whether Take a Test locked the PC; no keys are checked.
 class _ExamDesk {
   _ExamDesk(this.w);
   final DemoWorld w;
@@ -134,15 +134,16 @@ class _ExamDesk {
   DemoAnswer _status(DemoRequest r) {
     final e = DemoExam.byId(r.p[0]);
     if (e == null || !e.locked) return w._base['GET /activities/:id/seb/status']!(r);
+    final tat = e == DemoExam.tat && w.inTakeATest;
     return (
       200,
       {
         'mode': 'required',
         'required': true,
         'exempt': false,
-        'satisfied': e == DemoExam.seb ? w.inSeb : w.inTakeATest,
+        'satisfied': e == DemoExam.seb ? w.inSeb : tat && w.takeATestLocked,
         'methods': {'seb': e == DemoExam.seb, 'take_a_test': e == DemoExam.tat},
-        'reason': null,
+        'reason': tat && !w.takeATestLocked ? 'tat.insecure' : null,
       },
     );
   }

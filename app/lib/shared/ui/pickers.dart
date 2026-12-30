@@ -215,6 +215,100 @@ class _TimePickerState extends State<_TimePicker> {
   }
 }
 
+/// The box of a value that is picked, not typed: tapping anywhere on it opens the picker ([onTap]; null = disabled). [UDateField]
+/// is one with a calendar.
+class UPickerField extends StatelessWidget {
+  const UPickerField({
+    super.key,
+    required this.value,
+    required this.icon,
+    required this.onTap,
+    this.label,
+    this.hint,
+    this.helper,
+    this.error,
+    this.required = false,
+    this.onClear,
+  });
+
+  final String? value;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? label;
+  final String? hint;
+  final String? helper;
+  final String? error;
+  final bool required;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final ml = MaterialLocalizations.of(context);
+    final enabled = onTap != null;
+    final text = value;
+    return UTappable(
+      onTap: onTap,
+      semanticLabel: [?label, ?(text ?? hint), if (onClear == null) ?(error ?? helper)].join(', '),
+      excludeChildSemantics: onClear == null,
+      builder: (context, s) => UFieldLabelRoom(
+        label: label,
+        child: InputDecorator(
+          isFocused: s.contains(WidgetState.focused),
+          isHovering: s.contains(WidgetState.hovered),
+          isEmpty: text == null,
+          decoration: uFieldDecoration(
+            context,
+            label: label,
+            hint: hint,
+            helper: helper,
+            error: error,
+            required: required,
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onClear != null && value != null)
+                  UTappable(
+                    onTap: enabled ? onClear : null,
+                    tooltip: ml.deleteButtonTooltip,
+                    // A full touch target for the clear mark (D44).
+                    builder: (_, s) => SizedBox.square(
+                      dimension: context.ui.minTarget,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: s.contains(WidgetState.pressed)
+                              ? uPressedGround(c.accentSoft, c.ink)
+                              : s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
+                              ? c.accentSoft
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(AppRadius.button),
+                        ),
+                        child: Center(
+                          child: Icon(AppIcons.x, size: AppIconSize.sm, color: c.inkSoft),
+                        ),
+                      ),
+                    ),
+                  ),
+                Icon(icon, size: AppIconSize.md, color: enabled ? c.inkSoft : c.muted),
+              ],
+            ),
+            enabled: enabled,
+          ),
+          child: text == null
+              ? null
+              : Text(
+                  text,
+                  // Large text on a phone.
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// D51: the one date trigger of the app, shaped like [USelect] (same decoration, calendar icon
 /// instead of the chevron): a label above, the chosen day as the value, tapping opens
 /// [showUDatePicker]. [valueText] overrides how the value reads (callers with their own date
@@ -229,8 +323,6 @@ class UDateField extends StatelessWidget {
     this.helper,
     this.error,
     this.required = false,
-    this.boxed = false,
-    this.dense = false,
     this.firstDate,
     this.lastDate,
     this.initialDate,
@@ -246,8 +338,6 @@ class UDateField extends StatelessWidget {
   final String? helper;
   final String? error;
   final bool required;
-  final bool boxed;
-  final bool dense;
   final DateTime? firstDate;
   final DateTime? lastDate;
 
@@ -279,69 +369,17 @@ class UDateField extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    final ml = MaterialLocalizations.of(context);
-    final enabled = onChanged != null;
-    final text = value == null ? null : (valueText ?? ml.formatMediumDate(value!));
-    return UTappable(
-      onTap: enabled ? (onTap ?? () => _pick(context)) : null,
-      semanticLabel: [?label, ?text, if (onClear == null && error == null) ?helper].join(', '),
-      excludeChildSemantics: onClear == null,
-      builder: (context, s) => InputDecorator(
-        isFocused: s.contains(WidgetState.focused),
-        isHovering: s.contains(WidgetState.hovered),
-        isEmpty: text == null,
-        decoration: uFieldDecoration(
-          context,
-          label: label,
-          hint: hint,
-          helper: helper,
-          error: error,
-          boxed: boxed,
-          dense: dense,
-          required: required,
-          suffixIcon: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (onClear != null && value != null)
-                UTappable(
-                  onTap: enabled ? onClear : null,
-                  tooltip: ml.deleteButtonTooltip,
-                  // A full touch target for the clear mark (D44).
-                  builder: (_, s) => SizedBox.square(
-                    dimension: context.ui.minTarget,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: s.contains(WidgetState.pressed)
-                            ? uPressedGround(c.accentSoft, c.ink)
-                            : s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
-                            ? c.accentSoft
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(AppRadius.button),
-                      ),
-                      child: Center(
-                        child: Icon(AppIcons.x, size: AppIconSize.sm, color: c.inkSoft),
-                      ),
-                    ),
-                  ),
-                ),
-              Icon(AppIcons.calendar, size: AppIconSize.md, color: enabled ? c.inkSoft : c.muted),
-            ],
-          ),
-        ).copyWith(enabled: enabled),
-        child: text == null
-            ? null
-            : Text(
-                text,
-                // Large text on a phone.
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
-              ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => UPickerField(
+    label: label,
+    value: value == null ? null : (valueText ?? MaterialLocalizations.of(context).formatMediumDate(value!)),
+    icon: AppIcons.calendar,
+    hint: hint,
+    helper: helper,
+    error: error,
+    required: required,
+    onTap: onChanged == null ? null : (onTap ?? () => _pick(context)),
+    onClear: onClear,
+  );
 }
 
 /// [UDateField] with a time: tapping picks the day, then the time of day (cancelling the time
@@ -357,8 +395,6 @@ class UDateTimeField extends StatelessWidget {
     this.helper,
     this.error,
     this.required = false,
-    this.boxed = false,
-    this.dense = false,
     this.firstDate,
     this.lastDate,
     this.valueText,
@@ -372,8 +408,6 @@ class UDateTimeField extends StatelessWidget {
   final String? helper;
   final String? error;
   final bool required;
-  final bool boxed;
-  final bool dense;
   final DateTime? firstDate;
   final DateTime? lastDate;
   final String? valueText;
@@ -409,8 +443,6 @@ class UDateTimeField extends StatelessWidget {
       helper: helper,
       error: error,
       required: required,
-      boxed: boxed,
-      dense: dense,
       firstDate: firstDate,
       lastDate: lastDate,
       valueText:

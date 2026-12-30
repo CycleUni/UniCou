@@ -156,7 +156,7 @@ void main() {
   });
 
   group('layout', () {
-    testWidgets('expanded and up: two columns, live + today left, to-do + announcements right, max width', (tester) async {
+    testWidgets('expanded and up: two columns, live + today left, to-do + announcements right, the whole width used', (tester) async {
       await bootAt(tester, mondayMorning, () => busyHome(mondayMorning), size: const Size(1600, 1000));
       expect(find.byKey(const ValueKey('home-two-columns')), findsOneWidget);
       final live = tester.getRect(find.byKey(const ValueKey('home-live')));
@@ -167,10 +167,10 @@ void main() {
       expect(todo.left, ann.left);
       expect(todo.left, greaterThan(live.right));
       expect(todo.top, live.top);
-      expect(ann.right - live.left, lessThanOrEqualTo(1100));
+      expect(ann.right, 1600 - 16);
     });
 
-    testWidgets('expanded with nothing for the right column: one centred column', (tester) async {
+    testWidgets('expanded with nothing for the right column: one column', (tester) async {
       await bootAt(
         tester,
         mondayMorning,
@@ -406,6 +406,20 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('timetable-edit-entry')));
       await pumpFrames(tester);
       expect(find.byKey(const ValueKey('personal-entry-dialog')), findsOneWidget);
+    });
+
+    testWidgets('in progress on a phone with large text: the time left goes on to a line of its own', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await bootAt(
+        tester,
+        mondayMorning,
+        () => homeJson(serverNow: mondayMorning.millisecondsSinceEpoch, today: rows),
+        size: const Size(320, 1600),
+      );
+      expect(tester.takeException(), isNull);
+      final card = tester.getRect(find.byKey(const ValueKey('home-today-m2')));
+      expect(tester.getRect(find.byKey(const ValueKey('home-today-current'))).right, lessThanOrEqualTo(card.right));
     });
 
     testWidgets('in English on a narrow phone, the class in progress and its time left take two lines rather than run off', (tester) async {

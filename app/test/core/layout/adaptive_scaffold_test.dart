@@ -40,6 +40,29 @@ void main() {
     expect(find.byType(DesktopSidebar), findsOneWidget);
   });
 
+  testWidgets('a page has all the room beside the navigation, however wide the window', (tester) async {
+    for (final width in [1200.0, 1920.0, 3440.0]) {
+      const body = ValueKey('body');
+      await pumpApp(
+        tester,
+        AdaptiveScaffold(
+          title: const Text('微積分'),
+          selectedIndex: 0,
+          onDestinationSelected: (_) {},
+          destinations: const [
+            AdaptiveDestination(icon: AppIcons.fileQuestionMark, label: '題目'),
+            AdaptiveDestination(icon: AppIcons.users, label: '名單'),
+          ],
+          body: const SizedBox.expand(key: body),
+        ),
+        size: Size(width, 1080),
+      );
+      final page = tester.getRect(find.byKey(body));
+      expect(page.left, closeTo(DesktopSidebar.width, 2), reason: '$width');
+      expect(page.right, width);
+    }
+  });
+
   for (final MapEntry(key: name, value: width) in goldenWidths.entries) {
     testWidgets('golden: $name', (tester) async {
       await pumpApp(tester, scaffold(), size: Size(width, 800));

@@ -81,7 +81,7 @@ const SHOWN = [...LIVE, 'closed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 
 import { localeOf } from '../accounts/users';
-import { restorable } from '../courses/membership';
+import { isStaffOf, restorable } from '../courses/membership';
 /** A user's stored locale: reuses the authenticated request context when possible, avoiding a repeat DB read. */
 export { localeOf };
 
@@ -274,7 +274,7 @@ const optionRowCols = {
   misconception: itemOptions.misconception,
 };
 
-const liveActivity = (id: string) => and(eq(activities.id, id), isNull(activities.deletedAt));
+const liveActivity = (id: string | SQL) => and(eq(activities.id, id), isNull(activities.deletedAt));
 
 /** The activity's own row (null: gone or never there), for routes that need no items; rides the sign-in check like `activityRead`. */
 export const activityRowRead = (db: Database, id: string): Read<ActivityRow | null> =>
@@ -289,7 +289,7 @@ const peerModeOf = (settingsJson: string | null): unknown =>
   settingsJson === null ? null : (JSON.parse(settingsJson) as { peer_mode?: unknown }).peer_mode;
 
 /** The activity with its items, options and peer criteria, all in one statement; null: gone or never there. */
-export function activityRead(db: Database, id: string): Read<FullActivity | null> {
+export function activityRead(db: Database, id: string | SQL): Read<FullActivity | null> {
   return read(
     [
       db.select(activityRowCols).from(activities).where(liveActivity(id)),
@@ -1018,74 +1018,89 @@ const listJson =
       : {}),
   });
 
+/**
+ * The rows of an activity list, and for a student's exams on that page their own windows and the questions their titles must not
+ * give away. Rides the sign-in check, before the role is known, so the statement itself decides what the user may see: a student
+ * gets no draft, and closed activities only where the course shows its history. The route still checks the role first.
+ */
+export function activityListRead(db: Database, courseId: string, userId: string, q: ActivityListQuery, released = false) {
+  const a = activities;
+  const staff = isStaffOf(courseId, userId);
+  const history = sql`EXISTS (SELECT 1 FROM courses hc WHERE hc.id = ${courseId} AND hc.student_history_enabled = 1)`;
+  // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
+  const ownWindow = exists(
+    db
+      .select({ x: sql`1` })
+      .from(examWindows)
+      .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, userId))),
+  );
+  const toStudent = and(
+    or(inArray(a.status, [...LIVE]), and(eq(a.status, 'closed'), history), and(eq(a.kind, 'exam'), eq(a.status, 'closed'), ownWindow)),
+    released ? and(history, releasedToAi()) : undefined,
+  );
+  const where = and(
+    eq(a.courseId, courseId),
+    isNull(a.deletedAt),
+    or(staff, toStudent),
+    q.folder ? eq(a.folderId, q.folder) : undefined,
+    q.status ? sql`${a.status} = ${q.status}` : undefined,
+    q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
+    q.opened_since !== undefined ? gte(a.openedAt, q.opened_since) : undefined,
+    // The cursor key is bound as decoded (string or number), as before.
+    q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
+  );
+  const page = db
+    .select({ id: a.id, kind: a.kind })
+    .from(a)
+    .where(where)
+    .orderBy(desc(a.createdAt), desc(a.id))
+    .limit(q.limit + 1)
+    .as('page');
+  const exams = db
+    .select({ id: page.id })
+    .from(page)
+    .where(and(eq(page.kind, 'exam'), sql`NOT ${staff}`));
+  return read(
+    [
+      listSelect(db, where, q.limit + 1),
+      myWindowsSelect(db, userId, exams),
+      db.select(promptCols).from(activityItems).where(inArray(activityItems.activityId, exams)),
+    ],
+    ([rows, windows, prompts]) => ({ rows, windows, prompts }),
+  );
+}
+
+interface ActivityListQuery {
+  folder?: string | undefined;
+  status?: string | undefined;
+  kind?: string | undefined;
+  opened_since?: number | undefined;
+  cursor?: Cursor | undefined;
+  limit: number;
+}
+
 export async function listActivities(
   env: Env,
   courseId: string,
-  view: ListView,
-  q: {
-    folder?: string | undefined;
-    status?: string | undefined;
-    kind?: string | undefined;
-    opened_since?: number | undefined;
-    cursor?: Cursor | undefined;
-    limit: number;
-  },
+  view: ListView & { userId: string },
+  q: ActivityListQuery,
+  /** `activityListRead`, sent with the sign-in check. It does not know about AI tools: their list is read here. */
+  own: ReturnType<ReturnType<typeof activityListRead>['of']>,
 ): Promise<Page<Record<string, unknown>>> {
-  const a = activities;
   const db = createDb(env.UNICOU_DB);
-  const results = await listSelect(
-    db,
-    and(
-      eq(a.courseId, courseId),
-      isNull(a.deletedAt),
-      view.staff
-        ? undefined
-        : or(
-            inArray(a.status, view.studentHistory ? [...SHOWN] : [...LIVE]),
-            // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
-            view.userId === undefined
-              ? undefined
-              : and(
-                  eq(a.kind, 'exam'),
-                  eq(a.status, 'closed'),
-                  exists(
-                    db
-                      .select({ x: sql`1` })
-                      .from(examWindows)
-                      .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, view.userId))),
-                  ),
-                ),
-          ),
-      view.staff || view.released !== true ? undefined : view.studentHistory ? releasedToAi() : sql`false`,
-      q.folder ? eq(a.folderId, q.folder) : undefined,
-      q.status ? sql`${a.status} = ${q.status}` : undefined,
-      q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
-      q.opened_since !== undefined ? gte(a.openedAt, q.opened_since) : undefined,
-      // The cursor key is bound as decoded (string or number), as before.
-      q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
-    ),
-    q.limit + 1,
-  );
-  // A student's own windows of the exams on the page, and the questions their titles must not give away: one round trip.
-  const exams = view.staff ? [] : results.filter((r) => r.kind === 'exam');
-  const examIds = exams.map((r) => r.id);
-  const promptsOf = db.select(promptCols).from(activityItems).where(inArray(activityItems.activityId, examIds));
-  const [found, prompts] =
-    exams.length === 0
-      ? [[], []]
-      : view.userId === undefined
-        ? [[], await promptsOf]
-        : await runBatch(db, [myWindowsSelect(db, view.userId, examIds), promptsOf]);
-  const windows = windowsOfRuns(exams, found);
-  const own = view.staff || view.userId === undefined ? undefined : await liveExamTimes(env, results, view.userId);
-  const viewerLocale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
+  const {
+    rows,
+    windows: found,
+    prompts,
+  } = view.released === true && !view.staff ? await runRead(db, activityListRead(db, courseId, view.userId, q, true)) : own;
+  const windows = windowsOfRuns(rows, found);
+  const times = view.staff ? undefined : await liveExamTimes(env, rows, view.userId);
+  const viewerLocale = await localeOf(env, view.userId);
   return toPage(
-    view.staff
-      ? results.map((r) => ({ ...r, title: viewerTitle('staff', r, [], viewerLocale) }))
-      : studentTitles(results, prompts, viewerLocale),
+    view.staff ? rows.map((r) => ({ ...r, title: viewerTitle('staff', r, [], viewerLocale) })) : studentTitles(rows, prompts, viewerLocale),
     q.limit,
     (r) => r.created_at,
-    listJson(view, windows, own, now()),
+    listJson(view, windows, times, now()),
   );
 }
 

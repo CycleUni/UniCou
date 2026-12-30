@@ -185,14 +185,14 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
     final problem = _problem(l10n);
     return UDialog(
       title: Text(l10n.attScheduleNew),
+      scrollable: true,
       content: SizedBox(
         width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              USegmented<String>(
+        child: UFormColumn(
+          children: [
+            UFieldFrame(
+              helper: _mode == 'gps' ? l10n.attScheduleGpsHint : l10n.attModeQuickHint,
+              child: USegmented<String>(
                 key: const ValueKey('schedule-mode'),
                 segments: [
                   for (final m in const ['quick', 'gps']) USegment(value: m, label: attModeLabel(l10n, m)),
@@ -200,43 +200,40 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                 selected: _mode,
                 onChanged: _busy ? null : (m) => setState(() => _mode = m),
               ),
-              const SizedBox(height: 8),
-              Text(_mode == 'gps' ? l10n.attScheduleGpsHint : l10n.attModeQuickHint, style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  _PickerField(
-                    key: const ValueKey('schedule-start'),
-                    label: l10n.attScheduleStartDate,
-                    value: isoDate(_start),
-                    icon: AppIcons.calendar,
-                    errorText: err('start_date'),
-                    onTap: _busy ? null : () => _pickDate(start: true),
-                  ),
-                  _PickerField(
-                    key: const ValueKey('schedule-end'),
-                    label: l10n.attScheduleEndDate,
-                    value: isoDate(_end),
-                    icon: AppIcons.calendar,
-                    errorText: err('end_date'),
-                    onTap: _busy ? null : () => _pickDate(start: false),
-                  ),
-                  _PickerField(
-                    key: const ValueKey('schedule-time'),
-                    label: l10n.attScheduleTime,
-                    value: _timeText,
-                    icon: AppIcons.clock,
-                    errorText: err('time_of_day'),
-                    onTap: _busy ? null : _pickTime,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(l10n.attScheduleWeekdays, style: theme.textTheme.labelLarge),
-              const SizedBox(height: 4),
-              Wrap(
+            ),
+            UFieldRow(
+              children: [
+                UPickerField(
+                  key: const ValueKey('schedule-start'),
+                  label: l10n.attScheduleStartDate,
+                  value: isoDate(_start),
+                  icon: AppIcons.calendar,
+                  error: err('start_date'),
+                  onTap: _busy ? null : () => _pickDate(start: true),
+                ),
+                UPickerField(
+                  key: const ValueKey('schedule-end'),
+                  label: l10n.attScheduleEndDate,
+                  value: isoDate(_end),
+                  icon: AppIcons.calendar,
+                  error: err('end_date'),
+                  onTap: _busy ? null : () => _pickDate(start: false),
+                ),
+                UPickerField(
+                  key: const ValueKey('schedule-time'),
+                  label: l10n.attScheduleTime,
+                  value: _timeText,
+                  icon: AppIcons.clock,
+                  error: err('time_of_day'),
+                  onTap: _busy ? null : _pickTime,
+                ),
+              ],
+            ),
+            UFieldFrame(
+              label: l10n.attScheduleWeekdays,
+              helper: l10n.attScheduleTimezoneNote(_zone.city(l10n)),
+              error: err('weekdays'),
+              child: Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
@@ -249,64 +246,59 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                     ),
                 ],
               ),
-              if (err('weekdays') != null) Text(err('weekdays')!, style: TextStyle(color: theme.colorScheme.error)),
-              const SizedBox(height: 4),
-              Text(l10n.attScheduleTimezoneNote(_zone.city(l10n)), style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: UTextField(
-                      key: const ValueKey('schedule-on-time-min'),
-                      controller: _onTime,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      label: l10n.attOnTimeMin,
-                      suffixText: l10n.minutesUnit,
-                      error: err('on_time_min'),
-                    ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: UTextField(
+                    key: const ValueKey('schedule-on-time-min'),
+                    controller: _onTime,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    label: l10n.attOnTimeMin,
+                    suffixText: l10n.minutesUnit,
+                    error: err('on_time_min'),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: UTextField(
-                      key: const ValueKey('schedule-late-min'),
-                      controller: _late,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      label: l10n.attLateMin,
-                      suffixText: l10n.minutesUnit,
-                      error: err('late_min'),
-                    ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: UTextField(
+                    key: const ValueKey('schedule-late-min'),
+                    controller: _late,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    label: l10n.attLateMin,
+                    suffixText: l10n.minutesUnit,
+                    error: err('late_min'),
                   ),
-                ],
-              ),
-              USwitchRow(
-                key: const ValueKey('schedule-auto-open'),
-                padding: EdgeInsets.zero,
-                value: _autoOpen,
-                onChanged: _busy ? null : (v) => setState(() => _autoOpen = v),
-                title: Text(l10n.attScheduleAutoOpen),
-              ),
-              USwitchRow(
-                padding: EdgeInsets.zero,
-                value: _recordLate,
-                onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
-                title: Text(l10n.attRecordLate),
-              ),
-              USwitchRow(
-                key: const ValueKey('schedule-code-required'),
-                padding: EdgeInsets.zero,
-                value: _codeRequired,
-                onChanged: _busy ? null : (v) => setState(() => _codeRequired = v),
-                title: Text(l10n.attCodeRequired),
-                subtitle: Text(l10n.attCodeRequiredHint),
-              ),
-              ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
-              if (_mode == 'gps') ...[
-                Text(l10n.attRadius(_radius.round())),
-                USlider(
+                ),
+              ],
+            ),
+            USwitchRow(
+              key: const ValueKey('schedule-auto-open'),
+              value: _autoOpen,
+              onChanged: _busy ? null : (v) => setState(() => _autoOpen = v),
+              title: Text(l10n.attScheduleAutoOpen),
+            ),
+            USwitchRow(
+              value: _recordLate,
+              onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
+              title: Text(l10n.attRecordLate),
+            ),
+            USwitchRow(
+              key: const ValueKey('schedule-code-required'),
+              value: _codeRequired,
+              onChanged: _busy ? null : (v) => setState(() => _codeRequired = v),
+              title: Text(l10n.attCodeRequired),
+              subtitle: Text(l10n.attCodeRequiredHint),
+            ),
+            ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
+            if (_mode == 'gps') ...[
+              UFieldFrame(
+                label: l10n.attRadius(_radius.round()),
+                child: USlider(
                   key: const ValueKey('schedule-radius'),
                   value: _radius,
                   min: _cfg.gpsRadiusMin.toDouble(),
@@ -315,17 +307,16 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                   label: '${_radius.round()} m',
                   onChanged: _busy ? null : (v) => setState(() => _radius = v),
                 ),
-              ],
-              const SizedBox(height: 4),
-              Text(
-                problem ?? l10n.attSchedulePreview(_count),
-                key: const ValueKey('schedule-preview'),
-                style: problem == null ? theme.textTheme.bodyMedium : theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
               ),
-              if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
-              ErrorBanner(error: _error),
             ],
-          ),
+            Text(
+              problem ?? l10n.attSchedulePreview(_count),
+              key: const ValueKey('schedule-preview'),
+              style: problem == null ? theme.textTheme.bodyMedium : theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+            ),
+            if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          ],
         ),
       ),
       actions: [
@@ -339,26 +330,4 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
       ],
     );
   }
-}
-
-/// A read-only field that opens a picker.
-class _PickerField extends StatelessWidget {
-  const _PickerField({super.key, required this.label, required this.value, required this.icon, required this.onTap, this.errorText});
-  final String label;
-  final String value;
-  final IconData icon;
-  final VoidCallback? onTap;
-  final String? errorText;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 150,
-    child: UTappable(
-      onTap: onTap,
-      builder: (context, _) => InputDecorator(
-        decoration: uFieldDecoration(context, label: label, suffixIcon: Icon(icon), error: errorText).copyWith(enabled: onTap != null),
-        child: Text(value),
-      ),
-    ),
-  );
 }

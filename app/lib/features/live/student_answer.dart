@@ -77,6 +77,13 @@ class StudentLivePage extends ConsumerStatefulWidget {
 
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -121,43 +128,57 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     final history = ref.watch(courseProvider(widget.courseId)).value?.studentHistoryEnabled ?? false;
     final kept = done != null && history && !done.needsRest && done.kind != 'peer';
     current ??= others.containsKey(_last) || kept ? _last : (others.isEmpty ? null : others.keys.first);
+    // The next question starts at the top.
+    if (current != _last && _scroll.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
-    return UHeadBody(
-      head: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LiveBanner(courseId: widget.courseId, state: live),
-          if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
-          OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-          TodayExams(courseId: widget.courseId, openOnly: live.activities[current]?.isOpen ?? false),
-        ],
-      ),
-      body: Column(
+    return SafeArea(
+      top: false,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: current == null
-                ? (!live.synced
-                      ? const ULoading()
-                      : exams.isEmpty
-                      ? EmptyView(
-                          key: const ValueKey('no-open-activity'),
-                          icon: AppIcons.fileQuestionMark,
-                          kind: EmptyKind.ended,
-                          message: l10n.liveNoneOpen,
+            child: UHeadBody(
+              controller: _scroll,
+              head: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LiveBanner(courseId: widget.courseId, state: live),
+                  if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+                  OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+                  TodayExams(courseId: widget.courseId, openOnly: live.activities[current]?.isOpen ?? false),
+                ],
+              ),
+              slivers: [
+                UFillSliver(
+                  child: current == null
+                      ? (!live.synced
+                            ? const ULoading()
+                            : exams.isEmpty
+                            ? EmptyView(
+                                key: const ValueKey('no-open-activity'),
+                                icon: AppIcons.fileQuestionMark,
+                                kind: EmptyKind.ended,
+                                message: l10n.liveNoneOpen,
+                              )
+                            : const SizedBox.shrink())
+                      : _peer.contains(current)
+                      ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+                      : live.activities[current]?.sebLocked ?? false
+                      // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
+                      ? SebGate(
+                          key: ValueKey('seb-$current'),
+                          activityId: current,
+                          child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
                         )
-                      : const SizedBox.shrink())
-                : _peer.contains(current)
-                ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
-                : live.activities[current]?.sebLocked ?? false
-                // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
-                ? SebGate(
-                    key: ValueKey('seb-$current'),
-                    activityId: current,
-                    child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-                  )
-                : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                      : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                ),
+              ],
+            ),
           ),
           StudentPulseCard(courseId: widget.courseId),
           StudentQaBar(courseId: widget.courseId),
@@ -333,7 +354,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   late final DraftController _drafts;
 
   /// The receipt and the outbox notice sit at the top; a send from the bottom scrolls back to them (D2).
-  final _scroll = ScrollController();
+  final _question = GlobalKey();
   late final String _draftUser;
 
   String get _aid => widget.activityId;
@@ -363,7 +384,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   @override
   void dispose() {
-    _scroll.dispose();
     _drafts.dispose(); // before the inputs go: a pending change is read and written now
     for (final i in _inputs.values) {
       i.dispose();
@@ -549,9 +569,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// Written down, then sent with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
   /// When the server cannot be reached it goes on in the background (SDD §22.47).
   void _scrollToReceipt() {
-    if (!_scroll.hasClients) return;
+    final question = _question.currentContext;
+    if (question == null) return;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    unawaited(_scroll.animateTo(0, duration: reduce ? Duration.zero : const Duration(milliseconds: 250), curve: Curves.easeOut));
+    unawaited(
+      Scrollable.of(question).position
+          .animateTo(0, duration: reduce ? Duration.zero : const Duration(milliseconds: 250), curve: Curves.easeOut),
+    );
   }
 
   Future<void> _send(
@@ -844,7 +868,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                         enabled: !_busy,
                         maxLength: otherTextMaxChars,
                         hint: l10n.liveOtherHint,
-                        boxed: true,
                         onChanged: (_) => _changed(() {}),
                       )
                     : Text(input.otherText.text, key: ValueKey(_k(index, 'my-other'))),
@@ -880,7 +903,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
               enabled: !_busy,
               maxLength: item.maxChars ?? 1000,
               label: l10n.liveImageNote,
-              boxed: true,
               onChanged: (_) => _changed(() {}),
             )
           else if (mine?.answer.note != null)
@@ -894,7 +916,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             maxLines: 8,
             maxLength: item.maxChars ?? 1000,
             hint: l10n.liveTextHint,
-            boxed: true,
             onChanged: (_) => _changed(() {}),
           )
         else
@@ -961,7 +982,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
     final kind = live?.kind ?? rest?.kind;
     if (kind != null && !knownActivityKinds.contains(kind)) {
-      return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
+      return const UFitScroll(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
     }
     if (live == null && rest == null) {
       return _restFailed
@@ -1040,227 +1061,224 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final byMate = group && latest != null && !latest.submittedByMe;
 
     // Top-aligned: a one-question page starts where the eye does instead of floating mid-screen.
-    return Align(
-      alignment: Alignment.topCenter,
-      child: SingleChildScrollView(
-        controller: _scroll,
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // A question saved without a title is named after the start of its prompt, which stands right below.
-              if (isSet || !titleRepeatsPrompt(title, items.first.prompt)) ...[
-                Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-                const SizedBox(height: 8),
+    return UFitScroll.top(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        key: _question,
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // A question saved without a title is named after the start of its prompt, which stands right below.
+            if (isSet || !titleRepeatsPrompt(title, items.first.prompt)) ...[
+              Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              const SizedBox(height: 8),
+            ],
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
+                if (anonymous) PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
+                if (group && myGroup != null)
+                  PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
+                if (open && endsAt != null)
+                  Countdown(
+                    key: ValueKey('cd-$endsAt'),
+                    endsAt: endsAt,
+                    offsetMs: liveState.offsetMs,
+                    style: theme.textTheme.headlineSmall,
+                  ),
               ],
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
-                  if (anonymous) PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
-                  if (group && myGroup != null)
-                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
-                  if (open && endsAt != null)
-                    Countdown(
-                      key: ValueKey('cd-$endsAt'),
-                      endsAt: endsAt,
-                      offsetMs: liveState.offsetMs,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                ],
+            ),
+            if (group && myGroup != null && !answered && open)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  l10n.liveGroupHint,
+                  key: const ValueKey('group-hint'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium,
+                ),
               ),
-              if (group && myGroup != null && !answered && open)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    l10n.liveGroupHint,
-                    key: const ValueKey('group-hint'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
-                  ),
+            if (noGroup)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group'), textAlign: TextAlign.center),
+              ),
+            if (answered && !_editing && !revote)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SubmittedReceipt(
+                  title: byMate
+                      ? l10n.liveAnsweredByGroup
+                      : latest != null && latest.submittedAt > 0
+                      ? l10n.liveAnsweredAt(clockTime(latest.submittedAt))
+                      : l10n.liveAnswered,
+                  titleKey: const ValueKey('answered'),
+                  note: l10n.liveAnsweredNote,
                 ),
-              if (noGroup)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group'), textAlign: TextAlign.center),
+              ),
+            const SizedBox(height: 16),
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const RuleDivider(height: 32),
+              if (isSet) ?PartHeading.above(items, i),
+              _itemView(
+                context,
+                index: i,
+                item: items[i],
+                isSet: isSet,
+                canEdit: canEdit,
+                revealed: revealed,
+                itemStats: stats?.item(items[i].id),
+              ),
+            ],
+            if (revealed && !isSet)
+              if (_mine[items.first.id] case MyAnswer(:final confidence?, :final isCorrect?))
+                CalibrationNote(
+                  confidence: confidence,
+                  correct: isCorrect,
+                  onHistory: () => showMyCalibration(context, ref, widget.courseId),
                 ),
-              if (answered && !_editing && !revote)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: SubmittedReceipt(
-                    title: byMate
-                        ? l10n.liveAnsweredByGroup
-                        : latest != null && latest.submittedAt > 0
-                        ? l10n.liveAnsweredAt(clockTime(latest.submittedAt))
-                        : l10n.liveAnswered,
-                    titleKey: const ValueKey('answered'),
-                    note: l10n.liveAnsweredNote,
-                  ),
-                ),
-              const SizedBox(height: 16),
-              for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const RuleDivider(height: 32),
-                if (isSet) ?PartHeading.above(items, i),
-                _itemView(
-                  context,
-                  index: i,
-                  item: items[i],
-                  isSet: isSet,
-                  canEdit: canEdit,
-                  revealed: revealed,
-                  itemStats: stats?.item(items[i].id),
-                ),
-              ],
-              if (revealed && !isSet)
-                if (_mine[items.first.id] case MyAnswer(:final confidence?, :final isCorrect?))
-                  CalibrationNote(
-                    confidence: confidence,
-                    correct: isCorrect,
-                    onHistory: () => showMyCalibration(context, ref, widget.courseId),
-                  ),
-              const SizedBox(height: 12),
-              if (held)
-                Semantics(
-                  liveRegion: true,
-                  container: true,
-                  child: Text(
-                    l10n.decisionStudentHeld,
-                    key: const ValueKey('answer-held'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-              if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
-              if (revote)
-                Text(
-                  l10n.learnRevoteHint,
-                  key: const ValueKey('revote-hint'),
+            const SizedBox(height: 12),
+            if (held)
+              Semantics(
+                liveRegion: true,
+                container: true,
+                child: Text(
+                  l10n.decisionStudentHeld,
+                  key: const ValueKey('answer-held'),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium,
                 ),
-              // Locked / closed / time-up are announced to a screen reader when they appear (liveRegion).
-              if (!open)
-                Semantics(
-                  liveRegion: true,
-                  container: true,
-                  child: Text(
-                    settlingStatuses.contains(phase) || phase == 'closed'
-                        ? (answered ? l10n.liveEnded : l10n.liveEndedUnanswered)
-                        : actStatusLabel(l10n, phase),
-                    key: const ValueKey('activity-closed'),
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              else if (timeUp && !answered)
-                Semantics(
-                  liveRegion: true,
-                  container: true,
-                  child: Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+              ),
+            if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
+            if (revote)
+              Text(
+                l10n.learnRevoteHint,
+                key: const ValueKey('revote-hint'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+            // Locked / closed / time-up are announced to a screen reader when they appear (liveRegion).
+            if (!open)
+              Semantics(
+                liveRegion: true,
+                container: true,
+                child: Text(
+                  settlingStatuses.contains(phase) || phase == 'closed'
+                      ? (answered ? l10n.liveEnded : l10n.liveEndedUnanswered)
+                      : actStatusLabel(l10n, phase),
+                  key: const ValueKey('activity-closed'),
+                  textAlign: TextAlign.center,
                 ),
-              ErrorBanner(error: _error),
-              if (canEdit && askConfidence) ...[
-                const SizedBox(height: 8),
-                ConfidencePicker(value: _confidence, onChanged: _busy ? null : (v) => _changed(() => _confidence = v)),
-              ],
-              if (canEdit && askReason) ...[
-                const SizedBox(height: 8),
-                UTextField(
-                  key: const ValueKey('answer-reason'),
-                  controller: _reason,
-                  enabled: !_busy,
-                  maxLength: reasonMaxChars,
-                  label: l10n.reasonLabel,
-                  helper: l10n.reasonHelper,
-                  helperMaxLines: 3,
-                  onChanged: (_) => _changed(() {}),
-                ),
-              ],
-              if (canEdit) ...[
-                // D10: a saved draft is not a sent answer, and says so next to the button.
-                ValueListenableBuilder<DraftStatus>(
-                  valueListenable: _drafts.status,
-                  builder: (context, st, _) {
-                    if (st.failed) {
-                      return Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          l10n.liveDraftSaveFailed,
-                          key: const ValueKey('live-draft-failed'),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
-                        ),
-                      );
-                    }
-                    final at = st.savedAt;
-                    if (at == null || pending) return const SizedBox.shrink();
+              )
+            else if (timeUp && !answered)
+              Semantics(
+                liveRegion: true,
+                container: true,
+                child: Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+              ),
+            ErrorBanner(error: _error),
+            if (canEdit && askConfidence) ...[
+              const SizedBox(height: 8),
+              ConfidencePicker(value: _confidence, onChanged: _busy ? null : (v) => _changed(() => _confidence = v)),
+            ],
+            if (canEdit && askReason) ...[
+              const SizedBox(height: 8),
+              UTextField(
+                key: const ValueKey('answer-reason'),
+                controller: _reason,
+                enabled: !_busy,
+                maxLength: reasonMaxChars,
+                label: l10n.reasonLabel,
+                helper: l10n.reasonHelper,
+                helperMaxLines: 3,
+                onChanged: (_) => _changed(() {}),
+              ),
+            ],
+            if (canEdit) ...[
+              // D10: a saved draft is not a sent answer, and says so next to the button.
+              ValueListenableBuilder<DraftStatus>(
+                valueListenable: _drafts.status,
+                builder: (context, st, _) {
+                  if (st.failed) {
                     return Semantics(
                       liveRegion: true,
                       child: Text(
-                        l10n.liveDraftSavedAt(_hourMinute(at)),
-                        key: const ValueKey('live-draft-saved'),
+                        l10n.liveDraftSaveFailed,
+                        key: const ValueKey('live-draft-failed'),
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
                       ),
                     );
-                  },
-                ),
-                if (!online)
-                  Semantics(
+                  }
+                  final at = st.savedAt;
+                  if (at == null || pending) return const SizedBox.shrink();
+                  return Semantics(
                     liveRegion: true,
-                    container: true,
-                    child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
-                  ),
-                const SizedBox(height: 8),
-                UWidePrimary(
-                  alignment: Alignment.center,
-                  child: SubmitButton(
-                    key: const ValueKey('submit-answer'),
-                    // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
-                    label: sending
-                        ? l10n.outboxSending
-                        : pending
-                        ? l10n.outboxRetryNow
-                        : revote
-                        ? l10n.learnSubmitSecond
-                        : _editing
-                        ? l10n.liveSubmitRevision
-                        : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
-                    busy: sending,
-                    // Offline still presses (D1): the answer goes into the outbox and out when the connection returns.
-                    onPressed: pending
-                        ? () => unawaited(_outbox.flush())
-                        : ready
-                        ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence, askReason: askReason)
-                        : null,
-                  ),
+                    child: Text(
+                      l10n.liveDraftSavedAt(_hourMinute(at)),
+                      key: const ValueKey('live-draft-saved'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  );
+                },
+              ),
+              if (!online)
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
                 ),
-                if (_editing)
-                  UButton.quiet(
-                    key: const ValueKey('cancel-revise'),
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                            _editing = false;
-                            for (final m in _mine.values) {
-                              _input(m.itemId).fill(m.answer);
-                            }
-                          }),
-                    label: Text(l10n.cancel),
-                  ),
-              ] else if (answered && open && !timeUp && !discussing && !held && allowRevise && !revealed && !noGroup)
-                UButton.secondary(
-                  key: const ValueKey('revise-answer'),
-                  onPressed: () => setState(() => _editing = true),
-                  icon: AppIcons.pencil,
-                  label: Text(l10n.liveRevise),
+              const SizedBox(height: 8),
+              UWidePrimary(
+                alignment: Alignment.center,
+                child: SubmitButton(
+                  key: const ValueKey('submit-answer'),
+                  // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+                  label: sending
+                      ? l10n.outboxSending
+                      : pending
+                      ? l10n.outboxRetryNow
+                      : revote
+                      ? l10n.learnSubmitSecond
+                      : _editing
+                      ? l10n.liveSubmitRevision
+                      : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
+                  busy: sending,
+                  // Offline still presses (D1): the answer goes into the outbox and out when the connection returns.
+                  onPressed: pending
+                      ? () => unawaited(_outbox.flush())
+                      : ready
+                      ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence, askReason: askReason)
+                      : null,
                 ),
-            ],
-          ),
+              ),
+              if (_editing)
+                UButton.quiet(
+                  key: const ValueKey('cancel-revise'),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _editing = false;
+                          for (final m in _mine.values) {
+                            _input(m.itemId).fill(m.answer);
+                          }
+                        }),
+                  label: Text(l10n.cancel),
+                ),
+            ] else if (answered && open && !timeUp && !discussing && !held && allowRevise && !revealed && !noGroup)
+              UButton.secondary(
+                key: const ValueKey('revise-answer'),
+                onPressed: () => setState(() => _editing = true),
+                icon: AppIcons.pencil,
+                label: Text(l10n.liveRevise),
+              ),
+          ],
         ),
       ),
     );

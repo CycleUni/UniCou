@@ -18,7 +18,7 @@ Map<String, Object?> summaryRow(String uid, int seat, {int onTime = 0, int late 
 };
 
 void main() {
-  testWidgets('a wide window: the records are a readable column; beside the list and on a phone they fill their place', (tester) async {
+  testWidgets('the records fill their place: a wide window, beside the list, a phone', (tester) async {
     Future<Rect> record(String location, Size size, {bool open = false}) async {
       final api = await signedInApi({
         ...attendanceRoutes(
@@ -38,10 +38,28 @@ void main() {
     }
 
     final wide = await record('/courses/c1/attendance/a1', const Size(1920, 1080));
-    expect(wide.width, 720);
-    expect(wide.center.dx, 960);
+    expect((wide.left, wide.right), (16, 1920 - 16));
     expect((await record('/courses/c1/attendance/a1', const Size(390, 844))).width, 390 - 32);
     expect((await record('/courses/c1/attendance', const Size(1920, 1080), open: true)).width, greaterThan(900));
+  });
+
+  testWidgets('a sheet called by its time says it once; one with a name of its own still tells when', (tester) async {
+    final at = DateTime.utc(2026, 12, 30, 7, 30).subtract(const Duration(hours: 8)).millisecondsSinceEpoch;
+    final api = await signedInApi(
+      attendanceRoutes(
+        history: [
+          {...sheetJson(id: 'a1'), 'title': '2026-12-30 07:30', 'opened_at': at},
+          {...sheetJson(id: 'a2'), 'title': '期中考', 'opened_at': at},
+        ],
+        records: const [],
+      ),
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    Finder time(String id) => find.descendant(of: find.byKey(ValueKey('sheet-$id')), matching: find.textContaining('2026-12-30 07:30'));
+    expect(time('a1'), findsOneWidget);
+    expect(find.text('快速點名 · 已結束'), findsOneWidget);
+    expect(find.text('2026-12-30 07:30 · 快速點名 · 已結束'), findsOneWidget);
+    expect(time('a2'), findsOneWidget);
   });
 
   testWidgets('history → a closed sheet: records list; leave with a leave type', (tester) async {

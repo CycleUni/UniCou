@@ -96,12 +96,9 @@ class _PollDialogState extends ConsumerState<_PollDialog> {
     return UDialog(
       title: Text(l10n.clusterPoll),
       scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
           Text(l10n.clusterPollWarning),
-          const SizedBox(height: 8),
           UTextField(key: const ValueKey('cluster-poll-prompt'), controller: _prompt, label: l10n.clusterPollQuestion),
           for (var i = 0; i < _options.length; i++)
             UTextField(
@@ -114,7 +111,7 @@ class _PollDialogState extends ConsumerState<_PollDialog> {
               minLines: 1,
               onChanged: (_) => setState(() {}),
             ),
-          ErrorBanner(error: _error),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
         ],
       ),
       actions: [

@@ -317,7 +317,7 @@ class _TimelineRow extends StatelessWidget {
 
   /// The hand-added class's details sheet; the timetable if it is gone (deleted since the home loaded).
   Future<void> _openPersonal(BuildContext context) async {
-    final entries = await ProviderScope.containerOf(context, listen: false).read(personalTimetableProvider.future);
+    final (:entries, hasHistory: _) = await ProviderScope.containerOf(context, listen: false).read(personalTimetableProvider.future);
     final entry = entries.where((e) => e.id == row.meetingId).firstOrNull;
     if (!context.mounted) return;
     if (entry == null) {
@@ -388,6 +388,7 @@ class _TimelineRow extends StatelessWidget {
                   children: [
                     // Alone, the tag ends the last line instead: a line of its own would be empty but for it.
                     if (tail != null) ...[
+                      // Side by side, or under each other where a phone with large text has no room for both.
                       Wrap(
                         alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -422,7 +423,9 @@ class _TimelineRow extends StatelessWidget {
                           children: [
                             Icon(AppIcons.clock, size: 15, color: c.muted),
                             const SizedBox(width: 6),
-                            Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                            Flexible(
+                              child: Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                            ),
                           ],
                         ),
                         if (tail == null) tag,
@@ -473,7 +476,8 @@ class _TimelineRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     detail,
-                    maxLines: 1,
+                    // Two columns on a small window: the room goes on to a second line.
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(color: muted),
                   ),

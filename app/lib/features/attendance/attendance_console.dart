@@ -188,94 +188,108 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final past = current != null && _pastDuring == current.id;
     final twoPanes = ListDetail.isSideBySide(context);
+    Widget tools({required bool start}) => ActionBar(
+      primary: !start
+          ? null
+          : UButton(key: const ValueKey('start-attendance'), onPressed: _start, icon: AppIcons.userCheck, label: Text(l10n.attStart)),
+      secondary: [
+        UButton.secondary(
+          key: const ValueKey('attendance-schedules'),
+          onPressed: () async {
+            final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
+            await context.push('/courses/${widget.courseId}/attendance/schedules');
+            // Scheduled sheets due soon show up in the history (old rows stay meanwhile).
+            if (mounted && away.mayHaveChanged) unawaited(_history.reload());
+          },
+          icon: AppIcons.calendarSync,
+          label: Text(l10n.attSchedules),
+        ),
+        UButton.secondary(
+          key: const ValueKey('attendance-summary'),
+          onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
+          icon: AppIcons.table,
+          label: Text(l10n.attSummary),
+        ),
+      ],
+    );
+    // While a sheet is open, the head of either view; it scrolls with the rows.
+    final headOpen = current == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tools(start: false),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: USegmented<bool>(
+                  segments: [
+                    USegment(key: const ValueKey('attendance-view-current'), value: false, label: l10n.attViewCurrent),
+                    USegment(key: const ValueKey('attendance-view-history'), value: true, label: l10n.attViewHistory),
+                  ],
+                  selected: past,
+                  onChanged: (v) => setState(() => _pastDuring = v ? current.id : null),
+                ),
+              ),
+            ],
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
         ..._settlementRows(l10n, live),
-        ActionBar(
-          primary: archived || current != null
-              ? null
-              : UButton(key: const ValueKey('start-attendance'), onPressed: _start, icon: AppIcons.userCheck, label: Text(l10n.attStart)),
-          secondary: [
-            UButton.secondary(
-              key: const ValueKey('attendance-schedules'),
-              onPressed: () async {
-                final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
-                await context.push('/courses/${widget.courseId}/attendance/schedules');
-                // Scheduled sheets due soon show up in the history (old rows stay meanwhile).
-                if (mounted && away.mayHaveChanged) unawaited(_history.reload());
-              },
-              icon: AppIcons.calendarSync,
-              label: Text(l10n.attSchedules),
-            ),
-            UButton.secondary(
-              key: const ValueKey('attendance-summary'),
-              onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
-              icon: AppIcons.table,
-              label: Text(l10n.attSummary),
-            ),
-          ],
-        ),
-        if (current != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: USegmented<bool>(
-              segments: [
-                USegment(key: const ValueKey('attendance-view-current'), value: false, label: l10n.attViewCurrent),
-                USegment(key: const ValueKey('attendance-view-history'), value: true, label: l10n.attViewHistory),
-              ],
-              selected: past,
-              onChanged: (v) => setState(() => _pastDuring = v ? current.id : null),
-            ),
-          ),
         if (current != null && !past)
           Expanded(
-            child: _LiveSheetPanel(courseId: widget.courseId, sheet: current, offsetMs: live.offsetMs),
+            child: _LiveSheetPanel(courseId: widget.courseId, sheet: current, offsetMs: live.offsetMs, lead: headOpen!),
           )
         else
           Expanded(
-            child: ListDetail(
-              list: PagedListView<AttendanceSheet>(
-                controller: _history,
-                ruled: true,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                // D22: the first sheet starts from the empty state (an archived course offers none).
-                empty: EmptyView(
-                  key: const ValueKey('attendance-empty'),
-                  icon: AppIcons.userCheck,
-                  message: l10n.attNoSheets,
-                  action: archived || current != null
-                      ? null
-                      : UButton(
-                          key: const ValueKey('attendance-empty-start'),
-                          onPressed: _start,
-                          icon: AppIcons.userCheck,
-                          label: Text(l10n.attStart),
-                        ),
+            child: ListenableBuilder(
+              listenable: _history,
+              builder: (context, _) => ListDetail(
+                list: PagedListView<AttendanceSheet>(
+                  controller: _history,
+                  head: headOpen ?? tools(start: !archived),
+                  emptyHead: headOpen ?? tools(start: false),
+                  ruled: true,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  // D22: the first sheet starts from the empty state (an archived course offers none).
+                  empty: EmptyView(
+                    key: const ValueKey('attendance-empty'),
+                    icon: AppIcons.userCheck,
+                    message: l10n.attNoSheets,
+                    action: archived || current != null
+                        ? null
+                        : UButton(
+                            key: const ValueKey('attendance-empty-start'),
+                            onPressed: _start,
+                            icon: AppIcons.userCheck,
+                            label: Text(l10n.attStart),
+                          ),
+                  ),
+                  itemBuilder: (context, s) => AttendanceSheetRow(
+                    courseId: widget.courseId,
+                    sheet: s,
+                    selected: twoPanes && s.id == _selectedId,
+                    onTap: () => _openSheet(s),
+                  ),
                 ),
-                itemBuilder: (context, s) => AttendanceSheetRow(
-                  courseId: widget.courseId,
-                  sheet: s,
-                  selected: twoPanes && s.id == _selectedId,
-                  onTap: () => _openSheet(s),
-                ),
+                nothingToPick: _history.isEmpty,
+                detail: _selectedId != null
+                    ? AttendanceRecordsPage(
+                        key: ValueKey('records-pane-$_selectedId'),
+                        courseId: widget.courseId,
+                        attendanceId: _selectedId!,
+                        mode: _selectedMode,
+                        embedded: true,
+                        onDeleted: () {
+                          setState(() => _selectedId = null);
+                          _history.reload();
+                        },
+                      )
+                    : null,
+                onCloseDetail: () => setState(() => _selectedId = null),
+                placeholder: EmptyView(icon: AppIcons.userCheck, message: l10n.attPickOne),
               ),
-              detail: _selectedId != null
-                  ? AttendanceRecordsPage(
-                      key: ValueKey('records-pane-$_selectedId'),
-                      courseId: widget.courseId,
-                      attendanceId: _selectedId!,
-                      mode: _selectedMode,
-                      embedded: true,
-                      onDeleted: () {
-                        setState(() => _selectedId = null);
-                        _history.reload();
-                      },
-                    )
-                  : null,
-              onCloseDetail: () => setState(() => _selectedId = null),
-              placeholder: EmptyView(icon: AppIcons.userCheck, message: l10n.attPickOne),
             ),
           ),
       ],
@@ -284,10 +298,13 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
 }
 
 class _LiveSheetPanel extends ConsumerStatefulWidget {
-  const _LiveSheetPanel({required this.courseId, required this.sheet, required this.offsetMs});
+  const _LiveSheetPanel({required this.courseId, required this.sheet, required this.offsetMs, required this.lead});
   final String courseId;
   final LiveAttendance sheet;
   final int offsetMs;
+
+  /// Above the sheet, scrolling with it.
+  final Widget lead;
 
   @override
   ConsumerState<_LiveSheetPanel> createState() => _LiveSheetPanelState();
@@ -365,95 +382,99 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
     final theme = Theme.of(context);
     final s = widget.sheet;
     final counts = s.counts ?? _restCounts ?? const {};
-    return UHeadBody(
-      head: UObjectCard(
-        key: const ValueKey('live-sheet'),
-        margin: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return RecordsList(
+      key: ValueKey('records-${s.id}'),
+      courseId: widget.courseId,
+      attendanceId: s.id,
+      onCounts: (c) => setState(() => _restCounts = c),
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          widget.lead,
+          UObjectCard(
+            key: const ValueKey('live-sheet'),
+            margin: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title, style: theme.textTheme.titleLarge)),
-                PaperTag(attModeLabel(l10n, s.mode)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (s.isOpen)
-              Wrap(
-                spacing: 24,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title, style: theme.textTheme.titleLarge)),
+                    PaperTag(attModeLabel(l10n, s.mode)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (s.isOpen)
                   Wrap(
+                    spacing: 24,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text('${l10n.attClosesIn} ', style: theme.textTheme.bodyMedium),
-                      Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('${l10n.attClosesIn} ', style: theme.textTheme.bodyMedium),
+                          Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
+                        ],
+                      ),
+                      Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
                     ],
-                  ),
-                  Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
-                ],
-              )
-            else
-              Text(l10n.attPhaseSettling, key: const ValueKey('settling'), style: theme.textTheme.bodyLarge),
-            const SizedBox(height: 12),
-            Wrap(
-              key: const ValueKey('live-counts'),
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                StatusCountTag(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(context, 'on_time')),
-                StatusCountTag(label: l10n.attLate, value: counts['late'], color: statusColor(context, 'late')),
-                StatusCountTag(label: l10n.attAbsent, value: counts['absent'], color: theme.colorScheme.outline),
-                StatusCountTag(label: l10n.attLeave, value: counts['leave'], color: theme.colorScheme.tertiary),
-                StatusCountTag(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor(context)),
+                  )
+                else
+                  Text(l10n.attPhaseSettling, key: const ValueKey('settling'), style: theme.textTheme.bodyLarge),
+                const SizedBox(height: 12),
+                Wrap(
+                  key: const ValueKey('live-counts'),
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    StatusCountTag(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(context, 'on_time')),
+                    StatusCountTag(label: l10n.attLate, value: counts['late'], color: statusColor(context, 'late')),
+                    StatusCountTag(label: l10n.attAbsent, value: counts['absent'], color: theme.colorScheme.outline),
+                    StatusCountTag(label: l10n.attLeave, value: counts['leave'], color: theme.colorScheme.tertiary),
+                    StatusCountTag(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor(context)),
+                  ],
+                ),
+                if (s.isOpen && _showOnHome != null)
+                  ShowOnHomeSwitch(value: _showOnHome!, onChanged: _savingShowOnHome ? null : _setShowOnHome),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (s.isOpen)
+                      UButton(
+                        key: const ValueKey('close-attendance'),
+                        onPressed: _close,
+                        icon: AppIcons.circleStop,
+                        label: Text(l10n.attClose),
+                      ),
+                    if (s.mode == 'gps')
+                      UButton.secondary(
+                        key: const ValueKey('live-gps-map'),
+                        onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
+                        icon: AppIcons.map,
+                        label: Text(l10n.gpsMap),
+                      ),
+                    if (s.isOpen && s.codeRequired)
+                      UButton.secondary(
+                        key: const ValueKey('show-code'),
+                        onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
+                        icon: AppIcons.hash,
+                        label: Text(l10n.attShowCode),
+                      ),
+                    if (s.isOpen && s.codeRequired && ref.watch(projectorWindowAvailableProvider))
+                      ProjectorWindowButton(
+                        key: const ValueKey('show-code-window'),
+                        location: '/courses/${widget.courseId}/attendance/${s.id}/code',
+                      ),
+                  ],
+                ),
+                ErrorBanner(error: _error),
               ],
             ),
-            if (s.isOpen && _showOnHome != null)
-              ShowOnHomeSwitch(value: _showOnHome!, onChanged: _savingShowOnHome ? null : _setShowOnHome),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (s.isOpen)
-                  UButton(
-                    key: const ValueKey('close-attendance'),
-                    onPressed: _close,
-                    icon: AppIcons.circleStop,
-                    label: Text(l10n.attClose),
-                  ),
-                if (s.mode == 'gps')
-                  UButton.secondary(
-                    key: const ValueKey('live-gps-map'),
-                    onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
-                    icon: AppIcons.map,
-                    label: Text(l10n.gpsMap),
-                  ),
-                if (s.isOpen && s.codeRequired)
-                  UButton.secondary(
-                    key: const ValueKey('show-code'),
-                    onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
-                    icon: AppIcons.hash,
-                    label: Text(l10n.attShowCode),
-                  ),
-                if (s.isOpen && s.codeRequired && ref.watch(projectorWindowAvailableProvider))
-                  ProjectorWindowButton(
-                    key: const ValueKey('show-code-window'),
-                    location: '/courses/${widget.courseId}/attendance/${s.id}/code',
-                  ),
-              ],
-            ),
-            ErrorBanner(error: _error),
-          ],
-        ),
-      ),
-      body: RecordsList(
-        key: ValueKey('records-${s.id}'),
-        courseId: widget.courseId,
-        attendanceId: s.id,
-        onCounts: (c) => setState(() => _restCounts = c),
+          ),
+        ],
       ),
     );
   }

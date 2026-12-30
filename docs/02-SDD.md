@@ -2417,11 +2417,11 @@ app/
 | 類別 | 寬度 | 典型裝置 | 導覽 | 版面 |
 |---|---|---|---|---|
 | compact | < 600 dp | 手機 | 底部導覽列（浮在頁面上的膠囊，離左右邊 16 dp，iOS 上往下沉進底部安全區、避開橫條；內容從它後面捲過，捲到底時最後一項停在它上方；Android 的系統導覽列透明，按鈕深淺跟著 App 的主題；課程內分頁為標題下的分頁列，高 48 dp，選中分頁自動捲入畫面） | 單欄；清單 → 推入詳情頁 |
-| medium | 600～839 dp | 直向平板、小視窗 | NavigationRail | 單欄加寬；表單兩欄；list-detail 雙欄（清單最多佔 40%） |
+| medium | 600～839 dp | 直向平板、小視窗 | NavigationRail | 單欄加寬；表單兩欄；680 dp 起 list-detail 雙欄（清單佔 40%，至少 280 dp、至多一半） |
 | expanded | 840～1199 dp | 橫向平板、展開的摺疊機、筆電 | NavigationRail（960 dp 起展開標籤；網頁版 840 dp 起） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
-| large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」 |
+| large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」；頁面用滿導覽右邊的全部寬度（22.110） |
 
-- list-detail（`core/layout/list_detail.dart`）從 medium 起雙欄；頁面以 `ListDetail.isSideBySide` 判斷點選時要推入詳情頁還是顯示在右欄。摺疊機半開（`DisplayFeature` fold、`postureHalfOpened`）或雙螢幕的轉軸（hinge）由上到下穿過畫面時，分欄線對齊摺痕，轉軸遮住的區域不放內容；平放的摺疊機、橫向摺痕、或任一欄會小於 200 dp 時照一般寬度。
+- list-detail（`core/layout/list_detail.dart`）從 680 dp 起雙欄（更窄時兩欄都太擠，照 compact 用一欄；半開的摺疊機與轉軸從 medium 起就分欄）；頁面以 `ListDetail.isSideBySide` 判斷點選時要推入詳情頁還是顯示在右欄。摺疊機半開（`DisplayFeature` fold、`postureHalfOpened`）或雙螢幕的轉軸（hinge）由上到下穿過畫面時，分欄線對齊摺痕，轉軸遮住的區域不放內容；平放的摺疊機、橫向摺痕、或任一欄會小於 200 dp 時照一般寬度。
 - 最上層目的地：首頁、課程、題目、課表（各一個 `StatefulShellRoute` 分支）。帳號不在其中，由每個最上層頁面右上角的頭像開啟（22.74）。
 - 斷點只在 `core/layout/breakpoints.dart` 定義；畫面以 `AdaptiveScaffold` 與 `LayoutBuilder` 取得類別，不在個別畫面寫死數字。
 - **投影模式**（T-LIVE-09、SYS 規則）：不論斷點，使用放大字級（`textScaler` × 1.6）、高對比主題、無 hover 依賴、按鈕最小 56 dp。
@@ -2493,7 +2493,7 @@ dio
 | 學生簽到（S-ATT-01/02） | 取得定位中、送出中 | 目前無開放點名 | 未授權定位（引導至設定）、已關閉、碼錯誤、離線 | 顯示「準時／遲到」與伺服器時間；疑似場外提示「已送出，教師將確認」 |
 | 題庫（T-QST-01） | 清單骨架 | 「新增題目」「快問快答」 | 重試 | 依章節分組，顯示狀態徽章 |
 | 出題編輯器（T-QST-02～11） | 載入題目 | — | 欄位驗證、`rev` 衝突（「題目已被其他人修改，重新載入」） | 儲存成功提示；可直接播放 |
-| 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：課堂頁（22.110） | WS 中斷橫幅（重連中；暫停自動重試時才有「立即重連」）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
+| 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：課堂頁（22.111） | WS 中斷橫幅（重連中；暫停自動重試時才有「立即重連」）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
 | 投影模式（T-LIVE-09） | 大字「連線中」 | 「等待題目」 | 小型角落提示，不遮擋 | 大字圖表；姓名預設隱藏（D-21） |
 | 學生作答（S-LIVE-01～08） | 題目載入、送出中（按鈕鎖定防連點） | 「目前沒有進行中的題目」 | 已關閉、時間到、已作答不可修改、上傳失敗重試 | 題目頂端對齊；作答後頂部顯示 success 色回條「已作答 時間」，文字答案改為唯讀引文；開放修改時可再編輯；公布後顯示正解（S-LIVE-09） |
 | 檢討頁（T-LIVE-11） | 圖表骨架 | 無人作答 | 重試 | 分布圖、作答名單（匿名去識別）、開放式回答牆 |
@@ -2887,6 +2887,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。只有本人可讀寫，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表。
   - `GET /me/timetable`；`POST /me/timetable/entries`、`PUT`／`DELETE /me/timetable/entries/{id}` 一次只動一筆，數量與重疊在取得每人一把的 advisory lock 之後由寫入的那一句判斷，同時新增也不會重疊。
   - **還原**（migration 0021，`personal_timetable_history`）：修改或刪除時，舊的內容在同一句寫進歷史，保留 `TIMETABLE_HISTORY_RETENTION`＝30 天、每人最多 200 筆。`GET /me/timetable/history`、`POST /me/timetable/history/{id}/restore`：放回原本的 id；那堂課還在時，現在的內容換到歷史裡，所以還原也能再還原。時段被別的課占用就拒絕。
+  - `GET /me/timetable`（只有本人讀取）另回 `has_history`：保留期內是否有可還原的版本。App 只在它為 true 時顯示「已刪除與已修改的課程」入口；伺服器未回此欄位時視為 true，首次讀取中或讀取失敗時不顯示。
 - **使用者名稱**（migration 0001，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
 - **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己，新帳號預設，§22.46）｜`friends`（自己與已接受的好友）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
 - **好友**（`friendships`；沒有好友碼，由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
@@ -2974,7 +2975,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **趨勢**：DO 以分鐘為單位記錄「該分鐘最後一次變動後的人數」（`LIVE_FEEDBACK_TREND_BUCKET_MS`），最多保留 `LIVE_FEEDBACK_TREND_MAX`（120 點，2 小時）；沒有變動的分鐘由前端沿用上一分鐘。
 - **結束**：教師關閉、結束本堂課（`POST /class-sessions/current/end`，沒有播放過題目也會關閉）、課程封存或刪除（`teardown`）、或 `LIVE_IDLE_CLOSE`（12 小時）內沒有任何回饋或教師操作時由 DO alarm 關閉。
 - **儲存（遵守 10.3「開放期間只存 DO」，評估後不轉存）**：資料只在 CourseLive DO 的 `live_feedback`、`live_feedback_trend`、`live_feedback_state` 三張表（`units/feedback.ts`），寫入在 `transactionSync` 內完成後才回應，驅逐或重啟不遺失；開放期間與結束後都**不寫 D1**，沒有 migration。不轉存的理由：(1) 資料是匿名、10 分鐘即失效的即時脈動，沒有成績、統計頁或匯出會用到；(2) 轉存後要嘛保存身分（違背匿名），要嘛只剩無法回溯的總數；(3) 不轉存就不需要 seal／flush／驗證狀態機，也不會增加 D1 負載。之後若要做「課後回顧本堂課哪一段聽不懂」，再以 `class_session_id` 為鍵、只轉存分鐘趨勢（不含身分）到新表，沿用 10.3.4 的 chunk upsert。
-- **前端**：學生「即時」分頁底部在開啟時出現四個按鈕（觸覺回饋、選中時以該選項顏色標示、失效後自動取消標示）；由課堂工具的「開始收集」開啟（22.110），開啟後老師即時控制台有一列「課堂回饋」：顯示比例條與人數，預設收合，可展開看各選項人數與百分比、每分鐘堆疊趨勢，選單有「重新統計」「關閉回饋」，另有投影按鈕開 `/courses/{cid}/live/feedback`（大字、不顯示任何姓名）。
+- **前端**：學生「即時」分頁底部在開啟時出現四個按鈕（觸覺回饋、選中時以該選項顏色標示、失效後自動取消標示）；由課堂工具的「開始收集」開啟（22.111），開啟後老師即時控制台有一列「課堂回饋」：顯示比例條與人數，預設收合，可展開看各選項人數與百分比、每分鐘堆疊趨勢，選單有「重新統計」「關閉回饋」，另有投影按鈕開 `/courses/{cid}/live/feedback`（大字、不顯示任何姓名）。
 - **測試**：`api/test/do/feedback.test.ts`（最新為準、撤回、匿名、不寫 D1、驅逐後保留、事件受眾與節流、重新統計、過期、趨勢、隨課堂／閒置／封存關閉、角色），授權矩陣三列；前端 `test/core/realtime/feedback_state_test.dart`、`test/features/live/class_feedback_test.dart`。
 
 ### 22.19 平時成績加權（T-GRD-08、S-GRD-02，D-08 修訂）
@@ -3045,7 +3046,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 目前狀態隨 snapshot 的 `qa` 欄位提供：`{open, opened_at, questions: [{id, text, created_at, votes, answered, pinned, hidden?(staff), mine?, voted?(學生)}]}`，排序為置頂、讚數多、較早者在前；學生看不到被隱藏的提問。
 - **事件**：`qa.state {open, opened_at, cleared}`（all；`cleared` 時前端清空清單）、`qa.question {…}`（新提問或狀態變更；學生版送 all／新的 `students` 受眾，staff 版含 `hidden` 送 staff）、`qa.removed {id}`（撤回送 all，被隱藏只送 `students`）、`qa.votes {votes: [{id, votes}]}`（all，與作答統計相同最多每 `LIVE_STATS_THROTTLE_MS` 一次，由 DO alarm 合併送出）、`qa.mine {id}`、`qa.voted {id, voted}`（`user:<id>`，同步本人其他裝置）。`Audience` 為此新增 `students`（非 staff 的連線）。
 - **結束與保存**：只存在 DO 的 `live_qa_question`、`live_qa_vote`、`live_qa_state` 三張表，**不寫 D1、沒有 migration**；清空、結束本堂課（`POST /class-sessions/current/end`，沒有播放題目也會清空）、課程封存或刪除（`teardown`）、或 `LIVE_IDLE_CLOSE`（12 小時）內沒有任何提問、按讚或教師操作時由 alarm 整面刪除。理由同 §22.18：匿名、課堂即時、沒有成績或匯出用途；若之後要做「課後提問整理」，只轉存文字與讚數（不含身分）。
-- **前端**（`app/lib/features/live/qa_wall.dart`）：學生「即時」分頁底部在提問牆開啟（或仍有提問）時出現「提問牆 · N 則提問」列，點開 `/courses/{cid}/live/qa`：熱門／最新排序、讚數按鈕（自己的提問改為撤回）、底部輸入框與匿名說明，關閉時顯示提示並隱藏輸入框。由課堂工具的「開放提問」開啟（22.110）；開放中或仍有提問時，老師即時控制台有一列「提問牆」：開關、題數、「查看」與投影按鈕；同一頁面對 staff 顯示每題的「標記已回答／置頂／隱藏」選單，右上選單可停止提問與清空（需確認）。投影 `/courses/{cid}/live/qa-projector`：大字依讚數列出，不顯示被隱藏的提問與任何身分。
+- **前端**（`app/lib/features/live/qa_wall.dart`）：學生「即時」分頁底部在提問牆開啟（或仍有提問）時出現「提問牆 · N 則提問」列，點開 `/courses/{cid}/live/qa`：熱門／最新排序、讚數按鈕（自己的提問改為撤回）、底部輸入框與匿名說明，關閉時顯示提示並隱藏輸入框。由課堂工具的「開放提問」開啟（22.111）；開放中或仍有提問時，老師即時控制台有一列「提問牆」：開關、題數、「查看」與投影按鈕；同一頁面對 staff 顯示每題的「標記已回答／置頂／隱藏」選單，右上選單可停止提問與清空（需確認）。投影 `/courses/{cid}/live/qa-projector`：大字依讚數列出，不顯示被隱藏的提問與任何身分。
 - **測試**：`api/test/do/qa.test.ts`（匿名、每人一讚、排序、字數與冷卻與上限、撤回、隱藏、事件受眾與節流、不寫 D1、隨課堂／閒置／封存清空、角色），授權矩陣六列；前端 `test/core/realtime/qa_state_test.dart`、`test/features/live/qa_wall_test.dart`。
 
 ### 22.22 問答題文字雲（T-LIVE-17）
@@ -4578,7 +4579,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **投影游標**：`GET`／`PUT /courses/{cid}/projector`（課程教職員；PUT 120/min）。PUT body `{activity_id, item}`（strict，`item` 0–999；活動不屬於該課程回 404），兩者都回 `{activity_id, item, screens}`，`screens` 是這個帳號目前連著的投影頁數。游標存在 CourseLive 的 `meta`（`projector:<user_id>`），**每個帳號一份**：助教的指令動不到老師的投影。
 - **事件**：PUT 後對該帳號在這門課的連線送 `projector.cursor`（seq 0，不進事件緩衝，重連後用 GET 取回）。內容只有 id 與索引，不含題目（§22.45）；學生收不到。投影頁連上或離開時，該帳號的其他教職員頁（遙控器）也立刻收到一次，只在連線之間轉送，不寫入。
 - **投影頁**：開啟時回報自己顯示的題目；收到游標就換題或換小題（同一個頁面，全螢幕不中斷）；用鍵盤或簡報筆換小題也回報。被遙控器換到尚未開放的題目時只顯示「下一題準備好了」，開放後才出現題目。
-- **遙控器**（`/courses/{cid}/live/remote`，課堂工具的「手機遙控投影」，22.110）：開放作答、停止作答、公布答案、下一題四顆大按鈕固定在畫面下方。「下一題」在題組裡是下一小題，否則把下一個「已儲存」的題目（依建立順序）放上投影，**不會**自動開放。測驗與互評只能換小題，其餘仍在主控台操作。停止作答不先詢問，改為提供「復原」。
+- **遙控器**（`/courses/{cid}/live/remote`，課堂工具的「手機遙控投影」，22.111）：開放作答、停止作答、公布答案、下一題四顆大按鈕固定在畫面下方。「下一題」在題組裡是下一小題，否則把下一個「已儲存」的題目（依建立順序）放上投影，**不會**自動開放。測驗與互評只能換小題，其餘仍在主控台操作。停止作答不先詢問，改為提供「復原」。
 - 同一個瀏覽器的兩個分頁各自連線（§10.8），遙控器與投影可以在同一台電腦上開。
 
 **測試**：`api/test/routes/projector.test.ts`、授權矩陣；App `test/features/live/projector_remote_test.dart`。
@@ -5577,6 +5578,8 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | `/questions/:id/edit`（`?item=`） | 新增或修改一題 |
 | `/questions/:id/practice`（`?only=wrong`、`?shuffle=1`） | 練習 |
 
+**版面**：分段切換靠內容左緣、只佔文字寬。「錯題複習」分成幾個有標題的區塊，各是一張卡片：今日複習（題數與「開始複習」）、考試倒數（新增日期與加入行事曆在標題列）、建議時段（先列 3 個）、錯題本（先列 5 題）、提醒。`expanded` 以上分兩欄（左：今日複習、錯題本；右：倒數、時段、提醒），否則依上述順序一欄。作答中只顯示題目。桌面寬度時，此頁與題目集、分享頁從左緣起使用整頁寬；修改題目是表單寬；練習一次一題、置中。
+
 **請求數**：區塊第一次顯示才讀資料，不輪詢、不自動重試（失敗顯示「重試」）。清單與題目集讀一次後由各次回應更新，不重讀。複習區塊離開 15 分鐘以上再回來才重讀，也可下拉更新。題目集頁讀課程清單（整個登入期間共用一份）判斷是否任教；章節在選了課程後才讀。
 
 **練習**：全部在本機進行，作答不送請求。選擇題完全相符才算對；問答題依可接受的答案比對（去頭尾空白、不分大小寫），沒有答案時自評，比對為錯也可改為「我答對了」。沒有正解的選擇題不計分也不記錄。結束或中途離開時，把本次結果併入讀到的 `progress`，以一個 `PUT …/progress` 送出；沒作答就不送。失敗時顯示重試按鈕，不自動重送。直接關閉瀏覽器分頁時，該回合尚未送出的結果會遺失。
@@ -5647,6 +5650,8 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 每個請求仍然重新讀登入狀態、角色與課程身分，沒有跨請求記憶，所以撤銷登入、移除成員、隱藏課程在下一個請求就生效。
 - 檢查的順序與錯誤碼不變。路由的資料先讀出來，但檢查沒過就不使用。
 - 沒有預先讀到的資源，守門程式自己查詢；`sebGate` 不會因此放行。
+- 每多一次來回，離資料庫遠的使用者就多等一趟：台灣的網路業者常把請求送到美國西岸的機房，從那裡到新加坡的資料庫一趟約 200 ms。所以讀取要能在身分還沒確認前就送出：看得到什麼由同一句 SQL 判斷（`isStaffOf`，例如活動清單的 `activityListRead`），第二段讀取用子查詢接第一段（例如學習分析的 `learningRead`）。
+- 要先問 CourseLive 才知道該讀什麼時，兩邊同時問：進行中的作答列表同時讀全班姓名，名單外的人才另外查一次。
 
 **一次寫入只送一句**（`lib/writeTogether.ts`、`services/courses/oneWrite.ts`）：交易的 BEGIN 與 COMMIT 各算一句，所以改兩張表原本要 4 句。現在把各個寫入放進同一句的 CTE，一樣是全部成功或全部不做。
 
@@ -5743,7 +5748,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 資料：`demo_fixtures.dart` 是錄下的一門課（英文對照在 `demo_english.dart`），其餘由 `DemoWorld` 產生；點名、即時題、批改由 `DemoBackend` 演出。學期跟著日曆，課程有學期制、自訂日期、無期限、學校名單、下學期與封存各一。題目集、公告、討論、好友、課表等在記憶體裡可以修改，重新整理就還原。
 - 使用者能做的事都在記憶體裡真的做得到：建立、加入、複製與封存課程，出題、開放與作答，點名，作業與檔案，名單、助教與分組，互評，提問牆與即時回饋。同學的反應由示範演出；檔案留在頁面裡，邀請只顯示為待接受，不寄信。主要示範課程的名單預先放一組學號衝突（一人來自名單、一人自填）與一位自填學號待確認的學生；學號的確認、修改、清除、移除與匯入（不分大小寫、預覽的 `claim_conflict`、確認匯入後雙方標為衝突）照伺服器規則（22.69），在主要示範課程任選一個檔案匯入時，最後一列會撞到那個自填的學號。各領域的路由在 `lib/demo/world/`，同一路徑優先於 `DemoWorld` 的基本答案。
 - 仍然不做的動作（刪除帳號、通行密鑰、重新驗證、推播 token、資料匯出、教師申請、考試登入碼、儲存考試的安全設定與 SEB 範本、投影片、填入成績表、匯出 QTI、刪除主要示範課程）列在 `DemoWorld.refused` 或由路由拒絕，回 403 `client.errDemoReadOnly`；沒準備的讀取回 404 `client.errDemoNoData`。兩者只在用戶端，伺服器沒有這兩個代碼。App 新增端點時 `test/demo/demo_endpoints_test.dart` 會失敗，要在兩張表擇一加入。「登出」在示範站改名「清除示範資料並重新開始」：重新載入頁面（保留網址的語言、考試與橫條參數，拿掉身分，所以回到歡迎頁重選），資料都在記憶體，載入後就是原始內容；不會到登入頁，也不碰 unicou.app 的 localStorage。
-- **考試安全試考**：主要示範課程有三份考試（全螢幕、Take a Test、SEB），老師在列表按「以學生身分試考」（開新分頁），或直接開 `?exam=fullscreen|tat|seb`（加 `-en` 為英文，都是學生身分）。只由頁面判斷是否在 SEB／Take a Test 內，沒有金鑰與伺服器檢查。建置時（`tool/gen_demo_seb.dart`，`scripts/build-site.sh` 用第一個 `SITE_ORIGIN`）寫出靜態的 `/demo/seb/exam-zh.seb`、`exam-en.seb`（不加密、沒有結束密碼，格式與 `docs/05-seb-api.md` §1 相同），結束網址是 `/demo/?quit=seb[-en]`。真的 SEB 與 Take a Test 無法在 CI 或開發容器執行，**部署後要各手動試一次**。
+- **考試安全試考**：主要示範課程有三份考試（全螢幕、Take a Test、SEB），老師在列表按「以學生身分試考」（開新分頁），或直接開 `?exam=fullscreen|tat|seb`（加 `-en` 為英文，都是學生身分）。只由頁面判斷是否在 SEB／Take a Test 內（Take a Test 還要回報已鎖定電腦，每次查詢狀態時重新詢問，否則顯示 `docs/05-seb-api.md` §8.1 的說明），沒有金鑰與伺服器檢查。建置時（`tool/gen_demo_seb.dart`，`scripts/build-site.sh` 用第一個 `SITE_ORIGIN`）寫出靜態的 `/demo/seb/exam-zh.seb`、`exam-en.seb`（不加密、沒有結束密碼，格式與 `docs/05-seb-api.md` §1 相同），結束網址是 `/demo/?quit=seb[-en]`。真的 SEB 與 Take a Test 無法在 CI 或開發容器執行，**部署後要各手動試一次**。
 - 不連外：沒有 API、WebSocket、分析、推播與 service worker；設定存在記憶體，不碰正式 App 的 localStorage。文件一律開新分頁，匯入範本複製到 `/demo/templates/`。CSP 的來源寫成 `<SITE_ORIGIN>/demo/`（本機為 `wrangler dev` 的兩個位址），連同站的 `/api` 也連不到；網站換網域時要一起改 `SITE_ORIGIN`，否則示範站會是空白。只有同源的說明中心可以用 iframe 放它，`noindex`。
 - 快取同 App：檔名沒有雜湊，進入點每次重新驗證，`canvaskit`、`assets`、`icons` 保存七天。`run_worker_first` 只有 `/api/*`，所以示範站不執行 Worker。
 - 粗體字型子集缺「饋」等字時，引擎會向 `fonts.gstatic.com` 要字型，被 CSP 擋下後字就不見（正式 App 也是）。Regular 檔另外登記成 `NotoSansTC Full` 放在備援字型最後（22.64：第一個畫面之後才載入）。
@@ -6302,8 +6307,10 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 ### 22.102 可關閉的提示在底部（2026-12-27；不需 migration）
 
-- 「透過 AI 工具（MCP）修改」、網站公告、「有新版本」改由 `UNoticeDock` 放在頁面底部：手機占滿寬度、在導覽列上方，600 dp 以上在右下角。依視窗寬度判斷，不分網頁或 App。短暫提示（toast）同樣改到右下角，並自動浮在它上面。
-- 這些提示會停留到有人關閉，所以自己占位置，不蓋住頁面最後一列或按鈕。鍵盤開啟時先收起。
+- 「透過 AI 工具（MCP）修改」、網站公告、「有新版本」改由 `UNoticeDock` 放在頁面底部：手機占滿寬度、在導覽列上方，600 dp 以上在右下角，寬度依內容（最多 420 dp），未滿 1200 dp 時 MCP 提示只有一行。依視窗寬度判斷，不分網頁或 App。短暫提示（toast）同樣改到右下角，並自動浮在它上面。
+- 這些提示會停留到有人關閉，所以不能蓋住頁面最後一列或按鈕：卡片浮在頁面上，周圍不鋪底色、也不擋點擊，頁面仍占滿整個高度，並把卡片高度加進底部留白，捲到底時最後一列會停在卡片上方。鍵盤開啟時先收起。
+- 頁面的工具（搜尋、篩選、新增按鈕）和下面的清單共用同一個捲動範圍（`UHeadBody`、`PagedListView(head:)`），矮視窗或大字時一起捲動。只有必須一直看得到的列（例如送出、儲存列）固定不動。
+- 滑鼠提示文字（`UTooltip`）放在按鈕下方，放不下就改到上方，左右也不會超出視窗。
 - 不能關閉、由頁面狀態決定的提示（課堂進行中、已封存、學號衝突、空課程、範例課程）留在頁首。
 
 ### 22.103 時間以使用者的時區顯示（2026-12-27；不需 migration）
@@ -6372,7 +6379,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **考卷的檢討、監控、統計頁**：上層改為分段切換，下層才是該組的頁面。
 - 作業、公告、匯出、答案分群、個人題目集套用同一套規則。
 
-**版面**（`app/lib/shared/widgets/page_column.dart` 的 `PageColumn`）：寬視窗上每頁只有一欄，導覽、按鈕與內容共用左右邊緣；列表與紀錄 840、同一份考卷的各頁與表格 960、表單 752。手機維持整個螢幕寬。統計數字用 `StatTiles` 排成等寬格子。
+**版面**：寬視窗的頁面寬度見 22.110。手機維持整個螢幕寬。統計數字用 `StatTiles` 排成等寬格子。
 
 **窄畫面的按鈕文字不折行**（`app/lib/shared/ui/fit_row.dart` 的 `UFitRow`；`USegmented` 與 `ActionBar` 都用它）：並排的按鈕平分寬度放得下就平分，放不下就依文字長度分配，整列仍太長時左右滑動，分段切換會自動捲到選中的那一格。版面測試（`test/layout/`）在一般字級檢查每一頁：按鈕與分段的文字折成兩行就失敗，英文單字被截成兩行、同一畫面出現兩個返回鍵也失敗。課程分頁底下的每一頁（含題目詳細頁）都整頁蓋在課程框架上，只有一列標題與一個返回鍵；`test/demo/demo_app_test.dart` 打開每一頁檢查。
 
@@ -6463,7 +6470,34 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 **測試**：`app/test/features/onboarding/welcome_page_test.dart`、`app/test/features/auth/teacher_application_test.dart`、`app/test/core/push/push_service_test.dart`。
 
-### 22.110 教師的課堂頁：每項工具都有說明（2026-12-30；不需 migration）
+### 22.110 寬螢幕的版面與捲動（2026-12-30；不需 migration）
+
+只改 App。1200 dp 以下的頁面寬度上限不變（清單與詳情並排的起點見 §16.5，表單欄位的外框在所有寬度都相同）。與前面各節描述的寬度、按鈕位置不同時，以本節為準。
+
+**寬度**（`app/lib/shared/ui/page_width.dart`）
+
+- 頁面占滿導覽右邊的全部空間，不再有整體上限（原本 1440）。底色、標題列、分隔線與捲動區都到兩側邊緣；標題、分頁、按鈕與內容從同一個左邊距開始。
+- 寬度限制只加在捲動區**裡面**（`PageInsets`、`PageColumn`、`UHeadBody.width`），種類只有 `PageWidth` 幾種：列表、紀錄與表格用滿；表單與詳情最寬 992（內容 960）並靠左；帳號設定亦同；只有文章（教師常見問題）與單一任務（登入、簽到、進入考試、投影遙控、一次一題）置中。
+- 課程清單是卡片格，每張至少 420，依寬度決定一列幾張；首頁兩欄用滿寬度。list-detail 的清單在 360 之後取可用寬度的四分之一，最寬 480。`USegmented` 在桌面視窗最寬 720，靠左；表單裡與欄位同寬。
+- 同頁切換的表格，座號與學生欄固定寬度（`UColumn.seatWidth`、`studentWidth`），切換分頁時不移動；欄名與儲存格對齊同一邊。
+
+**表單欄位**（`app/lib/shared/ui/field.dart`、`form.dart`）
+
+- 所有欄位（單行、多行、選單、日期時間、時長、搜尋與篩選）都是同一種外框：同樣的圓角、框線與內距，單行高度與按鈕相同；不再有底線樣式。標籤固定在框的上緣，說明、字數與錯誤和欄內文字對齊同一個左邊。停用時底色與頁面相同。
+- 間距由 `UFormColumn` 決定：欄位之間 16，`UFormGroup`（有標題的一組）前後 24。表單裡的開關、`USegmented`、滑桿用同樣的標籤樣式與縮排（`UFormScope`、`UFieldFrame`）。
+- 表單最後的按鈕靠右，順序與對話框相同：取消、次要、主要（`UFormActions`）。
+- 上課時間的星期、開始與結束節次都有標籤，放得下時並排，否則上下排列。
+
+**捲動**
+
+- 主要捲動區到視窗右緣，用滑鼠的平台在可捲動時一直顯示捲軸，可以拖曳（`UScrollBehavior`）。
+- 滾輪在頁面任何位置都有作用：兩側空白、標題列、按鈕列與導覽（`UPageWheel`，每個 `UPage` 都有）。指標下還能捲動的區域優先；兩欄時捲動指標所在的那一欄，該欄沒有可捲動的內容時捲動另一欄。對話框、面板與選單不會帶動後面的頁面。
+
+**同一個動作只出現一次**：清單是空的時候，「新增」這類按鈕只在空白畫面中央，工具列不再重複（`PagedListView.emptyHead`）；工具列的搜尋、篩選與其他按鈕保留。匯出頁相反，按鈕留在所選種類與格式旁。list-detail 的清單是空的時候只顯示一欄，不再請人選擇（`ListDetail.nothingToPick`）。
+
+**測試**：`app/test/demo/wide_pages_test.dart` 以 1920 寬打開示範模式的每一頁（投影畫面除外），檢查捲動區到右緣，並在左、右、標題列與導覽上轉滾輪；`app/test/shared/ui/page_wheel_test.dart`、`app/test/shared/ui/form_test.dart`、`app/test/features/one_action_test.dart`。
+
+### 22.111 教師的課堂頁：每項工具都有說明（2026-12-30；不需 migration）
 
 設計見 `docs/superpowers/specs/2026-12-30-teacher-course-navigation-design.md`（第一步）。只重新編排教師的 `/courses/{cid}/live`：功能、路由、API 與學生畫面都不變，沒有另外的簡易模式。實作：`app/lib/features/live/class_page.dart`、`class_tools.dart`、`ready_questions.dart`、`quick_question.dart`、`just_stopped.dart`。
 

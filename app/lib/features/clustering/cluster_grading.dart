@@ -191,7 +191,7 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               SizedBox(
                 width: 140,
@@ -200,7 +200,6 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
                   controller: field,
                   enabled: widget.enabled,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  dense: true,
                   label: l10n.clusterGradeScore,
                   suffixText: '/ ${formatScore(widget.points)}',
                   error: parsed.error == null ? null : ErrorCodeMapper.field(l10n, parsed.error!),

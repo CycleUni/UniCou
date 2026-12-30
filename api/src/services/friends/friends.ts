@@ -16,7 +16,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { blockRead } from '../safety/safety';
 import { onTimetable } from '../courses/terms';
-import { personalEntriesRead, weekOfUser } from '../timetable/personal';
+import { ownTimetableRead, weekOfUser } from '../timetable/personal';
 import type { AvatarVisibility, TimetableVisibility } from '../accounts/users';
 
 const pair = (a: string, b: string) => (a < b ? { lo: a, hi: b } : { lo: b, hi: a });
@@ -95,7 +95,7 @@ function friendsOf(rows: readonly FriendRow[], userId: string) {
 
 /** The timetable page in one read: the caller's own classes and the friends row above them. */
 export const timetablePageRead = (db: Database, userId: string) =>
-  readTogether({ personal: personalEntriesRead(db, userId), friends: friendsRead(db, userId) });
+  readTogether({ personal: ownTimetableRead(db, userId), friends: friendsRead(db, userId) });
 
 /**
  * How many requests wait for this user's answer, counted like `incoming_count` above (the requester still exists).

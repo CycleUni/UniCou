@@ -81,7 +81,7 @@ void main() {
     });
     api.routes['GET /courses/c1/attendance-schedules'] = (o) async => json({'results': list});
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
-    await tester.tap(find.byKey(const ValueKey('new-schedule')));
+    await tester.tap(find.byKey(const ValueKey('schedules-empty-new')));
     await tester.pumpAndSettle();
 
     // No day picked: the preview explains and the button is disabled.
@@ -132,7 +132,7 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
-    await tester.tap(find.byKey(const ValueKey('new-schedule')));
+    await tester.tap(find.byKey(const ValueKey('schedules-empty-new')));
     await tester.pumpAndSettle();
     final autoOpen = find.byKey(const ValueKey('schedule-auto-open'));
     await tester.ensureVisible(autoOpen);
@@ -171,7 +171,7 @@ void main() {
   testWidgets('every day for a semester is over the 120-sheet limit', (tester) async {
     final api = await staffApi([]);
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
-    await tester.tap(find.byKey(const ValueKey('new-schedule')));
+    await tester.tap(find.byKey(const ValueKey('schedules-empty-new')));
     await tester.pumpAndSettle();
     final today = taipeiTime(DateTime.now().millisecondsSinceEpoch).weekday % 7;
     for (final d in weekdayOrder) {
@@ -196,7 +196,7 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
-    await tester.tap(find.byKey(const ValueKey('new-schedule')));
+    await tester.tap(find.byKey(const ValueKey('schedules-empty-new')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('GPS 點名'));
     await tester.pumpAndSettle();
@@ -231,7 +231,7 @@ void main() {
       ),
     });
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
-    await tester.tap(find.byKey(const ValueKey('new-schedule')));
+    await tester.tap(find.byKey(const ValueKey('schedules-empty-new')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-schedule')));
     await tester.pumpAndSettle();

@@ -11,11 +11,14 @@ import 'stats_controller.dart';
 
 /// One sortable column: [sortKey] values of one column must be of one type (num or String).
 class StatsColumn<T> {
-  const StatsColumn(this.label, this.sortKey, this.cell, {this.numeric = true});
+  const StatsColumn(this.label, this.sortKey, this.cell, {this.numeric = true, this.width});
   final String label;
   final Comparable<Object> Function(T) sortKey;
   final String Function(T) cell;
   final bool numeric;
+
+  /// See [UColumn.width].
+  final double? width;
 }
 
 /// Sort key for a nullable rate: rows without a denominator sort below 0%.
@@ -61,7 +64,7 @@ class _SortableStatsTableState<T> extends State<SortableStatsTable<T>> {
       sortAscending: _ascending,
       columnSpacing: compact ? 16 : 32,
       horizontalMargin: compact ? 8 : 24,
-      columns: [for (final c in widget.columns) UColumn(label: c.label, numeric: c.numeric, onSort: sort)],
+      columns: [for (final c in widget.columns) UColumn(label: c.label, numeric: c.numeric, onSort: sort, width: c.width)],
       rows: [
         for (final r in _sorted())
           URowData(
@@ -90,6 +93,8 @@ class StatsStateView<T> extends StatelessWidget {
     required this.isEmpty,
     required this.empty,
     required this.data,
+    required this.listKey,
+    this.head,
     this.onRefresh,
   });
 
@@ -99,7 +104,13 @@ class StatsStateView<T> extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   final bool Function(StatsController<T>) isEmpty;
   final Widget empty;
-  final Widget Function(BuildContext, StatsController<T>) data;
+
+  /// What the loaded table's page shows, one below the other.
+  final List<Widget> Function(BuildContext, StatsController<T>) data;
+  final Key listKey;
+
+  /// The tools above it; they scroll with it and stay in every state.
+  final Widget? head;
 
   @override
   Widget build(BuildContext context) {
@@ -107,18 +118,30 @@ class StatsStateView<T> extends StatelessWidget {
       onRefresh: onRefresh ?? controller.refresh,
       child: ListenableBuilder(
         listenable: controller,
-        builder: (context, _) {
-          final c = controller;
-          if (c.isComputing) return StatsComputingView(seconds: c.computingSeconds!, onRefresh: c.retryNow);
-          if (c.items.isEmpty && c.error != null) {
-            return ErrorView(error: c.error!, onRetry: c.retryNow, describe: ErrorCodeMapper.describe);
-          }
-          if (c.isInitialLoad) return const SkeletonList(count: 6, itemHeight: 48);
-          if (c.done && isEmpty(c)) return empty;
-          return data(context, c);
-        },
+        builder: (context, _) => UHeadBody(head: head, slivers: [_body(context)]),
       ),
     );
+  }
+
+  Widget _body(BuildContext context) {
+    final c = controller;
+    final Widget state;
+    if (c.isComputing) {
+      state = StatsComputingView(seconds: c.computingSeconds!, onRefresh: c.retryNow);
+    } else if (c.items.isEmpty && c.error != null) {
+      state = ErrorView(error: c.error!, onRetry: c.retryNow, describe: ErrorCodeMapper.describe);
+    } else if (c.isInitialLoad) {
+      state = const SkeletonList(count: 6, itemHeight: 48);
+    } else if (c.done && isEmpty(c)) {
+      state = empty;
+    } else {
+      return SliverPadding(
+        key: listKey,
+        padding: const EdgeInsets.all(16),
+        sliver: SliverList.list(children: data(context, c)),
+      );
+    }
+    return UFillSliver(child: state);
   }
 }
 

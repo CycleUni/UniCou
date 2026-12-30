@@ -228,8 +228,8 @@ class _ExamCodePageState extends ConsumerState<ExamCodePage> {
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => _submit(),
           ),
-          const SizedBox(height: 12),
-          if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],
+          const SizedBox(height: 16),
+          if (ErrorBanner.shows(_error)) ...[ErrorBanner(error: _error), const SizedBox(height: 16)],
           UButton(
             key: const ValueKey('exam-code-submit'),
             onPressed: _busy ? null : _submit,
@@ -253,13 +253,11 @@ class _Narrow extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-      ),
+  Widget build(BuildContext context) => UFitScroll.middle(
+    padding: const EdgeInsets.all(24),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     ),
   );
 }

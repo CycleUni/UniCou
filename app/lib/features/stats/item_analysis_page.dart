@@ -10,7 +10,6 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_page_nav.dart';
 import 'item_analysis.dart';
@@ -58,13 +57,9 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
       _ => null,
     };
     if (notReady == null) return ErrorView(error: error, describe: ErrorCodeMapper.describe, onRetry: _reload);
-    return SingleChildScrollView(
-      child: EmptyView(
-        key: const ValueKey('analysis-not-ready'),
-        icon: notReady.$1,
-        message: notReady.$2,
-        action: UButton.secondary(onPressed: _reload, icon: AppIcons.refreshCw, label: Text(l10n.reload)),
-      ),
+    return UFitScroll(
+      padding: EdgeInsets.zero,
+      child: EmptyView(key: const ValueKey('analysis-not-ready'), icon: notReady.$1, message: notReady.$2),
     );
   }
 
@@ -78,54 +73,53 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
       for (final i in a.byPriority)
         if (!_flaggedOnly || i.flags.isNotEmpty) i,
     ];
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              flagged > 0
-                  ? l10n.itemAnalysisToCheck(flagged, a.items.length)
-                  : judged
-                  ? l10n.itemAnalysisAllFine
-                  : l10n.itemAnalysisCannotJudge,
-              key: const ValueKey('analysis-summary'),
-              style: theme.textTheme.titleLarge,
+    return PageInsets(
+      width: PageWidth.table,
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          Text(
+            flagged > 0
+                ? l10n.itemAnalysisToCheck(flagged, a.items.length)
+                : judged
+                ? l10n.itemAnalysisAllFine
+                : l10n.itemAnalysisCannotJudge,
+            key: const ValueKey('analysis-summary'),
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [l10n.itemAnalysisBasis(a.respondentCount), if (tooFew > 0) l10n.itemAnalysisTooFewItems(tooFew)].join(' '),
+            style: theme.textTheme.bodyMedium,
+          ),
+          if (flagged > 0 && flagged < a.items.length) ...[
+            const SizedBox(height: 8),
+            USwitchRow(
+              key: const ValueKey('analysis-filter-flagged'),
+              padding: EdgeInsets.zero,
+              title: Text(l10n.itemAnalysisFilterFlagged(flagged)),
+              value: _flaggedOnly,
+              onChanged: (v) => setState(() => _flaggedOnly = v),
             ),
-            const SizedBox(height: 4),
-            Text(
-              [l10n.itemAnalysisBasis(a.respondentCount), if (tooFew > 0) l10n.itemAnalysisTooFewItems(tooFew)].join(' '),
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (flagged > 0 && flagged < a.items.length) ...[
-              const SizedBox(height: 8),
-              USwitchRow(
-                key: const ValueKey('analysis-filter-flagged'),
-                padding: EdgeInsets.zero,
-                title: Text(l10n.itemAnalysisFilterFlagged(flagged)),
-                value: _flaggedOnly,
-                onChanged: (v) => setState(() => _flaggedOnly = v),
-              ),
-            ],
-            if (a.misconceptionStatus != MisconceptionStatus.none)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _MisconceptionCard(analysis: a),
-              ),
-            for (final item in shown)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _ItemCard(
-                  key: ValueKey('analysis-item-${item.itemId}'),
-                  item: item,
-                  analysis: a,
-                  open: _open.contains(item.itemId),
-                  onToggle: () => setState(() => _open.contains(item.itemId) ? _open.remove(item.itemId) : _open.add(item.itemId)),
-                ),
-              ),
           ],
-        ),
+          if (a.misconceptionStatus != MisconceptionStatus.none)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _MisconceptionCard(analysis: a),
+            ),
+          for (final item in shown)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _ItemCard(
+                key: ValueKey('analysis-item-${item.itemId}'),
+                item: item,
+                analysis: a,
+                open: _open.contains(item.itemId),
+                onToggle: () => setState(() => _open.contains(item.itemId) ? _open.remove(item.itemId) : _open.add(item.itemId)),
+              ),
+            ),
+        ],
       ),
     );
   }

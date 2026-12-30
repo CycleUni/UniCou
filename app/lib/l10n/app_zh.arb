@@ -243,6 +243,8 @@
   "fieldEmail": "Email",
   "fieldPassword": "密碼",
   "fieldDisplayName": "姓名",
+  "fieldDate": "日期",
+  "fieldTime": "時間",
   "accountTitle": "帳號",
   "accountGroupAccount": "我的",
   "accountGroupClasses": "上課",
@@ -4472,7 +4474,7 @@
   "pickSourceArchived": "已封存",
   "pickNoSources": "沒有可挑題的課程：需要是同一學校、你擔任教師或助教的其他課程",
   "pickAllFolders": "全部章節",
-  "pickSearch": "搜尋題目名稱或標籤",
+  "pickSearch": "搜尋題目或標籤",
   "pickItemCount": "{n} 題",
   "@pickItemCount": {
     "placeholders": {
@@ -6426,6 +6428,9 @@
       }
     }
   },
+  "studyTodayTitle": "今日複習",
+  "studyDueNone": "今天沒有需要複習的題目",
+  "studyReminderSection": "提醒",
   "studyStart": "開始複習",
   "studyPickAll": "可複選",
   "studyCheck": "核對答案",
@@ -8866,5 +8871,19 @@
   "actNewExam": "新增考卷",
   "liveShowKey": "顯示正確答案",
   "liveHideKey": "隱藏正確答案",
-  "qsetOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）"
+  "qsetOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）",
+  "tatGateHow": "開啟後螢幕會先鎖定，考試再顯示於鎖定畫面上方。如果只看到鎖定畫面，請重新登入電腦，並依 Take a Test 視窗中的說明操作。",
+  "tatUnlockedWaiting": "正在等候 Take a Test 鎖定電腦…",
+  "tatUnlockedTitle": "Take a Test 沒有鎖定這台電腦",
+  "tatUnlockedBody": "考試無法在這個視窗開始。這通常與學校電腦的管理設定有關，不是你的操作問題。",
+  "tatUnlockedRetry": "再次嘗試鎖定",
+  "tatUnlockedRetryHint": "鎖定後會自動進入考試。",
+  "tatUnlockedRetryFailed": "仍然無法鎖定這台電腦。",
+  "tatUnlockedRetryRefused": "電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。",
+  "tatUnlockedElse": "如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，並告知教師。",
+  "tatUnlockedElseSeb": "如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，或改以 Safe Exam Browser 開啟考試，並告知教師。",
+  "tatUnlockedIt": "給資訊人員",
+  "tatUnlockedItPolicies": "Take a Test 的任何一項鎖定步驟失敗，就完全不會鎖定。依 Microsoft 文件，下列群組原則不可設定：",
+  "tatUnlockedItUac": "User Account Control: Run all administrators in Admin Approval Mode（不可停用）",
+  "tatUnlockedItLog": "記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational"
 }

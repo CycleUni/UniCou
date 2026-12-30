@@ -135,73 +135,67 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
     final endRefused = error is AppError && error.fields.containsKey('latest_end_at');
     return UDialog(
       title: Text(l10n.actScheduleTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 8),
-            UFitRow(
+      scrollable: true,
+      content: UFormColumn(
+        children: [
+          UFieldFrame(
+            note: switch (zone.note(l10n, _openMs)) {
+              final note? => Text(note, key: const ValueKey('course-zone-note')),
+              _ => null,
+            },
+            child: UFieldRow(
               children: [
-                UButton.secondary(
+                UPickerField(
                   key: const ValueKey('schedule-date'),
-                  expand: true,
-                  onPressed: _busy ? null : _pickDate,
+                  label: l10n.fieldDate,
+                  value: zone.date(_openMs),
                   icon: AppIcons.calendar,
-                  label: Text(zone.date(_openMs)),
+                  onTap: _busy ? null : _pickDate,
                 ),
-                UButton.secondary(
+                UPickerField(
                   key: const ValueKey('schedule-time'),
-                  expand: true,
-                  onPressed: _busy ? null : _pickTime,
+                  label: l10n.fieldTime,
+                  value: zone.clock(_openMs),
                   icon: AppIcons.clock,
-                  label: Text(zone.clock(_openMs)),
+                  onTap: _busy ? null : _pickTime,
                 ),
               ],
             ),
-            if (zone.note(l10n, _openMs) case final note?)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(note, key: const ValueKey('course-zone-note'), style: Theme.of(context).textTheme.bodySmall),
-              ),
-            const SizedBox(height: 16),
-            DurationField(
-              id: 'schedule-duration',
-              label: exam == null ? l10n.actScheduleDuration : l10n.examTeachScheduleWhole,
-              valueSec: _durationSec,
-              onChanged: _busy ? null : (v) => setState(() => _durationSec = v),
-            ),
-            if (exam != null) ...[
-              if (length != null || _latestEnd != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
+          ),
+          UFieldFrame(
+            help: exam != null && (length != null || _latestEnd != null)
+                ? Text(
                     [
                       if (length != null) l10n.examTeachScheduleEach(examLengthText(l10n, length)),
                       if (_latestEnd != null) l10n.examTeachScheduleEarlier,
                     ].join('\n'),
                     key: const ValueKey('schedule-exam-hint'),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-              if (exam.latestEndAt != null) ...[
-                const SizedBox(height: 16),
-                ExamLatestEndField(
-                  value: _latestEnd,
-                  zone: zone,
-                  error: _endPast || endRefused ? l10n.examTeachScheduleEndPast : null,
-                  onChanged: _busy
-                      ? null
-                      : (v) => setState(() {
-                          _latestEnd = v;
-                          _error = null;
-                        }),
-                ),
-              ],
+                  )
+                : null,
+            child: DurationField(
+              id: 'schedule-duration',
+              label: exam == null ? l10n.actScheduleDuration : l10n.examTeachScheduleWhole,
+              valueSec: _durationSec,
+              onChanged: _busy ? null : (v) => setState(() => _durationSec = v),
+            ),
+          ),
+          if (exam != null) ...[
+            if (exam.latestEndAt != null) ...[
+              ExamLatestEndField(
+                value: _latestEnd,
+                zone: zone,
+                error: _endPast || endRefused ? l10n.examTeachScheduleEndPast : null,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() {
+                        _latestEnd = v;
+                        _error = null;
+                      }),
+              ),
             ],
-            ErrorBanner(error: _error),
           ],
-        ),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+        ],
       ),
       actions: [
         UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),

@@ -70,26 +70,25 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
       builder: (context) => UDialog(
         key: const ValueKey('course-periods-fit'),
         title: Text(l10n.coursePeriodsFitTitle),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.coursePeriodsFitBody(n)),
-              const SizedBox(height: 8),
-              for (final m in affected)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    m.periodFrom >= n
-                        ? l10n.coursePeriodsFitRemove(meetingLabel(l10n, m))
-                        : l10n.coursePeriodsFitTrim(meetingLabel(l10n, m), periodName(l10n, periods[n - 1].label)),
-                  ),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.coursePeriodsFitBody(n)),
+            const SizedBox(height: 8),
+            for (final m in affected)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  m.periodFrom >= n
+                      ? l10n.coursePeriodsFitRemove(meetingLabel(l10n, m))
+                      : l10n.coursePeriodsFitTrim(meetingLabel(l10n, m), periodName(l10n, periods[n - 1].label)),
                 ),
-              const SizedBox(height: 8),
-              Text(l10n.coursePeriodsFitHint, style: Theme.of(context).textTheme.bodyMedium),
-            ],
-          ),
+              ),
+            const SizedBox(height: 8),
+            Text(l10n.coursePeriodsFitHint, style: Theme.of(context).textTheme.bodyMedium),
+          ],
         ),
         actions: [
           UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),

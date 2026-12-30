@@ -301,13 +301,14 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       ),
     );
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
+    return SafeArea(
+      top: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageColumn(
+            width: PageWidth.task,
+            child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Row(
                 key: ValueKey(_screens > 0 ? 'remote-screen-on' : 'remote-screen-off'),
@@ -318,9 +319,13 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                 ],
               ),
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          ),
+          Expanded(
+            child: PageInsets(
+              width: PageWidth.task,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              builder: (context, padding) => ListView(
+                padding: padding,
                 children: [
                   if (a == null && _aid != null && _activityError == null)
                     const ULoading()
@@ -385,8 +390,11 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                 ],
               ),
             ),
-            // Pinned at the bottom, under the thumb: "stopped, undo" must not lie on "next".
-            UKeepClear(
+          ),
+          // Pinned at the bottom, under the thumb: "stopped, undo" must not lie on "next".
+          PageColumn(
+            width: PageWidth.task,
+            child: UKeepClear(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: Column(
@@ -420,8 +428,8 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

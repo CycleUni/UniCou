@@ -11,7 +11,6 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -101,10 +100,11 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
         describeError: ErrorCodeMapper.describe,
         isEmpty: (s) => s.closedSessions == 0,
         empty: EmptyView(key: const ValueKey('summary-empty'), icon: AppIcons.table, kind: EmptyKind.ended, message: l10n.attSummaryEmpty),
-        data: (s) => PageColumn(
-          maxWidth: PageColumn.wide,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
+        data: (s) => PageInsets(
+          width: PageWidth.table,
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
+          builder: (context, padding) => ListView(
+            padding: padding,
             children: [
               Text(l10n.attClosedSessions(s.closedSessions)),
               // UTable scrolls sideways by itself when names are long.
@@ -116,7 +116,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                 sortColumn: _sortColumn,
                 sortAscending: _ascending,
                 columns: [
-                  UColumn(label: l10n.fieldDisplayName, onSort: sort),
+                  UColumn(label: l10n.fieldDisplayName, onSort: sort, width: UColumn.studentWidth),
                   UColumn(label: l10n.attOnTime, numeric: true, onSort: sort),
                   UColumn(label: l10n.attLate, numeric: true, onSort: sort),
                   UColumn(label: l10n.attAbsent, numeric: true, onSort: sort),

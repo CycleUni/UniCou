@@ -448,7 +448,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           SsoFormHeading(title: l10n.ssoFormTitle),
           const SizedBox(height: 12),
           AutofillGroup(
-            child: Column(
+            child: UFormColumn(
               children: [
                 UTextField(
                   key: const ValueKey('login-email'),
@@ -460,7 +460,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   label: l10n.fieldEmail,
                   error: ErrorCodeMapper.fieldError(l10n, _error, 'email'),
                 ),
-                const SizedBox(height: 12),
                 UTextField(
                   key: const ValueKey('login-password'),
                   controller: _password,

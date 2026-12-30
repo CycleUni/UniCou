@@ -79,31 +79,31 @@ class SectionTitleField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: UTextField(
-              key: ValueKey('section-title-$index'),
-              controller: controller,
-              enabled: enabled,
-              maxLength: sectionTitleMaxChars,
-              label: l10n.sectionTitleLabel,
-              helper: l10n.sectionTitleHint,
-              error: error,
-              onChanged: (_) => onChanged(),
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: UTextField(
+            key: ValueKey('section-title-$index'),
+            controller: controller,
+            enabled: enabled,
+            maxLength: sectionTitleMaxChars,
+            label: l10n.sectionTitleLabel,
+            helper: l10n.sectionTitleHint,
+            error: error,
+            onChanged: (_) => onChanged(),
           ),
-          UIconButton(
+        ),
+        UFieldLabelRoom(
+          label: l10n.sectionTitleLabel,
+          child: UIconButton(
             key: ValueKey('section-remove-$index'),
             tooltip: l10n.sectionRemove,
             onPressed: enabled ? onRemove : null,
             icon: AppIcons.x,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

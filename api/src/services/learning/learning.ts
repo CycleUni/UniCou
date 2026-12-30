@@ -1,8 +1,8 @@
 /** One question's confidence setting, two voting rounds and transfer question (SDD §22.49). */
-import { and, asc, eq } from 'drizzle-orm';
-import { activities, createDb, responses } from '../../db';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { activities, createDb, responses, type Database } from '../../db';
 import { activityLearning } from '../../db/learning';
-import { runRead } from '../../db/read';
+import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import type { ActivityLiveState } from '../../durable-objects/live/CourseLive';
 import { supportsLearning, parseAnswer, type TwoRound } from '../../durable-objects/live/units/learning';
@@ -10,7 +10,7 @@ import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import type { LearningSettingsInput, RoundsInput } from '../../schemas/learning';
-import { activityRead, isLive, readsLive, type FullActivity } from '../activities/activities';
+import { activityRead, found, isLive, readsLive, type FullActivity } from '../activities/activities';
 import { closeActivity, openActivity } from '../activities/live';
 import { liveStub, unwrap } from '../live/liveClient';
 import { countedResponse } from '../roster/counted';
@@ -26,9 +26,11 @@ export const hasKey = (a: FullActivity) => a.items[0]?.options.some((o) => o.is_
 const notPlayed = (status: string) => status === 'draft' || status === 'ready' || status === 'scheduled';
 
 export async function settingsRow(env: Env, id: string) {
-  const [row] = await createDb(env.UNICOU_DB).select().from(activityLearning).where(eq(activityLearning.activityId, id)).limit(1);
-  return row ?? null;
+  const db = createDb(env.UNICOU_DB);
+  return runRead(db, settingsRead(db, id));
 }
+const settingsRead = (db: Database, id: string) =>
+  read([db.select().from(activityLearning).where(eq(activityLearning.activityId, id)).limit(1)], ([rows]) => rows[0] ?? null);
 
 /** The linked question, if it still exists in the same course. */
 export async function transferOf(env: Env, a: FullActivity, id: string | null): Promise<FullActivity | null> {
@@ -37,6 +39,37 @@ export async function transferOf(env: Env, a: FullActivity, id: string | null): 
   const target = await runRead(db, activityRead(db, id));
   return target?.row.course_id === a.row.course_id ? target : null;
 }
+
+const answersOf = (rows: readonly (Omit<LearningRow, 'is_correct'> & { is_correct: boolean | null })[]) =>
+  rows.map((x) => ({ ...x, is_correct: x.is_correct === null ? null : Number(x.is_correct) }));
+const answerCols = { respondent_key: responses.respondentKey, answer_json: responses.answerJson, is_correct: responses.isCorrect };
+
+/** The question, its settings with the linked question, and the answers of its run once closed; rides the sign-in check. */
+export const learningRead = (db: Database, id: string) =>
+  readTogether({
+    activity: activityRead(db, id),
+    settings: settingsRead(db, id),
+    target: activityRead(db, sql`(SELECT al.transfer_activity_id FROM activity_learning al WHERE al.activity_id = ${id})`),
+    answers: read(
+      [
+        db
+          .select(answerCols)
+          .from(responses)
+          .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
+          .where(
+            and(
+              eq(responses.activityId, id),
+              eq(activities.status, 'closed'),
+              // The kinds `supportsLearning` takes: not a whole exam's answers.
+              inArray(activities.kind, ['question', 'quick']),
+              countedResponse(activities.courseId, responses.groupId, responses.userId),
+            ),
+          )
+          .orderBy(asc(responses.id)),
+      ],
+      ([rows]) => answersOf(rows),
+    ),
+  });
 
 /** The current run's answers: from CourseLive while the question is up, from D1 once settled. */
 export async function runAnswers(env: Env, a: FullActivity): Promise<{ rows: LearningRow[]; twoRound: TwoRound | null }> {
@@ -47,23 +80,14 @@ export async function runAnswers(env: Env, a: FullActivity): Promise<{ rows: Lea
     if (!live.gone) return { rows: live.answers, twoRound: live.two_round };
   }
   const rows = await createDb(env.UNICOU_DB)
-    .select({
-      respondent_key: responses.respondentKey,
-      answer_json: responses.answerJson,
-      is_correct: responses.isCorrect,
-    })
+    .select(answerCols)
     .from(responses)
     .where(
       and(eq(responses.activityId, r.id), eq(responses.runNo, r.run_no), countedResponse(r.course_id, responses.groupId, responses.userId)),
     )
     .orderBy(asc(responses.id));
-  return { rows: rows.map((x) => ({ ...x, is_correct: x.is_correct === null ? null : Number(x.is_correct) })), twoRound: null };
+  return { rows: answersOf(rows), twoRound: null };
 }
-
-const settingsJson = async (env: Env, a: FullActivity) => {
-  const row = await settingsRow(env, a.row.id);
-  return settingsView(row, await transferOf(env, a, row?.transferActivityId ?? null));
-};
 
 function settingsView(row: typeof activityLearning.$inferSelect | null, target: FullActivity | null) {
   return {
@@ -73,11 +97,17 @@ function settingsView(row: typeof activityLearning.$inferSelect | null, target: 
   };
 }
 
-export async function activityLearningReport(env: Env, a: FullActivity) {
-  const { target, ...settings } = await settingsJson(env, a);
+export async function activityLearningReport(env: Env, own: ReturnType<ReturnType<typeof learningRead>['of']>) {
+  const a = found(own.activity);
+  // Only a question of the same course (as `transferOf`).
+  const { target, ...settings } = settingsView(own.settings, own.target?.row.course_id === a.row.course_id ? own.target : null);
   const item = learningItem(a);
   const ok = supported(a);
-  const { rows, twoRound } = ok ? await runAnswers(env, a) : { rows: [], twoRound: null };
+  const { rows, twoRound } = !ok
+    ? { rows: [], twoRound: null }
+    : a.row.status === 'closed'
+      ? { rows: own.answers, twoRound: null }
+      : await runAnswers(env, a);
   const anonymous = a.row.anonymous === 1;
   // A settled run no longer has the live state: round-1 votes on the answers say there were two rounds.
   const twoRounds = twoRound !== null || rows.some((r) => parseAnswer(r.answer_json).first !== undefined);

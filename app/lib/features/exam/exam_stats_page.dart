@@ -14,7 +14,6 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/math/math_text.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/stat_tiles.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -186,173 +185,165 @@ class _StatsBody extends StatelessWidget {
     final s = stats;
     final maxBucket = s.distribution.fold<int>(0, (m, d) => d.count > m ? d.count : m);
     String pct(double? r) => r == null ? '–' : '${(r * 100).round()}%';
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
+    return PageInsets(
+      width: PageWidth.table,
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          Text(
+            l10n.examSubmittedOf(s.submittedCount, s.rosterCount),
+            key: const ValueKey('exam-stats-submitted'),
+            style: theme.textTheme.titleLarge,
+          ),
+          Text(
+            [
+              l10n.examTotalPoints(formatScore(s.totalPoints)),
+              l10n.examGradedPapers(s.gradedCount),
+              l10n.examInProgressPapers(s.inProgressCount),
+              l10n.examNotSubmittedPapers(s.notSubmittedCount),
+            ].join(' · '),
+            style: theme.textTheme.bodyMedium,
+          ),
+          // T-EXAM-14: results wait for every extension and make-up.
+          if (s.pendingWindows.any)
             Text(
-              l10n.examSubmittedOf(s.submittedCount, s.rosterCount),
-              key: const ValueKey('exam-stats-submitted'),
-              style: theme.textTheme.titleLarge,
+              l10n.examStatsPendingWindows(s.pendingWindows.userIds.length),
+              key: const ValueKey('exam-stats-pending-windows'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
             ),
-            Text(
-              [
-                l10n.examTotalPoints(formatScore(s.totalPoints)),
-                l10n.examGradedPapers(s.gradedCount),
-                l10n.examInProgressPapers(s.inProgressCount),
-                l10n.examNotSubmittedPapers(s.notSubmittedCount),
-              ].join(' · '),
-              style: theme.textTheme.bodyMedium,
-            ),
-            // T-EXAM-14: results wait for every extension and make-up.
-            if (s.pendingWindows.any)
-              Text(
-                l10n.examStatsPendingWindows(s.pendingWindows.userIds.length),
-                key: const ValueKey('exam-stats-pending-windows'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
-              ),
-            const SizedBox(height: 16),
-            StatTiles(
-              children: [
-                _Tile(label: l10n.examAverage, value: formatScore(s.average), valueKey: 'exam-stat-average'),
-                _Tile(label: l10n.examMedian, value: formatScore(s.median), valueKey: 'exam-stat-median'),
-                _Tile(label: l10n.examMax, value: formatScore(s.max), valueKey: 'exam-stat-max'),
-                _Tile(label: l10n.examMin, value: formatScore(s.min), valueKey: 'exam-stat-min'),
-                _Tile(label: l10n.examStdev, value: formatScore(s.stdev), valueKey: 'exam-stat-stdev'),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text(l10n.examDistribution, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Column(
-              key: const ValueKey('exam-distribution'),
-              children: [
-                for (var i = 0; i < s.distribution.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        SizedBox(width: 104, child: Text('${formatScore(s.distribution[i].from)}–${formatScore(s.distribution[i].to)}')),
-                        Expanded(child: UProgressBar(value: maxBucket == 0 ? 0 : s.distribution[i].count / maxBucket, height: 14)),
-                        SizedBox(
-                          width: 64,
-                          child: Text(
-                            l10n.reviewPeople(s.distribution[i].count),
-                            key: ValueKey('exam-bucket-$i'),
-                            textAlign: TextAlign.end,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text(l10n.examByItem, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                UButton.secondary(
-                  key: const ValueKey('exam-item-analysis'),
-                  onPressed: onAnalysis,
-                  icon: AppIcons.searchCheck,
-                  label: Text(l10n.itemAnalysisTitle),
-                ),
-                UButton.secondary(
-                  key: const ValueKey('exam-answer-patterns'),
-                  onPressed: onPatterns,
-                  icon: AppIcons.eye,
-                  label: Text(l10n.patternsTitle),
-                ),
-                UButton.secondary(
-                  key: const ValueKey('exam-corrections'),
-                  onPressed: onCorrect,
-                  icon: AppIcons.pencil,
-                  label: Text(l10n.corrTitle),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < s.items.length; i++)
-              UListRow(
-                key: ValueKey('exam-stat-item-$i'),
-                first: i == 0,
-                threeLine: true,
-                title: Text(
-                  [
-                    l10n.actItemNo(i + 1),
-                    actTypeLabel(l10n, s.items[i].type),
-                    l10n.examPointsValue(formatScore(s.items[i].points)),
-                  ].join(' · '),
-                  style: theme.textTheme.labelLarge,
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    // T-EXAM-13: a drawn item counts only the students who got it.
-                    if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
-                      Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),
-                    if (s.items[i].keyed)
-                      Text(
-                        l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
-                        key: ValueKey('exam-stat-item-$i-correct'),
+          const SizedBox(height: 16),
+          StatTiles(
+            children: [
+              _Tile(label: l10n.examAverage, value: formatScore(s.average), valueKey: 'exam-stat-average'),
+              _Tile(label: l10n.examMedian, value: formatScore(s.median), valueKey: 'exam-stat-median'),
+              _Tile(label: l10n.examMax, value: formatScore(s.max), valueKey: 'exam-stat-max'),
+              _Tile(label: l10n.examMin, value: formatScore(s.min), valueKey: 'exam-stat-min'),
+              _Tile(label: l10n.examStdev, value: formatScore(s.stdev), valueKey: 'exam-stat-stdev'),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text(l10n.examDistribution, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Column(
+            key: const ValueKey('exam-distribution'),
+            children: [
+              for (var i = 0; i < s.distribution.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      SizedBox(width: 104, child: Text('${formatScore(s.distribution[i].from)}–${formatScore(s.distribution[i].to)}')),
+                      Expanded(child: UProgressBar(value: maxBucket == 0 ? 0 : s.distribution[i].count / maxBucket, height: 14)),
+                      SizedBox(
+                        width: 64,
+                        child: Text(l10n.reviewPeople(s.distribution[i].count), key: ValueKey('exam-bucket-$i'), textAlign: TextAlign.end),
                       ),
-                    Text(
-                      s.items[i].isManual
-                          ? l10n.examItemGraded(
-                              s.items[i].gradedCount ?? 0,
-                              (s.items[i].gradedCount ?? 0) + (s.items[i].ungradedCount ?? 0),
-                            )
-                          : l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
-                      key: ValueKey('exam-stat-item-$i-status'),
-                    ),
-                  ],
-                ),
-                trailing: Text(
-                  l10n.examItemAverage(formatScore(s.items[i].averageScore), pct(s.items[i].scoreRate)),
-                  key: ValueKey('exam-stat-item-$i-avg'),
-                ),
-              ),
-            const SizedBox(height: 24),
-            Text(l10n.examByStudent, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            // UTable scrolls sideways itself.
-            UTable(
-              key: const ValueKey('exam-students'),
-              columns: [
-                UColumn(label: l10n.examSeat),
-                UColumn(label: l10n.examStudent),
-                UColumn(label: l10n.examStatus),
-                UColumn(label: l10n.examAutoScore, numeric: true),
-                UColumn(label: l10n.examManualScore, numeric: true),
-                UColumn(label: l10n.examTotalScore, numeric: true),
-              ],
-              rows: [
-                for (final st in s.students)
-                  URowData(
-                    key: ValueKey('exam-student-${st.userId}'),
-                    onTap: st.submissionId == null ? null : () => onStudent(st.userId),
-                    cells: [
-                      Text(st.seatNo?.toString() ?? '–'),
-                      Text([st.displayName, if (st.studentNo != null) st.studentNo!].join(' ')),
-                      Text(
-                        [examSubmissionStatusLabel(l10n, st.status), if (st.makeupPending) l10n.examWindowStatePending].join(' · '),
-                        key: ValueKey('exam-student-${st.userId}-status'),
-                      ),
-                      Text(formatScore(st.autoScore)),
-                      Text(formatScore(st.manualScore)),
-                      Text(formatScore(st.totalScore), key: ValueKey('exam-student-${st.userId}-total')),
                     ],
                   ),
-              ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text(l10n.examByItem, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              UButton.secondary(
+                key: const ValueKey('exam-item-analysis'),
+                onPressed: onAnalysis,
+                icon: AppIcons.searchCheck,
+                label: Text(l10n.itemAnalysisTitle),
+              ),
+              UButton.secondary(
+                key: const ValueKey('exam-answer-patterns'),
+                onPressed: onPatterns,
+                icon: AppIcons.eye,
+                label: Text(l10n.patternsTitle),
+              ),
+              UButton.secondary(
+                key: const ValueKey('exam-corrections'),
+                onPressed: onCorrect,
+                icon: AppIcons.pencil,
+                label: Text(l10n.corrTitle),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < s.items.length; i++)
+            UListRow(
+              key: ValueKey('exam-stat-item-$i'),
+              first: i == 0,
+              threeLine: true,
+              title: Text(
+                [
+                  l10n.actItemNo(i + 1),
+                  actTypeLabel(l10n, s.items[i].type),
+                  l10n.examPointsValue(formatScore(s.items[i].points)),
+                ].join(' · '),
+                style: theme.textTheme.labelLarge,
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  // T-EXAM-13: a drawn item counts only the students who got it.
+                  if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
+                    Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),
+                  if (s.items[i].keyed)
+                    Text(
+                      l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                      key: ValueKey('exam-stat-item-$i-correct'),
+                    ),
+                  Text(
+                    s.items[i].isManual
+                        ? l10n.examItemGraded(s.items[i].gradedCount ?? 0, (s.items[i].gradedCount ?? 0) + (s.items[i].ungradedCount ?? 0))
+                        : l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                    key: ValueKey('exam-stat-item-$i-status'),
+                  ),
+                ],
+              ),
+              trailing: Text(
+                l10n.examItemAverage(formatScore(s.items[i].averageScore), pct(s.items[i].scoreRate)),
+                key: ValueKey('exam-stat-item-$i-avg'),
+              ),
             ),
-          ],
-        ),
+          const SizedBox(height: 24),
+          Text(l10n.examByStudent, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          // UTable scrolls sideways itself.
+          UTable(
+            key: const ValueKey('exam-students'),
+            columns: [
+              UColumn(label: l10n.examSeat, width: UColumn.seatWidth),
+              UColumn(label: l10n.examStudent, width: UColumn.studentWidth),
+              UColumn(label: l10n.examStatus),
+              UColumn(label: l10n.examAutoScore, numeric: true),
+              UColumn(label: l10n.examManualScore, numeric: true),
+              UColumn(label: l10n.examTotalScore, numeric: true),
+            ],
+            rows: [
+              for (final st in s.students)
+                URowData(
+                  key: ValueKey('exam-student-${st.userId}'),
+                  onTap: st.submissionId == null ? null : () => onStudent(st.userId),
+                  cells: [
+                    Text(st.seatNo?.toString() ?? '–'),
+                    Text([st.displayName, if (st.studentNo != null) st.studentNo!].join(' ')),
+                    Text(
+                      [examSubmissionStatusLabel(l10n, st.status), if (st.makeupPending) l10n.examWindowStatePending].join(' · '),
+                      key: ValueKey('exam-student-${st.userId}-status'),
+                    ),
+                    Text(formatScore(st.autoScore)),
+                    Text(formatScore(st.manualScore)),
+                    Text(formatScore(st.totalScore), key: ValueKey('exam-student-${st.userId}-total')),
+                  ],
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

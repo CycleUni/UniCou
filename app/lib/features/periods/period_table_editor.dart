@@ -237,74 +237,73 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
       ),
       title: Text(widget.title),
       actions: [UButton.quiet(key: const ValueKey('period-editor-save'), onPressed: _busy ? null : _save, label: Text(l10n.save))],
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            key: const ValueKey('period-editor'),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-            children: [
-              if (_busy) const UProgressBar(),
-              if (widget.note != null) ...[Text(widget.note!, style: theme.textTheme.bodyMedium), const SizedBox(height: 8)],
-              Text(l10n.periodEditorHint(config.periodLabelMax), style: theme.textTheme.bodyMedium),
-              if (widget.templates.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final t in widget.templates)
-                      UChip(
-                        key: ValueKey('period-template-${t.id}'),
-                        icon: AppIcons.copy,
-                        label: t.label,
-                        showCheck: false,
-                        onSelected: _busy ? null : (_) => _useTemplate(t),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 12),
-              for (var i = 0; i < _rows.length; i++)
-                _PeriodRow(
-                  key: _rows[i].key,
-                  index: i,
-                  row: _rows[i],
-                  count: _rows.length,
-                  enabled: !_busy,
-                  fields: fields,
-                  errorStyle: errorStyle,
-                  onLabel: () => _edit(() {}),
-                  onPickStart: () => _pickTime(i, start: true),
-                  onPickEnd: () => _pickTime(i, start: false),
-                  onMove: (by) => _move(i, by),
-                  onRemove: () => _remove(i),
-                ),
-              if (top != null || extra != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    [if (top != null) ErrorCodeMapper.field(l10n, top), ?extra].join('\n'),
-                    key: const ValueKey('period-editor-error'),
-                    style: errorStyle,
-                  ),
-                ),
-              Row(
+      body: PageInsets(
+        width: PageWidth.form,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32).clearOfBottom(context),
+        builder: (context, padding) => ListView(
+          key: const ValueKey('period-editor'),
+          padding: padding,
+          children: [
+            if (_busy) const UProgressBar(),
+            if (widget.note != null) ...[Text(widget.note!, style: theme.textTheme.bodyMedium), const SizedBox(height: 8)],
+            Text(l10n.periodEditorHint(config.periodLabelMax), style: theme.textTheme.bodyMedium),
+            if (widget.templates.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
                 children: [
-                  UButton.quiet(
-                    key: const ValueKey('period-add'),
-                    icon: AppIcons.plus,
-                    label: Text(l10n.periodAdd),
-                    onPressed: _busy || _rows.length >= config.periodsMax ? null : _add,
-                  ),
-                  if (_rows.length >= config.periodsMax)
-                    Text(l10n.periodsMax(config.periodsMax), key: const ValueKey('periods-max'), style: theme.textTheme.bodyMedium),
+                  for (final t in widget.templates)
+                    UChip(
+                      key: ValueKey('period-template-${t.id}'),
+                      icon: AppIcons.copy,
+                      label: t.label,
+                      showCheck: false,
+                      onSelected: _busy ? null : (_) => _useTemplate(t),
+                    ),
                 ],
               ),
-              const SizedBox(height: 8),
-              ErrorBanner(error: _error),
             ],
-          ),
+            const SizedBox(height: 12),
+            for (var i = 0; i < _rows.length; i++)
+              _PeriodRow(
+                key: _rows[i].key,
+                index: i,
+                row: _rows[i],
+                count: _rows.length,
+                enabled: !_busy,
+                fields: fields,
+                errorStyle: errorStyle,
+                onLabel: () => _edit(() {}),
+                onPickStart: () => _pickTime(i, start: true),
+                onPickEnd: () => _pickTime(i, start: false),
+                onMove: (by) => _move(i, by),
+                onRemove: () => _remove(i),
+              ),
+            if (top != null || extra != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  [if (top != null) ErrorCodeMapper.field(l10n, top), ?extra].join('\n'),
+                  key: const ValueKey('period-editor-error'),
+                  style: errorStyle,
+                ),
+              ),
+            Row(
+              children: [
+                UButton.quiet(
+                  key: const ValueKey('period-add'),
+                  icon: AppIcons.plus,
+                  label: Text(l10n.periodAdd),
+                  onPressed: _busy || _rows.length >= config.periodsMax ? null : _add,
+                ),
+                if (_rows.length >= config.periodsMax)
+                  Text(l10n.periodsMax(config.periodsMax), key: const ValueKey('periods-max'), style: theme.textTheme.bodyMedium),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ErrorBanner(error: _error),
+          ],
         ),
       ),
     );
@@ -351,12 +350,13 @@ class _PeriodRow extends StatelessWidget {
     return UObjectCard(
       key: ValueKey('period-row-$i'),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
+      padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
       frame: rowErrors.isEmpty ? null : context.appColors.danger,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
                 width: 72,
@@ -365,46 +365,54 @@ class _PeriodRow extends StatelessWidget {
                   controller: row.label,
                   enabled: enabled,
                   onChanged: (_) => onLabel(),
-                  dense: true,
                   label: l10n.periodLabel,
                 ),
               ),
               const SizedBox(width: 4),
-              UButton.quiet(
-                key: ValueKey('period-start-$i'),
-                compact: true,
-                onPressed: enabled ? onPickStart : null,
-                label: Semantics(label: l10n.periodStart, child: Text(hhmmOf(row.start))),
-              ),
-              // Chrome separator between controls: never selectable, never I-beam.
-              const SelectionContainer.disabled(child: Text('–')),
-              UButton.quiet(
-                key: ValueKey('period-end-$i'),
-                compact: true,
-                onPressed: enabled ? onPickEnd : null,
-                label: Semantics(label: l10n.periodEnd, child: Text(hhmmOf(row.end))),
-              ),
-              const Spacer(),
-              UIconButton(
-                key: ValueKey('period-up-$i'),
-                compact: true,
-                tooltip: l10n.moveUp,
-                icon: AppIcons.arrowUp,
-                onPressed: enabled && i > 0 ? () => onMove(-1) : null,
-              ),
-              UIconButton(
-                key: ValueKey('period-down-$i'),
-                compact: true,
-                tooltip: l10n.moveDown,
-                icon: AppIcons.arrowDown,
-                onPressed: enabled && i < count - 1 ? () => onMove(1) : null,
-              ),
-              UIconButton(
-                key: ValueKey('period-remove-$i'),
-                compact: true,
-                tooltip: l10n.periodRemove,
-                icon: AppIcons.trash2,
-                onPressed: enabled ? onRemove : null,
+              Expanded(
+                child: UFieldLabelRoom(
+                  label: l10n.periodLabel,
+                  child: Row(
+                    children: [
+                      UButton.quiet(
+                        key: ValueKey('period-start-$i'),
+                        compact: true,
+                        onPressed: enabled ? onPickStart : null,
+                        label: Semantics(label: l10n.periodStart, child: Text(hhmmOf(row.start))),
+                      ),
+                      // Chrome separator between controls: never selectable, never I-beam.
+                      const SelectionContainer.disabled(child: Text('–')),
+                      UButton.quiet(
+                        key: ValueKey('period-end-$i'),
+                        compact: true,
+                        onPressed: enabled ? onPickEnd : null,
+                        label: Semantics(label: l10n.periodEnd, child: Text(hhmmOf(row.end))),
+                      ),
+                      const Spacer(),
+                      UIconButton(
+                        key: ValueKey('period-up-$i'),
+                        compact: true,
+                        tooltip: l10n.moveUp,
+                        icon: AppIcons.arrowUp,
+                        onPressed: enabled && i > 0 ? () => onMove(-1) : null,
+                      ),
+                      UIconButton(
+                        key: ValueKey('period-down-$i'),
+                        compact: true,
+                        tooltip: l10n.moveDown,
+                        icon: AppIcons.arrowDown,
+                        onPressed: enabled && i < count - 1 ? () => onMove(1) : null,
+                      ),
+                      UIconButton(
+                        key: ValueKey('period-remove-$i'),
+                        compact: true,
+                        tooltip: l10n.periodRemove,
+                        icon: AppIcons.trash2,
+                        onPressed: enabled ? onRemove : null,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),

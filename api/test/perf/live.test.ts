@@ -195,7 +195,7 @@ describe('statements of the live area', () => {
       staff(lc, 'PUT', `${a}/learning`, { confidence: true, transfer_activity_id: t.id }),
     );
     await playQuestion(lc, q);
-    await budget('learning: report', 3, 200, staff(lc, 'GET', `${a}/learning`));
+    await budget('learning: report', 1, 200, staff(lc, 'GET', `${a}/learning`));
     await budget('learning: discuss', 2, 200, staff(lc, 'POST', `${a}/rounds`, { action: 'discuss', discussion_sec: 60 }));
     await budget('learning: push the transfer question', 8, 200, staff(lc, 'POST', `${a}/transfer/push`));
   });

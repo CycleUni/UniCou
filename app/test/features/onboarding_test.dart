@@ -24,8 +24,10 @@ void main() {
     await bootApp(tester, api, location: '/courses');
     expect(find.byKey(_card), findsOneWidget);
     // D34: with no course yet, creating one is the first step; export joins once a course exists.
-    expect(find.byKey(const ValueKey('onboarding-create')), findsOneWidget);
-    for (final step in ['匯入名單', '開第一堂課']) {
+    // Its button is the empty state's, once on the screen.
+    expect(find.byKey(const ValueKey('empty-create-course')), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-create')), findsNothing);
+    for (final step in ['建立課程', '匯入名單', '開第一堂課']) {
       expect(find.text(step), findsOneWidget);
     }
     expect(find.text('匯出成績'), findsNothing);

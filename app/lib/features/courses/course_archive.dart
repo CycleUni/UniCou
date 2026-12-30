@@ -196,33 +196,22 @@ Future<bool> leaveCourse(BuildContext context, WidgetRef ref, CourseDetail cours
 
 /// Student's course settings: leaving the course, the one thing a student can change here. A danger button
 /// of its own (one action, so no menu); the confirmation says what leaving does.
-class LeaveCourseCard extends ConsumerWidget {
-  const LeaveCourseCard({super.key, required this.course});
+class LeaveCourseButton extends ConsumerWidget {
+  const LeaveCourseButton({super.key, required this.course});
   final CourseDetail course;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    return UCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          UButton(
-            key: const ValueKey('leave-course'),
-            variant: UButtonVariant.danger,
-            icon: AppIcons.logOut,
-            label: Text(l10n.courseLeave),
-            onPressed: () async {
-              try {
-                await leaveCourse(context, ref, course);
-              } on Object catch (e) {
-                if (context.mounted) showToast(context, ErrorCodeMapper.describe(context, e));
-              }
-            },
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => UButton(
+    key: const ValueKey('leave-course'),
+    variant: UButtonVariant.danger,
+    icon: AppIcons.logOut,
+    label: Text(AppLocalizations.of(context).courseLeave),
+    onPressed: () async {
+      try {
+        await leaveCourse(context, ref, course);
+      } on Object catch (e) {
+        if (context.mounted) showToast(context, ErrorCodeMapper.describe(context, e));
+      }
+    },
+  );
 }

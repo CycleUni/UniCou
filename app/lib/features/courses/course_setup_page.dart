@@ -60,39 +60,37 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
         errorSubject: l10n.courseSetupTitle,
         data: (c) => ListView(
           key: const ValueKey('course-setup'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32).clearOfBottom(context),
           children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(l10n.courseSetupIntro, style: theme.textTheme.bodyMedium),
-                    const SizedBox(height: 20),
-                    _Step(number: 1, title: l10n.courseSetupStepTimes),
-                    MeetingTimesCard(key: _times, course: c),
-                    const SizedBox(height: 8),
-                    UExpander(
-                      key: const ValueKey('setup-periods'),
-                      title: Text(l10n.courseSetupPeriodsOptional, style: theme.textTheme.bodyMedium),
-                      children: [CoursePeriodsCard(course: c)],
+            PageColumn.inset(
+              width: PageWidth.form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(l10n.courseSetupIntro, style: theme.textTheme.bodyMedium),
+                  const SizedBox(height: 20),
+                  _Step(number: 1, title: l10n.courseSetupStepTimes),
+                  MeetingTimesCard(key: _times, course: c),
+                  const SizedBox(height: 8),
+                  UExpander(
+                    key: const ValueKey('setup-periods'),
+                    title: Text(l10n.courseSetupPeriodsOptional, style: theme.textTheme.bodyMedium),
+                    children: [CoursePeriodsCard(course: c)],
+                  ),
+                  const SizedBox(height: 20),
+                  _Step(number: 2, title: l10n.courseSetupStepJoin, hint: l10n.courseSetupStepJoinHint),
+                  JoinCodeCard(course: c),
+                  const SizedBox(height: 28),
+                  UWidePrimary(
+                    child: UButton(
+                      key: const ValueKey('setup-done'),
+                      onPressed: finish,
+                      icon: AppIcons.check,
+                      label: Text(l10n.courseSetupDone),
+                      expand: true,
                     ),
-                    const SizedBox(height: 20),
-                    _Step(number: 2, title: l10n.courseSetupStepJoin, hint: l10n.courseSetupStepJoinHint),
-                    JoinCodeCard(course: c),
-                    const SizedBox(height: 28),
-                    UWidePrimary(
-                      child: UButton(
-                        key: const ValueKey('setup-done'),
-                        onPressed: finish,
-                        icon: AppIcons.check,
-                        label: Text(l10n.courseSetupDone),
-                        expand: true,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],

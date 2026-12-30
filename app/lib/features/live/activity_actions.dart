@@ -245,9 +245,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
     final ready = job != null && job.status == 'done';
     return UDialog(
       title: Text(widget.title ?? l10n.liveExport),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
           USegmented<String>(
             key: const ValueKey('export-format'),
@@ -257,7 +255,6 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
             onChanged: job != null || _busy ? null : (f) => setState(() => _format = f),
           ),
           if (job != null) ...[
-            const SizedBox(height: 16),
             Row(
               children: [
                 if (job.isPending && !_poll.stopped) ...[const USpinner(size: 18, strokeWidth: 2), const SizedBox(width: 12)],
@@ -273,7 +270,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
               ),
             if (job.status == 'failed' && job.errorCode != null) Text(ErrorCodeMapper.message(l10n, job.errorCode!)),
           ],
-          ErrorBanner(error: _error),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
         ],
       ),
       actions: [

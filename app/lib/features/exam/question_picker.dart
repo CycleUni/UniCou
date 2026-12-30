@@ -186,85 +186,99 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            USelect<String>(
-              key: const ValueKey('pick-source'),
-              value: _source,
-              label: l10n.copySourceCourse,
-              helper: l10n.pickSourceHint,
-              options: [
-                for (final c in sources.value ?? const <QuestionSource>[])
-                  USelectOption(
-                    c.id,
-                    [
-                      c.title,
-                      if (c.semester != null && c.semester!.isNotEmpty) c.semester!,
-                      if (c.archived) l10n.pickSourceArchived,
-                    ].join(' · '),
-                  ),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (v) {
-                      _source = v;
-                      _folder = null;
-                      _full.clear();
-                      _picked.clear();
-                      _loadList();
-                    },
-            ),
-            if (sources.hasValue && (sources.value?.isEmpty ?? true))
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(l10n.pickNoSources, key: const ValueKey('pick-no-sources'), style: theme.textTheme.bodyMedium),
-              ),
-            if (_source != null) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: USelect<String?>(
-                      key: const ValueKey('pick-folder'),
-                      value: _folder,
-                      label: l10n.actFolder,
+            Expanded(
+              child: UHeadBody(
+                head: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    USelect<String>(
+                      key: const ValueKey('pick-source'),
+                      value: _source,
+                      label: l10n.copySourceCourse,
+                      helper: l10n.pickSourceHint,
                       options: [
-                        USelectOption<String?>(null, l10n.pickAllFolders),
-                        for (final f in folders) USelectOption<String?>(f.id, f.name),
+                        for (final c in sources.value ?? const <QuestionSource>[])
+                          USelectOption(
+                            c.id,
+                            [
+                              c.title,
+                              if (c.semester != null && c.semester!.isNotEmpty) c.semester!,
+                              if (c.archived) l10n.pickSourceArchived,
+                            ].join(' · '),
+                          ),
                       ],
                       onChanged: _busy
                           ? null
                           : (v) {
-                              _folder = v;
+                              _source = v;
+                              _folder = null;
+                              _full.clear();
+                              _picked.clear();
                               _loadList();
                             },
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: UTextField(
-                      key: const ValueKey('pick-search'),
-                      controller: _search,
-                      label: l10n.pickSearch,
-                      dense: true,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
+                    if (sources.hasValue && (sources.value?.isEmpty ?? true))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(l10n.pickNoSources, key: const ValueKey('pick-no-sources'), style: theme.textTheme.bodyMedium),
+                      ),
+                    if (_source != null) ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: USelect<String?>(
+                              key: const ValueKey('pick-folder'),
+                              value: _folder,
+                              label: l10n.actFolder,
+                              options: [
+                                USelectOption<String?>(null, l10n.pickAllFolders),
+                                for (final f in folders) USelectOption<String?>(f.id, f.name),
+                              ],
+                              onChanged: _busy
+                                  ? null
+                                  : (v) {
+                                      _folder = v;
+                                      _loadList();
+                                    },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: UTextField(
+                              key: const ValueKey('pick-search'),
+                              controller: _search,
+                              label: l10n.pickSearch,
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.copySelected(_picked.length, widget.room),
+                        key: const ValueKey('pick-count'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+                slivers: [
+                  _loading
+                      ? const UFillSliver(child: Center(child: USpinner()))
+                      : acts == null
+                      ? const SliverToBoxAdapter()
+                      : acts.isEmpty
+                      ? UFillSliver(
+                          child: Center(child: Text(l10n.copyNoActivities, key: const ValueKey('pick-empty'))),
+                        )
+                      : SliverPadding(
+                          padding: const EdgeInsets.only(top: 12),
+                          sliver: SliverList.builder(itemCount: acts.length, itemBuilder: (context, i) => _activityTile(context, acts[i])),
+                        ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(l10n.copySelected(_picked.length, widget.room), key: const ValueKey('pick-count'), style: theme.textTheme.bodySmall),
-            ],
-            Expanded(
-              child: _loading
-                  ? const Center(child: USpinner())
-                  : acts == null
-                  ? const SizedBox.shrink()
-                  : acts.isEmpty
-                  ? Center(child: Text(l10n.copyNoActivities, key: const ValueKey('pick-empty')))
-                  : ListView.builder(
-                      padding: const EdgeInsets.only(top: 12),
-                      itemCount: acts.length,
-                      itemBuilder: (context, i) => _activityTile(context, acts[i]),
-                    ),
             ),
             if (fieldError != null) Text(fieldError, style: TextStyle(color: theme.colorScheme.error)),
             ErrorBanner(error: _error is Object && fieldError == null ? _error : null),

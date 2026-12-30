@@ -173,4 +173,40 @@ void main() {
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     semantics.dispose();
   }, variant: _desktop);
+
+  testWidgets('seat and student stand in the same place in every table, and a heading exactly over its cells', (tester) async {
+    Future<List<Rect>> show(int more) async {
+      tester.view.physicalSize = const Size(1920, 1080) * tester.view.devicePixelRatio;
+      addTearDown(tester.view.resetPhysicalSize);
+      void sort(int _, bool _) {}
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: UTable(
+              columns: [
+                UColumn(label: 'Seat', numeric: true, onSort: sort, width: UColumn.seatWidth),
+                UColumn(label: 'Student', onSort: sort, width: UColumn.studentWidth),
+                for (var i = 0; i < more; i++) UColumn(label: 'Column $i', numeric: true, onSort: sort),
+              ],
+              rows: [
+                URowData(cells: [const Text('12'), const Text('Lin'), for (var i = 0; i < more; i++) Text('cell $i')]),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(tester.getRect(find.text('Seat')).right, tester.getRect(find.text('12')).right);
+      expect(tester.getRect(find.text('Student')).left, tester.getRect(find.text('Lin')).left);
+      for (var i = 0; i < more; i++) {
+        expect(tester.getRect(find.text('Column $i')).right, tester.getRect(find.text('cell $i')).right);
+      }
+      expect(tester.getSize(find.byType(Table)).width, closeTo(1920, 2));
+      return [tester.getRect(find.text('Seat')), tester.getRect(find.text('Student'))];
+    }
+
+    final few = await show(3);
+    expect(few.first.right, lessThan(120));
+    expect(await show(7), few);
+  });
 }

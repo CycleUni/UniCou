@@ -1,13 +1,16 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/selection_gate.dart' show SafeSlideTransition;
-import '../../core/theme/app_colors.dart';
 import 'keep_clear.dart';
 
-/// A [notice] ([UNotice]) that comes up at the bottom of [child] and stays until it is closed: across a phone, in the right-hand
-/// corner of a wider window. It is there for as long as nobody closes it, so it takes its own room instead of lying on the page's last
-/// row or its buttons. Away while the keyboard is up. The tree keeps its shape with and without a notice, so [child] keeps its state.
+/// A [notice] ([UNotice]) that floats over the bottom of [child] until it is closed: across a phone, in the right-hand corner of a
+/// wider window. Nothing is painted around it and beside it the page can be used. What it covers is added to the bottom of the
+/// child's `MediaQuery` padding, as for the phone's floating bar: scrolling pages add that after their last item, bottom bars stand
+/// in a [SafeArea]. Away while the keyboard is up. The tree keeps its shape with and without a notice, so [child] keeps its state.
 class UNoticeDock extends StatefulWidget {
   const UNoticeDock({super.key, required this.notice, required this.child});
 
@@ -15,8 +18,18 @@ class UNoticeDock extends StatefulWidget {
   final Widget? notice;
   final Widget child;
 
-  /// The widest card in the corner; a toast there is as wide.
+  /// The widest card in the corner, which is only as wide as its words need; a toast there too.
   static const cornerWidth = 420.0;
+
+  /// Whether a notice should do with one line: where two panes share a small window the card lies over the ends of their rows,
+  /// and a window with little height keeps it for the page.
+  static bool oneLine(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    return switch (WindowSize.ofWidth(window.width)) {
+      WindowSize.medium || WindowSize.expanded => true,
+      _ => window.height / MediaQuery.textScalerOf(context).scale(1) < 480,
+    };
+  }
 
   @override
   State<UNoticeDock> createState() => _UNoticeDockState();
@@ -24,6 +37,9 @@ class UNoticeDock extends StatefulWidget {
 
 class _UNoticeDockState extends State<UNoticeDock> with WidgetsBindingObserver {
   bool _keyboard = false;
+
+  /// The card with its gaps and the padding below it, as last laid out.
+  double _covered = 0;
 
   @override
   void initState() {
@@ -54,15 +70,58 @@ class _UNoticeDockState extends State<UNoticeDock> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final notice = _keyboard ? null : widget.notice;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final media = MediaQuery.of(context);
+    // Not measured in a LayoutBuilder: that builds the page only once it is laid out, so one below another page would not exist.
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        Expanded(
-          child: MediaQuery.removePadding(context: context, removeBottom: notice != null, child: widget.child),
+        MediaQuery(
+          data: notice == null ? media : media.copyWith(padding: media.padding.copyWith(bottom: math.max(media.padding.bottom, _covered))),
+          child: widget.child,
         ),
-        if (notice == null) const SizedBox.shrink() else _Docked(child: notice),
+        if (notice != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _Measured(
+              onHeight: (h) {
+                if (mounted && h != _covered) setState(() => _covered = h);
+              },
+              child: _Docked(child: notice),
+            ),
+          ),
       ],
     );
+  }
+}
+
+/// Tells the height of [child] after the frame it changed in.
+class _Measured extends SingleChildRenderObjectWidget {
+  const _Measured({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasured(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasured renderObject) => renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasured extends RenderProxyBox {
+  _RenderMeasured(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _told;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _told) return;
+    _told = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(height));
   }
 }
 
@@ -99,17 +158,18 @@ class _DockedState extends State<_Docked> with SingleTickerProviderStateMixin {
     final side = compact ? 16.0 : 24.0;
     // A window with little height keeps it for the page.
     final gap = MediaQuery.sizeOf(context).height < 480 ? 4.0 : 8.0;
-    return ColoredBox(
-      color: context.appColors.paper,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(side, gap, side, compact ? gap : gap * 2),
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: compact ? double.infinity : UNoticeDock.cornerWidth),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(side, gap, side, compact ? gap : gap * 2),
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: compact
+                ? const BoxConstraints(minWidth: double.infinity)
+                : const BoxConstraints(maxWidth: UNoticeDock.cornerWidth),
+            child: IntrinsicWidth(
               child: FadeTransition(
                 opacity: _in,
                 child: SafeSlideTransition(

@@ -273,7 +273,6 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
               maxLines: 4,
               maxLength: peerCommentMax,
               hint: l10n.peerCommentHint,
-              boxed: true,
               onChanged: (_) => _changed(() {}),
             ),
           ),
@@ -405,122 +404,120 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     final form = target == null ? null : _form(target.key);
     final complete = form != null && criteria.every((c) => !c.ratingEnabled || form.scores.containsKey(c.id));
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+    return UFitScroll.middle(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PaperTag(peerModeLabel(l10n, mode), key: const ValueKey('peer-mode-chip')),
+                if (myGroup != null) PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
+                if (anonymous) PaperTag(l10n.peerAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
+                if (open && endsAt != null)
+                  Countdown(
+                    key: ValueKey('cd-$endsAt'),
+                    endsAt: endsAt,
+                    offsetMs: liveState.offsetMs,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (open && targets.isNotEmpty) ...[
+              Text(mode == 'intra' ? l10n.peerRateTeammates : l10n.peerRateGroups, style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
               Wrap(
-                alignment: WrapAlignment.center,
                 spacing: 8,
                 runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  PaperTag(peerModeLabel(l10n, mode), key: const ValueKey('peer-mode-chip')),
-                  if (myGroup != null) PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
-                  if (anonymous) PaperTag(l10n.peerAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
-                  if (open && endsAt != null)
-                    Countdown(
-                      key: ValueKey('cd-$endsAt'),
-                      endsAt: endsAt,
-                      offsetMs: liveState.offsetMs,
-                      style: theme.textTheme.headlineSmall,
+                  for (final t in targets)
+                    UChip(
+                      key: ValueKey('peer-target-${t.key}'),
+                      icon: rated.contains(t.key) ? AppIcons.circleCheck : null,
+                      label: t.own ? l10n.peerOwnGroupLabel(t.label) : t.label,
+                      selected: t.key == _selected,
+                      onSelected: t.own || _busy
+                          ? null
+                          : (_) => setState(() {
+                              _selected = t.key;
+                              _error = null;
+                              _key = null;
+                            }),
                     ),
                 ],
               ),
               const SizedBox(height: 16),
-              if (open && targets.isNotEmpty) ...[
-                Text(mode == 'intra' ? l10n.peerRateTeammates : l10n.peerRateGroups, style: theme.textTheme.labelLarge),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final t in targets)
-                      UChip(
-                        key: ValueKey('peer-target-${t.key}'),
-                        icon: rated.contains(t.key) ? AppIcons.circleCheck : null,
-                        label: t.own ? l10n.peerOwnGroupLabel(t.label) : t.label,
-                        selected: t.key == _selected,
-                        onSelected: t.own || _busy
-                            ? null
-                            : (_) => setState(() {
-                                _selected = t.key;
-                                _error = null;
-                                _key = null;
-                              }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-              ],
-              ?waiting,
-              if (waiting == null && target != null && form != null) ...[
-                Text(l10n.peerRating(target.label), key: const ValueKey('peer-rating-title'), style: theme.textTheme.titleLarge),
-                const SizedBox(height: 12),
-                for (var i = 0; i < criteria.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 24),
-                  _scoreInput(context, i, criteria[i], form, canEdit),
-                ],
-                const SizedBox(height: 12),
-                if (done)
-                  Text(
-                    l10n.peerRated(target.label),
-                    key: const ValueKey('peer-submitted'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
-                  ),
-                if (timeUp && !done) Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
-                ErrorBanner(error: _error),
-                if (!done && !timeUp) ...[
-                  if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  SubmitButton(
-                    key: const ValueKey('peer-submit'),
-                    // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
-                    label: sending
-                        ? l10n.outboxSending
-                        : pending
-                        ? l10n.outboxRetryNow
-                        : _editing.contains(target.key)
-                        ? l10n.liveSubmitRevision
-                        : l10n.peerSubmit,
-                    busy: sending,
-                    // Offline still presses (D1): the rating queues and goes out when the connection returns.
-                    onPressed: pending
-                        ? () => unawaited(ref.read(outboxProvider.notifier).flush())
-                        : complete
-                        ? () => _submit(target, criteria, live?.runNo ?? rest?.runNo ?? 0)
-                        : null,
-                  ),
-                  if (!complete)
-                    Text(
-                      l10n.peerScoreAll,
-                      key: const ValueKey('peer-score-all'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  if (_editing.contains(target.key))
-                    UButton.quiet(
-                      key: const ValueKey('peer-cancel-revise'),
-                      onPressed: _busy ? null : () => setState(() => _editing.remove(target.key)),
-                      label: Text(l10n.cancel),
-                    ),
-                ] else if (done && open && !timeUp && allowRevise)
-                  UButton.secondary(
-                    key: const ValueKey('peer-revise'),
-                    onPressed: () => setState(() => _editing.add(target.key)),
-                    icon: AppIcons.pencil,
-                    label: Text(l10n.liveRevise),
-                  ),
-              ],
             ],
-          ),
+            ?waiting,
+            if (waiting == null && target != null && form != null) ...[
+              Text(l10n.peerRating(target.label), key: const ValueKey('peer-rating-title'), style: theme.textTheme.titleLarge),
+              const SizedBox(height: 12),
+              for (var i = 0; i < criteria.length; i++) ...[
+                if (i > 0) const SizedBox(height: 24),
+                _scoreInput(context, i, criteria[i], form, canEdit),
+              ],
+              const SizedBox(height: 12),
+              if (done)
+                Text(
+                  l10n.peerRated(target.label),
+                  key: const ValueKey('peer-submitted'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
+                ),
+              if (timeUp && !done) Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+              ErrorBanner(error: _error),
+              if (!done && !timeUp) ...[
+                if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                SubmitButton(
+                  key: const ValueKey('peer-submit'),
+                  // On its way, or waiting in the outbox: then the button sends it now instead of queuing a second copy.
+                  label: sending
+                      ? l10n.outboxSending
+                      : pending
+                      ? l10n.outboxRetryNow
+                      : _editing.contains(target.key)
+                      ? l10n.liveSubmitRevision
+                      : l10n.peerSubmit,
+                  busy: sending,
+                  // Offline still presses (D1): the rating queues and goes out when the connection returns.
+                  onPressed: pending
+                      ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                      : complete
+                      ? () => _submit(target, criteria, live?.runNo ?? rest?.runNo ?? 0)
+                      : null,
+                ),
+                if (!complete)
+                  Text(
+                    l10n.peerScoreAll,
+                    key: const ValueKey('peer-score-all'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                if (_editing.contains(target.key))
+                  UButton.quiet(
+                    key: const ValueKey('peer-cancel-revise'),
+                    onPressed: _busy ? null : () => setState(() => _editing.remove(target.key)),
+                    label: Text(l10n.cancel),
+                  ),
+              ] else if (done && open && !timeUp && allowRevise)
+                UButton.secondary(
+                  key: const ValueKey('peer-revise'),
+                  onPressed: () => setState(() => _editing.add(target.key)),
+                  icon: AppIcons.pencil,
+                  label: Text(l10n.liveRevise),
+                ),
+            ],
+          ],
         ),
       ),
     );

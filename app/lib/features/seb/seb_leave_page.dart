@@ -20,25 +20,23 @@ class SebLeavePage extends ConsumerWidget {
       key: const ValueKey('seb-leave-page'),
       automaticallyImplyLeading: false,
       title: Text(l10n.sebLeavePageTitle),
-      body: Center(
+      body: UFitScroll.middle(
+        padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(l10n.sebLeavePageBody, style: theme.textTheme.bodyLarge, textAlign: TextAlign.center),
-                if (exam != null) ...[
-                  const SizedBox(height: 24),
-                  UButton.secondary(
-                    key: const ValueKey('seb-leave-back'),
-                    onPressed: () => context.go(exam),
-                    label: Text(l10n.sebLeaveBackToExam),
-                  ),
-                ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(l10n.sebLeavePageBody, style: theme.textTheme.bodyLarge, textAlign: TextAlign.center),
+              if (exam != null) ...[
+                const SizedBox(height: 24),
+                UButton.secondary(
+                  key: const ValueKey('seb-leave-back'),
+                  onPressed: () => context.go(exam),
+                  label: Text(l10n.sebLeaveBackToExam),
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

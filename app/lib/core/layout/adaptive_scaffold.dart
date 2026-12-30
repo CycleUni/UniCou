@@ -7,9 +7,6 @@ import '../../shared/ui/ui.dart';
 import 'breakpoints.dart';
 import 'nav_shortcuts.dart';
 
-/// Widest the page area grows on a desktop window; wider monitors get side margins.
-const desktopContentMaxWidth = 1440.0;
-
 class AdaptiveDestination {
   const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge, this.dot = false, this.dotColor});
 
@@ -47,8 +44,8 @@ class AdaptiveDestination {
 /// Navigation chrome is controls, not content: its labels never join a text selection (no I-beam cursor;
 /// UTappable's click cursor shows instead), so drag-selecting page text across the bar, rail, sidebar or
 /// contents strip cannot pick up destination labels. Every navigation component below wraps its root in
-/// this; page content stays selectable under the root SelectionArea.
-Widget _navChrome(Widget child) => SelectionContainer.disabled(child: child);
+/// this; page content stays selectable under the root SelectionArea. Nor is it the page's own scroll view for the wheel.
+Widget _navChrome(Widget child) => UPageWheelSkip(child: SelectionContainer.disabled(child: child));
 
 /// Navigation that follows the window size (SDD §16.5):
 /// compact → bottom bar ([UNavBar]); medium → icon rail ([URail]); expanded → the same, labelled from
@@ -126,10 +123,10 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
         headerBottom: contents
             ? UContents(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected)
             : null,
-        // Under the bar the pages reach the screen's edge; how much of it the bar covers is their bottom padding.
+        // The pages reach the screen's edge; what covers it (the bar, a notice, the system's own) is their bottom padding.
         body: SafeArea(
           top: title == null,
-          bottom: !bar,
+          bottom: false,
           child: bar ? _UnderBar(covered: UNavBar.extent(context) - MediaQuery.viewInsetsOf(context).bottom, child: body) : body,
         ),
       );
@@ -172,23 +169,15 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
       actions: title == null ? const [] : [...actions, ?menu],
       body: SafeArea(
         top: title == null,
+        bottom: false,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             nav,
             Container(width: context.ui.lineWidth, color: context.appColors.lineStrong),
-            // Desktop: content is centred and capped so wide monitors do not stretch every page edge to edge.
-            Expanded(
-              child: large
-                  ? Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: desktopContentMaxWidth),
-                        child: body,
-                      ),
-                    )
-                  : body,
-            ),
+            // All of the rest, on any monitor: lines, grounds and the scroll view reach the window's edge. What needs a limit
+            // for reading puts it inside its scroll view (PageColumn).
+            Expanded(child: body),
           ],
         ),
       ),
@@ -223,7 +212,7 @@ class DesktopSidebar extends StatelessWidget {
         child: SizedBox(
           width: width,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16).clearOfBottom(context),
             children: [
               if (showBrand)
                 Padding(
@@ -354,7 +343,10 @@ class UNavBar extends StatelessWidget {
   /// lowest part of its area: there the capsule sinks into the area, clear of the indicator itself.
   static double bottomGap(BuildContext context) {
     final inset = MediaQuery.paddingOf(context).bottom;
-    if (inset == 0 || Theme.of(context).platform != TargetPlatform.iOS) return inset + margin.bottom;
+    // More than the system's own is a card floating there ([UNoticeDock]): above that, not in it.
+    final view = View.of(context);
+    final docked = inset > view.padding.bottom / view.devicePixelRatio + 0.5;
+    if (inset == 0 || docked || Theme.of(context).platform != TargetPlatform.iOS) return inset + margin.bottom;
     return math.max(margin.left, inset - 12);
   }
 
@@ -617,7 +609,7 @@ class URail extends StatelessWidget {
           child: SizedBox(
             width: 200,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 16).clearOfBottom(context),
               children: [
                 for (var i = 0; i < destinations.length; i++)
                   SidebarItem(
@@ -638,7 +630,7 @@ class URail extends StatelessWidget {
         child: SizedBox(
           width: 80,
           child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 12).clearOfBottom(context),
             children: [
               for (var i = 0; i < destinations.length; i++)
                 UTappable(

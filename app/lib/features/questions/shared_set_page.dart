@@ -122,18 +122,15 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
     );
   }
 
-  Widget _body(AppLocalizations l10n, SharedSet s) => ListView.builder(
-    key: const ValueKey('shared-set-items'),
-    padding: const EdgeInsets.all(16),
-    itemCount: s.items.length + 1,
-    itemBuilder: (context, i) => Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.only(bottom: 12),
-          child: i == 0 ? _head(l10n, s) : _row(l10n, s, i - 1),
-        ),
+  Widget _body(AppLocalizations l10n, SharedSet s) => PageInsets(
+    padding: const EdgeInsets.all(16).clearOfBottom(context),
+    builder: (context, padding) => ListView.builder(
+      key: const ValueKey('shared-set-items'),
+      padding: padding,
+      itemCount: s.items.length + 1,
+      itemBuilder: (context, i) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SizedBox(width: double.infinity, child: i == 0 ? _head(l10n, s) : _row(l10n, s, i - 1)),
       ),
     ),
   );

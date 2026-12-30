@@ -19,7 +19,7 @@ HomeSummary homeOnOwnClock(WidgetRef ref, HomeSummary s) {
   final courses = ref.watch(knownCoursesProvider);
   if (courses == null) return s;
   if (allOnTaiwanTime(courses, nowMs)) return s;
-  final personal = ref.watch(personalTimetableProvider).value;
+  final personal = ref.watch(personalTimetableProvider).value?.entries;
   return s.copyWith(today: todayOnOwnClock(courses, personal, nowMs, served: s.today));
 }
 

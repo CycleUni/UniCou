@@ -91,7 +91,7 @@ Future<void> ctrlS(WidgetTester tester) async {
 /// The bank, with the editor for a new question opened over it as a teacher does.
 Future<void> openNew(WidgetTester tester, FakeApi api, {Size size = const Size(390, 844), bool png = false}) async {
   await bootApp(tester, api, location: '/courses/c1/activities', size: size, extra: [if (png) pickPng]);
-  await tapKey(tester, 'new-activity');
+  await tapKey(tester, 'activities-empty-new');
 }
 
 void main() {

@@ -19,7 +19,6 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -249,57 +248,61 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     return UPage(
       title: Text(l10n.attSchedules),
       actions: [
-        if (!archived)
+        // With none yet the empty view has the button.
+        if (!archived && !(schedules.value?.isEmpty ?? false))
           UButton.quiet(key: const ValueKey('new-schedule'), onPressed: _create, icon: AppIcons.plus, label: Text(l10n.attScheduleNew)),
       ],
-      body: PageColumn(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Text(l10n.attSchedulesHint, style: Theme.of(context).textTheme.bodyMedium),
-            ),
-            if (_error != null)
+      body: URefresh(
+        onRefresh: () => Future.wait([ref.refresh(attendanceSchedulesProvider(widget.courseId).future), _upcoming.reload()]),
+        child: UHeadBody(
+          width: PageWidth.list,
+          head: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ErrorBanner(error: _error),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(l10n.attSchedulesHint, style: Theme.of(context).textTheme.bodyMedium),
               ),
-            Expanded(
-              child: URefresh(
-                onRefresh: () => Future.wait([ref.refresh(attendanceSchedulesProvider(widget.courseId).future), _upcoming.reload()]),
-                child: AsyncView<List<AttendanceSchedule>>(
-                  value: schedules,
-                  onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
-                  describeError: ErrorCodeMapper.describe,
-                  isEmpty: (list) => list.isEmpty,
-                  // D22: the first schedule is created from the empty state (an archived course offers none).
-                  empty: EmptyView(
-                    key: const ValueKey('schedules-empty'),
-                    icon: AppIcons.calendarSync,
-                    message: l10n.attSchedulesEmpty,
-                    action: archived
-                        ? null
-                        : UButton(
-                            key: const ValueKey('schedules-empty-new'),
-                            onPressed: _create,
-                            icon: AppIcons.plus,
-                            label: Text(l10n.attScheduleNew),
-                          ),
-                  ),
-                  data: (list) => ListView.builder(
-                    key: const ValueKey('schedules'),
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                    itemCount: list.length + 1,
-                    itemBuilder: (context, i) => i == list.length
-                        ? _upcomingSection()
-                        : _ScheduleCard(
-                            zone: ref.watch(courseZoneProvider(widget.courseId)),
-                            schedule: list[i],
-                            onDelete: () => _delete(list[i]),
-                            onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
-                          ),
-                  ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ErrorBanner(error: _error),
+                ),
+            ],
+          ),
+          slivers: [
+            AsyncView<List<AttendanceSchedule>>.sliver(
+              value: schedules,
+              onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
+              describeError: ErrorCodeMapper.describe,
+              isEmpty: (list) => list.isEmpty,
+              // D22: the first schedule is created from the empty state (an archived course offers none).
+              empty: EmptyView(
+                key: const ValueKey('schedules-empty'),
+                icon: AppIcons.calendarSync,
+                message: l10n.attSchedulesEmpty,
+                action: archived
+                    ? null
+                    : UButton(
+                        key: const ValueKey('schedules-empty-new'),
+                        onPressed: _create,
+                        icon: AppIcons.plus,
+                        label: Text(l10n.attScheduleNew),
+                      ),
+              ),
+              data: (list) => SliverPadding(
+                key: const ValueKey('schedules'),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                sliver: SliverList.builder(
+                  itemCount: list.length + 1,
+                  itemBuilder: (context, i) => i == list.length
+                      ? _upcomingSection()
+                      : _ScheduleCard(
+                          zone: ref.watch(courseZoneProvider(widget.courseId)),
+                          schedule: list[i],
+                          onDelete: () => _delete(list[i]),
+                          onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
+                        ),
                 ),
               ),
             ),

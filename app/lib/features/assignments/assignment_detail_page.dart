@@ -387,83 +387,76 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
           icon: AppIcons.trash2,
         ),
       ],
-      // A wide window: the name and the state of a row stay close enough to read as one line.
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 840),
-          child: UHeadBody(
-            head: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _Brief(courseId: widget.courseId, assignment: a, maxBodyLines: 4),
-                      const SizedBox(height: 24),
-                      _actionBar(l10n, a, stored),
-                      if (stored != 'draft') ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
-                          key: const ValueKey('hw-release-state'),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                      if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
-                      SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 32, bottom: 12)),
-                      ListenableBuilder(
-                        listenable: _rows,
-                        builder: (context, _) => Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            _rows.done
-                                ? [
-                                    l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
-                                    l10n.hwGradedCount(
-                                      _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
-                                      _rows.items.where((r) => r.submitted).length,
-                                    ),
-                                  ].join(' · ')
-                                : '',
-                            key: const ValueKey('hw-count'),
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
+      body: PagedListView<SubmissionRow>(
+        width: PageWidth.list,
+        controller: _rows,
+        ruled: true,
+        // Ruled rows inside the 16 px page margin.
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Brief(courseId: widget.courseId, assignment: a, maxBodyLines: 4),
+                  const SizedBox(height: 24),
+                  _actionBar(l10n, a, stored),
+                  if (stored != 'draft') ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
+                      key: const ValueKey('hw-release-state'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                  if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
+                  SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 32, bottom: 12)),
+                  ListenableBuilder(
+                    listenable: _rows,
+                    builder: (context, _) => Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _rows.done
+                            ? [
+                                l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
+                                l10n.hwGradedCount(
+                                  _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
+                                  _rows.items.where((r) => r.submitted).length,
+                                ),
+                              ].join(' · ')
+                            : '',
+                        key: const ValueKey('hw-count'),
+                        style: Theme.of(context).textTheme.titleSmall,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-            body: PagedListView<SubmissionRow>(
-              controller: _rows,
-              ruled: true,
-              // Ruled rows inside the 16 px page margin.
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-              // D22: no submissions can arrive until the roster has students; send the teacher there.
-              empty: EmptyView(
-                key: const ValueKey('hw-no-students'),
-                icon: AppIcons.users,
-                message: l10n.hwNoStudents,
-                hint: l10n.emptyRosterHint,
-                action: UButton(
-                  key: const ValueKey('hw-no-students-roster'),
-                  onPressed: () => context.go('/courses/${widget.courseId}/roster'),
-                  icon: AppIcons.users,
-                  label: Text(l10n.emptyGoRoster),
-                ),
-              ),
-              itemBuilder: (context, r) => _SubmissionTile(
-                courseId: widget.courseId,
-                row: r,
-                assignment: a,
-                onGrade: _busy.isNotEmpty ? null : () => _grade(r),
-                onReload: _rows.reload,
+                ],
               ),
             ),
+          ],
+        ),
+        // D22: no submissions can arrive until the roster has students; send the teacher there.
+        empty: EmptyView(
+          key: const ValueKey('hw-no-students'),
+          icon: AppIcons.users,
+          message: l10n.hwNoStudents,
+          hint: l10n.emptyRosterHint,
+          action: UButton(
+            key: const ValueKey('hw-no-students-roster'),
+            onPressed: () => context.go('/courses/${widget.courseId}/roster'),
+            icon: AppIcons.users,
+            label: Text(l10n.emptyGoRoster),
           ),
+        ),
+        itemBuilder: (context, r) => _SubmissionTile(
+          courseId: widget.courseId,
+          row: r,
+          assignment: a,
+          onGrade: _busy.isNotEmpty ? null : () => _grade(r),
+          onReload: _rows.reload,
         ),
       ),
     );
@@ -807,192 +800,190 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
       body: FileDropArea(
         onFile: open ? _dropped : null,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Brief(courseId: widget.courseId, assignment: a),
-                  const RuleDivider(height: 32),
-                  Text(l10n.hwMySubmission, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  if (mine == null)
-                    Text(open ? l10n.hwNotSubmitted : l10n.hwMissed, key: const ValueKey('hw-my-state'))
-                  else
-                    UObjectCard(
-                      key: const ValueKey('hw-my-submission'),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          URow(
-                            leading: Icon(AppIcons.clipboardCheck, color: theme.colorScheme.primary),
-                            title: Text(l10n.hwSubmitted),
-                            subtitle: Text(
-                              [
-                                if (mine.allFiles.length == 1) ?mine.allFiles.single.name,
-                                mine.submittedAt == null
-                                    ? l10n.hwVersion(mine.version)
-                                    : l10n.hwSubmittedAt(zone.text(l10n, mine.submittedAt!), mine.version),
-                              ].join('\n'),
-                            ),
-                            trailing: mine.allFiles.length == 1
-                                ? UIconButton(
-                                    key: const ValueKey('hw-my-download'),
-                                    tooltip: l10n.uploadDownload,
-                                    onPressed: () => downloadFile(context, ref, fileId: mine.fileId, name: '${a.title}-v${mine.version}'),
-                                    icon: AppIcons.download,
-                                  )
-                                : null,
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
+          child: PageColumn.inset(
+            width: PageWidth.form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Brief(courseId: widget.courseId, assignment: a),
+                const RuleDivider(height: 32),
+                Text(l10n.hwMySubmission, style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                if (mine == null)
+                  Text(open ? l10n.hwNotSubmitted : l10n.hwMissed, key: const ValueKey('hw-my-state'))
+                else
+                  UObjectCard(
+                    key: const ValueKey('hw-my-submission'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        URow(
+                          leading: Icon(AppIcons.clipboardCheck, color: theme.colorScheme.primary),
+                          title: Text(l10n.hwSubmitted),
+                          subtitle: Text(
+                            [
+                              if (mine.allFiles.length == 1) ?mine.allFiles.single.name,
+                              mine.submittedAt == null
+                                  ? l10n.hwVersion(mine.version)
+                                  : l10n.hwSubmittedAt(zone.text(l10n, mine.submittedAt!), mine.version),
+                            ].join('\n'),
                           ),
-                          if (mine.allFiles.length > 1)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: [
-                                  for (final f in mine.allFiles)
-                                    UChip(
-                                      key: ValueKey('hw-my-file-${f.fileId}'),
-                                      icon: AppIcons.paperclip,
-                                      label: f.name ?? f.fileId,
-                                      onSelected: (_) => downloadFile(context, ref, fileId: f.fileId, name: f.name ?? f.fileId),
-                                    ),
-                                ],
-                              ),
+                          trailing: mine.allFiles.length == 1
+                              ? UIconButton(
+                                  key: const ValueKey('hw-my-download'),
+                                  tooltip: l10n.uploadDownload,
+                                  onPressed: () => downloadFile(context, ref, fileId: mine.fileId, name: '${a.title}-v${mine.version}'),
+                                  icon: AppIcons.download,
+                                )
+                              : null,
+                        ),
+                        if (mine.allFiles.length > 1)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final f in mine.allFiles)
+                                  UChip(
+                                    key: ValueKey('hw-my-file-${f.fileId}'),
+                                    icon: AppIcons.paperclip,
+                                    label: f.name ?? f.fileId,
+                                    onSelected: (_) => downloadFile(context, ref, fileId: f.fileId, name: f.name ?? f.fileId),
+                                  ),
+                              ],
                             ),
-                          if (mine.links.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-                              child: Column(
-                                children: [for (final link in mine.links) HwLinkRow(key: ValueKey('hw-my-link-$link'), link: link)],
-                              ),
+                          ),
+                        if (mine.links.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                            child: Column(
+                              children: [for (final link in mine.links) HwLinkRow(key: ValueKey('hw-my-link-$link'), link: link)],
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
-                  if (mine != null && (a.scored || mine.grade != null)) ...[
-                    const SizedBox(height: 24),
-                    Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    if (a.feedbackFirst != null && !a.scoresReleased && mine.grade == null && (mine.feedbackFirst?.graded ?? false))
-                      FeedbackFirstCard(key: ValueKey('hw-ff-${a.id}'), courseId: widget.courseId, assignment: a)
-                    else
-                      _MyGrade(assignment: a, grade: mine.grade, submittedAt: mine.submittedAt),
-                  ],
-                  const SizedBox(height: 16),
-                  if (!open)
-                    Container(
-                      key: const ValueKey('hw-past-due'),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-                      child: Row(
-                        children: [
-                          const Icon(AppIcons.lockKeyhole),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text(l10n.hwPastDue)),
-                        ],
-                      ),
-                    )
-                  else ...[
-                    for (final f in _staged)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: UObjectRow(
-                          key: ValueKey('hw-staged-${f.fileId}'),
-                          dense: true,
-                          leading: const Icon(AppIcons.paperclip),
-                          title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          // Uploaded is not handed in (D3): every staged file carries the tag until Submit.
-                          subtitle: Wrap(
-                            spacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              PaperTag(l10n.hwStagedTag, key: ValueKey('hw-staged-tag-${f.fileId}'), variant: PaperTagVariant.brick),
-                              if (f.size != null) Text(formatBytes(f.size!)),
-                            ],
-                          ),
-                          trailing: UIconButton(
-                            key: ValueKey('hw-staged-remove-${f.fileId}'),
-                            tooltip: l10n.hwRemoveFile,
-                            onPressed: _submitting ? null : () => setState(() => _staged.remove(f)),
-                            icon: AppIcons.x,
-                          ),
-                        ),
-                      ),
-                    for (final link in _links)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: UObjectRow(
-                          key: ValueKey('hw-staged-link-$link'),
-                          dense: true,
-                          leading: const Icon(AppIcons.link),
-                          title: Text(link, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          subtitle: Wrap(children: [PaperTag(l10n.hwStagedTag, variant: PaperTagVariant.brick)]),
-                          trailing: UIconButton(
-                            key: ValueKey('hw-staged-link-remove-$link'),
-                            tooltip: l10n.hwRemoveFile,
-                            onPressed: _submitting ? null : () => setState(() => _links.remove(link)),
-                            icon: AppIcons.x,
-                          ),
-                        ),
-                      ),
-                    UploadTile(controller: _upload, onRetry: _retryUpload),
-                    if (_count > 0) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.hwStagedHint,
-                        key: const ValueKey('hw-staged-hint'),
-                        style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    ListenableBuilder(
-                      listenable: _upload,
-                      builder: (context, _) {
-                        final uploading = _upload.busy;
-                        final full = _count >= maxSubmissionFiles;
-                        return Wrap(
+                  ),
+                if (mine != null && (a.scored || mine.grade != null)) ...[
+                  const SizedBox(height: 24),
+                  Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  if (a.feedbackFirst != null && !a.scoresReleased && mine.grade == null && (mine.feedbackFirst?.graded ?? false))
+                    FeedbackFirstCard(key: ValueKey('hw-ff-${a.id}'), courseId: widget.courseId, assignment: a)
+                  else
+                    _MyGrade(assignment: a, grade: mine.grade, submittedAt: mine.submittedAt),
+                ],
+                const SizedBox(height: 16),
+                if (!open)
+                  Container(
+                    key: const ValueKey('hw-past-due'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+                    child: Row(
+                      children: [
+                        const Icon(AppIcons.lockKeyhole),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(l10n.hwPastDue)),
+                      ],
+                    ),
+                  )
+                else ...[
+                  for (final f in _staged)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: UObjectRow(
+                        key: ValueKey('hw-staged-${f.fileId}'),
+                        dense: true,
+                        leading: const Icon(AppIcons.paperclip),
+                        title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        // Uploaded is not handed in (D3): every staged file carries the tag until Submit.
+                        subtitle: Wrap(
                           spacing: 8,
-                          runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Builder(
-                              builder: (context) => UButton.secondary(
-                                key: const ValueKey('hw-add'),
-                                onPressed: uploading || _submitting || full ? null : () => _add(context),
-                                busy: uploading,
-                                icon: AppIcons.plus,
-                                label: Text(l10n.hwAdd),
-                              ),
-                            ),
-                            UButton(
-                              key: const ValueKey('hw-submit'),
-                              onPressed: uploading || _submitting || _count == 0 ? null : _submit,
-                              busy: _submitting,
-                              icon: AppIcons.send,
-                              label: Text(mine == null ? l10n.hwSubmit : l10n.hwResubmit),
-                            ),
+                            PaperTag(l10n.hwStagedTag, key: ValueKey('hw-staged-tag-${f.fileId}'), variant: PaperTagVariant.brick),
+                            if (f.size != null) Text(formatBytes(f.size!)),
                           ],
-                        );
-                      },
+                        ),
+                        trailing: UIconButton(
+                          key: ValueKey('hw-staged-remove-${f.fileId}'),
+                          tooltip: l10n.hwRemoveFile,
+                          onPressed: _submitting ? null : () => setState(() => _staged.remove(f)),
+                          icon: AppIcons.x,
+                        ),
+                      ),
                     ),
+                  for (final link in _links)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: UObjectRow(
+                        key: ValueKey('hw-staged-link-$link'),
+                        dense: true,
+                        leading: const Icon(AppIcons.link),
+                        title: Text(link, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Wrap(children: [PaperTag(l10n.hwStagedTag, variant: PaperTagVariant.brick)]),
+                        trailing: UIconButton(
+                          key: ValueKey('hw-staged-link-remove-$link'),
+                          tooltip: l10n.hwRemoveFile,
+                          onPressed: _submitting ? null : () => setState(() => _links.remove(link)),
+                          icon: AppIcons.x,
+                        ),
+                      ),
+                    ),
+                  UploadTile(controller: _upload, onRetry: _retryUpload),
+                  if (_count > 0) ...[
                     const SizedBox(height: 8),
                     Text(
-                      [
-                        l10n.uploadMaxSize(formatBytes(ref.watch(uploadPolicyProvider).homeworkMaxBytes)),
-                        l10n.hwFilesLimit(maxSubmissionFiles),
-                        if (mine != null) l10n.hwReuploadHint,
-                      ].join('\n'),
-                      style: theme.textTheme.bodyMedium,
+                      l10n.hwStagedHint,
+                      key: const ValueKey('hw-staged-hint'),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
                     ),
-                    const FileDropHint(textAlign: TextAlign.start),
                   ],
-                  if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
+                  const SizedBox(height: 8),
+                  ListenableBuilder(
+                    listenable: _upload,
+                    builder: (context, _) {
+                      final uploading = _upload.busy;
+                      final full = _count >= maxSubmissionFiles;
+                      return Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Builder(
+                            builder: (context) => UButton.secondary(
+                              key: const ValueKey('hw-add'),
+                              onPressed: uploading || _submitting || full ? null : () => _add(context),
+                              busy: uploading,
+                              icon: AppIcons.plus,
+                              label: Text(l10n.hwAdd),
+                            ),
+                          ),
+                          UButton(
+                            key: const ValueKey('hw-submit'),
+                            onPressed: uploading || _submitting || _count == 0 ? null : _submit,
+                            busy: _submitting,
+                            icon: AppIcons.send,
+                            label: Text(mine == null ? l10n.hwSubmit : l10n.hwResubmit),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    [
+                      l10n.uploadMaxSize(formatBytes(ref.watch(uploadPolicyProvider).homeworkMaxBytes)),
+                      l10n.hwFilesLimit(maxSubmissionFiles),
+                      if (mine != null) l10n.hwReuploadHint,
+                    ].join('\n'),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const FileDropHint(textAlign: TextAlign.start),
                 ],
-              ),
+                if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
+              ],
             ),
           ),
         ),

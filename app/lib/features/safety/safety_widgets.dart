@@ -84,16 +84,13 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
         ReportKind.questionSet => l10n.safetyReportSet,
       }),
       scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
           Text(switch (widget.kind) {
             ReportKind.reply || ReportKind.question => l10n.safetyReportHint,
             // No course, so no teacher: only the platform sees these.
             ReportKind.user || ReportKind.questionSet => l10n.safetyReportUserHint,
           }, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
-          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -107,7 +104,6 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
           UTextField(
             key: const ValueKey('report-note'),
             controller: _note,
@@ -116,7 +112,7 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
             minLines: 2,
             maxLines: 5,
           ),
-          ErrorBanner(error: _error),
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
         ],
       ),
       actions: [

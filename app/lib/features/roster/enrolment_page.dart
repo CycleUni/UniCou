@@ -147,50 +147,49 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
                       _load();
                     },
                   ))
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 960),
-                child: ListView(
-                  padding: const EdgeInsets.only(bottom: 32),
-                  children: [
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: ErrorBanner(error: _error),
+          : PageInsets(
+              width: PageWidth.form,
+              padding: const EdgeInsets.only(bottom: 32).clearOfBottom(context),
+              builder: (context, padding) => ListView(
+                padding: padding,
+                children: [
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: ErrorBanner(error: _error),
+                    ),
+                  ..._freeze(l10n, d, isOwner, heading, note),
+                  heading(l10n.enrolDiffs),
+                  if (d.diffs.isEmpty) note(l10n.enrolNoDiffs),
+                  for (final diff in d.diffs) _diff(l10n, diff),
+                  heading(l10n.enrolAuditors),
+                  note(l10n.enrolAuditorsNote),
+                  for (final m in d.students)
+                    UObjectCard(
+                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: USwitchRow(
+                        key: ValueKey('audit-${m.userId}'),
+                        title: Text(m.displayName),
+                        subtitle: Text([?m.studentNo, m.email].join(' · ')),
+                        value: m.auditing,
+                        onChanged: _busy || d.freeze.frozen != null
+                            ? null
+                            : (v) => _run(() => _repo.setAuditing(widget.courseId, m.userId, v)),
                       ),
-                    ..._freeze(l10n, d, isOwner, heading, note),
-                    heading(l10n.enrolDiffs),
-                    if (d.diffs.isEmpty) note(l10n.enrolNoDiffs),
-                    for (final diff in d.diffs) _diff(l10n, diff),
-                    heading(l10n.enrolAuditors),
-                    note(l10n.enrolAuditorsNote),
-                    for (final m in d.students)
-                      UObjectCard(
-                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: USwitchRow(
-                          key: ValueKey('audit-${m.userId}'),
-                          title: Text(m.displayName),
-                          subtitle: Text([?m.studentNo, m.email].join(' · ')),
-                          value: m.auditing,
-                          onChanged: _busy || d.freeze.frozen != null
-                              ? null
-                              : (v) => _run(() => _repo.setAuditing(widget.courseId, m.userId, v)),
-                        ),
+                    ),
+                  heading(l10n.enrolWithdrawn(d.withdrawn.length)),
+                  if (d.withdrawn.isEmpty) note(l10n.enrolNoWithdrawn),
+                  for (final (i, m) in d.withdrawn.indexed)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: UListRow(
+                        key: ValueKey('withdrawn-${m.userId}'),
+                        first: i == 0,
+                        title: Text(m.displayName),
+                        subtitle: Text([?m.studentNo, m.email].join(' · ')),
                       ),
-                    heading(l10n.enrolWithdrawn(d.withdrawn.length)),
-                    if (d.withdrawn.isEmpty) note(l10n.enrolNoWithdrawn),
-                    for (final (i, m) in d.withdrawn.indexed)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: UListRow(
-                          key: ValueKey('withdrawn-${m.userId}'),
-                          first: i == 0,
-                          title: Text(m.displayName),
-                          subtitle: Text([?m.studentNo, m.email].join(' · ')),
-                        ),
-                      ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
     );

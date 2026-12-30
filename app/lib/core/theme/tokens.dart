@@ -16,7 +16,7 @@ class AppRadius {
   static const object = 16.0; // rounded list objects: course cards, home rows (UObjectCard)
   static const dialog = 12.0; // dialogs, sheets, floating surfaces
   static const button = 6.0;
-  static const input = 6.0; // boxed inputs; the default input is underline-only
+  static const input = 6.0;
   static const chip = 6.0;
   static const tag = 2.0; // square little labels
   static const cover = 6.0; // course cover (4-8)

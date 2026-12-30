@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/network/take_a_test.dart';
 import 'package:unicou_app/core/platform/file_saver.dart';
 import 'package:unicou_app/features/exam/monitor_device.dart';
 import 'package:unicou_app/features/seb/seb_gate.dart';
@@ -80,6 +81,7 @@ void main() {
       await pumpView(tester, _windowsWeb);
       expect(find.byKey(const ValueKey('seb-open')), findsOneWidget);
       expect(find.byKey(const ValueKey('tat-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tat-gate-how')), findsOneWidget);
       expect(find.byKey(const ValueKey('sec-gate-need-computer')), findsNothing);
     });
 
@@ -105,6 +107,18 @@ void main() {
       expect(find.byKey(const ValueKey('seb-gate-network')), findsOneWidget);
     });
 
+    testWidgets('outside the classroom network, already in Take a Test: nothing to open again', (tester) async {
+      await pumpApp(
+        tester,
+        SebRequiredView(activityId: 'a1', onRecheck: () {}, device: _windowsWeb, seb: false, takeATest: true, reason: 'seb.network'),
+        overrides: [inTakeATestProvider.overrideWithValue(true)],
+      );
+      expect(find.byKey(const ValueKey('tat-open')), findsNothing);
+      expect(find.byKey(const ValueKey('sec-gate-body')), findsNothing);
+      expect(find.byKey(const ValueKey('seb-gate-network')), findsOneWidget);
+      expect(find.byKey(const ValueKey('seb-recheck')), findsOneWidget);
+    });
+
     testWidgets('Android App: no buttons that cannot work, the student is told to use a computer', (tester) async {
       await pumpView(tester, _androidApp);
       expect(find.byKey(const ValueKey('seb-open')), findsNothing);
@@ -117,6 +131,7 @@ void main() {
     testWidgets('Take a Test only, on a Mac: told to use a computer that has it', (tester) async {
       await pumpView(tester, _macWeb, seb: false);
       expect(find.byKey(const ValueKey('tat-open')), findsNothing);
+      expect(find.byKey(const ValueKey('tat-gate-how')), findsNothing);
       expect(find.byKey(const ValueKey('sec-gate-need-computer')), findsOneWidget);
       expect(find.text('這份考試需要使用 Windows 電腦'), findsOneWidget);
       expect(find.textContaining('請改用 Windows 電腦'), findsOneWidget);

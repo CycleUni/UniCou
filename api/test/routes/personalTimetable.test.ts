@@ -142,3 +142,42 @@ describe('/me/timetable', () => {
     expect(rest.some((v) => v.entry_id === choir)).toBe(false);
   });
 });
+
+describe('GET /me/timetable has_history', () => {
+  const piano = { title: 'Piano', weekday: 1, period_from: 1, period_to: 2, location: 'B2', teacher: null };
+  const hasHistory = async (headers: Record<string, string>, query = '') =>
+    (await (await call('GET', `/me/timetable${query}`, { headers })).json<{ has_history: boolean }>()).has_history;
+  const added = async (headers: Record<string, string>) =>
+    (await (await call('POST', '/me/timetable/entries', { headers, body: piano })).json<Entry>()).id;
+
+  it('is false until something was edited, and only for the one who edited', async () => {
+    const h = await bearer(await createUser());
+    const other = await bearer(await createUser());
+    expect(await hasHistory(h)).toBe(false);
+    const id = await added(h);
+    expect(await hasHistory(h)).toBe(false);
+    await call('PUT', `/me/timetable/entries/${id}`, { headers: h, body: piano });
+    expect(await hasHistory(h)).toBe(false);
+    await call('PUT', `/me/timetable/entries/${id}`, { headers: h, body: { ...piano, title: 'Piano II' } });
+    expect(await hasHistory(h)).toBe(true);
+    expect(await hasHistory(h, '?friends=1')).toBe(true);
+    expect(await hasHistory(other)).toBe(false);
+  });
+
+  it('is true after a deletion, and false again once that is put back or too old', async () => {
+    const h = await bearer(await createUser());
+    const remove = async (id: string) => call('DELETE', `/me/timetable/entries/${id}`, { headers: h });
+    await remove(await added(h));
+    expect(await hasHistory(h)).toBe(true);
+    const { versions } = await (await call('GET', '/me/timetable/history', { headers: h })).json<{ versions: { id: string }[] }>();
+    const back = await (await call('POST', `/me/timetable/history/${versions[0]?.id}/restore`, { headers: h })).json<Entry>();
+    expect(await hasHistory(h)).toBe(false);
+
+    await remove(back.id);
+    await d1
+      .prepare("UPDATE personal_timetable_history SET removed_at = now() - interval '31 days' WHERE entry_id = ?")
+      .bind(back.id)
+      .run();
+    expect(await hasHistory(h)).toBe(false);
+  });
+});

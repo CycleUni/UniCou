@@ -10,7 +10,6 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'alert_settings_dialog.dart';
 import 'early_warning.dart';
@@ -98,22 +97,24 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
     return UPage(
       title: Text(l10n.ewTitle),
       onRefresh: () => ref.refresh(earlyWarningProvider(widget.courseId).future),
-      body: PageColumn(
-        child: AsyncView(
-          value: draft,
-          loading: const SkeletonList(count: 4, itemHeight: 96),
-          onRetry: () => ref.invalidate(earlyWarningProvider(widget.courseId)),
-          describeError: ErrorCodeMapper.describe,
-          data: (d) {
-            List<WarningStudent> of(String? decision) => [
-              for (final s in d.students)
-                if (s.decision == decision) s,
-            ];
-            final shown = of(_tab);
-            final confirmed = of('confirmed').length;
-            return ListView(
+      body: AsyncView(
+        value: draft,
+        loading: const SkeletonList(count: 4, itemHeight: 96),
+        onRetry: () => ref.invalidate(earlyWarningProvider(widget.courseId)),
+        describeError: ErrorCodeMapper.describe,
+        data: (d) {
+          List<WarningStudent> of(String? decision) => [
+            for (final s in d.students)
+              if (s.decision == decision) s,
+          ];
+          final shown = of(_tab);
+          final confirmed = of('confirmed').length;
+          return PageInsets(
+            width: PageWidth.list,
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
+            builder: (context, padding) => ListView(
               key: const ValueKey('ew-list'),
-              padding: const EdgeInsets.all(16),
+              padding: padding,
               children: [
                 Text(l10n.ewIntro, style: muted),
                 const SizedBox(height: 4),
@@ -170,9 +171,9 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
                     onNote: () => _note(s),
                   ),
               ],
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }

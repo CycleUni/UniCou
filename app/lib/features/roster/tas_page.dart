@@ -102,54 +102,52 @@ class TasPage extends ConsumerWidget {
           ),
       ],
       onRefresh: () => ref.refresh(staffProvider(courseId).future),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: AsyncView<List<StaffMember>>(
-            value: staff,
-            describeError: ErrorCodeMapper.describe,
-            onRetry: () => ref.invalidate(staffProvider(courseId)),
-            data: (list) => ListView(
-              padding: const EdgeInsets.only(bottom: 88),
-              children: [
-                Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
-                for (final (i, m) in list.indexed)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: UListRow(
-                      key: ValueKey('ta-${m.userId}'),
-                      first: i == 0,
-                      leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
-                      title: Text(m.displayName),
-                      subtitle: Text(m.email),
-                      trailing: Wrap(
-                        alignment: WrapAlignment.end,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          PaperTag(
-                            switch (m.level) {
-                              StaffLevel.primary => l10n.staffLevelPrimary,
-                              StaffLevel.teacher => l10n.staffLevelTeacher,
-                              StaffLevel.ta => l10n.staffLevelTa,
-                            },
-                            key: ValueKey('staff-level-${m.userId}'),
-                            variant: m.level == StaffLevel.primary ? PaperTagVariant.brick : PaperTagVariant.muted,
+      body: AsyncView<List<StaffMember>>(
+        value: staff,
+        describeError: ErrorCodeMapper.describe,
+        onRetry: () => ref.invalidate(staffProvider(courseId)),
+        data: (list) => PageInsets(
+          width: PageWidth.list,
+          padding: const EdgeInsets.only(bottom: 88).clearOfBottom(context),
+          builder: (context, padding) => ListView(
+            padding: padding,
+            children: [
+              Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
+              for (final (i, m) in list.indexed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: UListRow(
+                    key: ValueKey('ta-${m.userId}'),
+                    first: i == 0,
+                    leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
+                    title: Text(m.displayName),
+                    subtitle: Text(m.email),
+                    trailing: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        PaperTag(
+                          switch (m.level) {
+                            StaffLevel.primary => l10n.staffLevelPrimary,
+                            StaffLevel.teacher => l10n.staffLevelTeacher,
+                            StaffLevel.ta => l10n.staffLevelTa,
+                          },
+                          key: ValueKey('staff-level-${m.userId}'),
+                          variant: m.level == StaffLevel.primary ? PaperTagVariant.brick : PaperTagVariant.muted,
+                        ),
+                        // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
+                        if (iAmTeacher && (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
+                          UIconButton(
+                            key: ValueKey('remove-ta-${m.userId}'),
+                            tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
+                            icon: m.userId == myId ? AppIcons.logOut : AppIcons.userMinus,
+                            onPressed: () => _remove(context, ref, m, self: m.userId == myId),
                           ),
-                          // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
-                          if (iAmTeacher &&
-                              (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
-                            UIconButton(
-                              key: ValueKey('remove-ta-${m.userId}'),
-                              tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
-                              icon: m.userId == myId ? AppIcons.logOut : AppIcons.userMinus,
-                              onPressed: () => _remove(context, ref, m, self: m.userId == myId),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),
@@ -213,14 +211,14 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
     return UDialog(
       title: Text(l10n.staffAdd),
+      scrollable: true,
       content: SizedBox(
         width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              USegmented<bool>(
+        child: UFormColumn(
+          children: [
+            UFieldFrame(
+              helper: _teacher ? l10n.staffTeacherHint : l10n.staffTaHint,
+              child: USegmented<bool>(
                 key: const ValueKey('staff-kind'),
                 expand: true,
                 segments: [
@@ -230,31 +228,28 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
                 selected: _teacher,
                 onChanged: _busy ? null : (v) => setState(() => _teacher = v),
               ),
-              const SizedBox(height: 8),
-              Text(_teacher ? l10n.staffTeacherHint : l10n.staffTaHint, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            UTextField(
+              key: const ValueKey('ta-email'),
+              controller: _email,
+              enabled: !_busy,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              label: l10n.fieldEmail,
+              error: err('email'),
+            ),
+            if (!_teacher)
               UTextField(
-                key: const ValueKey('ta-email'),
-                controller: _email,
+                key: const ValueKey('ta-name'),
+                controller: _name,
                 enabled: !_busy,
-                autofocus: true,
-                keyboardType: TextInputType.emailAddress,
-                label: l10n.fieldEmail,
-                error: err('email'),
+                onSubmitted: (_) => _save(),
+                label: l10n.fieldDisplayName,
+                helper: l10n.optional,
+                error: err('display_name'),
               ),
-              if (!_teacher)
-                UTextField(
-                  key: const ValueKey('ta-name'),
-                  controller: _name,
-                  enabled: !_busy,
-                  onSubmitted: (_) => _save(),
-                  label: l10n.fieldDisplayName,
-                  helper: l10n.optional,
-                  error: err('display_name'),
-                ),
-              const SizedBox(height: 12),
-              ErrorBanner(error: _error),
-            ],
-          ),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          ],
         ),
       ),
       actions: [

@@ -170,31 +170,29 @@ class _ClassReportPageState extends ConsumerState<ClassReportPage> {
           }
           final sid = _session ?? list.first.id;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
             children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      USelect<String>(
-                        key: const ValueKey('report-session'),
-                        label: l10n.reportSession,
-                        value: sid,
-                        options: [for (final s in list) USelectOption(s.id, '${s.date} · ${l10n.reportActivities(s.activities)}')],
-                        onChanged: (v) => setState(() => _session = v),
-                      ),
-                      const SizedBox(height: 16),
-                      ref
-                          .watch(classReportProvider((widget.courseId, sid)))
-                          .when(
-                            loading: () => const ULoading(),
-                            error: (e, _) => Text(ErrorCodeMapper.describe(context, e)),
-                            data: (r) => _Report(key: ValueKey(sid), courseId: widget.courseId, report: r),
-                          ),
-                    ],
-                  ),
+              PageColumn.inset(
+                width: PageWidth.form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    USelect<String>(
+                      key: const ValueKey('report-session'),
+                      label: l10n.reportSession,
+                      value: sid,
+                      options: [for (final s in list) USelectOption(s.id, '${s.date} · ${l10n.reportActivities(s.activities)}')],
+                      onChanged: (v) => setState(() => _session = v),
+                    ),
+                    const SizedBox(height: 16),
+                    ref
+                        .watch(classReportProvider((widget.courseId, sid)))
+                        .when(
+                          loading: () => const ULoading(),
+                          error: (e, _) => Text(ErrorCodeMapper.describe(context, e)),
+                          data: (r) => _Report(key: ValueKey(sid), courseId: widget.courseId, report: r),
+                        ),
+                  ],
                 ),
               ),
             ],
@@ -279,7 +277,7 @@ class _ReportState extends ConsumerState<_Report> {
         if (r.timeline.length > 1) ...[
           const SizedBox(height: 24),
           Text(l10n.reportGainTitle, style: text.titleSmall),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           USelect<String>(
             key: const ValueKey('gain-pre'),
             label: l10n.reportPre,
@@ -287,7 +285,7 @@ class _ReportState extends ConsumerState<_Report> {
             options: options,
             onChanged: (v) => _compare(pre: v),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           USelect<String>(
             key: const ValueKey('gain-post'),
             label: l10n.reportPost,

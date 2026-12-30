@@ -142,6 +142,9 @@ void main() {
     expect(calls, ['open=true']);
     expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
     expect(find.byKey(const ValueKey('tool-qa')), findsNothing);
+    // The switch keeps the page's margin of 16 (4 of it are its own): it is not under the scrollbar.
+    final strip = tester.getRect(find.byKey(const ValueKey('qa-strip')));
+    expect(tester.getRect(find.byKey(const ValueKey('qa-switch'))).right, strip.right - 12);
     api.live.last.push('qa.question', seq: 2, data: question('q1', text: '老師請問', staff: true));
     await tester.pumpAndSettle();
     expect(find.text('1 則提問'), findsOneWidget);

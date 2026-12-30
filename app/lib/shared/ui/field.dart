@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,9 +49,51 @@ class URequiredLabel extends StatelessWidget {
   }
 }
 
-/// Everything a UniCou field draws around its text: a label above, a 1px ruled line underneath (2px accent
-/// when focused, danger on error) or, [boxed], a 1px frame; helper or error text below. Built from the tokens
-/// directly, never from the engine's default input look.
+/// Where the text of a field starts and ends: its value, label, helper, counter and error. Labels of controls that are not
+/// boxes and the rows of a form keep to it too.
+const uFieldIndent = AppSpacing.md;
+
+/// The label of a field, a switch in a form and a segmented control.
+TextStyle uFieldLabelStyle(BuildContext context, {bool error = false, bool focused = false, bool enabled = true}) {
+  final c = context.appColors;
+  return Theme.of(context).textTheme.bodyMedium!.tinted(
+    error
+        ? c.danger
+        : !enabled
+        ? c.muted
+        : focused
+        ? c.accent
+        : c.ink,
+  );
+}
+
+/// The decorator draws a floating label at this scale.
+const _labelScale = 0.75;
+const _labelLine = 1.3;
+
+/// Room for the half of the label that stands above the box: the decorator paints it outside its own bounds, where it would
+/// touch what is above or be cut by a scroll view.
+class UFieldLabelRoom extends StatelessWidget {
+  const UFieldLabelRoom({super.key, required this.label, required this.child});
+
+  final String? label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => label == null
+      ? child
+      : Padding(
+          padding: EdgeInsets.only(
+            top: (MediaQuery.textScalerOf(context).scale(Theme.of(context).textTheme.bodyMedium!.fontSize!) * _labelLine / 2)
+                .ceilToDouble(),
+          ),
+          child: child,
+        );
+}
+
+/// Everything a UniCou field draws around its text, one look for every kind: a box as high as a button, 1px frame (2px accent
+/// when focused, danger on error), the label always on its top line, helper, counter or error text below. Built from the
+/// tokens directly, never from the engine's default input look.
 InputDecoration uFieldDecoration(
   BuildContext context, {
   String? label,
@@ -61,32 +104,37 @@ InputDecoration uFieldDecoration(
   Widget? suffixIcon,
   String? prefixText,
   String? suffixText,
-  bool boxed = false,
-  bool dense = false,
   bool showCounter = true,
   int? helperMaxLines,
   bool required = false,
+  bool enabled = true,
 }) {
   final c = context.appColors;
   final lw = context.ui.lineWidth;
   final text = Theme.of(context).textTheme;
-  InputBorder edge(Color color, double w) => boxed
-      ? OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.input),
-          borderSide: BorderSide(color: color, width: w),
-        )
-      : UnderlineInputBorder(
-          borderSide: BorderSide(color: color, width: w),
-        );
+  OutlineInputBorder edge(Color color, double w) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(AppRadius.input),
+    borderSide: BorderSide(color: color, width: w),
+  );
+  TextStyle labelStyle(Set<WidgetState> s) {
+    final style = uFieldLabelStyle(context, error: error != null, focused: s.contains(WidgetState.focused), enabled: enabled);
+    return style.copyWith(fontSize: style.fontSize! / _labelScale, height: _labelLine);
+  }
+
+  // One line of text makes the box exactly as high as a touch target.
+  final line = text.bodyLarge!.fontSize! * text.bodyLarge!.height!;
   return InputDecoration(
     // D51: a required field's label carries the asterisk mark (URequiredLabel). The label is
     // chrome, so it is a widget wrapped out of the text selection (labelText could not be);
-    // the decorator still applies labelStyle / floatingLabelStyle to it.
+    // the decorator still applies floatingLabelStyle to it. One line, smaller where the box is too narrow for it.
     label: label == null
         ? null
-        : required
-        ? URequiredLabel(label)
-        : SelectionContainer.disabled(child: Text(label)),
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            child: required ? URequiredLabel(label) : SelectionContainer.disabled(child: Text(label, maxLines: 1)),
+          ),
+    floatingLabelBehavior: FloatingLabelBehavior.always,
+    enabled: enabled,
     hintText: hint,
     helperText: helper,
     helperMaxLines: helperMaxLines ?? 3,
@@ -97,27 +145,33 @@ InputDecoration uFieldDecoration(
     prefixText: prefixText,
     suffixText: suffixText,
     counterText: showCounter ? null : '',
-    isDense: dense,
-    filled: boxed,
-    fillColor: boxed ? c.card : null,
-    contentPadding: boxed
-        ? EdgeInsets.symmetric(horizontal: 12, vertical: dense ? 10 : 14)
-        : EdgeInsets.symmetric(vertical: dense ? 8 : 12),
+    isDense: false,
+    filled: true,
+    fillColor: enabled ? c.card : c.paper,
+    // The border adds its gap (4) to the sides.
+    contentPadding: EdgeInsets.symmetric(
+      horizontal: uFieldIndent - 4,
+      vertical: math.max(AppSpacing.sm, (context.ui.minTarget - line).floorToDouble() / 2),
+    ),
     border: edge(c.lineStrong, lw),
     enabledBorder: edge(c.lineStrong, lw),
     focusedBorder: edge(c.accent, lw * 2),
     errorBorder: edge(c.danger, lw * 2),
     focusedErrorBorder: edge(c.danger, lw * 2),
     disabledBorder: edge(c.line, lw),
-    // On error the label itself turns danger (D45), resting and floating, not only the line and
-    // the message below: the label is what the eye lands on when scanning a form for the fault.
-    labelStyle: text.bodyMedium!.tinted(error != null ? c.danger : c.inkSoft),
-    floatingLabelStyle: text.bodyMedium!.tinted(error != null ? c.danger : c.accent),
+    // On error the label itself turns danger (D45), not only the line and the message below: the label is what the eye
+    // lands on when scanning a form for the fault.
+    labelStyle: WidgetStateTextStyle.resolveWith(labelStyle),
+    floatingLabelStyle: WidgetStateTextStyle.resolveWith(labelStyle),
     hintStyle: text.bodyMedium!.tinted(c.muted),
     helperStyle: text.bodyMedium!.tinted(c.muted),
     errorStyle: text.bodyMedium!.tinted(c.danger),
-    prefixIconColor: error != null ? c.danger : c.inkSoft,
-    suffixIconColor: c.inkSoft,
+    prefixIconColor: error != null
+        ? c.danger
+        : enabled
+        ? c.inkSoft
+        : c.muted,
+    suffixIconColor: enabled ? c.inkSoft : c.muted,
     prefixStyle: text.bodyLarge!.tinted(c.inkSoft),
     suffixStyle: text.bodyMedium!.tinted(c.inkSoft),
     counterStyle: text.bodySmall!.tinted(c.muted),
@@ -188,8 +242,6 @@ class UTextField extends StatelessWidget {
     this.suffixIcon,
     this.prefixText,
     this.suffixText,
-    this.boxed = false,
-    this.dense = false,
     this.showCounter = true,
     this.keyboardType,
     this.textInputAction,
@@ -226,8 +278,6 @@ class UTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final String? prefixText;
   final String? suffixText;
-  final bool boxed;
-  final bool dense;
   final bool showCounter;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
@@ -260,54 +310,57 @@ class UTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final exam = ExamTextInput.of(context);
-    return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      decoration: uFieldDecoration(
-        context,
-        label: label,
-        hint: hint,
-        helper: helper,
-        error: error,
-        prefixIcon: prefixIcon,
-        suffixIcon: suffixIcon,
-        prefixText: prefixText,
-        suffixText: suffixText,
-        boxed: boxed,
-        dense: dense,
-        showCounter: showCounter,
-        helperMaxLines: helperMaxLines,
-        required: required,
+    final on = enabled ?? true;
+    return UFieldLabelRoom(
+      label: label,
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        decoration: uFieldDecoration(
+          context,
+          label: label,
+          hint: hint,
+          helper: helper,
+          error: error,
+          prefixIcon: prefixIcon,
+          suffixIcon: suffixIcon,
+          prefixText: prefixText,
+          suffixText: suffixText,
+          showCounter: showCounter,
+          helperMaxLines: helperMaxLines,
+          required: required,
+          enabled: on,
+        ),
+        keyboardType: keyboardType,
+        textInputAction: textInputAction,
+        textCapitalization: textCapitalization,
+        obscureText: obscureText,
+        autocorrect: autocorrect && !exam,
+        enableSuggestions: enableSuggestions,
+        smartDashesType: exam ? SmartDashesType.disabled : null,
+        smartQuotesType: exam ? SmartQuotesType.disabled : null,
+        spellCheckConfiguration: exam ? const SpellCheckConfiguration.disabled() : null,
+        enableIMEPersonalizedLearning: !exam,
+        contextMenuBuilder: exam ? ExamTextInput.menu : _fieldMenu,
+        autofocus: autofocus,
+        readOnly: readOnly,
+        enabled: enabled,
+        maxLength: maxLength,
+        maxLines: obscureText ? 1 : maxLines,
+        minLines: minLines,
+        expands: expands,
+        inputFormatters: inputFormatters,
+        autofillHints: autofillHints,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        onEditingComplete: onEditingComplete,
+        onTap: onTap,
+        textAlign: textAlign,
+        style: (style ?? Theme.of(context).textTheme.bodyLarge!.tinted(c.ink)).copyWith(color: on ? null : c.muted),
+        cursorColor: error != null ? c.danger : c.accent,
+        // The cursor is a line like the others: it thickens with ui.lineWidth in projector mode (D45).
+        cursorWidth: context.ui.lineWidth + 1,
       ),
-      keyboardType: keyboardType,
-      textInputAction: textInputAction,
-      textCapitalization: textCapitalization,
-      obscureText: obscureText,
-      autocorrect: autocorrect && !exam,
-      enableSuggestions: enableSuggestions,
-      smartDashesType: exam ? SmartDashesType.disabled : null,
-      smartQuotesType: exam ? SmartQuotesType.disabled : null,
-      spellCheckConfiguration: exam ? const SpellCheckConfiguration.disabled() : null,
-      enableIMEPersonalizedLearning: !exam,
-      contextMenuBuilder: exam ? ExamTextInput.menu : _fieldMenu,
-      autofocus: autofocus,
-      readOnly: readOnly,
-      enabled: enabled,
-      maxLength: maxLength,
-      maxLines: obscureText ? 1 : maxLines,
-      minLines: minLines,
-      expands: expands,
-      inputFormatters: inputFormatters,
-      autofillHints: autofillHints,
-      onChanged: onChanged,
-      onSubmitted: onSubmitted,
-      onEditingComplete: onEditingComplete,
-      onTap: onTap,
-      textAlign: textAlign,
-      style: style ?? Theme.of(context).textTheme.bodyLarge!.tinted(c.ink),
-      cursorColor: error != null ? c.danger : c.accent,
-      // The cursor is a line like the others: it thickens with ui.lineWidth in projector mode (D45).
-      cursorWidth: context.ui.lineWidth + 1,
     );
   }
 }
@@ -333,8 +386,6 @@ class USelect<T> extends StatelessWidget {
     this.hint,
     this.error,
     this.helper,
-    this.boxed = false,
-    this.dense = false,
     this.required = false,
   });
 
@@ -347,8 +398,6 @@ class USelect<T> extends StatelessWidget {
   final String? hint;
   final String? error;
   final String? helper;
-  final bool boxed;
-  final bool dense;
 
   /// D51: marks the label with the required asterisk.
   final bool required;
@@ -374,34 +423,36 @@ class USelect<T> extends StatelessWidget {
               );
               if (picked != null && picked.value != value) onChanged!(picked.value);
             },
-      semanticLabel: [?label, ?current?.label].join(', '),
+      semanticLabel: [?label, ?(current?.label ?? hint), ?(error ?? helper)].join(', '),
       excludeChildSemantics: true,
-      builder: (context, s) => InputDecorator(
-        isFocused: s.contains(WidgetState.focused),
-        isHovering: s.contains(WidgetState.hovered),
-        isEmpty: current == null,
-        decoration: uFieldDecoration(
-          context,
-          label: label,
-          hint: hint,
-          error: error,
-          helper: helper,
-          boxed: boxed,
-          dense: dense,
-          required: required,
-          suffixIcon: Icon(AppIcons.chevronDown, size: AppIconSize.md, color: enabled ? c.inkSoft : c.muted),
-        ).copyWith(enabled: enabled),
-        child: current == null
-            ? null
-            : Text(
-                current.short ?? current.label,
-                maxLines: 1,
-                softWrap: false,
-                // Ellipsis, not fade: a squeezed select must show that its label continues, not
-                // dissolve it until only the chevron reads as the control.
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
-              ),
+      builder: (context, s) => UFieldLabelRoom(
+        label: label,
+        child: InputDecorator(
+          isFocused: s.contains(WidgetState.focused),
+          isHovering: s.contains(WidgetState.hovered),
+          isEmpty: current == null,
+          decoration: uFieldDecoration(
+            context,
+            label: label,
+            hint: hint,
+            error: error,
+            helper: helper,
+            required: required,
+            suffixIcon: Icon(AppIcons.chevronDown, size: AppIconSize.md, color: enabled ? c.inkSoft : c.muted),
+            enabled: enabled,
+          ),
+          child: current == null
+              ? null
+              : Text(
+                  current.short ?? current.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  // Ellipsis, not fade: a squeezed select must show that its label continues, not
+                  // dissolve it until only the chevron reads as the control.
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
+                ),
+        ),
       ),
     );
   }

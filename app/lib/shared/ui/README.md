@@ -19,9 +19,15 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | destructive `FilledButton` (error colour) | `UButton.danger(...)` | |
 | `IconButton` | `UIconButton(icon: AppIcons.x, tooltip:, onPressed:)` | `icon:` is the `IconData`, not an `Icon` |
 | `FloatingActionButton(.extended)` | a `UButton.quiet(icon:, label:)` in `UPage(actions:)` | no floating buttons: the main action sits in the head (or first in a course tab's toolbar) |
-| `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, boxed:, dense:, …)` | still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
+| `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, …)` | one outlined box for every kind of field, the label always on its top line; still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
 | `InputDecorator` with a decoration | `InputDecorator(decoration: uFieldDecoration(context, label: …))` | |
 | `DropdownButtonFormField` | `USelect<T>(value:, options: [USelectOption(v, 'label', short: '…')], onChanged:, label:)` | opens a menu; tests tap the field then `find.text('label').last` |
+| `Column` of fields with `SizedBox` gaps | `UFormColumn(children:)`, `UFormGroup(title:, action:, hint:, children:)` | 16 between fields, 24 around a group; switch and check rows take the label style. Leave a child out (`if (ErrorBanner.shows(_error)) …`) instead of passing an empty one |
+| a label or helper text around a control without a box | `UFieldFrame(label:, helper:, error:, child:)` | for `USegmented`, `USlider`, chips; `UFormError` for the error of several fields together |
+| a button beside a labelled field | `UFieldLabelRoom(label: theFieldsLabel, child: button)` in a `Row` with `CrossAxisAlignment.start` | the label stands above the box, so the button has to start as far down |
+| two or three short fields on one line | `UFieldRow(children:)` | equal shares, or under each other where a share would be too narrow |
+| a value that is picked, not typed | `UPickerField(label:, value:, icon:, onTap:)`, `UDateField`, `UDateTimeField` | never a button that shows the value |
+| the buttons that end a form | `UFormActions(children: [cancel, secondary, primary])` | at the end edge, in the order of a dialog |
 | `showDialog` + `AlertDialog` | `showUDialog(context:, builder: (_) => UDialog(title:, titleAction:, content:, actions:, scrollable:))` | `confirm()` in `shared/widgets/confirm_dialog.dart` for yes/no; deleting what is being edited is a `titleAction` that asks first, never a button beside Cancel |
 | `showModalBottomSheet` | `showUSheet(context:, builder:)` | |
 | `showDatePicker` / `showTimePicker` | `showUDatePicker(...)` / `showUTimePicker(context:, initialTime:)` | keys: `date-day-N`, `date-ok`, `time-ok` |
@@ -31,7 +37,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `Switch` / `Checkbox` | `USwitch` / `UCheckbox` | |
 | `ExpansionTile` | `UExpander(title:, children:)` | |
 | a coloured strip or box that tells something | `UNotice(kind:, icon:, message:, detail:, actions:, onTap:, onClose:, atPageTop:)` | rounded card; `atPageTop: true` above the page's own content (it brings its margins). Something that goes away by itself is a toast, which draws the same card |
-| a notice the reader may close | `UNoticeDock(notice: UNotice(…) or null, child: page)` | at the bottom of the page, in the right-hand corner from `medium` up (toasts too); takes its own room, so it covers nothing. What only the state of the page ends stays `atPageTop` |
+| a notice the reader may close | `UNoticeDock(notice: UNotice(…) or null, child: page)` | at the bottom of the page, in the right-hand corner from `medium` up, only as wide as its words need (toasts too) and there on one line below `large` (`UNoticeDock.oneLine`); floats over the page, which fills the whole height and gets the card's height as extra bottom padding: every scroll view of a page ends with `padding.clearOfBottom(context)` (`UHeadBody` and `PagedListView` do it themselves), a pinned bar stands in a `SafeArea(top: false)`. What only the state of the page ends stays `atPageTop` |
 | a list the reader looks through | `UListRow(first: i == 0, title:, subtitle:, leading:, trailing:, onTap:)` | hairlines, no card and no gap between rows; see "Which surface" |
 | `Card` | `UCard(child:, onTap:, padding:, margin:)` | margin defaults to zero (Card's was 4) |
 | `Chip` / `FilterChip` / `ChoiceChip` / `ActionChip` | `UChip(label: 'text', selected:, onSelected:, icon:)` or `PaperTag` for a static label | `label:` is a `String` |
@@ -42,15 +48,18 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | a button that opens a menu | `UButtonMenu<T>(label:, icon:, items:, onSelected:)` | two or more actions of one kind, such as the exports of an exam |
 | `Text` for a long explanation of how something works | `UHelpText(text)` | two lines and "More" where it is longer; privacy, consequences, limits and what cannot be undone stay a plain `Text` in full |
 | a card with a title row and a button in it | `UHeadedCard(title:, actions:, child:)` | the title stands where it does in a card without a button; the button reaches into the padding. A button beside a card's first line starts at the card's edge for the same reason |
-| `Row` of `Expanded` buttons | `UFitRow(children:)` | equal shares while every label fits on one line, then as wide as each needs, then it slides sideways; a label is never broken over two lines. `USegmented` and `ActionBar` use it. `UInView` keeps the chosen one on screen |
+| `Row` of `Expanded` buttons | `UFitRow(children:)` | equal shares while every label fits on one line, then as wide as each needs, then it slides sideways; a label is never broken over two lines. `USegmented` and `ActionBar` use it. `UFitRow.stack` for the main buttons of a pane: equal shares, or each over the whole width under the other. `UInView` keeps the chosen one on screen |
 | a page's row of buttons | `ActionBar(primary:, secondary:, more:)` or `ActionBar.of(primary:, actions: [PageAction(…)])` | `shared/widgets/action_bar.dart`: one primary by state, about two beside it, the rest in the "more" menu; `ActionGroup(label:, children:)` where nothing may be hidden (live console) |
-| a page's `Center` + `ConstrainedBox` | `PageColumn(child:)` (`maxWidth:` `list`, `wide` or `form`) | `shared/widgets/page_column.dart`: navigation, buttons and content share one column's edges on a wide window |
+| a page's `Center` + `ConstrainedBox` | `PageInsets(width:, padding:, builder: (context, padding) => ListView(padding: padding, …))`, `PageColumn(width:, child:)`, `UHeadBody(width:)`, `PagedListView(width:)` | the limit goes **inside** the scroll view, never around it: ground, lines, wheel and scrollbar reach the edges of the page. `PageWidth`: `list` and `table` fill a desktop window, `form`, `detail` and `settings` start at its left margin, `reading` and `task` stand in the middle |
+| wheel handling | nothing to do | `UPage` has a `UPageWheel`: the wheel works at the side margins, over the head and the navigation. `UPageWheelSkip` for what is not the page's own |
+| an empty list and its toolbar | `EmptyView(action:)` + `PagedListView(emptyHead:)` | an action is on the screen once: in the empty view, left out of the tools above it. `ListDetail(nothingToPick:)` drops the "pick one" pane beside an empty list |
 | `CircularProgressIndicator` | `USpinner()` / `ULoading()` (centred) | |
 | `LinearProgressIndicator` | `UProgressBar(value:)` | `mark:` puts a notch where what it counts changes its meaning |
 | `RefreshIndicator` | `URefresh(onRefresh:, child:)` | the line is drawn right under the title of the nearest `UPage` head, above its `headerBottom` (at the top of the list without one); pages do not position it |
-| `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
+| `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:, width:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
 | `Badge` | `UBadge(count:, dot:)` | |
-| `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | |
+| `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | below the control, or above it where that does not fit; always whole inside the window |
+| `Column` of tools above an `Expanded` list | `UHeadBody(head:, slivers:)`, `PagedListView(head:)` | one scroll for the tools and the list. Loading, empty and error views go in a `UFillSliver` (`AsyncView.sliver` does it). Only what must always be seen (a Save bar) stays outside |
 | `InkWell` / `Material` / `Ink` | `UTappable(onTap:, builder: (context, states) => …)` / `ColoredBox` / `DecoratedBox` | |
 | a hand-painted selected/hover row ground | `UInsetGround(states:, selected:, child:)` | the inset rounded accent-soft ground behind `URow`, menu rows and hub entries; `inset:`/`radius:`/`focusStyle:` for nested surfaces |
 | Material `Icons.*` | `AppIcons.*` (`lib/core/theme/app_icons.dart`, Lucide line icons) | add a glyph there when a page needs a new one |
