@@ -15,7 +15,9 @@ class AndroidPageTransitionsBuilder extends GatedPageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) =>
-      PredictiveBackPageTransitionsBuilder(fallbackColor: Theme.of(context).scaffoldBackgroundColor)
-          .buildTransitions(route, context, animation, secondaryAnimation, child);
+  ) => PredictiveBackPageTransitionsBuilder(
+    // The page itself moves, not a picture of it: a picture freezes the scanner's camera and fails on a page taller than a texture.
+    allowSnapshotting: false,
+    fallbackColor: Theme.of(context).scaffoldBackgroundColor,
+  ).buildTransitions(route, context, animation, secondaryAnimation, child);
 }
