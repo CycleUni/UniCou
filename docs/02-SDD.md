@@ -4246,7 +4246,7 @@ App：
 
 - `GET /admin/trust-pack?include_audit=true|false`（管理後台「資料審查包」`/review-pack/`；平台管理員與學校管理員可下載，10 次／分，寫稽核 `admin.trust_pack_download`）。回 `application/zip`：`unicou-review-pack.html`；`include_audit=true` 另附 `audit-log.csv`（最多 10,000 筆，不含 IP 與 User-Agent；僅平台管理員，其他人 403）。
 - 內容：資料流向（含「不呼叫第三方 AI 模型」）、個資類別與保存期限、子處理者清單、返還與銷毀、資通系統防護基準對照（自評草稿，不是合規聲明）、委託條款範本（待法務審閱）、30 分鐘 POC 驗收清單。目前只有繁體中文。
-- 保存天數取自 `POLICY`，子處理者的「啟用／未啟用」取自這個部署的環境變數。**新增任何對外服務、清除工作或改變刪除行為時，要同步改這個檔案。** `GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID` 實際在 Web 建置時使用，審查包讀 Worker 的同名變數，兩邊要一致。
+- 保存天數取自 `POLICY`，子處理者的「啟用／未啟用」取自這個部署的環境變數。**新增任何對外服務、清除工作或改變刪除行為時，要同步改這個檔案。** `GA_MEASUREMENT_ID` 實際在 Web 建置時使用，審查包讀 Worker 的同名變數，兩邊要一致。
 
 **範例課程**
 
@@ -4259,7 +4259,7 @@ App：
 - 課程列表的三步驟引導（匯入名單 → 開第一堂課 → 匯出成績），只給能開課、且自己的非範例課程少於兩門的人；可關閉，記在本機（`uc_onboarding_hidden`）。引導內有「建立範例課程」；教師常見問題頁頂端也一直有這顆按鈕（引導關閉後仍可建立）。
 - 範例課程頁頂端橫幅可一鍵刪除（主授教師）。
 - 教師常見問題 `/help/teacher`（引導與帳號頁可進入）。客服信箱取 `GET /config` 的 `support_email`（`SUPPORT_EMAIL`），空值顯示尚未提供。
-- 課程設定頁的「不使用第三方 AI 模型」徽章：點開說明資料去向；該建置有載入 GA／Clarity 時一併列出。
+- 課程設定頁的「不使用第三方 AI 模型」徽章：點開說明資料去向；該建置有載入 GA 時一併列出。
 
 **公開介紹頁**
 
@@ -4414,7 +4414,8 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 #### 22.46.3 網站分析與第三方腳本
 
-- Clarity 畫面錄製的允許清單只剩沒有內容的啟動畫面 `/`。首頁、課表、課程清單會顯示課名、教師與待辦標題，加入課程頁有學號；App 畫在 canvas 上，Clarity 的文字遮蔽不能當保證，所以改成暫停而不是遮蔽。腳本與事件名稱照舊送出。
+- 2026-12-30 移除 Microsoft Clarity。網頁版的 App 畫在 canvas 上，Clarity 錄不到內容。行動版 SDK 也不採用：官方列出 [P95 畫面時間增加 3–5%、錄製時每秒約上傳 10 KiB](https://learn.microsoft.com/en-us/clarity/mobile-sdk/mobile-sdk-overview)，兩者都會增加耗電（官方沒有公布電量數字）。
+- GA4 直接從 Google 載入。不使用 Cloudflare 的 Google tag gateway：它把回傳放在本站路徑下，瀏覽器會附上登入 Cookie `__Host-uc_at`。
 - `accounts.google.com/gsi/client` 只在顯示 Google 按鈕時載入。原本是 `google_sign_in_web` 外掛註冊時就載入；`app/packages/google_sign_in_web_off` 取代它（網頁版的按鈕本來就直接用 Google Identity Services）。CSP 只在有 `GOOGLE_CLIENT_ID` 時放行該腳本。
 
 #### 22.46.4 上線設定與法務連結
@@ -5827,7 +5828,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 題目集頁的「分享」按鈕：開啟分享、QR code（`ProjectorQr`，任何主題都是白底）、複製連結、換新連結、停止分享；後兩者先確認。開啟前就說明誰看得到、副本包含答案、修改不會同步。App 沒有系統分享功能的套件，所以只提供複製與 QR code。
 - 連結是 `<site>/shared-questions?key=<token>`，不放在 `/questions/` 底下，因為那裡的任何名稱都是題目集 `id`。未登入時經過啟動畫面、登入與同意條款後會回到連結。
 - 儲存按鈕在整個頁面使用同一個 `Idempotency-Key`，重試不會多存一份。選單可檢舉題目集與封鎖分享的人。示範站可操作全部流程。
-- token 不外流：分析用的路徑不含查詢字串（`redactPath`），更新後回到的頁面（`last_route`）不記錄這一頁。GA 會替沒有指定網址的事件補上網址列與來源網址，`/login?from=…` 就會帶出 token，所以 `web/analytics.js` 先替所有事件設定去除查詢字串的 `page_location` 與 `page_referrer`；Clarity 的腳本一執行就記下網址，所以等到第一個允許錄製的畫面才載入，而帶有查詢字串的網址一律不算（`isSensitiveLocation`）。加課碼與好友條碼的連結同樣受惠。限制：直接從連結進入時，在這些畫面都不會載入 Clarity；但若先從沒有查詢字串的 `/` 進站，腳本已經載入，之後在站內開啟分享連結時只靠暫停錄製，Clarity 暫停時是否仍會記下網址未能驗證（加課碼與好友條碼原本就是如此）。
+- token 不外流：分析用的路徑不含查詢字串（`redactPath`），更新後回到的頁面（`last_route`）不記錄這一頁。GA 會替沒有指定網址的事件補上網址列與來源網址，`/login?from=…` 就會帶出 token，所以 `web/analytics.js` 先替所有事件設定去除查詢字串的 `page_location` 與 `page_referrer`。加課碼與好友條碼的連結同樣受惠。
 
 **部署**：只加可為空的欄位並放寬 `kind` 的 CHECK，舊版 Worker 不受影響。
 

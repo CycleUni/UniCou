@@ -6,10 +6,9 @@ import '../../tool/gen_headers.dart';
 void main() {
   String csp(Map<String, Object?> d) => cspFor(d).join('; ');
 
-  test('a build without Google or analytics ids allows no Google, GA or Clarity host', () {
+  test('a build without Google or analytics ids allows no Google or GA host', () {
     final c = csp(const {'API_BASE': ''});
     expect(c, isNot(contains('google')));
-    expect(c, isNot(contains('clarity')));
     expect(c, isNot(contains('apple')));
     expect(c, contains("connect-src 'self' blob:"));
   });
@@ -53,11 +52,10 @@ void main() {
     expect(csp(const {}), isNot(contains('fcmregistrations')));
   });
 
-  test('GA and Clarity ids allow their tags and collectors', () {
-    final c = csp(const {'GA_MEASUREMENT_ID': 'G-ABC', 'CLARITY_PROJECT_ID': 'abc12'});
+  test('the GA id allows its tag and collectors', () {
+    final c = csp(const {'GA_MEASUREMENT_ID': 'G-ABC'});
     expect(c, contains('https://www.googletagmanager.com'));
     expect(c, contains('https://*.google-analytics.com'));
-    expect(c, contains('https://www.clarity.ms'));
     expect(headersFor(const {}), contains('Referrer-Policy: strict-origin-when-cross-origin'));
   });
 

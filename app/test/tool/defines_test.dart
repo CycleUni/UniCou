@@ -45,7 +45,6 @@ void main() {
       'APPLE_SERVICES_ID': '',
       'APP_STORE_URL': '',
       'GA_MEASUREMENT_ID': '',
-      'CLARITY_PROJECT_ID': '',
       'CF_WEB_ANALYTICS': '',
       'FCM_PROJECT_ID': '',
       'FCM_WEB_API_KEY': '',
@@ -68,7 +67,6 @@ void main() {
         ...wranglerVars,
         'GOOGLE_CLIENT_ID': 'web.apps.googleusercontent.com',
         'GA_MEASUREMENT_ID': 'G-ABC123',
-        'CLARITY_PROJECT_ID': 'abc12',
         'APPLE_SERVICES_ID': 'com.cycleuni.unicou.web',
       },
       production: true,
@@ -76,7 +74,6 @@ void main() {
     );
     expect(out, containsPair('GOOGLE_CLIENT_ID', 'web.apps.googleusercontent.com'));
     expect(out, containsPair('GA_MEASUREMENT_ID', 'G-ABC123'));
-    expect(out, containsPair('CLARITY_PROJECT_ID', 'abc12'));
     expect(out, containsPair('APPLE_SERVICES_ID', 'com.cycleuni.unicou.web'));
   });
 

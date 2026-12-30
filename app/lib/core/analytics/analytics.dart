@@ -1,6 +1,6 @@
-/// Product analytics, modelled on UniBooks' GoogleAnalyticsService + ClarityService: page views on every route
+/// Product analytics (Google Analytics 4), modelled on UniBooks' GoogleAnalyticsService: page views on every route
 /// change, a few named events (sign-in / sign-up / joining a course / checking in / answering), and whether someone
-/// is signed in and with which role, never who. Web only, and only when the build has GA_MEASUREMENT_ID or CLARITY_PROJECT_ID; native builds
+/// is signed in and with which role, never who. Web only, and only when the build has GA_MEASUREMENT_ID; native builds
 /// and tests use [NoAnalytics]. Never sends tokens: paths lose their query and fragment, and ids in paths are
 /// replaced by `:id`.
 library;
@@ -17,10 +17,6 @@ abstract class Analytics {
 
   /// Coarse tags only: no user id is sent to any analytics service.
   void setUser({required bool signedIn, String? role});
-
-  /// The current page may show personal or course data ([isSensitivePath]):
-  /// session recording stays paused (and the page masked) until this is called with false.
-  void setSensitive({required bool sensitive});
 }
 
 class NoAnalytics implements Analytics {
@@ -31,16 +27,9 @@ class NoAnalytics implements Analytics {
   void event(String name, [Map<String, Object?> params = const {}]) {}
   @override
   void setUser({required bool signedIn, String? role}) {}
-  @override
-  void setSensitive({required bool sensitive}) {}
 }
 
-final analyticsProvider = Provider<Analytics>(
-  (ref) => platform.createAnalytics(
-    gaMeasurementId: Env.gaMeasurementId,
-    clarityProjectId: Env.clarityProjectId,
-  ),
-);
+final analyticsProvider = Provider<Analytics>((ref) => platform.createAnalytics(gaMeasurementId: Env.gaMeasurementId));
 
 final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 final _code = RegExp(r'^[A-Za-z0-9]{6}$');
@@ -63,17 +52,6 @@ String redactPath(String location) {
   final out = segments.join('/');
   return out.isEmpty ? '/' : out;
 }
-
-/// Pages where session recording is allowed: only the splash screen, which shows nothing. The landing page,
-/// timetable and course lists show course names, teachers and to-do titles, and joining a course shows a student
-/// number; the app draws on a canvas, where Clarity's text masking cannot be relied on, so those are not recorded
-/// either (SDD §22.46). An allow-list, so a route added later is protected by default. [path] is already redacted
-/// by [redactPath].
-bool isSensitivePath(String path) => path != '/';
-
-/// Whether recording must stay off at [uri]: a page of [isSensitivePath], an address with a query (the splash screen
-/// carries the page it leads to, which may be a share link), or none yet.
-bool isSensitiveLocation(Uri uri) => uri.path.isEmpty || uri.hasQuery || uri.hasFragment || isSensitivePath(redactPath(uri.toString()));
 
 typedef AnalyticsEvent = ({String name, Map<String, Object?> params});
 

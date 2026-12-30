@@ -146,20 +146,6 @@ export function processors(env: Env, locale: UiLocale = 'zh-TW'): Processor[] {
       ),
     },
     {
-      name: t('Microsoft Clarity（畫面錄製分析）', 'Microsoft Clarity (session-recording analytics)'),
-      hosts: ['www.clarity.ms', '*.clarity.ms', 'c.bing.com'],
-      enabled: set(env.CLARITY_PROJECT_ID),
-      purpose: t('網頁版操作錄製與熱點分析', 'Session recording and heatmap analysis for the web app'),
-      data: t(
-        'App 要求 Clarity 在所有有內容的頁面暫停畫面錄製（只有空白的啟動畫面例外）。腳本只在空白的啟動畫面載入，載入後仍會送出事件名稱、是否登入與角色，另有 Clarity 自行蒐集的瀏覽器資訊與 Cookie。暫停的實際效果由 Microsoft 的腳本決定，本專案未能驗證。',
-        'The app asks Clarity to pause session recording on every page with content (only the blank splash screen is excepted). The script is loaded only on that blank screen; once loaded, it still sends event names and whether the user is signed in and their role, and Clarity also collects browser information and cookies on its own. The actual effect of pausing is determined by Microsoft\u2019s script and has not been verified by this project.',
-      ),
-      source: t(
-        'app/web/analytics.js、app/lib/core/analytics/analytics.dart（isSensitivePath）',
-        'app/web/analytics.js, app/lib/core/analytics/analytics.dart (isSensitivePath)',
-      ),
-    },
-    {
       name: 'Cloudflare Web Analytics',
       hosts: ['static.cloudflareinsights.com'],
       enabled: env.CF_WEB_ANALYTICS === '1',
@@ -507,7 +493,7 @@ function sections(env: Env, locale: UiLocale): { title: string; blocks: Block[] 
           `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停`,
           `Passwords are hashed with salted PBKDF2-SHA256 (${POLICY.PBKDF2_ITERATIONS} iterations); ${POLICY.LOGIN_FAIL_LIMIT.limit} failed sign-ins for the same account within ${minutes(t, POLICY.LOGIN_FAIL_LIMIT.windowMs)} suspend further attempts`,
         );
-  const analytics = list.filter((p) => p.enabled && /^(Google Analytics|Microsoft Clarity|Cloudflare Web Analytics)/.test(p.name));
+  const analytics = list.filter((p) => p.enabled && /^(Google Analytics|Cloudflare Web Analytics)/.test(p.name));
   const joiner = t('、', ', ');
   return [
     {

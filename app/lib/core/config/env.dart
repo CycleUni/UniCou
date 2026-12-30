@@ -30,10 +30,8 @@ class Env {
   /// the Web build's CSP does not allow Apple JS (tool/gen_headers.dart).
   static const String appleServicesId = String.fromEnvironment('APPLE_SERVICES_ID');
 
-  /// Web analytics (like UniBooks): Google Analytics 4 measurement id and Microsoft Clarity project id. Empty = off.
+  /// Web analytics (like UniBooks): Google Analytics 4 measurement id. Empty = off.
   static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
-
-  static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
 
   /// Cloudflare adds its own analytics script to the web pages (nothing in the App loads it).
   static const bool cloudflareAnalytics = String.fromEnvironment('CF_WEB_ANALYTICS') == '1';

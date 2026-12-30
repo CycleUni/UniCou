@@ -57,7 +57,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     onTermsRequired: () => ref.read(termsRequiredProvider.notifier).signal(),
     onReauthRequired: () => ref.read(reauthPromptProvider)(),
   );
-  // Sign-in / sign-up / join / check-in / answer events for web analytics (a no-op without GA or Clarity).
+  // Sign-in / sign-up / join / check-in / answer events for web analytics (a no-op without GA).
   client.dio.interceptors.add(AnalyticsInterceptor(ref.read(analyticsProvider)));
   return client;
 });
