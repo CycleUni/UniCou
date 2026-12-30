@@ -60,6 +60,15 @@ export function isSchoolEmail(email: string, school: SchoolRow): boolean {
   return !(student !== '' && under(domain, student) && student.length > best.length);
 }
 
+/**
+ * The address is on any domain of the school's, the students' included: whom a roster may make a teacher (SDD §22.20). Many who teach
+ * are graduate students too, and the school may speak for its own people, only not for anybody else's.
+ */
+export function onSchoolDomain(email: string, school: SchoolRow): boolean {
+  const domain = domainOf(email);
+  return [...schoolDomains(school), school.uniauthStudentDomain ?? ''].some((d) => d !== '' && under(domain, d));
+}
+
 /** The school's domains can tell staff from students at all: it names a student domain and has another one. */
 export function canTellStaffByDomain(school: SchoolRow): boolean {
   const student = school.uniauthStudentDomain ?? '';

@@ -452,6 +452,7 @@ export const EN = {
     'A term code may use letters, digits, underscores and hyphens (20 at most), e.g. 1151.',
   '選課檔沒有任何資料列。': 'The enrolment file has no rows.',
   '這門課沒有授課教師，無法建立課程。': 'This course has no teacher, so it can’t be created.',
+  '這位教師的信箱不屬於本校網域，且尚未是教師，未加入。': 'This teacher’s address is not on the school’s domains and they are not a teacher yet, so they were not added.',
   'Email 網域格式不正確，例如 example.edu.tw。': 'Invalid email domain, e.g. example.edu.tw.',
   'Email 格式不正確。': 'Invalid email.',
   'ID 格式不正確，請貼上完整的 ID。': 'Invalid ID. Paste the whole ID.',

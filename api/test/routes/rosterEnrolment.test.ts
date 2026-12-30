@@ -242,6 +242,7 @@ describe('difference reports', () => {
           schoolId,
           term: selectableTerms('tw', now()).current.code,
           source: 'upload',
+          anyTeacher: true,
           actorId: teacher.id,
           rows: [row('teacher', teacher.email), ...students],
         },

@@ -124,7 +124,11 @@ export async function runRosterSource(env: Env, source: Row, budgetMs = RUN_BUDG
   for (;;) {
     const { rows, next } = await fetchPage(env, current);
     for (const batch of chunkByCourse(rows)) {
-      await syncRoster(env, { schoolId: source.schoolId, term: source.term, rows: batch, source: 'api', actorId: null }, {});
+      await syncRoster(
+        env,
+        { schoolId: source.schoolId, term: source.term, rows: batch, source: 'api', actorId: null, anyTeacher: false },
+        {},
+      );
     }
     pages++;
     const t = now();

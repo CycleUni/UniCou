@@ -508,11 +508,12 @@ export const adminRoutes = new Hono<AppEnv>()
       const { schoolId } = c.req.valid('param');
       assertSchoolAccess(getAuth(c), schoolId);
       const body = c.req.valid('json');
-      if (body.dry_run) return c.json(await previewRosterSync(c.env, { schoolId, term: body.term, rows: body.rows }));
+      const anyTeacher = getAuth(c).adminScope !== 'school';
+      if (body.dry_run) return c.json(await previewRosterSync(c.env, { schoolId, term: body.term, rows: body.rows, anyTeacher }));
       return c.json(
         await syncRoster(
           c.env,
-          { schoolId, term: body.term, rows: body.rows, source: 'upload', actorId: getAuth(c).userId },
+          { schoolId, term: body.term, rows: body.rows, source: 'upload', actorId: getAuth(c).userId, anyTeacher },
           requestMeta(c),
         ),
       );

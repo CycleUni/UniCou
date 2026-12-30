@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { freezeRoster } from '../../src/services/roster/enrolment';
 import { MAX_PAGE_BYTES, rosterSourceJob } from '../../src/services/schools/rosterSource';
 import { chunkByCourse, SYNC_MAX_COURSES, type SyncRow } from '../../src/services/schools/rosterSync';
-import { call, errCode } from '../helpers/app';
+import { uuidv7 } from '../../src/lib/ids';
+import type { UniAuthRpc } from '../../src/lib/uniauth';
+import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
 import { mockOutbound } from '../helpers/outbound';
 
@@ -510,5 +512,127 @@ describe('roster sync', () => {
     await failedWith('https://registrar.example.edu/hang', () => {
       throw new DOMException('The operation timed out.', 'TimeoutError');
     });
+  });
+});
+
+describe('whom a roster may make a teacher (SDD §22.20)', () => {
+  const invited = (email: string) => ({ userId: uuidv7(), created: true, activated: false, email });
+  const uniauth = testEnv({
+    AUTH_BACKEND: 'uniauth',
+    UNICOU_AUTH: {
+      createInvite: (i: { email: string }) => Promise.resolve({ ok: true, data: invited(i.email) }),
+      createInvites: (i: { invites: { email: string }[] }) => Promise.resolve({ ok: true, data: i.invites.map((x) => invited(x.email)) }),
+    } as unknown as UniAuthRpc,
+  });
+  const REFUSED = 'schools.validation.rosterStaffDomain';
+  const roleOf = async (email: string) =>
+    (await d1.prepare('SELECT role FROM users WHERE email = ?').bind(email).first<{ role: string }>())?.role ?? null;
+  const selfMade = async (id: string) => (await d1.prepare('SELECT 1 AS x FROM self_teachers WHERE user_id = ?').bind(id).first()) !== null;
+
+  /** A school of the registry on a domain of its own, and what its admin (or a platform admin) gets for some rows. */
+  async function registrySchool() {
+    const { schoolId, h } = await schoolAdmin();
+    const domain = `d${schoolId.slice(-12)}.edu`;
+    await d1
+      .prepare('UPDATE schools SET uniauth_id = ?, uniauth_domains_json = ?, uniauth_student_domain = ?, uniauth_active = 1 WHERE id = ?')
+      .bind(`ua-${schoolId}`, JSON.stringify([domain]), `stu.${domain}x`, schoolId)
+      .run();
+    const send = async (rows: SyncRow[], opts: { headers?: Record<string, string>; dry_run?: boolean; local?: boolean } = {}) => {
+      const res = await call('POST', `/admin/schools/${schoolId}/roster-sync`, {
+        headers: opts.headers ?? h,
+        body: { term: TERM, rows, dry_run: opts.dry_run ?? false },
+        ...(opts.local ? {} : { env: uniauth }),
+      });
+      expect(res.status, await res.clone().text()).toBe(200);
+      return (await res.json<Summary>()).results;
+    };
+    /** The preview first: it must say what the run then does. */
+    const run = async (rows: SyncRow[]) => {
+      const preview = await send(rows, { dry_run: true });
+      const done = await send(rows);
+      expect(preview.map((r) => ({ ...r, course_id: null }))).toEqual(done.map((r) => ({ ...r, course_id: null })));
+      return done;
+    };
+    return { schoolId, h, domain, send, run };
+  }
+  const outside = () => `t-${uuidv7().slice(-10)}@elsewhere.test`;
+
+  it('makes nobody outside the school a teacher, and the rest of the course still syncs', async () => {
+    const s = await registrySchool();
+    const student = await createUser({ email: outside() });
+    const nobody = outside();
+    const [out] = await s.run([
+      row('A', 'teacher', `Prof@CS.${s.domain.toUpperCase()}`),
+      row('A', 'teacher', nobody),
+      row('A', 'teacher', student.email),
+      row('A', 'teacher', `prof@not${s.domain}`),
+      row('A', 'teacher', `grad@stu.${s.domain}x`),
+      row('A', 'ta', outside()),
+      row('A', 'student', outside()),
+    ]);
+    expect(out).toMatchObject({ created: true, added: 1 });
+    expect(out?.errors).toEqual([nobody, student.email, `prof@not${s.domain}`].map((email) => ({ email, error: REFUSED })));
+    expect(await roleOf(`prof@cs.${s.domain}`)).toBe('teacher');
+    expect(await roleOf(`grad@stu.${s.domain}x`)).toBe('teacher');
+    expect(await roleOf(nobody)).toBeNull();
+    expect(await roleOf(student.email)).toBe('student');
+    expect((await members(out?.course_id ?? '')).map((m) => m.course_role).sort()).toEqual(['owner', 'owner', 'student', 'ta']);
+  });
+
+  it('adds an existing teacher from anywhere, confirming only its own people', async () => {
+    const s = await registrySchool();
+    const theirs = await createUser({ role: 'teacher', email: outside() });
+    const ours = await createUser({ role: 'teacher', email: `me@${s.domain}` });
+    for (const u of [theirs, ours]) await d1.prepare('INSERT INTO self_teachers (user_id, since) VALUES (?, 0)').bind(u.id).run();
+    const [out] = await s.run([row('B', 'teacher', theirs.email), row('B', 'teacher', ours.email)]);
+    expect(out).toMatchObject({ created: true, errors: [] });
+    expect([await selfMade(theirs.id), await selfMade(ours.id)]).toEqual([true, false]);
+  });
+
+  it('gives a new course to the first teacher it may, and makes none without one', async () => {
+    const s = await registrySchool();
+    const [a, b] = [outside(), outside()];
+    const out = await s.run([
+      row('C', 'teacher', a),
+      row('C', 'teacher', `second@${s.domain}`),
+      row('D', 'teacher', b),
+      row('D', 'student', outside()),
+    ]);
+    expect(out[0]).toMatchObject({ created: true, errors: [{ email: a, error: REFUSED }] });
+    const owner = await d1
+      .prepare('SELECT u.email FROM courses c JOIN users u ON u.id = c.owner_id WHERE c.id = ?')
+      .bind(out[0]?.course_id)
+      .first<{ email: string }>();
+    expect(owner?.email).toBe(`second@${s.domain}`);
+    expect(out[1]).toMatchObject({
+      created: false,
+      course_id: null,
+      errors: [
+        { email: b, error: REFUSED },
+        { email: '', error: 'schools.validation.rosterNoTeacher' },
+      ],
+    });
+  });
+
+  it('holds for the school’s API too; a platform admin and a site without the registry may name anybody', async () => {
+    const s = await registrySchool();
+    const [viaApi, viaPlatform, viaLocal, kid] = [outside(), outside(), outside(), outside()];
+    const [first] = await s.send([row('E', 'teacher', `head@${s.domain}`)]);
+    await d1
+      .prepare(`INSERT INTO school_roster_sources (school_id, enabled, url, term, updated_at) VALUES (?, 1, 'https://sis.test/rows', ?, 0)`)
+      .bind(s.schoolId, TERM)
+      .run();
+    // The course's teacher is no longer listed: the students of a course it already has still sync.
+    restore = mockOutbound({
+      'https://sis.test/rows': () => Response.json({ rows: [row('E', 'teacher', viaApi), row('E', 'student', kid)], next_cursor: null }),
+    }).restore;
+    await rosterSourceJob(uniauth);
+    expect(await roleOf(viaApi)).toBeNull();
+    expect((await members(first?.course_id ?? '')).map((m) => m.email)).toContain(kid);
+
+    const platform = await bearer(await createUser({ role: 'admin' }));
+    expect((await s.send([row('F', 'teacher', viaPlatform)], { headers: platform }))[0]).toMatchObject({ created: true, errors: [] });
+    expect((await s.send([row('G', 'teacher', viaLocal)], { local: true }))[0]).toMatchObject({ created: true, errors: [] });
+    expect([await roleOf(viaPlatform), await roleOf(viaLocal)]).toEqual(['teacher', 'teacher']);
   });
 });

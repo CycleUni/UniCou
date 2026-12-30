@@ -5,7 +5,7 @@
  * Each call takes whole courses (every row of a course in the same batch) and, per course:
  *  - creates the course on first sight, its primary teacher the first teacher row (title and term from the school);
  *  - makes sure every teacher and TA is staff (a pending invitation when the person has no account yet — the school
- *    sign-in or Google claims it later);
+ *    sign-in or Google claims it later). A new teacher must be on the school's domains unless a platform admin runs it;
  *  - adds students through the ordinary roster import (same validation, student numbers, pending invitations);
  *  - removes students who came from an import and are no longer listed (dropped the course). Students who joined
  *    by code or were added by hand, and staff, are never removed by a sync, and neither are auditing students.
@@ -14,9 +14,9 @@
  * Problems are per row or per course and do not stop the batch; they come back in the summary.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, users, runBatch } from '../../db';
+import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, schools, users, runBatch } from '../../db';
 import type { Env } from '../../env';
-import { activateInvited, inviteId } from '../accounts/uniauth';
+import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
 import { numberKey, numbersHeldTwice } from '../../lib/studentNo';
@@ -37,6 +37,7 @@ import { addTa } from '../roster/tas';
 import { addTeacher } from '../roster/teachers';
 import { settleSelfTeacher } from '../accounts/selfTeachers';
 import { closePendingApplication } from '../accounts/teacherApplications';
+import { onSchoolDomain } from './staffRules';
 
 export const SYNC_MAX_COURSES = 20;
 export const SYNC_MAX_ROWS = 2000;
@@ -77,10 +78,32 @@ const errorKey = (e: unknown): string => (typeof e === 'string' ? e : e instance
 /** RFC 4180 cell without the export-side formula guard: this CSV is only read back by our own parser. */
 const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
 
-/** A staff account for [email]: the existing one (a student promoted to teacher), or a pending invitation. */
-async function ensureStaffAccount(env: Env, email: string, name: string, role: 'teacher' | 'ta') {
+/** Whose addresses this run may make a teacher of. */
+type Vouches = (email: string) => boolean;
+
+/**
+ * A platform admin may make anybody a teacher; a school (its admins, its API) only its own people. Without the shared registry there
+ * are no domains to go by. One read per run.
+ */
+async function vouchesFor(env: Env, schoolId: string, anyTeacher: boolean): Promise<Vouches> {
+  if (anyTeacher || !uniauthEnabled(env)) return () => true;
+  const [school] = await createDb(env.UNICOU_DB).select().from(schools).where(eq(schools.id, schoolId)).limit(1);
+  return (email) => school !== undefined && onSchoolDomain(email, school);
+}
+
+const NOT_OURS = 'schools.validation.rosterStaffDomain';
+/** The row would make somebody a teacher ([role] = their account's, undefined = none yet) whom the run may not. */
+const refusesTeacher = (role: string | undefined, vouched: boolean) =>
+  !vouched && (role === undefined || role === 'student' || role === 'ta');
+
+/**
+ * A staff account for [email]: the existing one (a student promoted to teacher), or a pending invitation. Null when that
+ * would make a teacher of somebody the run may not (`vouched` false).
+ */
+async function ensureStaffAccount(env: Env, email: string, name: string, role: 'teacher' | 'ta', vouched: boolean) {
   const db = createDb(env.UNICOU_DB);
   let user = await findUserByEmail(env, email);
+  if (role === 'teacher' && refusesTeacher(user?.role, vouched)) return null;
   if (user === null) {
     const t = now();
     const activated = new Set<string>();
@@ -106,7 +129,7 @@ async function ensureStaffAccount(env: Env, email: string, name: string, role: '
     ]);
     await closePendingApplication(env, user.id, { outcome: 'approved', via: 'roster', actorId: null });
     user = await findUserByEmail(env, email);
-  } else if (role === 'teacher' && user.role === 'teacher') {
+  } else if (role === 'teacher' && user.role === 'teacher' && vouched) {
     // Perhaps one who made themselves a teacher: the school has confirmed them now (SDD §22.108).
     await settleSelfTeacher(db, user.id);
   }
@@ -115,57 +138,72 @@ async function ensureStaffAccount(env: Env, email: string, name: string, role: '
   return user;
 }
 
-async function findManagedCourse(env: Env, schoolId: string, key: string): Promise<string | null> {
+async function findManagedCourse(env: Env, schoolId: string, key: string): Promise<{ id: string; owner_id: string } | null> {
   const [row] = await createDb(env.UNICOU_DB)
-    .select({ id: courses.id })
+    .select({ id: courses.id, owner_id: courses.ownerId })
     .from(courses)
     .where(and(eq(courses.schoolId, schoolId), eq(courses.externalKey, key), isNull(courses.deletedAt)))
     .limit(1);
-  return row?.id ?? null;
+  return row ?? null;
 }
 
+/** [uploaderId]: who uploaded the rows; null for the school's API, where the course's owner stands in (audit rows need an actor). */
 async function syncCourse(
   env: Env,
-  actorId: string,
+  uploaderId: string | null,
   schoolId: string,
   term: string,
   code: string,
   rows: SyncRow[],
   meta: RequestMeta,
-  unattended: boolean,
+  vouches: Vouches,
 ): Promise<CourseOutcome> {
   const out: CourseOutcome = { course_code: code, course_id: null, created: false, added: 0, removed: 0, errors: [] };
   const fail = (email: string, e: unknown) => out.errors.push({ email, error: errorKey(e) });
   const teachers = rows.filter((r) => r.role === 'teacher');
+  const staff = (r: SyncRow, role: 'teacher' | 'ta') => ensureStaffAccount(env, r.email, r.name ?? r.email, role, vouches(r.email));
   const key = `${term}|${code}`;
 
-  let cid = await findManagedCourse(env, schoolId, key);
-  if (cid === null) {
-    const first = teachers[0];
-    if (first === undefined) {
-      out.errors.push({ email: '', error: 'schools.validation.rosterNoTeacher' });
-      return out;
+  let course = await findManagedCourse(env, schoolId, key);
+  if (course === null) {
+    let owner: Awaited<ReturnType<typeof ensureStaffAccount>> = null;
+    // The first teacher the run may make one; those refused before them are reported here and not tried again below.
+    while (owner === null) {
+      const next = teachers[0];
+      if (next === undefined) {
+        out.errors.push({ email: '', error: 'schools.validation.rosterNoTeacher' });
+        return out;
+      }
+      owner = await staff(next, 'teacher');
+      if (owner === null) {
+        fail(next.email, NOT_OURS);
+        teachers.shift();
+      }
     }
-    const owner = await ensureStaffAccount(env, first.email, first.name ?? first.email, 'teacher');
+    const actorId = uploaderId ?? owner.id;
     const title = rows[0]?.course_title ?? code;
     try {
-      cid = (await createCourse(env, owner.id, { title, semester: term }, meta, { schoolId, externalKey: key, actorId })).id;
+      const { id } = await createCourse(env, owner.id, { title, semester: term }, meta, { schoolId, externalKey: key, actorId });
+      course = { id, owner_id: owner.id };
       out.created = true;
     } catch (e) {
       // Another batch created it a moment ago.
       if (!isUniqueViolation(e, 'external_key')) throw e;
-      cid = await findManagedCourse(env, schoolId, key);
-      if (cid === null) throw e;
+      course = await findManagedCourse(env, schoolId, key);
+      if (course === null) throw e;
     }
   }
+  const cid = course.id;
+  const actorId = uploaderId ?? course.owner_id;
   out.course_id = cid;
 
   // Teachers first, so when the list has more staff than COURSE_STAFF_MAX it is TAs that are refused. A refused row is reported
   // (courses.errStaffLimit) and everything else still syncs.
   for (const r of [...teachers, ...rows.filter((x) => x.role === 'ta')]) {
     try {
-      const user = await ensureStaffAccount(env, r.email, r.name ?? r.email, r.role === 'teacher' ? 'teacher' : 'ta');
-      if (r.role === 'teacher') await addTeacher(env, cid, actorId, user.email, meta);
+      const user = await staff(r, r.role === 'teacher' ? 'teacher' : 'ta');
+      if (user === null) fail(r.email, NOT_OURS);
+      else if (r.role === 'teacher') await addTeacher(env, cid, actorId, user.email, meta);
       else await addTa(env, cid, actorId, { email: r.email, display_name: r.name }, meta);
     } catch (e) {
       if (!(e instanceof AppError && e.code === 'tas.errIsOwner')) fail(r.email, e);
@@ -180,7 +218,8 @@ async function syncCourse(
     out,
     fail,
     meta,
-    unattended,
+    // The owner did nothing themselves, so they are notified like the others.
+    uploaderId === null,
   );
   return out;
 }
@@ -293,21 +332,19 @@ function summarize(results: CourseOutcome[]): SyncSummary {
 
 /**
  * Sync one batch of whole courses for [term]. [actorId] is the school admin who uploaded, or null for the API job
- * (then the school's audit trail shows the system). Records the run.
+ * (then the school's audit trail shows the system). [anyTeacher]: a platform admin's run (`vouchesFor`). Records the run.
  */
 export async function syncRoster(
   env: Env,
-  input: { schoolId: string; term: string; rows: SyncRow[]; source: 'upload' | 'api'; actorId: string | null },
+  input: { schoolId: string; term: string; rows: SyncRow[]; source: 'upload' | 'api'; actorId: string | null; anyTeacher: boolean },
   meta: RequestMeta,
 ): Promise<SyncSummary> {
   const byCourse = groupChecked(input.rows);
-  // Writes need an actor: the uploader, or the school's first platform admin is not ours to pick, so the course
-  // owner stands in for API runs (audit rows still say source=api). They did nothing themselves, so they are notified like the others.
+  const vouches = await vouchesFor(env, input.schoolId, input.anyTeacher);
   const results: CourseOutcome[] = [];
   for (const [code, rows] of byCourse) {
-    const actor = input.actorId ?? (await systemActor(env, rows));
     try {
-      results.push(await syncCourse(env, actor, input.schoolId, input.term, code, rows, meta, input.actorId === null));
+      results.push(await syncCourse(env, input.actorId, input.schoolId, input.term, code, rows, meta, vouches));
     } catch (e) {
       results.push({
         course_code: code,
@@ -354,7 +391,10 @@ interface AccountState {
  * Read-only preview of one batch (dry_run): returns the same summary shape syncRoster would produce, writing nothing.
  * Shares droppedStudentIds with syncStudents so the removal rule cannot drift.
  */
-export async function previewRosterSync(env: Env, input: { schoolId: string; term: string; rows: SyncRow[] }): Promise<SyncSummary> {
+export async function previewRosterSync(
+  env: Env,
+  input: { schoolId: string; term: string; rows: SyncRow[]; anyTeacher: boolean },
+): Promise<SyncSummary> {
   const byCourse = groupChecked(input.rows);
   const allEmails = [...new Set([...byCourse.values()].flatMap((rs) => rs.map((r) => r.email)))];
   const db = createDb(env.UNICOU_DB);
@@ -367,9 +407,10 @@ export async function previewRosterSync(env: Env, input: { schoolId: string; ter
           .where(and(isNull(users.deletedAt), inList(users.email, allEmails)));
   const accountState = new Map<string, AccountState>(existingUsers.map((u) => [u.email, { role: u.role, banned: u.is_banned }]));
 
+  const vouches = await vouchesFor(env, input.schoolId, input.anyTeacher);
   const results: CourseOutcome[] = [];
   for (const [code, rows] of byCourse) {
-    results.push(await previewCourse(env, input.schoolId, input.term, code, rows, accountState));
+    results.push(await previewCourse(env, input.schoolId, input.term, code, rows, accountState, vouches));
   }
   return summarize(results);
 }
@@ -381,15 +422,17 @@ async function previewCourse(
   code: string,
   rows: SyncRow[],
   accountState: Map<string, AccountState>,
+  vouches: Vouches,
 ): Promise<CourseOutcome> {
   const out: CourseOutcome = { course_code: code, course_id: null, created: false, added: 0, removed: 0, errors: [] };
   const fail = (email: string, error: string) => out.errors.push({ email, error });
   const teachers = rows.filter((r) => r.role === 'teacher');
   const tas = rows.filter((r) => r.role === 'ta');
+  const refused = (r: SyncRow) => refusesTeacher(accountState.get(r.email)?.role, vouches(r.email));
   const students = rows.filter((r) => r.role === 'student');
   const key = `${term}|${code}`;
 
-  const cid = await findManagedCourse(env, schoolId, key);
+  const cid = (await findManagedCourse(env, schoolId, key))?.id ?? null;
   const memberRoles = new Map<string, { course_role: string; status: string }>();
   let activeStaffCount = 0;
   let before: ExistingStudent[] = [];
@@ -398,6 +441,10 @@ async function previewCourse(
   let frozen = false;
 
   if (cid === null) {
+    for (let r = teachers[0]; r !== undefined && refused(r); r = teachers[0]) {
+      fail(r.email, NOT_OURS);
+      teachers.shift();
+    }
     const first = teachers[0];
     if (first === undefined) {
       fail('', 'schools.validation.rosterNoTeacher');
@@ -443,6 +490,10 @@ async function previewCourse(
 
   for (const r of [...teachers, ...tas]) {
     const role = r.role === 'teacher' ? 'teacher' : 'ta';
+    if (role === 'teacher' && refused(r)) {
+      fail(r.email, NOT_OURS);
+      continue;
+    }
     const acct = simulateStaffAccount(accountState, r.email, role);
     const m = memberRoles.get(r.email);
     if (role === 'teacher') {
@@ -558,13 +609,6 @@ function simulateStaffAccount(accountState: Map<string, AccountState>, email: st
     return promoted;
   }
   return existing;
-}
-
-/** For API runs: the course's first teacher acts (they own what the sync creates). */
-async function systemActor(env: Env, rows: SyncRow[]): Promise<string> {
-  const teacher = rows.find((r) => r.role === 'teacher');
-  if (teacher === undefined) throw new AppError('admin.errRosterInvalid');
-  return (await ensureStaffAccount(env, teacher.email, teacher.name ?? teacher.email, 'teacher')).id;
 }
 
 function groupByCourse(rows: readonly SyncRow[]): Map<string, SyncRow[]> {

@@ -17,6 +17,7 @@ const MESSAGES: Record<string, Msg> = {
   'schools.validation.termInvalid': '學期代碼僅能使用英數字、底線與連字號（最多 20 字），例如 1151。',
   'schools.validation.rosterEmpty': '選課檔沒有任何資料列。',
   'schools.validation.rosterNoTeacher': '這門課沒有授課教師，無法建立課程。',
+  'schools.validation.rosterStaffDomain': '這位教師的信箱不屬於本校網域，且尚未是教師，未加入。',
   'schools.validation.domainInvalid': 'Email 網域格式不正確，例如 example.edu.tw。',
   'schools.validation.nameRequired': '請輸入學校名稱。',
   'schools.validation.nameTooLong': '學校名稱最多 60 字。',
