@@ -21,7 +21,6 @@ import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
-import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../live/activity_actions.dart';
 import '../live/class_tools.dart';
 import 'peer_models.dart';
@@ -327,13 +326,8 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
             key: const ValueKey('live-projector-window'),
             location: '/courses/${widget.courseId}/live/$_aid/peer-projector',
           ),
-        if (!ref.watch(courseArchivedProvider(widget.courseId)))
-          UButton.secondary(
-            key: const ValueKey('live-other-tools'),
-            onPressed: () => showClassTools(context, widget.courseId),
-            icon: AppIcons.wrench,
-            label: Text(l10n.classOtherTools),
-          ),
+        // This console has no draw of its own.
+        OtherToolsButton(courseId: widget.courseId, draw: true),
       ],
     );
 
@@ -442,22 +436,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     // The panels keep their state when the window changes between one and two panes.
     final targetsPanel = KeyedSubtree(key: _targetsPanel, child: targets);
     final resultsPanel = KeyedSubtree(key: _resultsPanel, child: resultsView);
-    if (WindowSize.fitsPanesUnderHead(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          top,
-          const RuleDivider(height: 1),
-          Expanded(
-            child: TwoPanes(
-              secondFlex: 2,
-              first: SingleChildScrollView(padding: const EdgeInsets.all(16).clearOfBottom(context), child: targetsPanel),
-              second: ListView(children: [resultsTitle, resultsPanel]),
-            ),
-          ),
-        ],
-      );
-    }
+    final two = WindowSize.fitsPanesUnderHead(context);
     // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
@@ -466,10 +445,19 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
         children: [
           ...widget.scrollHeader,
           top,
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targetsPanel),
-          const SizedBox(height: 16),
-          resultsTitle,
-          resultsPanel,
+          if (two) ...[
+            const RuleDivider(height: 1),
+            TwoPanes(
+              secondFlex: 2,
+              first: Padding(padding: const EdgeInsets.all(16), child: targetsPanel),
+              second: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [resultsTitle, resultsPanel]),
+            ),
+          ] else ...[
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targetsPanel),
+            const SizedBox(height: 16),
+            resultsTitle,
+            resultsPanel,
+          ],
           ...widget.scrollFooter,
         ],
       ),

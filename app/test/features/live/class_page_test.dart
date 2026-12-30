@@ -194,6 +194,8 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live', size: const Size(390, 600), settle: false);
     await connectLive(tester, api);
     await tapKey(tester, 'tool-qa');
+    // The page takes no presses for half a second after a tool was switched on.
+    await tester.pump(const Duration(milliseconds: 500));
     expect(k('qa-view').hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

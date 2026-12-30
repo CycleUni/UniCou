@@ -85,6 +85,8 @@ void main() {
     await connectLive(tester, api, activities: [livePeerJson()]);
     await tapKey(tester, 'live-other-tools');
     expect(find.byKey(const ValueKey('class-tools-sheet')), findsOneWidget);
+    // This console has no draw of its own.
+    expect(find.byKey(const ValueKey('draw-open')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -81,6 +81,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('tool-feedback')));
     await tester.pumpAndSettle();
+    // The page takes no presses for half a second after a tool was switched on.
+    await tester.pump(const Duration(milliseconds: 500));
     expect(calls, ['on']);
     expect(find.byKey(const ValueKey('feedback-strip')), findsOneWidget);
     expect(find.byKey(const ValueKey('tool-feedback')), findsNothing);

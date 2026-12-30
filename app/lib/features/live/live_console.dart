@@ -35,7 +35,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
-import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_open.dart';
@@ -77,7 +77,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
   /// The console stays on a question after it settles, until the teacher leaves it.
   String? _last;
 
-  /// What is running moves between the fixed head and the scroll view with its state.
+  /// What is running keeps its state when it moves in the page or the console changes.
   final _head = GlobalKey();
   final _foot = GlobalKey();
 
@@ -142,42 +142,33 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
         FeedbackStrip(courseId: courseId),
       ],
     );
-    // Two panes: all of it stays fixed above the columns. One pane: everything below the course shell's banners is a single
-    // scroll view, so it scrolls with the console instead of pinning the top of the phone screen, and the wall and feedback
-    // come after the question. The console stays in one place in the tree, so folding or resizing the window does not start it
-    // over.
+    // Everything below the course shell's banners is one scroll view at every width: nothing is pinned above it, and no part
+    // scrolls on its own. In one column the wall and feedback come after the question, else above its columns. The console stays
+    // in one place in the tree, so folding or resizing the window does not start it over.
     final two = WindowSize.fitsPanesUnderHead(context);
     // The screen stays on while something runs: a teacher watches the answers come in without touching it.
     return KeepAwakeWhile(
       on: attendanceOpen || live.activities.values.any((a) => a.isOpen),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (two) ...[head, foot],
-          Expanded(
-            key: const ValueKey('live-console-body'),
-            child: id != null
-                ? ActivityConsole(
-                    key: ValueKey('console-$id'),
-                    courseId: courseId,
-                    activityId: id,
-                    onDone: _done,
-                    scrollHeader: two ? const [] : [head],
-                    scrollFooter: two ? const [] : [foot],
-                  )
-                : live.synced
-                ? ClassPage(courseId: courseId, header: two ? const [] : [head, foot])
-                : two
-                ? const ULoading()
-                : ListView(
-                    children: [
-                      head,
-                      foot,
-                      const SizedBox(height: 320, child: ULoading()),
-                    ],
-                  ),
-          ),
-        ],
+      child: KeyedSubtree(
+        key: const ValueKey('live-console-body'),
+        child: id != null
+            ? ActivityConsole(
+                key: ValueKey('console-$id'),
+                courseId: courseId,
+                activityId: id,
+                onDone: _done,
+                scrollHeader: [head, if (two) foot],
+                scrollFooter: [if (!two) foot],
+              )
+            : live.synced
+            ? ClassPage(courseId: courseId, header: [head, foot])
+            : ListView(
+                children: [
+                  head,
+                  foot,
+                  const SizedBox(height: 320, child: ULoading()),
+                ],
+              ),
       ),
     );
   }
@@ -799,13 +790,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 ],
               ),
           ],
-          if (!ref.watch(courseArchivedProvider(widget.courseId)))
-            UButton.secondary(
-              key: const ValueKey('live-other-tools'),
-              onPressed: leaving(() => showClassTools(context, widget.courseId)),
-              icon: AppIcons.wrench,
-              label: Text(l10n.classOtherTools),
-            ),
+          OtherToolsButton(courseId: widget.courseId, onPressed: leaving(() => showClassTools(context, widget.courseId))),
         ],
       ),
     ];
@@ -1166,11 +1151,11 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       final body = _loadError == null
           ? const ULoading()
           : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
-      if (widget.scrollHeader.isEmpty && widget.scrollFooter.isEmpty) return body;
       return ListView(
         children: [
           ...widget.scrollHeader,
           SizedBox(height: 320, child: body),
+          if (_loadError != null) _toolsAlone(),
           ...widget.scrollFooter,
         ],
       );
@@ -1180,6 +1165,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         children: [
           ...widget.scrollHeader,
           const Padding(padding: EdgeInsets.all(16), child: UpdateNeeded.activity()),
+          _toolsAlone(),
           ...widget.scrollFooter,
         ],
       );
@@ -1388,7 +1374,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                       responses: shownResponses,
                       anonymous: _anonymous,
                       group: a.isGroup,
-                      inline: true,
                       showCorrect: showCorrect,
                     ),
                     ...widget.scrollFooter,
@@ -1414,33 +1399,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ),
     );
     final large = size == WindowSize.large;
-    if (WindowSize.fitsPanesUnderHead(context)) {
-      return withKeys(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            top,
-            const RuleDivider(height: 1),
-            Expanded(
-              child: TwoPanes(
-                firstFlex: large ? 3 : 1,
-                secondFlex: large ? 2 : 1,
-                dividerKey: large ? const ValueKey('console-two-columns') : null,
-                first: SingleChildScrollView(padding: const EdgeInsets.all(16).clearOfBottom(context), child: question),
-                second: _ResponsesPanel(
-                  key: _answersPanel,
-                  items: items,
-                  responses: shownResponses,
-                  anonymous: _anonymous,
-                  group: a.isGroup,
-                  showCorrect: showCorrect,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final two = WindowSize.fitsPanesUnderHead(context);
+    final answers = _ResponsesPanel(
+      key: _answersPanel,
+      items: items,
+      responses: shownResponses,
+      anonymous: _anonymous,
+      group: a.isGroup,
+      showCorrect: showCorrect,
+    );
     return withKeys(
       // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
       SingleChildScrollView(
@@ -1450,23 +1417,32 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           children: [
             ...widget.scrollHeader,
             top,
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
-            const RuleDivider(height: 32),
-            _ResponsesPanel(
-              key: _answersPanel,
-              items: items,
-              responses: shownResponses,
-              anonymous: _anonymous,
-              group: a.isGroup,
-              inline: true,
-              showCorrect: showCorrect,
-            ),
+            if (two) ...[
+              const RuleDivider(height: 1),
+              TwoPanes(
+                firstFlex: large ? 3 : 1,
+                secondFlex: large ? 2 : 1,
+                dividerKey: large ? const ValueKey('console-two-columns') : null,
+                first: Padding(padding: const EdgeInsets.all(16), child: question),
+                second: answers,
+              ),
+            ] else ...[
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
+              const RuleDivider(height: 32),
+              answers,
+            ],
             ...widget.scrollFooter,
           ],
         ),
       ),
     );
   }
+
+  /// The question itself cannot be shown: the class goes on without it.
+  Widget _toolsAlone() => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Align(child: OtherToolsButton(courseId: widget.courseId, draw: true)),
+  );
 }
 
 /// Compact phone status row: status tag, countdown and answered count first so the chart stays in the first screen.
@@ -1822,7 +1798,6 @@ class _ResponsesPanel extends StatefulWidget {
     required this.responses,
     required this.anonymous,
     this.group = false,
-    this.inline = false,
     this.showCorrect = true,
   });
   final List<ActivityItem> items;
@@ -1832,9 +1807,6 @@ class _ResponsesPanel extends StatefulWidget {
   /// Group activities name the group (T-QST-09).
   final bool group;
 
-  /// Part of an outer scroll view (compact) instead of scrolling itself.
-  final bool inline;
-
   /// Whether correctness check/cross icons are displayed.
   final bool showCorrect;
 
@@ -1843,7 +1815,7 @@ class _ResponsesPanel extends StatefulWidget {
 }
 
 class _ResponsesPanelState extends State<_ResponsesPanel> {
-  /// The inline list (part of an outer scroll view, so it cannot be lazy) shows the latest answers only until
+  /// The list (part of the page's scroll view, so it cannot be lazy) shows the latest answers only until
   /// "show all": a big class would otherwise rebuild hundreds of rows on every update.
   static const _inlineCap = 30;
   bool _all = false;
@@ -1852,7 +1824,6 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
   List<ResponseEntry> get responses => widget.responses;
   bool get anonymous => widget.anonymous;
   bool get group => widget.group;
-  bool get inline => widget.inline;
 
   Widget _tile(BuildContext context, ResponseEntry r) {
     final l10n = AppLocalizations.of(context);
@@ -1909,35 +1880,23 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
       padding: const EdgeInsets.all(24),
       child: Center(child: Text(l10n.liveNoResponses, key: const ValueKey('no-responses'))),
     );
-    if (inline) {
-      return Column(
-        key: const ValueKey('responses'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          if (responses.isEmpty) empty,
-          for (final r in _all ? responses : responses.take(_inlineCap)) _tile(context, r),
-          if (!_all && responses.length > _inlineCap)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: UButton.quiet(
-                key: const ValueKey('responses-show-all'),
-                onPressed: () => setState(() => _all = true),
-                label: Text(l10n.liveShowAllResponses(responses.length)),
-              ),
-            ),
-        ],
-      );
-    }
-    // The heading scrolls with the answers: under a tall head (large text, a half-open foldable) little height is left.
-    return ListView.builder(
+    return Column(
       key: const ValueKey('responses'),
-      itemCount: 1 + math.max(1, responses.length),
-      itemBuilder: (context, i) => i == 0
-          ? header
-          : responses.isEmpty
-          ? empty
-          : _tile(context, responses[i - 1]),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        if (responses.isEmpty) empty,
+        for (final r in _all ? responses : responses.take(_inlineCap)) _tile(context, r),
+        if (!_all && responses.length > _inlineCap)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: UButton.quiet(
+              key: const ValueKey('responses-show-all'),
+              onPressed: () => setState(() => _all = true),
+              label: Text(l10n.liveShowAllResponses(responses.length)),
+            ),
+          ),
+      ],
     );
   }
 }

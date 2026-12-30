@@ -16,6 +16,7 @@ import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_open.dart';
 import '../peer/peer_models.dart';
 import '../peer/peer_repository.dart';
+import 'class_row.dart';
 
 /// The questions prepared before class, each with its play button: the first [_few], and all of them with the drafts on
 /// request, in place. The two first pages are read once, and again on coming back to the page.
@@ -154,12 +155,13 @@ class _ReadyQuestionsState extends ConsumerState<ReadyQuestions> {
     // Archived: the questions can be looked at, not opened (409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
 
-    Widget readyRow(Activity a) => URow(
+    Widget readyRow(Activity a) => ClassRow(
       key: ValueKey('ready-${a.id}'),
-      leading: Icon(actIcon(a)),
+      icon: actIcon(a),
       title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(actKindLabel(l10n, a)),
-      trailing: archived
+      hint: actKindLabel(l10n, a),
+      action: l10n.actPlay,
+      button: archived
           ? null
           : UButton.secondary(
               key: ValueKey('play-${a.id}'),
@@ -169,12 +171,13 @@ class _ReadyQuestionsState extends ConsumerState<ReadyQuestions> {
               label: Text(l10n.actPlay),
             ),
     );
-    Widget draftRow(Activity a) => URow(
+    Widget draftRow(Activity a) => ClassRow(
       key: ValueKey('draft-${a.id}'),
-      leading: Icon(actIcon(a)),
+      icon: actIcon(a),
       title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${actKindLabel(l10n, a)} · ${l10n.actStatusDraft}'),
-      trailing: archived
+      hint: '${actKindLabel(l10n, a)} · ${l10n.actStatusDraft}',
+      action: l10n.liveSaveAndPlay,
+      button: archived
           ? null
           : UButton.secondary(
               key: ValueKey('save-play-${a.id}'),

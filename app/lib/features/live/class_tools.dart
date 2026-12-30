@@ -13,6 +13,7 @@ import '../../shared/ui/ui.dart';
 import '../attendance/attendance_shortcut.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'class_feedback.dart';
+import 'class_row.dart';
 import 'draws.dart';
 import 'pulse.dart';
 import 'qa_wall.dart';
@@ -131,14 +132,17 @@ class _ClassStartState extends ConsumerState<ClassStart> {
 
 /// The other class tools, each with what it does and its button. One that is already on has its strip instead.
 class ClassTools extends ConsumerWidget {
-  const ClassTools({super.key, required this.courseId, this.draw = true, this.onLeave});
+  const ClassTools({super.key, required this.courseId, this.draw = true, this.onLeave, this.onTurnedOn});
   final String courseId;
 
   /// Off where the page has its own draw button, which knows the open question.
   final bool draw;
 
-  /// Before going to a tool's page, or once a tool was switched on.
+  /// Before going to a tool's page.
   final VoidCallback? onLeave;
+
+  /// Once a tool was switched on.
+  final VoidCallback? onTurnedOn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -155,9 +159,7 @@ class ClassTools extends ConsumerWidget {
     // Started first: closing the sheet it stands in ends this context.
     VoidCallback turnOn(Future<void> Function(BuildContext, WidgetRef, String) start) => () {
       start(context, ref, courseId);
-      // What now runs stands at the top of the page.
-      Scrollable.maybeOf(context)?.position.jumpTo(0);
-      onLeave?.call();
+      onTurnedOn?.call();
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -241,49 +243,54 @@ class _Tool extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final c = context.appColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: AppIconSize.lg, color: c.inkSoft),
-          const SizedBox(width: 16),
-          Expanded(
-            child: UTextAction(
-              text: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: text.bodyLarge),
-                  Text(hint, style: text.bodyMedium?.copyWith(color: c.inkSoft)),
-                ],
-              ),
-              // The name goes first for a screen reader: "Start" alone says nothing.
-              action: UButton.secondary(
-                key: ValueKey(actionKey),
-                onPressed: onPressed,
-                semanticLabel: action == name ? null : '$name, $action',
-                label: Text(action),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ClassRow(
+    icon: icon,
+    title: Text(name),
+    hint: hint,
+    action: action,
+    // The name goes first for a screen reader: "Start" alone says nothing.
+    button: UButton.secondary(
+      key: ValueKey(actionKey),
+      onPressed: onPressed,
+      semanticLabel: action == name ? null : '$name, $action',
+      label: Text(action),
+    ),
+  );
+}
+
+/// "Other class tools" on a question's console; nothing on an archived course.
+class OtherToolsButton extends ConsumerWidget {
+  const OtherToolsButton({super.key, required this.courseId, this.draw = false, this.onPressed});
+  final String courseId;
+
+  /// Where the console has no draw button of its own.
+  final bool draw;
+
+  /// Instead of opening the sheet alone.
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref.watch(courseArchivedProvider(courseId))
+      ? const SizedBox.shrink()
+      : UButton.secondary(
+          key: const ValueKey('live-other-tools'),
+          onPressed: onPressed ?? () => showClassTools(context, courseId, draw: draw),
+          icon: AppIcons.wrench,
+          label: Text(AppLocalizations.of(context).classOtherTools),
+        );
 }
 
 /// The class page's start buttons, prepared questions and tools over a question that is on screen. Whatever is started from
 /// here closes the sheet, so the teacher sees it run.
-Future<void> showClassTools(BuildContext context, String courseId) => showUSheet<void>(
+Future<void> showClassTools(BuildContext context, String courseId, {bool draw = false}) => showUSheet<void>(
   context: context,
-  builder: (_) => _ClassToolsSheet(courseId: courseId),
+  builder: (_) => _ClassToolsSheet(courseId: courseId, draw: draw),
 );
 
 class _ClassToolsSheet extends ConsumerWidget {
-  const _ClassToolsSheet({required this.courseId});
+  const _ClassToolsSheet({required this.courseId, required this.draw});
   final String courseId;
+  final bool draw;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -318,7 +325,7 @@ class _ClassToolsSheet extends ConsumerWidget {
           ),
           ClassStart(courseId: courseId, onLeave: close),
           ReadyQuestions(courseId: courseId, onOpened: close),
-          ClassTools(courseId: courseId, draw: false, onLeave: close),
+          ClassTools(courseId: courseId, draw: draw, onLeave: close, onTurnedOn: close),
         ],
       ),
     );

@@ -27,8 +27,8 @@ enum WindowSize {
   /// Two panes side by side from `expanded` up (home, timetable, consoles…).
   bool get showsTwoPanes => index >= expanded.index;
 
-  /// Two panes under a fixed head (the teacher's consoles): also needs height. A folded foldable or a big phone on its side
-  /// is over 840 dp wide but about 440 high, where the head alone fills the screen; there the page is one scrolling column.
+  /// Two columns under a head, in one scroll view (the teacher's consoles): also needs height. A folded foldable or a big phone
+  /// on its side is over 840 dp wide but about 440 high, where the head alone fills the screen; there it is one column.
   static bool fitsPanesUnderHead(BuildContext context) =>
       of(context).showsTwoPanes &&
       MediaQuery.sizeOf(context).height >= _paneMinHeight * (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.5);

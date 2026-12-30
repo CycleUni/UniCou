@@ -18,6 +18,7 @@ import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
+import 'class_row.dart';
 import 'pulse.dart';
 
 /// Class feedback (T-FBK-03, S-FBK-02, D-17; SDD §22.18): `PUT /courses/{cid}/live-feedback[/mine]`, reset.
@@ -502,17 +503,20 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                           style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
                         );
                         return LayoutBuilder(
-                          // A phone has little room: the count alone, or neither.
-                          builder: (context, box) => Row(
-                            children: [
-                              Expanded(
-                                child: box.maxWidth < 88 ? _IfFits(child: count) : FeedbackShareBar(feedback: f),
-                              ),
-                              if (box.maxWidth >= 88) ...[const SizedBox(width: 8), count],
-                              const SizedBox(width: 4),
-                              Icon(_expanded ? AppIcons.chevronUp : AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
-                            ],
-                          ),
+                          builder: (context, box) {
+                            // A phone has little room: the count alone, or neither.
+                            final bar = box.maxWidth >= 32 + AppIconSize.sm + lineWidth(context, count.data!, count.style);
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: bar ? FeedbackShareBar(feedback: f) : _IfFits(child: count),
+                                ),
+                                if (bar) ...[const SizedBox(width: 8), count],
+                                const SizedBox(width: 4),
+                                Icon(_expanded ? AppIcons.chevronUp : AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
+                              ],
+                            );
+                          },
                         );
                       },
                     ),
@@ -682,13 +686,7 @@ class _IfFits extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final painter = TextPainter(
-        text: TextSpan(text: child.data, style: DefaultTextStyle.of(context).style.merge(child.style)),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      final fits = painter.width <= box.maxWidth;
-      painter.dispose();
+      final fits = lineWidth(context, child.data!, child.style) <= box.maxWidth;
       return fits ? child : const SizedBox.shrink();
     },
   );

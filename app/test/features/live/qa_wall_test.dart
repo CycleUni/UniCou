@@ -139,6 +139,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('tool-qa')));
     await tester.pumpAndSettle();
+    // The page takes no presses for half a second after a tool was switched on.
+    await tester.pump(const Duration(milliseconds: 500));
     expect(calls, ['open=true']);
     expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
     expect(find.byKey(const ValueKey('tool-qa')), findsNothing);
