@@ -264,3 +264,32 @@ describe('admin routes', () => {
     });
   });
 });
+
+describe('a bound school account (SDD §22.42)', () => {
+  it('a platform admin moving the person ends the binding, so they pick again', async () => {
+    const { h } = await adminHeaders('super');
+    const [bound, other] = [await createSchool(), await createSchool()];
+    await d1.prepare('UPDATE schools SET uniauth_id = ?, uniauth_active = 1 WHERE id = ?').bind(`ua-${bound}`, bound).run();
+    const binding = async (id: string) =>
+      (
+        await d1
+          .prepare('SELECT uniauth_school_id AS s FROM user_school_identities WHERE user_id = ?')
+          .bind(id)
+          .first<{ s: string | null }>()
+      )?.s;
+    const patch = async (id: string, school_id: string | null) =>
+      (await call('PATCH', `/admin/users/${id}`, { headers: h, body: { school_id, expected_updated_at: await current(id) } })).status;
+    for (const target of [other, null]) {
+      const u = await createUser({ schoolId: bound });
+      await d1.prepare('INSERT INTO user_school_identities (user_id, uniauth_school_id) VALUES (?, ?)').bind(u.id, `ua-${bound}`).run();
+      expect(await patch(u.id, target)).toBe(200);
+      expect(await binding(u.id)).toBeNull();
+      expect((await call('PATCH', '/me', { headers: await bearer(u), body: { school_id: other } })).status).toBe(200);
+    }
+    // Put into the bound school: the school still decides.
+    const u = await createUser({ schoolId: other });
+    await d1.prepare('INSERT INTO user_school_identities (user_id, uniauth_school_id) VALUES (?, ?)').bind(u.id, `ua-${bound}`).run();
+    expect(await patch(u.id, bound)).toBe(200);
+    expect(await binding(u.id)).toBe(`ua-${bound}`);
+  });
+});

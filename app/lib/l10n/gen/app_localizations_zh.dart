@@ -4855,6 +4855,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_users_errUsernameTaken => '此使用者名稱已被使用。請改用其他名稱。';
 
   @override
+  String get err_users_errSchoolManaged => '你的學校由學校帳號決定，無法自行變更';
+
+  @override
   String get err_users_errUsernameReserved => '此使用者名稱無法使用。請改用其他名稱。';
 
   @override

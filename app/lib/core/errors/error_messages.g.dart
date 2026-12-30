@@ -240,6 +240,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_upload_errTokenInvalid' => l.err_upload_errTokenInvalid,
   'err_upload_errTypeNotAllowed' => l.err_upload_errTypeNotAllowed,
   'err_users_errAlreadyTeacher' => l.err_users_errAlreadyTeacher,
+  'err_users_errSchoolManaged' => l.err_users_errSchoolManaged,
   'err_users_errTeacherApplicationPending' => l.err_users_errTeacherApplicationPending,
   'err_users_errUsernameReserved' => l.err_users_errUsernameReserved,
   'err_users_errUsernameTaken' => l.err_users_errUsernameTaken,

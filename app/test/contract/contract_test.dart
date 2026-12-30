@@ -47,6 +47,7 @@ void main() {
     expect(me.periods.source, PeriodSource.school);
     expect(me.periods.periods.single.label, 'X');
     expect(me.school, const SchoolRef(id: 'sch-1', name: 'Example University'));
+    expect(me.schoolManaged, isTrue);
     expect(me.hasPassword, isFalse);
     expect(me.googleLinked, isTrue);
     expect(me.attendanceShowOnHome, isFalse);

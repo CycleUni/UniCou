@@ -2986,6 +2986,7 @@
   "err_friends_errPassExpired": "好友條碼已過期，請對方重新出示",
   "err_friends_errTimetableHidden": "此好友的課表未公開",
   "err_users_errUsernameTaken": "此使用者名稱已被使用。請改用其他名稱。",
+  "err_users_errSchoolManaged": "你的學校由學校帳號決定，無法自行變更",
   "err_users_errUsernameReserved": "此使用者名稱無法使用。請改用其他名稱。",
   "err_users_errAlreadyTeacher": "你已經是教師帳號",
   "err_users_errTeacherApplicationPending": "你已有一筆審核中的教師申請，請等候結果或先撤回",

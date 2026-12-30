@@ -4307,7 +4307,9 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 
 所有 uniauth 登入路徑（密碼、Google／Apple、換綁、授權碼）。盡力而為：失敗只記 log，不擋登入。
 
-- **校園 SSO**（`exchangeCode` 的 `ctx.schoolId`／`schoolClaims`）：學號與身分別寫入 `user_school_identities`；帳號沒有學校、沒有學號時填入（不覆蓋）。
+- **校園 SSO**（`exchangeCode` 的 `ctx.schoolId`／`schoolClaims`）：學號與身分別寫入 `user_school_identities`；沒有學號時填入（不覆蓋），學校則一律改成這所（管理員除外）。教師自己的課程放不進該校節次表時不改，登入照常，之後可自己選這所。
+- **綁定後不自己選學校**：`user_school_identities.uniauth_school_id` 對應到 UniCou 的學校時，`PATCH /me` 的 `school_id` 只接受那所，其他（含 `null`）回 409 `users.errSchoolManaged`。校方管理員（`admin`＋`school`）一律不能自己改學校，因為那就是他的管理範圍。條件也在 UPDATE 內再比對一次。`GET /me` 的 `school_managed` 為 true 時（綁定且已在該校，或校方管理員），App 只顯示學校，不給選。
+- **解除綁定**：平台管理員把這個人改到別的學校或改成無，`uniauth_school_id` 一併清空；下次以學校帳號登入會重新綁定。
 - **其他登入**：帳號沒有學校時以 `matchSchoolByEmail` 設定。使用者自己清掉學校後，下次登入會再填。
 - **管理員帳號一律不設學校**：校方管理員的權限範圍就是 `school_id`。
 

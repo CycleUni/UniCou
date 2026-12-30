@@ -112,6 +112,8 @@ export const ERROR_CODES = {
   /** PATCH /me username: taken by another account / on the reserved list. */
   'users.errUsernameTaken': 409,
   'users.errUsernameReserved': 409,
+  /** SDD §22.42: PATCH /me school_id by a school admin, or by someone bound to another school by its sign-in. */
+  'users.errSchoolManaged': 409,
   /** SDD §22.33: POST /me/teacher-application by an account that already is a teacher. */
   'users.errAlreadyTeacher': 409,
   /** SDD §22.33: the user already has a pending teacher application (withdraw it to submit another). */

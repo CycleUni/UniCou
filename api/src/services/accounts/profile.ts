@@ -72,7 +72,7 @@ export async function updateProfile(env: Env, user: UserRow, patch: ProfilePatch
     ({ displayName, locale } = await pushProfile(env, user, { displayName, locale }));
   }
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
-  if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
+  if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false, by: 'self' });
   const hints =
     patch.dismiss_hint === undefined || parseDismissedHints(user.dismissed_hints_json).includes(patch.dismiss_hint)
       ? null

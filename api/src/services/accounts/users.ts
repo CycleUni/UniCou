@@ -352,7 +352,7 @@ export function parseNotifyPrefs(raw: string | null): NotifyPrefs {
  * table (personal → school level → built-in, SDD §22.10); `schoolTable` is the school-level table (readSchoolTable) and
  * `school` the school the user chose (null = none).
  */
-export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: string | null) {
+export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: string | null, schoolManaged: boolean) {
   return {
     id: u.id,
     email: u.email,
@@ -377,6 +377,8 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     /** What a new attendance sheet or schedule starts from: the teacher's last choices, POLICY for the rest (SDD §11.2). */
     attendance_defaults: effectiveAttendanceDefaults(u.attendance_defaults_json),
     school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
+    /** The school is not the person's to change (SDD §22.42): a school admin, or bound by a school sign-in and in that school. */
+    school_managed: schoolManaged,
     periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),
     /** Terms of Service / Privacy Policy: the current version, and when this user accepted it (null = must accept). */
     terms: { version: u.terms_version, accepted_at: u.terms_accepted_at },
@@ -386,17 +388,29 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
 /** GET /me and friends: the profile plus the user's teacher application state (SDD §22.33), made from the account row. */
 function profileRead(db: Database, userId: string | SQL) {
   const school = db
-    .select({ name: schools.name, value_json: sql<string | null>`COALESCE(${schools.periodsJson}, ${defaultPeriodsSql})` })
+    .select({
+      name: schools.name,
+      value_json: sql<string | null>`COALESCE(${schools.periodsJson}, ${defaultPeriodsSql})`,
+      managed: sql<boolean>`(${users.role} = 'admin' AND ${users.adminScope} = 'school') OR EXISTS (SELECT 1 FROM user_school_identities i
+        WHERE i.user_id = ${users.id} AND i.uniauth_school_id = ${schools.uniauthId})`.mapWith(Boolean),
+    })
     .from(users)
     .leftJoin(schools, eq(schools.id, users.schoolId))
     .where(eq(users.id, userId));
-  const table = read([school], ([[row]]) => ({ periods: parsePeriods(row?.value_json), name: row?.name ?? null }));
+  const table = read([school], ([[row]]) => ({
+    periods: parsePeriods(row?.value_json),
+    name: row?.name ?? null,
+    managed: row?.managed ?? false,
+  }));
   const both = readTogether({ table, application: teacherApplicationRead(db, userId) });
   return {
     statements: both.statements,
     of: (rows: readonly unknown[]) => {
       const found = both.of(rows);
-      return (u: UserRow) => ({ ...toMe(u, found.table.periods, found.table.name), teacher_application: found.application(u.role) });
+      return (u: UserRow) => ({
+        ...toMe(u, found.table.periods, found.table.name, found.table.managed),
+        teacher_application: found.application(u.role),
+      });
     },
   };
 }

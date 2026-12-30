@@ -926,6 +926,10 @@
       "status": 409
     },
     {
+      "code": "users.errSchoolManaged",
+      "status": 409
+    },
+    {
       "code": "users.errTeacherApplicationPending",
       "status": 409
     },

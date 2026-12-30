@@ -1,8 +1,9 @@
 /**
  * What a sign-in through UniAuth tells UniCou about the person's school (SDD §22.42; AUTH_BACKEND=uniauth only). A
  * school sign-in names the school and may give a student number and an affiliation; any other sign-in leaves only the
- * confirmed address, matched to a school by its domain. The account's school and student number are filled in when
- * empty, never overwritten. A student the school calls staff becomes a teacher, and one who made themselves a teacher is confirmed.
+ * confirmed address, matched to a school by its domain. A school sign-in moves the person to that school (never an
+ * admin); an address match fills the school only when empty, and the student number is never overwritten. A student the
+ * school calls staff becomes a teacher, and one who made themselves a teacher is confirmed.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -49,13 +50,13 @@ function domainOfEmail(email: string): string {
 }
 
 /**
- * Fill in the account's school if it has none. Never for admins: a school admin's school is what they administer. True
- * when the account may have changed.
+ * Put the account in the school. Never for admins: a school admin's school is what they administer. True when the account
+ * may have changed.
  */
 async function adoptSchool(env: Env, user: UserRow, schoolId: string): Promise<boolean> {
-  if (user.school_id !== null || user.role === 'admin') return false;
+  if (user.school_id === schoolId || user.role === 'admin') return false;
   try {
-    await setUserSchool(env, user.id, schoolId, { touch: true });
+    await setUserSchool(env, user.id, schoolId, { touch: true, by: 'school' });
   } catch (e) {
     // The teacher's timetable does not fit that school's periods: they choose it themselves, with the explanation.
     if (!(e instanceof AppError)) throw e;

@@ -4989,6 +4989,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_users_errUsernameTaken => 'This username is already in use. Choose another username.';
 
   @override
+  String get err_users_errSchoolManaged => 'Your school is set by your school account and can\'t be changed here';
+
+  @override
   String get err_users_errUsernameReserved => 'This username is not available. Choose another username.';
 
   @override

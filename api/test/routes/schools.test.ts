@@ -366,3 +366,68 @@ describe('public /periods', () => {
     expect(await res.json()).toEqual({ periods: table(6), source: 'school' });
   });
 });
+
+/** A school signed in through UniAuth (uniauth_id) and a person bound to it (SDD §22.42). */
+async function boundSchool(periods?: P[]) {
+  const id = await createSchool(uname(), periods);
+  await d1.prepare('UPDATE schools SET uniauth_id = ?, uniauth_active = 1 WHERE id = ?').bind(`ua-${id}`, id).run();
+  return id;
+}
+const bind = (userId: string, schoolId: string) =>
+  d1.prepare('INSERT INTO user_school_identities (user_id, uniauth_school_id) VALUES (?, ?)').bind(userId, `ua-${schoolId}`).run();
+const schoolOf = async (id: string) =>
+  (await d1.prepare('SELECT school_id FROM users WHERE id = ?').bind(id).first<{ school_id: string | null }>())?.school_id;
+const managed = async (h: Record<string, string>) =>
+  (await (await call('GET', '/me', { headers: h })).json<{ school_managed: boolean }>()).school_managed;
+
+describe('a school the person does not choose', () => {
+  it('a school admin cannot move themselves to another school or out of theirs', async () => {
+    const mine = await createSchool(uname());
+    const other = await createSchool(uname());
+    const { u, h } = await schoolAdmin(mine);
+    for (const school_id of [other, null, crypto.randomUUID()]) {
+      const res = await call('PATCH', '/me', { headers: h, body: { school_id } });
+      expect(res.status).toBe(409);
+      expect(await errCode(res)).toBe('users.errSchoolManaged');
+    }
+    expect(await schoolOf(u.id)).toBe(mine);
+    expect((await call('PUT', `/admin/schools/${other}/periods`, { headers: h, body: { periods: table(4) } })).status).toBe(403);
+    expect((await call('PATCH', '/me', { headers: h, body: { school_id: mine } })).status).toBe(200);
+    expect(await managed(h)).toBe(true);
+    expect(await managed((await schoolAdmin(null)).h)).toBe(true);
+  });
+
+  it('a bound person only takes the bound school; an unbound one picks freely', async () => {
+    const bound = await boundSchool();
+    const other = await createSchool(uname());
+    const u = await createUser({ schoolId: other });
+    await bind(u.id, bound);
+    const h = await bearer(u);
+    // Bound but not in that school yet (their courses did not fit): the picker still shows.
+    expect(await managed(h)).toBe(false);
+    for (const school_id of [null, await createSchool(uname())]) {
+      const res = await call('PATCH', '/me', { headers: h, body: { school_id } });
+      expect(res.status).toBe(409);
+      expect(await errCode(res)).toBe('users.errSchoolManaged');
+    }
+    const res = await call('PATCH', '/me', { headers: h, body: { school_id: bound } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ school: { id: bound }, school_managed: true });
+    expect(await managed(h)).toBe(true);
+    expect((await call('PATCH', '/me', { headers: h, body: { school_id: other } })).status).toBe(409);
+
+    const free = await createUser({ schoolId: other });
+    const fh = await bearer(free);
+    expect(await managed(fh)).toBe(false);
+    expect((await call('PATCH', '/me', { headers: fh, body: { school_id: bound } })).status).toBe(200);
+    expect(await managed(fh)).toBe(false);
+  });
+
+  it('a binding to a school UniCou does not have binds nobody', async () => {
+    const u = await createUser();
+    await bind(u.id, 'gone');
+    const h = await bearer(u);
+    expect((await call('PATCH', '/me', { headers: h, body: { school_id: await createSchool(uname()) } })).status).toBe(200);
+    expect(await managed(h)).toBe(false);
+  });
+});

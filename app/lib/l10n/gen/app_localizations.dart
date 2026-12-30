@@ -8981,6 +8981,12 @@ abstract class AppLocalizations {
   /// **'此使用者名稱已被使用。請改用其他名稱。'**
   String get err_users_errUsernameTaken;
 
+  /// No description provided for @err_users_errSchoolManaged.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的學校由學校帳號決定，無法自行變更'**
+  String get err_users_errSchoolManaged;
+
   /// No description provided for @err_users_errUsernameReserved.
   ///
   /// In zh, this message translates to:

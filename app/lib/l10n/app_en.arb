@@ -1652,6 +1652,7 @@
   "err_friends_errPassExpired": "This friend pass has expired. Ask your friend to show it again.",
   "err_friends_errTimetableHidden": "This friend's timetable is not shared",
   "err_users_errUsernameTaken": "This username is already in use. Choose another username.",
+  "err_users_errSchoolManaged": "Your school is set by your school account and can't be changed here",
   "err_users_errUsernameReserved": "This username is not available. Choose another username.",
   "err_users_errAlreadyTeacher": "Your account is already a teacher account",
   "err_users_errTeacherApplicationPending": "You already have a teacher request under review. Wait for the result or withdraw it first.",

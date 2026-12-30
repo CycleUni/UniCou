@@ -188,7 +188,7 @@ export async function updateUser(
     throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's table. Done before the
   // optimistic UPDATE below, which bumps updated_at itself.
-  if (input.school_id !== undefined) await setUserSchool(env, userId, input.school_id, { touch: false });
+  if (input.school_id !== undefined) await setUserSchool(env, userId, input.school_id, { touch: false, by: 'admin' });
 
   const role = input.role;
   const losesAccess = input.is_banned === true || input.is_active === false;

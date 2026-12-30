@@ -84,6 +84,7 @@ class SignedIn extends AuthState {
     this.notifyPrefs = const NotifyPrefs(),
     this.periods = PeriodTable.builtin,
     this.school,
+    this.schoolManaged = false,
     this.hasPassword = true,
     this.googleLinked = false,
     this.attendanceShowOnHome = true,
@@ -112,6 +113,7 @@ class SignedIn extends AuthState {
     notifyPrefs: j['notify_prefs'] is Map ? NotifyPrefs.fromJson(Map<String, dynamic>.from(j['notify_prefs'] as Map)) : const NotifyPrefs(),
     periods: PeriodTable.fromJson(j['periods']),
     school: j['school'] is Map ? SchoolRef.fromJson(Map<String, dynamic>.from(j['school'] as Map)) : null,
+    schoolManaged: j['school_managed'] as bool? ?? false,
     hasPassword: j['has_password'] as bool? ?? true,
     googleLinked: j['google_linked'] as bool? ?? false,
     attendanceShowOnHome: j['attendance_show_on_home'] as bool? ?? true,
@@ -147,6 +149,9 @@ class SignedIn extends AuthState {
 
   /// The school the user picked (or was assigned), or null.
   final SchoolRef? school;
+
+  /// The school is not theirs to change (SDD §22.42): bound by a school account, or a school admin.
+  final bool schoolManaged;
 
   /// Sign-in methods: an account created by Google / Apple sign-in has no password.
   final bool hasPassword;
@@ -209,6 +214,7 @@ class SignedIn extends AuthState {
     notifyPrefs: notifyPrefs,
     periods: periods ?? this.periods,
     school: school,
+    schoolManaged: schoolManaged,
     hasPassword: hasPassword,
     googleLinked: googleLinked,
     attendanceShowOnHome: attendanceShowOnHome ?? this.attendanceShowOnHome,

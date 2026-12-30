@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
 import { app } from '../../src/app';
 import { call, errCode, testEnv } from '../helpers/app';
-import { bearer, createCourse, createUser } from '../helpers/fixtures';
+import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 import { POLICY } from '../../src/lib/policy';
 
 const au = (over: Partial<UniAuthUser> = {}): UniAuthUser => ({
@@ -444,5 +444,45 @@ describe('POST /auth/passkey (the apps)', () => {
     expect(signInWithPasskey).not.toHaveBeenCalled();
     expect((await call('POST', '/auth/passkey', { body: { ...body, client: 'native' } })).status).toBe(404);
     expect((await call('POST', '/auth/passkey/options')).status).toBe(404);
+  });
+});
+
+describe('a school sign-in decides the school (SDD §22.42)', () => {
+  const periods = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ label: String(i + 1), start_time: `0${i}:00`, end_time: `0${i}:50` }));
+  async function school(n?: number) {
+    const id = await createSchool(undefined, n === undefined ? undefined : periods(n));
+    await d1.prepare('UPDATE schools SET uniauth_id = ?, uniauth_active = 1 WHERE id = ?').bind(`ua-${id}`, id).run();
+    return id;
+  }
+  async function signIn(u: { id: string; email: string }, schoolId: string) {
+    const ctx = { authTime: Date.now(), amr: ['school'], schoolId: `ua-${schoolId}`, schoolClaims: {} };
+    const f = fakeAuth({ ok: true, data: { user: au({ id: u.id, email: u.email }), consentsRequired: [], ctx } });
+    const res = await call('POST', '/auth/google', { body, env: f.env });
+    expect(res.status, await res.clone().text()).toBeLessThan(300);
+    return (await res.json<{ user: { school: { id: string } | null; school_managed: boolean } }>()).user;
+  }
+
+  it('moves a person who had picked another school, and never an admin', async () => {
+    const [mine, picked] = [await school(), await school()];
+    const u = await createUser({ schoolId: picked });
+    expect(await signIn(u, mine)).toMatchObject({ school: { id: mine }, school_managed: true });
+    const admin = await createUser({ role: 'admin', adminScope: 'school', schoolId: picked });
+    expect(await signIn(admin, mine)).toMatchObject({ school: { id: picked }, school_managed: true });
+    const platform = await createUser({ role: 'admin', schoolId: picked });
+    expect(await signIn(platform, mine)).toMatchObject({ school: { id: picked }, school_managed: false });
+  });
+
+  it("a teacher whose courses do not fit the school's periods signs in and stays", async () => {
+    const [mine, picked] = [await school(2), await school()];
+    const u = await createUser({ role: 'teacher', schoolId: picked });
+    const cid = await createCourse(u);
+    await d1
+      .prepare('INSERT INTO course_meetings (id, course_id, weekday, period_from, period_to, created_at) VALUES (?, ?, 1, 3, 4, 0)')
+      .bind(crypto.randomUUID(), cid)
+      .run();
+    expect(await signIn(u, mine)).toMatchObject({ school: { id: picked }, school_managed: false });
+    await d1.prepare('DELETE FROM course_meetings WHERE course_id = ?').bind(cid).run();
+    expect(await signIn(u, mine)).toMatchObject({ school: { id: mine }, school_managed: true });
   });
 });

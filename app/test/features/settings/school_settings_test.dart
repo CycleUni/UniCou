@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -77,6 +78,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent.single, {'school_id': null});
     expect((c.read(authStateProvider) as SignedIn).school, isNull);
+  });
+
+  testWidgets('school: one the account does not choose is shown without a way to change it', (tester) async {
+    final api = await signedInApi(
+      {},
+      me: {
+        ..._me(school: _a),
+        'school_managed': true,
+      },
+    );
+    await bootApp(tester, api, location: '/me/school');
+    expect(find.text('甲大學'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('school-tile')), matching: find.byIcon(AppIcons.chevronRight)), findsNothing);
+    await _openPicker(tester);
+    expect(find.byKey(const ValueKey('school-option-none')), findsNothing);
   });
 
   testWidgets('school: a refused move (courses would not fit) shows the reason inline and keeps the old school', (tester) async {

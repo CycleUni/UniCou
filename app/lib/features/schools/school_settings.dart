@@ -88,9 +88,13 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
             key: const ValueKey('school-tile'),
             leading: const Icon(AppIcons.landmark),
             title: Text(widget.me.school?.name ?? l10n.schoolNone),
-            trailing: _busy ? const USpinner(size: 20, strokeWidth: 2) : const Icon(AppIcons.chevronRight),
+            trailing: _busy
+                ? const USpinner(size: 20, strokeWidth: 2)
+                : widget.me.schoolManaged
+                ? null
+                : const Icon(AppIcons.chevronRight),
             enabled: !_busy,
-            onTap: _pick,
+            onTap: widget.me.schoolManaged ? null : _pick,
           ),
           if (fieldError != null)
             Text(

@@ -35,6 +35,7 @@
     "id": "sch-1",
     "name": "Example University"
   },
+  "school_managed": true,
   "periods": {
     "periods": [
       {

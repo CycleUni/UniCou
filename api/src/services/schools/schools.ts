@@ -2,7 +2,7 @@
  * Schools (docs/04-admin.md §4.3): a school owns a class-period table; users pick a school (or none) and a course uses
  * the table of its owner's school. Platform admins manage the list; a school admin manages the school they belong to.
  */
-import { and, asc, countDistinct, eq, gte, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, gte, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import {
   courseMeetings,
   courses,
@@ -13,6 +13,7 @@ import {
   schoolSso,
   teacherApplications,
   users,
+  userSchoolIdentities,
   runBatch,
   writtenRows,
 } from '../../db';
@@ -23,6 +24,7 @@ import { uuidv7 } from '../../lib/ids';
 import { BUILTIN_PERIODS } from '../../lib/policy';
 import { outer } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { firstApplied, writeCounted } from '../../lib/writeTogether';
 import { oneWrite, wrote } from '../courses/oneWrite';
 import { uniauthEnabled } from '../accounts/uniauth';
 import { auditInsert, type RequestMeta } from '../admin/audit';
@@ -211,17 +213,36 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
  * Move a user to a school (null = none). Their courses without a table of their own take the new school-level table, so
  * every stored meeting must still fit (else 400 fields.periods = courses.validation.periodsMeetingOutOfRange with
  * `course_count`); the check is part of the UPDATE. Unknown school → 400 fields.school_id.
- * `touch`: bump updated_at (self-service); the admin path leaves it to its own optimistic-locked UPDATE.
+ * `touch`: bump updated_at (sign-in and self-service); the admin path leaves it to its own optimistic-locked UPDATE.
+ *
+ * `by` says who is choosing (SDD §22.42). `self`: not a school admin, whose school is what they administer, and someone bound
+ * to a school takes only that one (409 users.errSchoolManaged). `school`: the school's own sign-in, never for an admin.
+ * `admin`: a platform admin; another school than the bound one ends the binding.
  */
-export async function setUserSchool(env: Env, userId: string, schoolId: string | null, opts: { touch: boolean }): Promise<void> {
+export async function setUserSchool(
+  env: Env,
+  userId: string,
+  schoolId: string | null,
+  opts: { touch: boolean; by: 'self' | 'school' | 'admin' },
+): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const [before] = await db
-    .select({ school_id: users.schoolId })
+    .select({
+      school_id: users.schoolId,
+      role: users.role,
+      admin_scope: users.adminScope,
+      bound: sql<string | null>`(SELECT s.id FROM user_school_identities i JOIN schools s ON s.uniauth_id = i.uniauth_school_id
+        WHERE i.user_id = ${outer(users.id)})`,
+    })
     .from(users)
     .where(and(eq(users.id, userId), isNull(users.deletedAt)))
     .limit(1);
   if (!before) throw new AppError('common.errNotFound');
   if (before.school_id === schoolId) return;
+  const managed =
+    opts.by === 'self' &&
+    ((before.role === 'admin' && before.admin_scope === 'school') || (before.bound !== null && before.bound !== schoolId));
+  if (managed) throw new AppError('users.errSchoolManaged');
   const table = await readSchoolTable(env, schoolId);
   if (schoolId !== null && table.name === null)
     throw new AppError('common.errValidation', { extra: { fields: { school_id: 'schools.validation.unknown' } } });
@@ -232,13 +253,24 @@ export async function setUserSchool(env: Env, userId: string, schoolId: string |
     isNull(courses.deletedAt),
     gte(courseMeetings.periodTo, length),
   );
-  const res = await db
+  // The same conditions again, so a binding or a role that arrived since the read wins.
+  const allowed = {
+    self: and(
+      sql`NOT (${users.role} = 'admin' AND ${users.adminScope} = 'school')`,
+      sql`NOT EXISTS (SELECT 1 FROM user_school_identities i JOIN schools s ON s.uniauth_id = i.uniauth_school_id
+        WHERE i.user_id = ${userId} AND s.id IS DISTINCT FROM ${schoolId}::text)`,
+    ),
+    school: ne(users.role, 'admin'),
+    admin: undefined,
+  }[opts.by];
+  const update = db
     .update(users)
     .set({ schoolId, ...(opts.touch ? { updatedAt: now() } : {}) })
     .where(
       and(
         eq(users.id, userId),
         isNull(users.deletedAt),
+        allowed,
         notExists(
           db
             .select({ x: sql`1` })
@@ -248,12 +280,30 @@ export async function setUserSchool(env: Env, userId: string, schoolId: string |
         ),
       ),
     );
-  if (writtenRows(res) === 0) {
+  // A graduate or a transfer is free again; the next sign-in through a school binds anew.
+  const written =
+    opts.by === 'admin'
+      ? await writeCounted(db, update.returning({ x: sql`1` }), [
+          db
+            .update(userSchoolIdentities)
+            .set({ uniauthSchoolId: null })
+            .where(
+              and(
+                eq(userSchoolIdentities.userId, userId),
+                sql`${userSchoolIdentities.uniauthSchoolId} IS DISTINCT FROM (SELECT uniauth_id FROM schools WHERE id = ${schoolId}::text)`,
+                firstApplied,
+              ),
+            ),
+        ])
+      : writtenRows(await update);
+  if (written === 0) {
     const [n] = await db
       .select({ n: countDistinct(courses.id) })
       .from(courseMeetings)
       .innerJoin(courses, eq(courses.id, courseMeetings.courseId))
       .where(blockingWhere);
+    // No course in the way: it was the condition above.
+    if (!n?.n && opts.by !== 'admin') throw new AppError('users.errSchoolManaged');
     throw new AppError('common.errValidation', {
       extra: { fields: { school_id: 'courses.validation.periodsMeetingOutOfRange' }, course_count: n?.n ?? 0 },
     });
