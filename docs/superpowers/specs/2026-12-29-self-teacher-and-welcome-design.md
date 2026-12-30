@@ -62,3 +62,10 @@ course is full, `max_bytes` reports the person's own remainder; it must be the s
 ## Not included
 
 Showing the days left on the account page, changing `TEACHER_REVIEW`, changing any storage limit.
+
+## Update 2026-12-30: scenes
+
+The first version was plain text and buttons. Each step now has a scene made of the app's own cards with sample content, on a
+plain pale blue (no logo behind it): above the text on phones and upright tablets, on the left of wide windows. The four-line
+feature list is gone; the first scene shows the same things. The two roles are side by side with a picture each. What the steps
+do, and the two confirmations, did not change. See SDD §22.109.
