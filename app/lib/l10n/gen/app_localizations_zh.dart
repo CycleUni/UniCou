@@ -1911,6 +1911,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get classSeeResults => '看結果';
+
+  @override
   String get classReadyAll => '查看全部';
 
   @override

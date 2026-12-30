@@ -672,6 +672,7 @@
       }
     }
   },
+  "classSeeResults": "See results",
   "classReadyAll": "Show all",
   "liveStop": "Stop",
   "liveExtend": "+{n} s",

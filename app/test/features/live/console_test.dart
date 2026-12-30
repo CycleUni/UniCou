@@ -199,8 +199,8 @@ void main() {
     await pumpFrames(tester);
     expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
 
-    // Non-blocking stop: straight back to the question list, its row settling in the background.
-    expect(find.byKey(const ValueKey('activity-q1')), findsOneWidget);
+    // Non-blocking stop: straight back to the class page, its row there settling in the background.
+    expect(find.byKey(const ValueKey('just-stopped-q1')), findsOneWidget);
     expect(find.text('結算中…'), findsWidgets);
     expect(find.byKey(const ValueKey('live-stop')), findsNothing);
 

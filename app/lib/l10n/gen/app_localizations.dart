@@ -3731,6 +3731,12 @@ abstract class AppLocalizations {
   /// **'已簽到 {n} 人，共 {total} 人'**
   String classCheckedInSemantics(int n, int total);
 
+  /// No description provided for @classSeeResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'看結果'**
+  String get classSeeResults;
+
   /// No description provided for @classReadyAll.
   ///
   /// In zh, this message translates to:

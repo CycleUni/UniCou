@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/countdown.dart';
 
@@ -285,6 +286,119 @@ void main() {
     expect(currentPath(c), '/courses/c1/live/q2');
     expect(tester.widget<UChip>(k('pick-q2')).selected, isTrue);
     expect(k('pick-q1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<void> stop(WidgetTester tester) async {
+    await tester.tap(k('live-stop'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('confirm-ok'));
+    await pumpFrames(tester);
+  }
+
+  final closing = json({'status': 'closing', 'closed_at': 0});
+
+  testWidgets('stop: back on the class page, with the way to its results and the other tools', (tester) async {
+    final api = await classApi(extra: {'POST /activities/q1/close': (o) async => closing});
+    final c = await bootApp(tester, api, location: '/courses/c1/live/q1', size: phone, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await stop(tester);
+    expect(currentPath(c), '/courses/c1/live');
+    expect(k('just-stopped-q1'), findsOneWidget);
+    expect(find.text('結算中…'), findsWidgets);
+    expect(k('quick-question'), findsOneWidget);
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
+    api.live.last.push('activity.settled', seq: 3, data: {'activity_id': 'q1', 'run_no': 1, 'response_count': 0});
+    await tester.pumpAndSettle();
+    expect(find.text('結算中…'), findsNothing);
+    expect(k('class-page'), findsOneWidget);
+    await tapKey(tester, 'stopped-results');
+    expect(currentPath(c), '/courses/c1/live/q1');
+    expect(k('vote-bars'), findsOneWidget);
+    // Its own page needs no row about it; back on the class page it is still offered.
+    expect(k('just-stopped-q1'), findsNothing);
+    c.read(routerProvider).go('/courses/c1/live');
+    await tester.pumpAndSettle();
+    expect(k('just-stopped-q1'), findsOneWidget);
+    // Whatever opens next takes its place.
+    api.live.last.push('activity.opened', seq: 4, data: liveActivity(id: 'q2', withKey: true));
+    await pumpFrames(tester);
+    expect(k('just-stopped-q1'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('stop fails: the row says so and retries', (tester) async {
+    var fail = true;
+    final api = await classApi(
+      extra: {
+        'POST /activities/q1/close': (o) async => fail ? FakeResponse.error(500, 'common.errInternal') : closing,
+        // The server still has it open when asked again.
+        'GET /courses/c1/live': (o) async => json({
+          'server_now': 0,
+          'attendance': <Object>[],
+          'activities': [liveActivity(withKey: true)],
+        }),
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/live/q1', size: phone, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await stop(tester);
+    expect(find.descendant(of: k('just-stopped-q1'), matching: find.textContaining('結算失敗')), findsOneWidget);
+    fail = false;
+    await tester.tap(k('stopped-retry'));
+    await pumpFrames(tester);
+    expect(api.calls('POST', '/activities/q1/close'), hasLength(2));
+    expect(k('stopped-retry'), findsNothing);
+    expect(k('class-page'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('another teacher stops it: the console stays on the question', (tester) async {
+    final api = await classApi();
+    await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
+    await pumpFrames(tester);
+    expect(k('live-bottom-bar'), findsOneWidget);
+    expect(k('just-stopped-q1'), findsNothing);
+    expect(k('class-page'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('stopping one of two open questions goes on with the other', (tester) async {
+    final api = await classApi(
+      extra: {
+        'POST /activities/q1/close': (o) async => closing,
+        'GET /activities/q2': (o) async => json({...activityJson(status: 'open'), 'id': 'q2', 'title': '另一題'}),
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/live/q1', size: phone, settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(withKey: true),
+        liveActivity(id: 'q2', withKey: true),
+      ],
+    );
+    await stop(tester);
+    expect(k('console-q2'), findsOneWidget);
+    expect(k('just-stopped-q1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an exam whose extensions still run: its console comes back', (tester) async {
+    final api = await classApi(
+      extra: {
+        'POST /activities/q1/close': (o) async => json({'status': 'open', 'closed_at': null}),
+      },
+    );
+    final c = await bootApp(tester, api, location: '/courses/c1/live/q1', size: phone, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await stop(tester);
+    expect(currentPath(c), '/courses/c1/live');
+    expect(k('console-q1'), findsOneWidget);
+    expect(k('just-stopped-q1'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

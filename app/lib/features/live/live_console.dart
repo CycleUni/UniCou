@@ -53,6 +53,7 @@ import 'class_feedback.dart';
 import 'class_page.dart';
 import 'draws.dart';
 import 'item_nav.dart';
+import 'just_stopped.dart';
 import 'other_texts.dart';
 import 'projector_cursor.dart';
 import 'qa_wall.dart';
@@ -94,13 +95,16 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     // Only an open question takes the console by default: one that is merely settling does not
     // pull the teacher back onto a settling screen — its row in the question list carries that state,
     // and the ready list here stays operable. `_last` keeps a console the teacher is already on.
-    final open = playing.where((a) => a.isOpen);
-    final id = _last = activityId ?? (open.isEmpty ? _last : open.first.id);
+    // Not the one this teacher just stopped, though: that leads back here, to what comes next.
+    final stopped = ref.watch(justStoppedProvider(courseId))?.id;
+    final open = playing.where((a) => a.isOpen && (a.id != stopped || isPlaying(live, a)));
+    final id = _last = activityId ?? (open.isNotEmpty ? open.first.id : (_last == stopped ? null : _last));
     final attendanceOpen = live.openAttendance?.isOpen ?? false;
     // What is running, always in this order: attendance, the open question, the Q&A wall, feedback.
     final headRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
       AttendanceRunningCard(courseId: courseId),
+      if (stopped != null && stopped != id) JustStoppedRow(courseId: courseId),
       if (playing.length > 1)
         SizedBox(
           height: 56,
@@ -495,9 +499,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     if (_busy.contains('stop')) return;
     if (a.isExam) {
       // Pre-check first (extension holders decide class-period vs everyone), marking after:
-      // then the shared non-blocking stop and straight back to the list, like a question. If
+      // then the shared non-blocking stop and straight back to the class page, like a question. If
       // only the class period ended, the settlement clears itself and the exam stays open for
-      // extensions; its row in the list says so.
+      // extensions: its console comes back.
       _update(() => _busy.add('stop'));
       bool? force;
       try {
@@ -530,7 +534,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
               closeCall: () => repo.close(aid, force: force!),
             ),
       );
-      router.go('/courses/$courseId/activities');
+      ref.read(justStoppedProvider(courseId).notifier).stopped(aid, a.title);
+      router.go('/courses/$courseId/live');
       return;
     }
     final l10n = AppLocalizations.of(context);
@@ -543,7 +548,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     );
     if (!ok || !mounted) return;
     // Non-blocking stop: mark the row settling and send the close, then go straight back to the
-    // question list — settlement finishes in the background and that row updates itself (or shows
+    // class page: settlement finishes in the background and the row there updates itself (or shows
     // settlement failed with a retry). The teacher never waits on a settling console.
     final toast = UToaster.of(context);
     final router = GoRouter.of(context);
@@ -551,10 +556,11 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final courseId = widget.courseId;
     final aid = _aid;
     final stopped = ref.read(liveProvider(courseId).notifier).stopActivity(aid, title: a.title);
-    router.go('/courses/$courseId/activities');
+    ref.read(justStoppedProvider(courseId).notifier).stopped(aid, a.title);
+    router.go('/courses/$courseId/live');
     unawaited(
       stopped.then((stoppedOk) {
-        if (!stoppedOk) return; // The list row already shows settlement failed with the error and a retry.
+        if (!stoppedOk) return; // The row already shows settlement failed with the error and a retry.
         toast.show(
           l10n.liveStopDone,
           actionLabel: l10n.liveStopUndo,

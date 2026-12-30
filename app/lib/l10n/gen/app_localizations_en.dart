@@ -1952,6 +1952,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get classSeeResults => 'See results';
+
+  @override
   String get classReadyAll => 'Show all';
 
   @override

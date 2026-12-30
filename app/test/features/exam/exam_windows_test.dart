@@ -261,9 +261,8 @@ void main() {
       await tapKey(tester, 'exam-stop-class');
       expect(api.calls('POST', '/activities/q1/close').map(bodyOf).toList(), [<String, dynamic>{}]);
 
-      // Non-blocking stop goes back to Activities while keeping the exam open for extensions; reopen console.
-      await tapKey(tester, 'activity-q1');
-      await tapKey(tester, 'act-console');
+      // Non-blocking stop goes back to the class page; the exam stays open for extensions, so its console is there.
+      expect(find.byKey(const ValueKey('console-q1')), findsOneWidget);
       await tapKey(tester, 'live-stop');
       await tapKey(tester, 'exam-stop-everyone');
       await tapKey(tester, 'confirm-ok');
@@ -283,7 +282,7 @@ void main() {
       });
       await openConsole(tester, api);
       expect(find.byKey(const ValueKey('exam-console-extended')), findsOneWidget);
-      // The list itself is one tap away (no hover on phones) before stopping returns to Activities.
+      // The list itself is one tap away (no hover on phones) before stopping returns to the class page.
       await tapKey(tester, 'exam-console-extended');
       expect(find.byKey(const ValueKey('exam-windows-panel')), findsOneWidget);
       await tester.tap(find.byType(UBackButton).last);

@@ -885,6 +885,7 @@
       }
     }
   },
+  "classSeeResults": "看結果",
   "classReadyAll": "查看全部",
   "liveStop": "停止作答",
   "liveExtend": "延長 {n} 秒",
