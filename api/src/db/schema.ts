@@ -208,6 +208,8 @@ export const courseMembers = pgTable(
     studentNoState: text('student_no_state', { enum: ['claimed', 'confirmed', 'conflict'] }),
     /** Written with every `studentNo` (SDD §22.69): a file, the school sync or staff gave it / the student typed it. NULL = no number, or unknown. */
     studentNoFromRoster: integer('student_no_from_roster', { mode: 'boolean' }),
+    /** The number they joined by code with and did not get, as somebody held it (SDD §22.69). Read it with `takenNoSql`; for staff only. */
+    studentNoTaken: text('student_no_taken'),
   },
   (t) => [
     primaryKey({ columns: [t.courseId, t.userId] }),

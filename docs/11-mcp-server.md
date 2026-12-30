@@ -293,13 +293,13 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 
 | 工具 | scope | API |
 |---|---|---|
-| `list_roster` | `teacher:roster` | `GET /courses/{c}/members`（不含 email） |
+| `list_roster` | `teacher:roster` | `GET /courses/{c}/members`（不含 email；`student_no_taken` 是加入時想用、但已有人持有的學號） |
 | `list_staff` | `teacher:roster` | `GET /courses/{c}/staff`（不含 email） |
 | `list_roster_changes` | `teacher:roster` | `GET /courses/{c}/roster-diffs`（不含 email） |
 | `add_students` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/members`（一次最多 10 人；不寄信） |
 | `remove_students` | `teacher:roster` | `GET /courses/{c}`、`GET /courses/{c}/members`、`DELETE /courses/{c}/members/{id}`（一次最多 10 人；紀錄保留，30 天內可復原） |
 | `restore_student` | `teacher:roster` | `GET /courses/{c}`、`GET /courses/{c}/members`、`GET /courses/{c}/groups`、`POST /courses/{c}/members/{id}/restore`（有給 `group_id` 時，確認內容寫出組名） |
-| `update_student` | `teacher:roster` | `GET /courses/{c}`、`GET /courses/{c}/members`、`PATCH /courses/{c}/members/{id}/student-no`、`PATCH /courses/{c}/members/{id}`（旁聽、學號；學生自己填的學號一經確認就不能還原） |
+| `update_student` | `teacher:roster` | `GET /courses/{c}`、`GET /courses/{c}/members`、`PATCH /courses/{c}/members/{id}/student-no`、`PATCH /courses/{c}/members/{id}`（旁聽、學號；學生自己填的學號一經確認就不能還原，處理過的 `student_no_taken` 也是） |
 | `reorder_students` | `teacher:roster` | `GET /courses/{c}`、`GET /courses/{c}/members`、`POST /courses/{c}/members/reorder` |
 | `renew_invitations` | `teacher:roster` | `GET /courses/{c}`、`GET /courses/{c}/members`、`POST /courses/{c}/invites/renew`（不能還原） |
 | `add_assistant` | `teacher:roster` | `GET /courses/{c}`、`POST /courses/{c}/tas`（僅任課教師） |

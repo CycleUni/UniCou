@@ -406,6 +406,54 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     expect((await no(course, plain))?.n).toBe('P1');
   });
 
+  it('a number that was taken at joining goes by the same rules, found through its own index', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const [cid, archived] = [await createCourse(t), await createCourse(t)];
+    await d1
+      .prepare('UPDATE courses SET archived_at = ? WHERE id = ?')
+      .bind(Date.now() - POLICY.STUDENT_NO_ARCHIVED_RETENTION - DAY, archived)
+      .run();
+    const waiting = async (course: string, removedAt: number | null) => {
+      const uid = await member(course, removedAt, 'x');
+      await d1
+        .prepare(
+          `UPDATE course_members SET student_no = NULL, student_no_state = NULL, student_no_from_roster = NULL, student_no_taken = 'K1' WHERE course_id = ? AND user_id = ?`,
+        )
+        .bind(course, uid)
+        .run();
+      return uid;
+    };
+    const taken = async (course: string, uid: string) =>
+      (
+        await d1
+          .prepare('SELECT student_no_taken AS k FROM course_members WHERE course_id = ? AND user_id = ?')
+          .bind(course, uid)
+          .first<{ k: string | null }>()
+      )?.k;
+    const old = await waiting(cid, Date.now() - (POLICY.STUDENT_NO_REMOVED_RETENTION + 60_000));
+    const recent = await waiting(cid, Date.now() - (POLICY.STUDENT_NO_REMOVED_RETENTION - 60_000));
+    const active = await waiting(cid, null);
+    const shelved = await waiting(archived, null);
+    const before = await rev(cid);
+    expect((await cleanup(env)).studentNosCleared).toBeGreaterThanOrEqual(2);
+    expect(await taken(cid, old)).toBeNull();
+    expect(await taken(archived, shelved)).toBeNull();
+    expect([await taken(cid, recent), await taken(cid, active)]).toEqual(['K1', 'K1']);
+    expect(await rev(cid)).toBe(before + 1);
+    await cleanup(env);
+    expect(await rev(cid)).toBe(before + 1);
+    // Both partial indexes serve the rule for members who left, so the daily read need not go through the whole table.
+    const [, plan] = await d1.batch([
+      d1.prepare('SET LOCAL enable_seqscan = off'),
+      d1.prepare(
+        `EXPLAIN SELECT ctid FROM course_members WHERE (student_no IS NOT NULL OR student_no_taken IS NOT NULL) AND status = 'removed' AND removed_at < 5`,
+      ),
+    ]);
+    const text = JSON.stringify(plan?.results);
+    expect(text).toContain('ix_cm_removed_no_taken');
+    expect(text).toMatch(/ix_cm_removed_no\b(?!_taken)/);
+  });
+
   it('works through a backlog in CRON_BATCH_LIMIT steps and reports it', async () => {
     const t = await createUser({ role: 'teacher' });
     const cid = await createCourse(t);

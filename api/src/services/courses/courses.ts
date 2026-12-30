@@ -1128,10 +1128,11 @@ export async function joinByCode(
   // What was typed is remembered (never over a number the profile already has): for next time, and so the roster can match
   // two members when the number was taken.
   const remember = input.studentNo !== undefined && (profile?.default_student_no ?? null) === null;
-  const write = async (no: string | null) => {
+  /** `got`: whether the number is free; when it is not, they join without one and the row keeps which it was, for staff (SDD §22.69). */
+  const write = async (got: boolean) => {
     try {
       const writes = [
-        upsertStudent(db, course.id, user.id, no, 'join_code'),
+        upsertStudent(db, course.id, user.id, got ? studentNo : null, 'join_code', { taken: got ? null : studentNo }),
         bumpStatsRev(db, course.id),
         ...(remember ? [db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id))] : []),
       ];
@@ -1148,12 +1149,12 @@ export async function joinByCode(
   };
   let joinedWithoutNo = studentNo !== null && holder !== undefined;
   try {
-    await write(joinedWithoutNo ? null : studentNo);
+    await write(!joinedWithoutNo);
   } catch (e) {
-    // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
+    // Someone in the course already holds this student number: join without it; staff see on the roster which it was.
     if (!isUniqueViolation(e, 'student_no')) throw e;
     joinedWithoutNo = true;
-    await write(null);
+    await write(false);
   }
   await notifyRosterChanged(env, course.id);
   // Notification center: there is no join-approval queue (joining takes effect at once); staff are told about the

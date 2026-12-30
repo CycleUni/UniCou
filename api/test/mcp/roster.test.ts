@@ -136,6 +136,18 @@ describe('students', () => {
     await ok(via(ta, ROSTER, 'PATCH', `${one}/student-no`, {}));
     expect(await newest(teacher, cid)).toMatchObject({ can_undo: false });
 
+    // Dismissing a number that was taken when they joined is written down, and final.
+    await d1
+      .prepare(
+        `UPDATE course_members SET student_no = NULL, student_no_state = NULL, student_no_taken = 'C3' WHERE course_id = ? AND user_id = ?`,
+      )
+      .bind(cid, a.id)
+      .run();
+    await ok(via(ta, ROSTER, 'PATCH', `${one}/student-no`, { student_no: null }));
+    const dismissed = await newest(teacher, cid);
+    expect(field(dismissed, 'student_no_taken')).toEqual({ field: 'student_no_taken', before: 'C3', after: null });
+    expect(dismissed).toMatchObject({ can_undo: false });
+
     await ok(via(ta, ROSTER, 'POST', `${at}/members/reorder`, { user_ids: [c.id, b.id, a.id] }));
     const order = async () => (await get(teacher, `${at}/members/order`)).body.order.map((m) => m.user_id);
     expect(await order()).toEqual([c.id, b.id, a.id]);

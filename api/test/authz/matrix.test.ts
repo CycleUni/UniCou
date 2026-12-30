@@ -78,6 +78,24 @@ describe('student personal data sweep', () => {
     expect(await staffView.text()).toContain(NO);
   });
 
+  it('nor is a number that was taken when the classmate joined; staff see it (SDD §22.69)', async () => {
+    const f = await marked();
+    await d1
+      .prepare(
+        `UPDATE course_members SET student_no = NULL, student_no_state = NULL, student_no_taken = ? WHERE course_id = ? AND user_id = ?`,
+      )
+      .bind(NO, f.ids.cid, f.ids.targetStudent)
+      .run();
+    const { ok, leaks } = await sweep(f, { Authorization: `Bearer ${await accessToken(f.users.cstudent)}` });
+    expect(leaks).toEqual([]);
+    expect(ok).toBeGreaterThan(40);
+    const staffView = await call('GET', `/courses/${f.ids.cid}/members`, {
+      headers: { Authorization: `Bearer ${await accessToken(f.users.owner)}` },
+      browser: false,
+    });
+    expect(await staffView.text()).toContain(`"student_no_taken":"${NO}"`);
+  });
+
   it('nor to a removed student, an outsider or a signed-out visitor; course content is closed to all three', async () => {
     const f = await marked();
     await d1

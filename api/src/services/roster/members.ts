@@ -14,8 +14,16 @@ export type JoinedVia = 'import' | 'manual' | 'join_code';
  * Seat = max(seat)+1 computed inside the statement. Put `lockCourse` first and `capacityGuard` second in the same batch: the lock
  * makes the MAX exact (no two joins share a seat) and the guard makes the roster limit atomic with this insert.
  * Anyone coming in while the roster is frozen is an auditing student (SDD §22.43); `auditing` forces it either way.
+ * `taken`: the number they asked for and do not get, as somebody holds it (`studentNo` is null then).
  */
-export function upsertStudent(db: Database, courseId: string, userId: string, studentNo: string | null, via: JoinedVia, auditing = false) {
+export function upsertStudent(
+  db: Database,
+  courseId: string,
+  userId: string,
+  studentNo: string | null,
+  via: JoinedVia,
+  { auditing = false, taken = null }: { auditing?: boolean; taken?: string | null } = {},
+) {
   const sameConfirmed = sql`excluded.student_no_state = 'claimed' AND ${courseMembers.studentNoState} = 'confirmed'
                               AND ${studentNoKeySql(sql`excluded.student_no`)} = ${studentNoKeySql(courseMembers.studentNo)}`;
   return db
@@ -30,6 +38,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
       // a number staff enter (manual add, import) is the roster itself.
       studentNoState: studentNo === null ? null : via === 'join_code' ? 'claimed' : 'confirmed',
       studentNoFromRoster: studentNo === null ? null : via !== 'join_code',
+      studentNoTaken: taken,
       joinedVia: via,
       status: 'active',
       createdAt: now(),
@@ -49,6 +58,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         studentNo: sql`CASE WHEN ${sameConfirmed} THEN ${courseMembers.studentNo} ELSE excluded.student_no END`,
         studentNoState: sql`CASE WHEN ${sameConfirmed} THEN 'confirmed' ELSE excluded.student_no_state END`,
         studentNoFromRoster: sql`CASE WHEN ${sameConfirmed} THEN 1 ELSE excluded.student_no_from_roster END`,
+        studentNoTaken: sql`excluded.student_no_taken`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
     });

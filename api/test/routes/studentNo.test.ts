@@ -697,3 +697,233 @@ describe('where a number came from (SDD §22.69)', () => {
     }
   });
 });
+
+describe('a number that was taken when the student joined (SDD §22.69)', () => {
+  const state = (cid: string, uid: string) =>
+    d1
+      .prepare(
+        'SELECT student_no AS no, student_no_state AS state, student_no_from_roster AS origin, student_no_taken AS taken FROM course_members WHERE course_id = ? AND user_id = ?',
+      )
+      .bind(cid, uid)
+      .first<{ no: string | null; state: string | null; origin: number | null; taken: string | null }>();
+  const nothing = { no: null, state: null, origin: null, taken: null };
+  const waits = (taken: string) => ({ ...nothing, taken });
+  const roster = async (cid: string, h: Record<string, string>, qs = '') =>
+    (await call('GET', `/courses/${cid}/members${qs}`, { headers: h })).json<{
+      results: (Member & { student_no_taken: string | null })[];
+      student_no_conflicts: number;
+    }>();
+  const join = async (code: string, u: { id: string }, student_no?: string) => {
+    const res = await call('POST', '/courses/join', {
+      body: { code, ...(student_no === undefined ? {} : { student_no }) },
+      headers: await bearer(u),
+    });
+    expect(res.status, await res.clone().text()).toBe(201);
+    return res.json();
+  };
+  /** Someone whose number is confirmed, and a student who joined with the same one. */
+  async function taken(no: string, typed = no) {
+    const c = await setup();
+    const holder = await joiner(c.code, no);
+    expect((await patchNo(c.cid, holder.id, c.h, {})).status).toBe(200);
+    const late = await joiner(c.code, typed);
+    expect(await state(c.cid, late.id)).toEqual(waits(typed));
+    return { ...c, holder, late };
+  }
+
+  it('is kept, listed, counted and filtered for staff; whoever holds it stays as they were', async () => {
+    const { cid, code, h } = await setup();
+    const confirmed = await joiner(code, 'K100');
+    await patchNo(cid, confirmed.id, h, {});
+    const claimed = await joiner(code, 'K200');
+    const a = await joiner(code, 'K100');
+    const b = await joiner(code, 'k200');
+    // The profile keeps another number, so only the row knows what was typed.
+    const c = await createUser();
+    await d1.prepare(`UPDATE users SET default_student_no = 'OTHER' WHERE id = ?`).bind(c.id).run();
+    expect(Object.keys((await join(code, c, 'k100')) as object).sort()).toEqual(['already_member', 'course_id']);
+    const without = await joiner(code, null);
+
+    const list = await roster(cid, h);
+    const seen = new Map(list.results.map((m) => [m.user_id, [m.student_no, m.student_no_state, m.student_no_taken]]));
+    expect(seen.get(confirmed.id)).toEqual(['K100', 'confirmed', null]);
+    expect(seen.get(claimed.id)).toEqual(['K200', 'claimed', null]);
+    expect(seen.get(a.id)).toEqual([null, null, 'K100']);
+    expect(seen.get(b.id)).toEqual([null, null, 'k200']);
+    expect(seen.get(c.id)).toEqual([null, null, 'k100']);
+    expect(seen.get(without.id)).toEqual([null, null, null]);
+    expect(list.student_no_conflicts).toBe(3);
+    const filtered = await roster(cid, h, '?student_no_state=conflict');
+    expect(filtered.results.map((m) => m.user_id).sort()).toEqual([a.id, b.id, c.id].sort());
+    expect((await roster(cid, h, '?student_no_state=claimed')).results.map((m) => m.user_id)).toEqual([claimed.id]);
+    expect(await (await call('GET', `/courses/${cid}/members/${c.id}`, { headers: h })).json()).toMatchObject({
+      student_no: null,
+      student_no_taken: 'k100',
+    });
+  });
+
+  it('counts with the numbers in conflict; an import’s notification counts only those', async () => {
+    const { cid, h, late } = await taken('K300');
+    const squatter = await createUser();
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, student_no, student_no_state, joined_via, status, created_at) VALUES (?, ?, 'student', 'K301', 'claimed', 'join_code', 'active', 1)`,
+      )
+      .bind(cid, squatter.id)
+      .run();
+    // Not the uploader's own notification: a second teacher hears it.
+    const second = await createUser({ role: 'teacher' });
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, joined_via, status, created_at) VALUES (?, ?, 'owner', 'invite', 'active', 1)`,
+      )
+      .bind(cid, second.id)
+      .run();
+    expect((await importCsv(cid, h, `name,email,student_no\nReal,${fresh()},K301`)).commit.status).toBe(200);
+    expect((await roster(cid, h)).student_no_conflicts).toBe(3);
+    const told = await d1
+      .prepare(`SELECT title FROM notifications WHERE user_id = ? AND course_id = ? AND kind = 'student_no_conflict'`)
+      .bind(second.id, cid)
+      .all<{ title: string }>();
+    expect(told.results.map((r) => r.title)).toEqual(['學號衝突待確認（2 人）']);
+    expect(await state(cid, late.id)).toEqual(waits('K300'));
+  });
+
+  it('two joining at once: the one the index refuses keeps it too', async () => {
+    const { cid, code } = await setup();
+    const rival = await createUser();
+    const late = await createUser();
+    // Joined after the other's checks and before their write: held open at the course's lock.
+    const other = await transaction();
+    await other.run(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [`roster:${cid}`]);
+    await other.run(
+      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, joined_via, status, created_at) VALUES ($1, $2, 'student', 1, 'K400', 'claimed', 'join_code', 'active', 1)`,
+      [cid, rival.id],
+    );
+    const joining = join(code, late, 'k400');
+    await blocked();
+    await other.commit();
+    await joining;
+    expect(await state(cid, late.id)).toEqual(waits('k400'));
+    expect(await state(cid, rival.id)).toMatchObject({ no: 'K400', state: 'claimed' });
+  });
+
+  it('staff set it once it is free, set another one, or dismiss it', async () => {
+    const { cid, h, holder, late } = await taken('K500', 'k500');
+    const refused = await patchNo(cid, late.id, h, { student_no: 'k500' });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: { fields: { student_no: 'roster.validation.studentNoTaken' } } });
+    expect(await state(cid, late.id)).toEqual(waits('k500'));
+    // There is no number to confirm.
+    expect((await patchNo(cid, late.id, h, {})).status).toBe(400);
+    await patchNo(cid, holder.id, h, { student_no: 'K501' });
+    expect((await patchNo(cid, late.id, h, { student_no: 'k500' })).status).toBe(200);
+    expect(await state(cid, late.id)).toEqual({ no: 'k500', state: 'confirmed', origin: 1, taken: null });
+    expect((await roster(cid, h)).student_no_conflicts).toBe(0);
+    // Clearing it later does not bring the note back.
+    await patchNo(cid, late.id, h, { student_no: null });
+    expect(await state(cid, late.id)).toEqual(nothing);
+
+    const x = await taken('K510');
+    expect((await patchNo(x.cid, x.late.id, x.h, { student_no: null })).status).toBe(200);
+    expect(await state(x.cid, x.late.id)).toEqual(nothing);
+    expect(await state(x.cid, x.holder.id)).toMatchObject({ no: 'K510', state: 'confirmed' });
+    expect((await roster(x.cid, x.h)).student_no_conflicts).toBe(0);
+  });
+
+  it('a claimant who gives way to someone else has none', async () => {
+    const c = await conflicted('K520');
+    await patchNo(c.cid, c.listed, c.h, {});
+    expect(await state(c.cid, c.claimant.id)).toEqual(nothing);
+  });
+
+  it('says nothing once there is a number, whoever wrote it (the previous Worker does not clear it)', async () => {
+    const { cid, h, late } = await taken('K530');
+    await d1
+      .prepare(`UPDATE course_members SET student_no = 'K531', student_no_state = 'confirmed' WHERE course_id = ? AND user_id = ?`)
+      .bind(cid, late.id)
+      .run();
+    const list = await roster(cid, h);
+    expect(list.results.find((m) => m.user_id === late.id)).toMatchObject({ student_no: 'K531', student_no_taken: null });
+    expect(list.student_no_conflicts).toBe(0);
+    expect((await roster(cid, h, '?student_no_state=conflict')).results).toEqual([]);
+  });
+
+  it('re-joining keeps what this join says', async () => {
+    const { cid, code, h, late, holder } = await taken('K600');
+    const leave = async () => {
+      expect((await call('POST', `/courses/${cid}/leave`, { headers: await bearer(late) })).status).toBe(204);
+    };
+    await leave();
+    expect((await roster(cid, h)).student_no_conflicts).toBe(0);
+    await join(code, late, 'K601');
+    expect(await state(cid, late.id)).toMatchObject({ no: 'K601', state: 'claimed', taken: null });
+    await leave();
+    await join(code, late, 'K600');
+    expect(await state(cid, late.id)).toEqual(waits('K600'));
+    // Removed and put back by staff: as they were.
+    await call('DELETE', `/courses/${cid}/members/${late.id}`, { headers: h });
+    expect(await (await call('POST', `/courses/${cid}/members/${late.id}/restore`, { headers: h, body: {} })).json()).toMatchObject({
+      student_no: null,
+      student_no_taken: 'K600',
+    });
+    await leave();
+    // The number is free by now.
+    await patchNo(cid, holder.id, h, { student_no: 'K602' });
+    await join(code, late, 'K600');
+    expect(await state(cid, late.id)).toMatchObject({ no: 'K600', state: 'claimed', taken: null });
+  });
+
+  it('coming back through a file or by hand: that number, or none, and no note', async () => {
+    for (const no of ['K701', '']) {
+      const { cid, h, late } = await taken('K700');
+      await call('DELETE', `/courses/${cid}/members/${late.id}`, { headers: h });
+      expect((await importCsv(cid, h, `name,email,student_no\nL,${late.email},${no}`)).commit.status).toBe(200);
+      expect(await state(cid, late.id)).toMatchObject({ no: no || null, taken: null });
+    }
+    const { cid, h, late } = await taken('K710');
+    await call('DELETE', `/courses/${cid}/members/${late.id}`, { headers: h });
+    expect((await call('POST', `/courses/${cid}/members`, { headers: h, body: { email: late.email } })).status).toBe(201);
+    expect(await state(cid, late.id)).toEqual(nothing);
+  });
+
+  it('an account deletion clears it', async () => {
+    const { cid, late } = await taken('K800');
+    expect((await call('DELETE', '/me', { headers: await bearer(late) })).status).toBe(204);
+    expect(await state(cid, late.id)).toEqual(nothing);
+  });
+
+  it('a merge keeps it only while the merged row has no number, the kept row’s before the other’s', async () => {
+    // Their own other account held the number.
+    const own = await taken('K900');
+    await mergeData(env, own.late.id, own.holder.id, {});
+    expect(await state(own.cid, own.late.id)).toMatchObject({ no: 'K900', taken: null });
+
+    const c = await taken('K910');
+    const second = await joiner(c.code, 'K910');
+    await d1
+      .prepare(`UPDATE course_members SET student_no_taken = 'K911' WHERE course_id = ? AND user_id = ?`)
+      .bind(c.cid, second.id)
+      .run();
+    // Same kind of account and way of joining: the one who joined first is kept, whichever way they are merged.
+    await d1.prepare('UPDATE course_members SET created_at = 1 WHERE course_id = ? AND user_id = ?').bind(c.cid, second.id).run();
+    await mergeData(env, c.late.id, second.id, {});
+    expect(await state(c.cid, c.late.id)).toEqual(waits('K911'));
+    const third = await joiner(c.code, null);
+    await d1.prepare('UPDATE course_members SET created_at = 0 WHERE course_id = ? AND user_id = ?').bind(c.cid, third.id).run();
+    await mergeData(env, third.id, c.late.id, {});
+    expect(await state(c.cid, third.id)).toEqual(waits('K911'));
+  });
+
+  it('the student is told nothing in the course; their own data export has it, like the number', async () => {
+    const { cid, late } = await taken('K950');
+    const own = await bearer(late);
+    const course = await call('GET', `/courses/${cid}`, { headers: own });
+    expect(await course.clone().json()).toMatchObject({ my_student_no: null, my_student_no_state: null });
+    expect(await course.text()).not.toMatch(/taken|K950/);
+    expect((await call('GET', `/courses/${cid}/members`, { headers: own })).status).toBe(403);
+    expect((await call('GET', `/courses/${cid}/members/${late.id}`, { headers: own })).status).toBe(403);
+    const exported = await call('POST', '/me/data-export', { headers: own, body: {} });
+    expect(await exported.json()).toMatchObject({ courses: [{ course_id: cid, student_no: null, student_no_taken: 'K950' }] });
+  });
+});

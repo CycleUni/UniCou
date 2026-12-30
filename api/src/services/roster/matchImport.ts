@@ -230,6 +230,7 @@ export async function commitMatch(env: Env, importId: string, actorId: string, u
         .set({
           studentNoState: 'confirmed',
           studentNoFromRoster: true,
+          studentNoTaken: null,
           studentNo: sql`(SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload, 'j', ['id:text', 'name:text', 'student_no:text'])}
                            WHERE ${jsonCol('j', 'id')} = ${courseMembers.userId})`,
         })

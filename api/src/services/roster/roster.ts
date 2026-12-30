@@ -5,7 +5,7 @@
  * Commit runs under JobLock `roster-import:<cid>` and as ONE db.batch, so a conflicting concurrent
  * write rolls the whole import back instead of leaving it half-applied.
  */
-import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import {
   courseMembers,
@@ -56,7 +56,7 @@ import {
   upsertStudent,
 } from './members';
 import { capacityCheck, hitCheck, isCapacityExceeded, lockCourse, studentNoFreeCheck } from './capacity';
-import { settleConflicts, studentNoKeySql } from './studentNo';
+import { settleConflicts, studentNoKeySql, takenNoSql } from './studentNo';
 import { frozenFlag } from './counted';
 import { insertRosterDiff } from './enrolment';
 import { notifyCourseStaff } from '../notify/inbox';
@@ -70,6 +70,7 @@ interface MemberRow {
   email: string;
   student_no: string | null;
   student_no_state: string | null;
+  student_no_taken: string | null;
   seat_no: number | null;
   course_role: string;
   joined_via: string;
@@ -86,6 +87,8 @@ const toMemberJson = (r: MemberRow, locale: UiLocale = 'zh-TW') => ({
   student_no: r.student_no,
   /** claimed (typed at joining, not on the roster yet) / confirmed / conflict (staff pick, SDD §22.69); null = no number. */
   student_no_state: r.student_no_state,
+  /** No number, because somebody held the one they joined with (SDD §22.69): that number; else null. */
+  student_no_taken: r.student_no_taken,
   seat_no: r.seat_no,
   course_role: r.course_role,
   joined_via: r.joined_via,
@@ -110,6 +113,11 @@ export function membersRead(
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   // `withdrawn` = students who dropped or were removed: archived, never deleted (SDD §22.43), latest first by seat.
   const isStudent = q.role === 'student';
+  // What staff have to settle: a number in conflict, or none because somebody held it at joining (SDD §22.69).
+  const unsettled = or(
+    eq(courseMembers.studentNoState, 'conflict'),
+    and(eq(courseMembers.courseRole, 'student'), isNull(courseMembers.studentNo), isNotNull(courseMembers.studentNoTaken)),
+  );
   const key = q.role === 'staff' ? courseMembers.createdAt : courseMembers.seatNo;
   const rows = db
     .select({
@@ -120,6 +128,7 @@ export function membersRead(
       email: users.email,
       student_no: courseMembers.studentNo,
       student_no_state: courseMembers.studentNoState,
+      student_no_taken: takenNoSql,
       seat_no: courseMembers.seatNo,
       course_role: courseMembers.courseRole,
       joined_via: courseMembers.joinedVia,
@@ -135,7 +144,7 @@ export function membersRead(
         eq(courseMembers.courseId, cid),
         eq(courseMembers.status, q.role === 'withdrawn' ? 'removed' : 'active'),
         q.role === 'staff' ? inArray(courseMembers.courseRole, ['owner', 'ta']) : eq(courseMembers.courseRole, 'student'),
-        q.student_no_state !== undefined ? eq(courseMembers.studentNoState, q.student_no_state) : undefined,
+        q.student_no_state === 'conflict' ? unsettled : q.student_no_state && eq(courseMembers.studentNoState, q.student_no_state),
         q.cursor ? sql`(${key} > ${q.cursor.k} OR (${key} = ${q.cursor.k} AND ${courseMembers.userId} > ${q.cursor.id}))` : undefined,
       ),
     )
@@ -144,7 +153,7 @@ export function membersRead(
   const conflicts = db
     .select({ n: sql<number>`COUNT(*)` })
     .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict')));
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), unsettled));
   const all = readTogether({
     page: read([rows], ([r]): MemberRow[] => r),
     refusals: mergeRefusals(db, cid),
@@ -172,7 +181,7 @@ export function membersRead(
           merge_refused: found.refusals.get(m.user_id) ?? null,
         })),
         invites: found.invites,
-        /** Active students whose number is in conflict (SDD §22.69), the whole course: staff settle each. */
+        /** Active students whose number is in conflict or was taken when they joined (§22.69), the whole course: staff settle each. */
         student_no_conflicts: found.conflicts,
       };
     },
@@ -275,7 +284,7 @@ export async function addMember(
   // Two rows in conflict share a number the unique index skips; a third holder would leave neither confirmable (SDD §22.69).
   if (holder !== undefined) throw studentNoTaken();
   const writes = [
-    upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
+    upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', { auditing: input.auditing === true }),
     bumpStatsRev(db, cid),
     auditInsert(db, {
       actorId,
@@ -380,8 +389,8 @@ async function markRemoved(
 /**
  * Staff settle a member's student number. `student_no` omitted: confirm the number the member holds (a claim, or one in
  * conflict); every OTHER active holder of that number in a claimed / conflict state loses it, so the choice is final.
- * A string: set it as confirmed. null: clear it. Whoever is left alone in a conflict over the number given up is settled with it
- * (settleConflicts). The audit row records the outcome, never the number.
+ * A string: set it as confirmed. null: clear it, or for a member without one, dismiss the number that was taken when they
+ * joined. Whoever is left alone in a conflict over the number given up is settled with it (settleConflicts). The audit row records the outcome, never the number.
  */
 export async function setMemberStudentNo(
   env: Env,
@@ -422,7 +431,7 @@ export async function setMemberStudentNo(
     settleConflicts({ course: sql`${cid}`, leaving: [userId] }),
     db
       .update(courseMembers)
-      .set({ studentNo: target, studentNoState: state, studentNoFromRoster: target === null ? null : true })
+      .set({ studentNo: target, studentNoState: state, studentNoFromRoster: target === null ? null : true, studentNoTaken: null })
       .where(mine),
     bumpStatsRev(db, cid),
     audited,
@@ -432,7 +441,7 @@ export async function setMemberStudentNo(
   const others = keeps
     ? db
         .update(courseMembers)
-        .set({ studentNo: null, studentNoState: null, studentNoFromRoster: null })
+        .set({ studentNo: null, studentNoState: null, studentNoFromRoster: null, studentNoTaken: null })
         .where(
           and(
             eq(courseMembers.courseId, cid),
@@ -664,14 +673,15 @@ const studentsByEmailStmt = (db: Database, cid: string) =>
 
 /**
  * `onAdded`: the caller writes the difference report itself (school sync) and is told whom this commit added or
- * turned from auditing into a counted student.
+ * turned from auditing into a counted student. `unattended`: no person started it, so `actorId`, who stands in for the system in the
+ * records, is told of conflicts like the rest of the staff.
  */
 export async function commitImport(
   env: Env,
   importId: string,
   actorId: string,
   meta: RequestMeta,
-  opts: { onAdded?: (userIds: string[]) => void } = {},
+  opts: { onAdded?: (userIds: string[]) => void; unattended?: boolean } = {},
 ) {
   const db = createDb(env.UNICOU_DB);
   const [imp] = await db
@@ -743,6 +753,7 @@ export async function commitImport(
         .set({
           studentNoState: 'confirmed',
           studentNoFromRoster: true,
+          studentNoTaken: null,
           studentNo: sql`(SELECT ${jsonCol('m', 'student_no')} FROM ${jsonRows(matched, 'm', ['email:text', 'student_no:text'])}
                             JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL WHERE mu.id = ${courseMembers.userId})`,
         })
@@ -793,7 +804,7 @@ export async function commitImport(
                           WHEN EXISTS (SELECT 1 FROM ${courseMembers} x WHERE x.course_id = ${cid} AND x.status = 'active'
                                           AND ${studentNoKeySql(sql`x.student_no`)} = ${studentNoKeySql(jsonCol('j', 'student_no'))} AND x.student_no_state = 'conflict')
                           THEN 'conflict' ELSE 'confirmed' END,
-                     CASE WHEN ${jsonCol('j', 'student_no')} IS NULL THEN NULL ELSE 1 END
+                     CASE WHEN ${jsonCol('j', 'student_no')} IS NULL THEN NULL ELSE 1 END, NULL
                 FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
         )
@@ -809,6 +820,7 @@ export async function commitImport(
             studentNo: sql`excluded.student_no`,
             studentNoState: sql`excluded.student_no_state`,
             studentNoFromRoster: sql`excluded.student_no_from_roster`,
+            studentNoTaken: null,
           },
           setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
         }),
@@ -902,7 +914,7 @@ export async function commitImport(
       refId: importId,
       text: { template: 'student_no_conflict_roster', count: conflicts.length },
       dedupeKey: `student_no_conflict:${cid}:${conflicts.sort().slice(0, 20).join(',')}`,
-      actorId,
+      ...(opts.unattended === true ? {} : { actorId }),
     });
   return {
     created_accounts: res.result.created_accounts,
