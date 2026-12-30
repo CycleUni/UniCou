@@ -6535,7 +6535,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **學生與成績**依序為學生名單（`roster`）、分組（`roster/groups`）、出缺席統計（`stats/attendance`）、平時成績（`stats?view=grades`）、作答統計（`stats`）、學習預警（`stats/alerts`）、匯出（`stats/exports`），各有一行說明。從任何寬度進入後，標題是該頁名稱，返回鍵與系統返回都回到清單。
 - **平時成績的網址**：在統計頁切到或離開「平時成績」時網址跟著改，重新整理後留在同一個檢視。其他檢視共用 `stats`。
 - **數字與圓點**：組的數字是組內頁面的合計，頁面列各自顯示；開啟「公告與討論」不會把討論標為已讀，開啟「討論」才會。「學生與成績」顯示即將到期的邀請數，清單的「學生名單」也有（封存的課程沒有）。點名或題目進行中而教師在其他組時，「上課」有圓點；考試不算。
-- **選單更動的提示**：用過舊選單的教師在「上課」看到一行可關閉的說明，關閉後記在帳號（`PATCH /me` 的 `dismiss_hint: course_menu_groups`）。帳號沒有建立日期可用，因此以「已關閉新手引導，或有兩門以上自己的課程」判斷。
+- **選單更動的提示**：用過舊選單的教師在「課堂互動」頁最上方看到一行可關閉的說明（跟著頁面捲動，題目開放作答時不出現），關閉後記在帳號（`PATCH /me` 的 `dismiss_hint: course_menu_groups`）。帳號沒有建立日期可用，因此以「已關閉新手引導，或有兩門以上自己的課程」判斷。
 - **名稱**：教師的「即時」改為「課堂互動」（學生仍為「即時」），「名單」改為「學生名單」，課程的「統計」改為「作答統計」。提到位置的說明文字（新手引導、常見問題、遙控、作業成績提示）一併更新。
 
 **測試**：`app/test/features/courses/course_groups_test.dart`、`course_hub_test.dart`、`course_badges_test.dart`、`invite_reminder_test.dart`、`course_menu_notice_test.dart`、`app/test/features/stats/stats_test.dart`。

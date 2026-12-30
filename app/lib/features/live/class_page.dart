@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/ui/ui.dart';
+import '../courses/course_menu_notice.dart';
 import 'class_tools.dart';
 import 'ready_questions.dart';
 
@@ -49,6 +50,7 @@ class _ClassPageState extends State<ClassPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const CourseMenuNotice(),
           ...widget.header,
           ClassStart(courseId: widget.courseId),
           ReadyQuestions(courseId: widget.courseId),

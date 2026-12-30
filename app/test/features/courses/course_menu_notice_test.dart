@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/routing/router.dart';
 
+import '../../helpers/activity_fixtures.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
@@ -13,7 +14,7 @@ Map<String, dynamic> _me({String role = 'teacher', List<String> hints = const ['
 };
 
 void main() {
-  testWidgets('a teacher who knew the old menu is told once, in class only', (tester) async {
+  testWidgets('a teacher who knew the old menu is told once, on the class page', (tester) async {
     final patches = <Object?>[];
     final api = await signedInApi({
       ...courseRoutes(),
@@ -23,15 +24,15 @@ void main() {
       },
     }, me: _me());
     final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
-    await pumpFrames(tester);
+    await connectLive(tester, api, settle: false);
     expect(find.text('課程選單重新整理了：點名在「上課」，名單與統計在「學生與成績」。'), findsOneWidget);
     Future<void> go(String tab) async {
       c.read(routerProvider).go('/courses/c1/$tab');
       await pumpFrames(tester);
     }
 
-    await go('attendance');
-    expect(_notice, findsOneWidget);
+    // It scrolls with the page instead of taking room from it.
+    expect(find.ancestor(of: _notice, matching: find.byKey(const ValueKey('class-page'))), findsOneWidget);
     await go('assignments');
     expect(_notice, findsNothing);
     await go('live');
@@ -41,17 +42,20 @@ void main() {
     expect(patches, [
       {'dismiss_hint': 'course_menu_groups'},
     ]);
-    await go('attendance');
+    await go('assignments');
+    await go('live');
     expect(_notice, findsNothing);
   });
 
   testWidgets('closed while offline: it stays away for this run', (tester) async {
     final api = await signedInApi({...courseRoutes(), 'PATCH /me': (o) async => FakeResponse.error(500, 'common.errInternal')}, me: _me());
     final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
-    await pumpFrames(tester);
+    await connectLive(tester, api, settle: false);
     await tester.tap(find.byKey(const ValueKey('course-menu-notice-close')));
     await pumpFrames(tester);
     c.read(routerProvider).go('/courses/c1/attendance');
+    await pumpFrames(tester);
+    c.read(routerProvider).go('/courses/c1/live');
     await pumpFrames(tester);
     expect(_notice, findsNothing);
     expect(tester.takeException(), isNull);
@@ -66,6 +70,7 @@ void main() {
     await pumpFrames(tester);
     c.read(routerProvider).go('/courses/c1/live');
     await pumpFrames(tester, 20);
+    await connectLive(tester, api, settle: false);
     expect(_notice, findsOneWidget);
   });
 
@@ -80,9 +85,17 @@ void main() {
         me: _me(role: role == 'student' ? 'student' : 'teacher', hints: hints),
       );
       await bootApp(tester, api, location: '/courses/c1/live', settle: false);
-      await pumpFrames(tester);
+      await connectLive(tester, api, settle: false);
       expect(_notice, findsNothing, reason: who);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('not while a question is open', (tester) async {
+    final api = await signedInApi({...courseRoutes(), ...activityRoutes(activity: activityJson(status: 'open'))}, me: _me());
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api, activities: [liveActivity()], settle: false);
+    expect(_notice, findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 }

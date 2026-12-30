@@ -34,7 +34,6 @@ import 'course_badges.dart';
 import 'course_content_sync.dart';
 import 'course_groups.dart';
 import 'course_hub_page.dart' show hubBranchPaths, staffHubPaths;
-import 'course_menu_notice.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 import 'join_code_card.dart';
@@ -315,7 +314,6 @@ class CourseShell extends ConsumerWidget {
               selectedIndex: strip.contains(tab) ? strip.indexOf(tab) : null,
               onSelected: (i) => open(strip[i]),
             ),
-          if (groups.isNotEmpty && groups[selected].opens == 'live') const CourseMenuNotice(),
           if (archived) ArchivedCourseBanner(course: course.value!),
           // A sample course has no join code to share; its banner says what it is and removes it (SDD §22.44).
           if (!archived && course.value?.isSample == true && course.value!.isPrimary) SampleCourseBanner(course: course.value!),

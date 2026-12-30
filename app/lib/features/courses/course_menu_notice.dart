@@ -34,7 +34,7 @@ class _Closed extends Notifier<bool> {
   }
 }
 
-/// One line for teachers who knew the course menu before it became five groups; nothing for the others. The account does not
+/// On the class page, scrolling with it: never beside an open question. One line for teachers who knew the course menu before it became five groups; nothing for the others. The account does not
 /// say how old it is, so knowing the menu means: the getting-started guide was closed, or there is a second course of their
 /// own (what retires the guide).
 class CourseMenuNotice extends ConsumerWidget {
