@@ -80,8 +80,8 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showTitle) ...[Text(l10n.schoolTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 4)],
-          Text(l10n.schoolNote, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 12),
+          // Advice on choosing one: nothing to say to a person who cannot.
+          if (!widget.me.schoolManaged) ...[Text(l10n.schoolNote, style: theme.textTheme.bodyMedium), const SizedBox(height: 12)],
           // A UObjectRow like the other account objects (the parent already carries the 16px inset),
           // not a bare URow: same raised ground, radius and hover frame as its neighbours.
           UObjectRow(

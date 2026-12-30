@@ -128,7 +128,7 @@ void main() {
     await openEditor(tester);
     await tester.tap(find.byKey(const ValueKey('period-editor-save')));
     await tester.pumpAndSettle();
-    expect(find.text('有上課時間超出新的節次表，請先調整上課時間'), findsOneWidget);
+    expect(find.text('有上課時間不在新的節次表中，請先調整上課時間'), findsOneWidget);
     expect(find.byKey(const ValueKey('period-editor')), findsOneWidget);
   });
 

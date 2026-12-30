@@ -93,6 +93,7 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('school-tile')), matching: find.byIcon(AppIcons.chevronRight)), findsNothing);
     await _openPicker(tester);
     expect(find.byKey(const ValueKey('school-option-none')), findsNothing);
+    expect(find.textContaining('此欄位為選填'), findsNothing);
   });
 
   testWidgets('school: a refused move (courses would not fit) shows the reason inline and keeps the old school', (tester) async {

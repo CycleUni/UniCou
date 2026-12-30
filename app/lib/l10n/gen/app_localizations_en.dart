@@ -5353,7 +5353,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_courses_validation_meetingPeriodOrder => 'The last period cannot be before the first';
 
   @override
-  String get v_courses_validation_periodsMeetingOutOfRange => 'Some meeting times fall outside the new table; adjust them first';
+  String get v_courses_validation_periodsMeetingOutOfRange => 'Some meeting times are not in the new table; adjust them first';
 
   @override
   String get homeGreetingMorning => 'Good morning';

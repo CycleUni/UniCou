@@ -1769,7 +1769,7 @@
   "v_periods_validation_overlap": "Overlaps the previous period or is out of order",
   "v_courses_validation_meetingPeriodRange": "The period is outside this course's table",
   "v_courses_validation_meetingPeriodOrder": "The last period cannot be before the first",
-  "v_courses_validation_periodsMeetingOutOfRange": "Some meeting times fall outside the new table; adjust them first",
+  "v_courses_validation_periodsMeetingOutOfRange": "Some meeting times are not in the new table; adjust them first",
   "homeGreetingMorning": "Good morning",
   "homeGreetingAfternoon": "Good afternoon",
   "homeGreetingEvening": "Good evening",

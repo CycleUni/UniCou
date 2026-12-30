@@ -290,8 +290,8 @@ export const EN = {
   '請輸入學校名稱。': 'Enter a school name.',
   '學校名稱最多 60 字。': 'The school name is too long (60 characters at most).',
   '找不到這間學校。': 'School not found.',
-  '部分課程的上課時段超出新的節次表範圍，請先調整其上課時間。':
-    'Some courses meet outside the new period table. Adjust those courses’ meeting times first.',
+  '部分課程的上課時段不在新的節次表中，請先調整其上課時間。':
+    'Some courses meet in periods the new table does not have. Adjust those courses’ meeting times first.',
   'Email 或密碼錯誤。': 'Wrong email or password.',
   '此帳號已停用或停權。': 'This account is disabled or banned.',
   '請先在 App 中同意最新的服務條款與隱私權政策。': 'Accept the latest Terms of Service and Privacy Policy in the app first.',

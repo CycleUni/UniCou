@@ -5211,7 +5211,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_courses_validation_meetingPeriodOrder => '結束節次不可早於開始節次';
 
   @override
-  String get v_courses_validation_periodsMeetingOutOfRange => '有上課時間超出新的節次表，請先調整上課時間';
+  String get v_courses_validation_periodsMeetingOutOfRange => '有上課時間不在新的節次表中，請先調整上課時間';
 
   @override
   String get homeGreetingMorning => '早安';

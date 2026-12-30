@@ -24,7 +24,7 @@ const MESSAGES: Record<string, Msg> = {
   'schools.validation.unknown': '找不到這間學校。',
   'schools.validation.noStudentDomain': '學校主檔未設定學生專用網域，無法僅依信箱區分教師與學生。',
   'schools.validation.registryIdInvalid': '學校代碼格式不正確，例如 TW-NTU。',
-  'courses.validation.periodsMeetingOutOfRange': '部分課程的上課時段超出新的節次表範圍，請先調整其上課時間。',
+  'courses.validation.periodsMeetingOutOfRange': '部分課程的上課時段不在新的節次表中，請先調整其上課時間。',
   'auth.errInvalidCredentials': 'Email 或密碼錯誤。',
   'auth.errAccountDisabled': '此帳號已停用或停權。',
   'auth.errTermsRequired': '請先在 App 中同意最新的服務條款與隱私權政策。',
