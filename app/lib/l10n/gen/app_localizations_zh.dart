@@ -1958,7 +1958,17 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get feedbackByMinute => '每分鐘變化';
+  String feedbackTrendOf(String choice) {
+    return '$choice的比例變化';
+  }
+
+  @override
+  String feedbackTrendChange(int from, int to) {
+    return '$from% → $to%';
+  }
+
+  @override
+  String get feedbackTrendNow => '現在';
 
   @override
   String get qaTurnOn => '開啟提問牆';

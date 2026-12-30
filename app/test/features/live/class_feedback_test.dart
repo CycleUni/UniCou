@@ -109,7 +109,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('不理解 3 人'), findsOneWidget);
-    expect(find.text('每分鐘變化'), findsOneWidget);
+    // The line starts with who is lost; a press on another row changes it.
+    expect(find.text('不理解的比例變化'), findsOneWidget);
+    expect(find.byKey(const ValueKey('feedback-trend-change')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('feedback-row-fast')));
+    await tester.pumpAndSettle();
+    expect(find.text('太快的比例變化'), findsOneWidget);
+    expect(find.text('不理解的比例變化'), findsNothing);
     expect(find.text('4 人已回饋'), findsOneWidget);
     expect(find.text('3 人 · 75%'), findsOneWidget);
 
@@ -150,6 +156,9 @@ void main() {
     // The answers of a minute stay in force until the next change.
     expect(FeedbackTrend.compares(f([(4, 3)]), 5 * min), isTrue);
     expect(FeedbackTrend.compares(f([(1, 0), (3, 0)]), 5 * min), isFalse);
+    // From the first answer on; a minute without answers is a gap, not 0%.
+    expect(FeedbackTrend.shares(f([(2, 3), (3, 0), (4, 1)]), 5 * min, 'ok'), [1, null, 1, 1]);
+    expect(FeedbackTrend.shares(f([(4, 3)]), 5 * min, 'lost'), [0, 0]);
   });
 
   testWidgets('projector: big shares, no names', (tester) async {

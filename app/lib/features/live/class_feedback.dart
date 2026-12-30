@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -221,13 +222,17 @@ class FeedbackShareBar extends StatelessWidget {
   }
 }
 
-/// Per-minute stacked shares from [LiveFeedback.openedAt] to now (gaps carry the last minute forward).
+/// How the share of one [choice] moved, minute by minute: its name and change, one line, and when it began.
 class FeedbackTrend extends StatelessWidget {
-  const FeedbackTrend({super.key, required this.feedback, required this.serverNow, this.height = 48, this.maxMinutes = 60});
+  const FeedbackTrend({super.key, required this.feedback, required this.serverNow, this.choice = 'lost', this.big = false});
   final LiveFeedback feedback;
   final int serverNow;
-  final double height;
-  final int maxMinutes;
+  final String choice;
+
+  /// Projector: larger, and as high as there is room.
+  final bool big;
+
+  static const _maxMinutes = 60;
 
   /// Minute columns (oldest first): the counts in force during each minute.
   static List<Map<String, int>> columns(LiveFeedback f, int serverNow, int maxMinutes) {
@@ -249,61 +254,125 @@ class FeedbackTrend extends StatelessWidget {
     return out;
   }
 
+  /// The share of [choice] (0–1) in each minute since the first answer; null in a minute without answers.
+  static List<double?> shares(LiveFeedback f, int serverNow, String choice) => [
+    for (final col in columns(f, serverNow, _maxMinutes))
+      switch (feedbackChoices.fold<int>(0, (a, k) => a + (col[k] ?? 0))) {
+        0 => null,
+        final total => (col[choice] ?? 0) / total,
+      },
+  ].skipWhile((v) => v == null).toList();
+
   /// Whether there are answers in at least two minutes.
-  static bool compares(LiveFeedback f, int serverNow) =>
-      columns(f, serverNow, 60).where((c) => c.values.any((n) => n > 0)).take(2).length == 2;
+  static bool compares(LiveFeedback f, int serverNow) => shares(f, serverNow, 'lost').nonNulls.take(2).length == 2;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final c = context.appColors;
-    final cols = columns(feedback, serverNow, maxMinutes);
-    return SizedBox(
+    final text = Theme.of(context).textTheme;
+    final values = shares(feedback, serverNow, choice);
+    if (values.isEmpty) return const SizedBox.shrink();
+    final from = values.first;
+    final to = values.last;
+    final small = (big ? text.titleMedium : text.bodySmall)?.copyWith(color: c.muted);
+    final chart = ExcludeSemantics(
+      child: CustomPaint(painter: _TrendPainter(values, feedbackColor(c, choice), c.rule, big ? 4 : 2), size: Size.infinite),
+    );
+    return Column(
       key: const ValueKey('feedback-trend'),
-      height: height,
-      child: CustomPaint(
-        painter: _TrendPainter(cols, {for (final k in feedbackChoices) k: feedbackColor(c, k)}, c.line),
-        size: Size.infinite,
-      ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(child: Text(l10n.feedbackTrendOf(feedbackLabel(l10n, choice)), style: small)),
+            if (from != null && to != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                l10n.feedbackTrendChange((from * 100).round(), (to * 100).round()),
+                key: const ValueKey('feedback-trend-change'),
+                style: (big ? text.titleLarge : text.titleSmall)?.numerals.copyWith(color: c.ink),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 4),
+        if (big) Expanded(child: chart) else SizedBox(height: 48, child: chart),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(l10n.homeRelMinutes(values.length - 1), style: small),
+            Text(l10n.feedbackTrendNow, style: small),
+          ],
+        ),
+      ],
     );
   }
 }
 
 class _TrendPainter extends CustomPainter {
-  _TrendPainter(this.cols, this.colors, this.baseline);
-  final List<Map<String, int>> cols;
-  final Map<String, Color> colors;
+  _TrendPainter(this.values, this.color, this.baseline, this.stroke);
+  final List<double?> values;
+  final Color color;
   final Color baseline;
+  final double stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = baseline);
-    if (cols.isEmpty) return;
-    final slot = size.width / cols.length;
-    final w = (slot * 0.7).clamp(1.0, 14.0);
-    for (var i = 0; i < cols.length; i++) {
-      final col = cols[i];
-      final total = feedbackChoices.fold<int>(0, (a, k) => a + (col[k] ?? 0));
-      if (total == 0) continue;
-      var y = size.height;
-      final x = i * slot + (slot - w) / 2;
-      for (final k in feedbackChoices) {
-        final h = size.height * (col[k] ?? 0) / total;
-        if (h <= 0) continue;
-        canvas.drawRect(Rect.fromLTWH(x, y - h, w, h), Paint()..color = colors[k]!);
-        y -= h;
+    // The dot at the end stays inside, at 0% and at 100%.
+    final dot = stroke * 2;
+    final step = values.length < 2 ? 0.0 : (size.width - 2 * dot) / (values.length - 1);
+    Offset at(int i) => Offset(dot + i * step, dot + (size.height - 2 * dot) * (1 - values[i]!));
+    final line = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final ground = Paint()..color = color.withValues(alpha: 0.1);
+    // A minute without answers is a gap, not 0%.
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] == null) continue;
+      final first = i;
+      final path = Path()..moveTo(at(i).dx, at(i).dy);
+      while (i + 1 < values.length && values[i + 1] != null) {
+        i++;
+        path.lineTo(at(i).dx, at(i).dy);
       }
+      if (i == first) {
+        canvas.drawCircle(at(i), stroke, Paint()..color = color);
+        continue;
+      }
+      canvas
+        ..drawPath(
+          Path.from(path)
+            ..lineTo(at(i).dx, size.height)
+            ..lineTo(at(first).dx, size.height)
+            ..close(),
+          ground,
+        )
+        ..drawPath(path, line);
     }
+    if (values.isNotEmpty && values.last != null) canvas.drawCircle(at(values.length - 1), dot, Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_TrendPainter old) => old.cols != cols;
+  bool shouldRepaint(_TrendPainter old) => !listEquals(old.values, values) || old.color != color || old.baseline != baseline;
 }
 
 /// Choice rows: icon, label, count and share, with a thin bar (console and projector).
 class FeedbackRows extends StatelessWidget {
-  const FeedbackRows({super.key, required this.feedback, this.big = false});
+  const FeedbackRows({super.key, required this.feedback, this.big = false, this.selected, this.onSelect});
   final LiveFeedback feedback;
   final bool big;
+
+  /// The choice whose line is shown below, and picking another; without [onSelect] the rows only show.
+  final String? selected;
+  final ValueChanged<String>? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -330,10 +399,10 @@ class FeedbackRows extends StatelessWidget {
       builder: (context, box) => Column(
         children: [
           for (final choice in feedbackChoices)
-            Padding(
-              key: ValueKey('feedback-row-$choice'),
-              padding: EdgeInsets.symmetric(vertical: big ? 10 : 4),
-              child: Row(
+            _row(
+              context,
+              choice,
+              Row(
                 children: [
                   Icon(feedbackIcon(choice), size: big ? 36 : 18, color: feedbackColor(c, choice)),
                   SizedBox(width: big ? 16 : 8),
@@ -368,6 +437,30 @@ class FeedbackRows extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _row(BuildContext context, String choice, Widget row) {
+    final key = ValueKey('feedback-row-$choice');
+    if (big) {
+      return Padding(key: key, padding: const EdgeInsets.symmetric(vertical: 10), child: row);
+    }
+    Widget face(Set<WidgetState> states) {
+      final c = context.appColors;
+      final ground = onSelect != null && choice == selected ? c.accentSoft : null;
+      return Container(
+        constraints: BoxConstraints(minHeight: context.ui.minTarget),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: states.contains(WidgetState.pressed) ? uPressedGround(ground ?? c.card, c.ink) : ground,
+          borderRadius: BorderRadius.circular(AppRadius.button),
+        ),
+        child: Center(heightFactor: 1, child: row),
+      );
+    }
+
+    // The same height before there is a line to pick, so that nothing jumps when it appears.
+    if (onSelect == null) return KeyedSubtree(key: key, child: face(const {}));
+    return UTappable(key: key, onTap: () => onSelect!(choice), selected: choice == selected, builder: (_, states) => face(states));
   }
 }
 
@@ -429,12 +522,15 @@ class FeedbackPanel extends ConsumerStatefulWidget {
 class _FeedbackPanelState extends ConsumerState<FeedbackPanel> {
   bool _busy = false;
 
+  /// Whose line is shown: first the one that says whether to explain again.
+  String _choice = 'lost';
+
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
-    // The trend grows by a column each minute even without votes.
+    // The line grows by a point each minute even without votes.
     _tick = Timer.periodic(const Duration(seconds: 30), (_) => mounted ? setState(() {}) : null);
   }
 
@@ -470,6 +566,8 @@ class _FeedbackPanelState extends ConsumerState<FeedbackPanel> {
     final f = live.feedback;
     final cid = widget.courseId;
     final location = '/courses/$cid/live/feedback';
+    // Without two minutes to compare there is no line, and nothing to pick.
+    final compares = FeedbackTrend.compares(f, live.serverNow());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -479,15 +577,9 @@ class _FeedbackPanelState extends ConsumerState<FeedbackPanel> {
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.muted),
         ),
         const SizedBox(height: 4),
-        FeedbackRows(feedback: f),
-        // Without two minutes to compare it is an empty strip, which parts the shares from their own buttons.
-        if (FeedbackTrend.compares(f, live.serverNow())) ...[
-          const SizedBox(height: 8),
-          Text(l10n.feedbackByMinute, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.muted)),
-          const SizedBox(height: 4),
-          FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: 36),
-        ],
-        const SizedBox(height: 8),
+        FeedbackRows(feedback: f, selected: _choice, onSelect: compares ? (choice) => setState(() => _choice = choice) : null),
+        if (compares) ...[const SizedBox(height: 8), FeedbackTrend(feedback: f, serverNow: live.serverNow(), choice: _choice)],
+        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -658,7 +750,9 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
                   ),
                   const SizedBox(height: 16),
                   Expanded(
-                    child: FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: double.infinity),
+                    child: FeedbackTrend.compares(f, live.serverNow())
+                        ? FeedbackTrend(feedback: f, serverNow: live.serverNow(), big: true)
+                        : const SizedBox.shrink(),
                   ),
                 ],
               ),

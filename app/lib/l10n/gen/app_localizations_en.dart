@@ -1999,7 +1999,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get feedbackByMinute => 'By minute';
+  String feedbackTrendOf(String choice) {
+    return '$choice, share over time';
+  }
+
+  @override
+  String feedbackTrendChange(int from, int to) {
+    return '$from% → $to%';
+  }
+
+  @override
+  String get feedbackTrendNow => 'Now';
 
   @override
   String get qaTurnOn => 'Open Q&A wall';

@@ -3821,11 +3821,23 @@ abstract class AppLocalizations {
   /// **'不理解 {n} 人'**
   String feedbackLostCount(int n);
 
-  /// No description provided for @feedbackByMinute.
+  /// No description provided for @feedbackTrendOf.
   ///
   /// In zh, this message translates to:
-  /// **'每分鐘變化'**
-  String get feedbackByMinute;
+  /// **'{choice}的比例變化'**
+  String feedbackTrendOf(String choice);
+
+  /// No description provided for @feedbackTrendChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{from}% → {to}%'**
+  String feedbackTrendChange(int from, int to);
+
+  /// No description provided for @feedbackTrendNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在'**
+  String get feedbackTrendNow;
 
   /// No description provided for @qaTurnOn.
   ///
