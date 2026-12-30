@@ -14,8 +14,8 @@ new student should not be introduced to UniCou after having signed in.
 - Everyone signed out sees the same page. Before sign-in the App cannot tell a new person from a returning one.
 - Notifications and "student or teacher" stay after sign-in: both belong to an account. With one step left there is no
   progress bar.
-- The scene is beside the buttons in wide windows and above them otherwise, with a height that does not depend on what is
-  under it. On small screens and with large text it gives way, so that the buttons stay in reach.
+- The scene is beside the buttons in wide windows and above them otherwise. Above them it has all the space the text
+  and buttons, at the bottom of the screen, leave; a message moves the scene, not the buttons. On small screens and with large text it gives way, so that the buttons stay in reach.
 - The demo has no sign-in page and keeps the introduction as its first step.
 
 ## Approaches

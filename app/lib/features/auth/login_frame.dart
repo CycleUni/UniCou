@@ -20,11 +20,8 @@ class LoginFrame extends StatefulWidget {
   /// Below this height the scene over the buttons gives them its place.
   static const sceneMinHeight = 640.0;
 
-  /// The scene's height when it is above: what the usual buttons leave ([usualForm]), within these parts of the screen's.
-  static double sceneHeight(double screen) => (screen - usualForm).clamp(screen * 0.34, screen * 0.44);
-
-  /// Title, three buttons and "register", with the system's bars.
-  static const usualForm = 460.0;
+  /// The least the scene gets when it is above, as a part of the screen's height; with more under it than fits, the page scrolls.
+  static const sceneShare = 0.34;
 
   @override
   State<LoginFrame> createState() => _LoginFrameState();
@@ -75,30 +72,39 @@ class _LoginFrameState extends State<LoginFrame> {
     ],
   );
 
+  /// The form at the bottom, in reach of a thumb; the scene has all the rest. A message comes in over the buttons, which stay.
   Widget _above(Size size) => SingleChildScrollView(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ColoredBox(
-          color: welcomeStageColor(context),
-          child: SafeArea(
-            bottom: false,
-            // A height of its own: whatever comes under it later, the scene stays as it is.
-            child: SizedBox(
-              height: LoginFrame.sceneHeight(size.height),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: Padding(padding: const EdgeInsets.fromLTRB(24, 16, 24, 20), child: _picture()),
+    child: ConstrainedBox(
+      // The screen's height, not the space the keyboard leaves.
+      constraints: BoxConstraints(minHeight: size.height),
+      child: IntrinsicHeight(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ColoredBox(
+                color: welcomeStageColor(context),
+                child: SafeArea(
+                  bottom: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: size.height * LoginFrame.sceneShare),
+                    // Only positioned: the picture asks for no height of its own.
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Padding(padding: const EdgeInsets.fromLTRB(24, 16, 24, 20), child: _picture()),
+                        ),
+                        const Positioned(top: 0, left: 0, right: 0, child: _Language()),
+                      ],
+                    ),
                   ),
-                  const Positioned(top: 0, left: 0, right: 0, child: _Language()),
-                ],
+                ),
               ),
             ),
-          ),
+            SafeArea(top: false, maintainBottomViewPadding: true, child: _content(size, top: 24)),
+          ],
         ),
-        SafeArea(top: false, child: _content(size, top: 24)),
-      ],
+      ),
     ),
   );
 

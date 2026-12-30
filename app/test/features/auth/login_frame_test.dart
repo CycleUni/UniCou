@@ -60,7 +60,7 @@ void main() {
       expect(tester.getRect(_scene).bottom, lessThan(tester.getRect(_key('login-title')).top));
       expect(_key('brand-logo'), findsNothing);
       expect(tester.getRect(_key('google-button')).height, tester.getRect(_key('apple-button')).height);
-      expect(tester.getRect(_key('go-register')).bottom, lessThanOrEqualTo(size.height));
+      expect(tester.getRect(_key('go-register')).bottom, size.height - 24, reason: 'at the bottom, in reach of a thumb');
       handle.dispose();
     });
   }
@@ -104,10 +104,10 @@ void main() {
     expect(find.text('t@example.edu'), findsOneWidget);
   });
 
-  testWidgets('a refused sign-in is said between the title and the buttons, and the scene stays as it is', (tester) async {
+  testWidgets('a refused sign-in is said between the title and the buttons, and the buttons stay where they are', (tester) async {
     final api = await _open(tester, config: testConfig);
     api.routes['POST /auth/login'] = (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials');
-    final scene = tester.getRect(_scene);
+    final field = tester.getRect(_key('login-email'));
     await tester.enterText(_key('login-email'), 't@example.edu');
     await tester.enterText(_key('login-password'), 'password123');
     await tester.testTextInput.receiveAction(TextInputAction.go);
@@ -115,7 +115,7 @@ void main() {
     final banner = tester.getRect(find.byType(UNotice).first);
     expect(banner.top, greaterThan(tester.getRect(_key('login-title')).bottom));
     expect(banner.bottom, lessThan(tester.getRect(_key('login-email')).top));
-    expect(tester.getRect(_scene).size, scene.size);
+    expect(tester.getRect(_key('login-email')), field);
   });
 
   for (final language in [LanguagePref.zhTw, LanguagePref.en]) {
