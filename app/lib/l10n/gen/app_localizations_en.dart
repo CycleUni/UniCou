@@ -1955,6 +1955,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get classSeeResults => 'See results';
 
   @override
+  String get classOtherTools => 'Other class tools';
+
+  @override
+  String get attViewCurrent => 'Now';
+
+  @override
+  String get attViewHistory => 'Past sheets';
+
+  @override
   String get classReadyAll => 'Show all';
 
   @override

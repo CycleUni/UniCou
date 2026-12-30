@@ -886,6 +886,9 @@
     }
   },
   "classSeeResults": "看結果",
+  "classOtherTools": "其他課堂工具",
+  "attViewCurrent": "進行中",
+  "attViewHistory": "過去紀錄",
   "classReadyAll": "查看全部",
   "liveStop": "停止作答",
   "liveExtend": "延長 {n} 秒",

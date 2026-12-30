@@ -401,4 +401,118 @@ void main() {
     expect(k('just-stopped-q1'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  group('a question is open: the other class tools', () {
+    Future<(FakeApi, ProviderContainer)> open(WidgetTester tester, {Size size = phone, Routes extra = const {}}) async {
+      final api = await classApi(
+        ready: [activityRow(id: 'q2')],
+        extra: extra,
+      );
+      final c = await bootApp(tester, api, location: '/courses/c1/live', size: size, settle: false);
+      await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+      if (size == phone) await tapKey(tester, 'live-more');
+      await tapKey(tester, 'live-other-tools');
+      expect(k('class-tools-sheet'), findsOneWidget);
+      return (api, c);
+    }
+
+    testWidgets('phone: more → other class tools → a prepared question opens', (tester) async {
+      final (_, c) = await open(
+        tester,
+        extra: {
+          'GET /activities/q2': (o) async => json({...activityJson(status: 'open'), 'id': 'q2'}),
+          'POST /activities/q2/open': (o) async => json({'activity_id': 'q2', 'run_no': 1, 'phase': 'open', 'ends_at': null}),
+        },
+      );
+      expect(k('quick-question'), findsOneWidget);
+      // The console's own draw button already knows this question.
+      expect(k('draw-open'), findsNothing);
+      await tapKey(tester, 'play-q2');
+      expect(k('class-tools-sheet'), findsNothing);
+      expect(currentPath(c), '/courses/c1/live/q2');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('computer: one press away; a quick question from there opens', (tester) async {
+      final (api, c) = await open(
+        tester,
+        size: large,
+        extra: {
+          'POST /courses/c1/quick': (o) async => json({...activityJson(status: 'open'), 'id': 'q2'}, 201),
+          'GET /activities/q2': (o) async => json({...activityJson(status: 'open'), 'id': 'q2'}),
+        },
+      );
+      await tapKey(tester, 'quick-question');
+      await tapKey(tester, 'quick-text');
+      expect(api.calls('POST', '/courses/c1/quick'), hasLength(1));
+      expect(k('class-tools-sheet'), findsNothing);
+      expect(currentPath(c), '/courses/c1/live/q2');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('attendance started from the sheet: the sheet closes, the card shows', (tester) async {
+      final (api, _) = await open(tester, extra: {'POST /courses/c1/attendance': (o) async => json(sheetJson(status: 'open'), 201)});
+      await tapKey(tester, 'live-start-attendance');
+      await tapKey(tester, 'create-attendance');
+      expect(k('class-tools-sheet'), findsNothing);
+      api.live.last.push('attendance.opened', seq: 2, data: liveSheet());
+      await tester.pumpAndSettle();
+      expect(k('attendance-running'), findsOneWidget);
+      expect(k('live-stop'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a tool switched on from the sheet: the sheet closes and its strip is there', (tester) async {
+      await open(
+        tester,
+        extra: {
+          'PUT /courses/c1/live-qa': (o) async => json({'open': true, 'questions': <Object>[]}),
+        },
+      );
+      await tapKey(tester, 'tool-qa');
+      expect(k('class-tools-sheet'), findsNothing);
+      expect(k('qa-strip'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a tool page from the sheet', (tester) async {
+      final (_, c) = await open(tester);
+      await tapKey(tester, 'live-remote');
+      expect(k('class-tools-sheet'), findsNothing);
+      expect(topPath(c), '/courses/c1/live/remote');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the question ends while the sheet is open: no error', (tester) async {
+      final (api, _) = await open(tester);
+      api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
+      api.live.last.push('activity.settled', seq: 3, data: {'activity_id': 'q1', 'run_no': 1, 'response_count': 0});
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(k('quick-question'), findsOneWidget);
+      // Let the console's last reads finish.
+      await pumpFrames(tester);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the course is archived while the sheet is open: it closes', (tester) async {
+      var archived = false;
+      final (api, _) = await open(
+        tester,
+        extra: {
+          'GET /courses/c1': (o) async => json({...courseDetail(), 'archived_at': archived ? 1760000000000 : null}),
+        },
+      );
+      archived = true;
+      api.live.last.push('course.archived', seq: 2, data: {'course_id': 'c1'});
+      await tester.pump();
+      api.live.last.serverClose(4010);
+      await tester.pumpAndSettle();
+      expect(k('class-tools-sheet'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
 }

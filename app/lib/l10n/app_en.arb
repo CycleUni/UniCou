@@ -673,6 +673,9 @@
     }
   },
   "classSeeResults": "See results",
+  "classOtherTools": "Other class tools",
+  "attViewCurrent": "Now",
+  "attViewHistory": "Past sheets",
   "classReadyAll": "Show all",
   "liveStop": "Stop",
   "liveExtend": "+{n} s",

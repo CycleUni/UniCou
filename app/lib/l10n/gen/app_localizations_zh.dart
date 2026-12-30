@@ -1914,6 +1914,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get classSeeResults => '看結果';
 
   @override
+  String get classOtherTools => '其他課堂工具';
+
+  @override
+  String get attViewCurrent => '進行中';
+
+  @override
+  String get attViewHistory => '過去紀錄';
+
+  @override
   String get classReadyAll => '查看全部';
 
   @override

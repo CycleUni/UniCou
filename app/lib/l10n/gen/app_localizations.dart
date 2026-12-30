@@ -3737,6 +3737,24 @@ abstract class AppLocalizations {
   /// **'看結果'**
   String get classSeeResults;
 
+  /// No description provided for @classOtherTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他課堂工具'**
+  String get classOtherTools;
+
+  /// No description provided for @attViewCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'進行中'**
+  String get attViewCurrent;
+
+  /// No description provided for @attViewHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'過去紀錄'**
+  String get attViewHistory;
+
   /// No description provided for @classReadyAll.
   ///
   /// In zh, this message translates to:

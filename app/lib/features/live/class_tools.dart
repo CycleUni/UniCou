@@ -17,6 +17,7 @@ import 'draws.dart';
 import 'pulse.dart';
 import 'qa_wall.dart';
 import 'quick_question.dart';
+import 'ready_questions.dart';
 
 /// The two things a class starts with, each with a line on what it does. Nothing on an archived course.
 class ClassStart extends ConsumerStatefulWidget {
@@ -267,6 +268,57 @@ class _Tool extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The class page's start buttons, prepared questions and tools over a question that is on screen. Whatever is started from
+/// here closes the sheet, so the teacher sees it run.
+Future<void> showClassTools(BuildContext context, String courseId) => showUSheet<void>(
+  context: context,
+  builder: (_) => _ClassToolsSheet(courseId: courseId),
+);
+
+class _ClassToolsSheet extends ConsumerWidget {
+  const _ClassToolsSheet({required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final route = ModalRoute.of(context);
+    void close() {
+      if (route == null || !route.isActive) return;
+      // A dialog can stand over it when the course is archived.
+      route.isCurrent ? Navigator.of(context).pop() : Navigator.of(context).removeRoute(route);
+    }
+
+    if (ref.watch(courseArchivedProvider(courseId))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) close();
+      });
+    }
+    return SingleChildScrollView(
+      key: const ValueKey('class-tools-sheet'),
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Row(
+              children: [
+                Expanded(child: Text(l10n.classOtherTools, style: Theme.of(context).textTheme.titleMedium)),
+                UCloseButton(onPressed: close),
+              ],
+            ),
+          ),
+          ClassStart(courseId: courseId, onLeave: close),
+          ReadyQuestions(courseId: courseId, onOpened: close),
+          ClassTools(courseId: courseId, draw: false, onLeave: close),
         ],
       ),
     );

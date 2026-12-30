@@ -35,7 +35,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
-import '../courses/courses_repository.dart' show courseZoneProvider;
+import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_open.dart';
@@ -51,6 +51,7 @@ import '../question_types/update_needed.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'class_page.dart';
+import 'class_tools.dart';
 import 'draws.dart';
 import 'item_nav.dart';
 import 'just_stopped.dart';
@@ -798,6 +799,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 ],
               ),
           ],
+          if (!ref.watch(courseArchivedProvider(widget.courseId)))
+            UButton.secondary(
+              key: const ValueKey('live-other-tools'),
+              onPressed: leaving(() => showClassTools(context, widget.courseId)),
+              icon: AppIcons.wrench,
+              label: Text(l10n.classOtherTools),
+            ),
         ],
       ),
     ];

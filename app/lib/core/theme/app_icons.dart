@@ -136,6 +136,7 @@ abstract final class AppIcons {
   static const IconData users = LucideIcons.users;
   static const IconData usersRound = LucideIcons.usersRound;
   static const IconData wifiOff = LucideIcons.wifiOff;
+  static const IconData wrench = LucideIcons.wrench;
   static const IconData x = LucideIcons.x;
   static const IconData zap = LucideIcons.zap;
   static const IconData atSign = LucideIcons.atSign;

@@ -21,7 +21,9 @@ import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../live/activity_actions.dart';
+import '../live/class_tools.dart';
 import 'peer_models.dart';
 import 'peer_repository.dart';
 import 'peer_results_view.dart';
@@ -324,6 +326,13 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           ProjectorWindowButton(
             key: const ValueKey('live-projector-window'),
             location: '/courses/${widget.courseId}/live/$_aid/peer-projector',
+          ),
+        if (!ref.watch(courseArchivedProvider(widget.courseId)))
+          UButton.secondary(
+            key: const ValueKey('live-other-tools'),
+            onPressed: () => showClassTools(context, widget.courseId),
+            icon: AppIcons.wrench,
+            label: Text(l10n.classOtherTools),
           ),
       ],
     );
