@@ -5380,7 +5380,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeActionView => 'View';
 
   @override
-  String get homeActionConsole => 'Open console';
+  String get homeActionConsole => 'Open answer screen';
 
   @override
   String homeTimeLeft(String time) {
@@ -9713,7 +9713,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
+      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then open Questions & exams under Assignments & exams and select all the files at once in the import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
 
   @override
   String get faqAppQ => 'Do students have to install an app?';
@@ -10141,7 +10141,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'No prepared questions yet. Add one in Assignments & exams, under Questions & exams, or ask a quick question from the Live class page.';
 
   @override
-  String get remoteConsoleOnly => 'Manage exams and peer review from the console.';
+  String get remoteConsoleOnly => 'Manage exams and peer review from the answer screen.';
 
   @override
   String get remoteHeldTitle => 'The next question is ready';

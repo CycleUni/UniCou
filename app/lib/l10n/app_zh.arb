@@ -3238,7 +3238,7 @@
   "homeActionCheckIn": "簽到",
   "homeActionAnswer": "作答",
   "homeActionView": "查看",
-  "homeActionConsole": "開啟控制台",
+  "homeActionConsole": "開啟作答畫面",
   "homeTimeLeft": "剩餘時間 {time}",
   "@homeTimeLeft": {
     "placeholders": {
@@ -6310,7 +6310,7 @@
   "remoteNext": "下一題",
   "remoteUpNext": "已備好的題目（點選後投影至螢幕，不會開放作答）",
   "remoteNothing": "尚無已備好的題目。請先於「作業與考試」的「題目與考卷」新增題目，或於「課堂互動」使用快問快答。",
-  "remoteConsoleOnly": "考試與互評請於控制台操作。",
+  "remoteConsoleOnly": "考試與互評請於作答畫面操作。",
   "remoteHeldTitle": "下一題已就緒",
   "remoteHeldHint": "教師開放作答後，題目將顯示於此",
   "qrCodeExpired": "QR code 中的點名碼已過期。請重新掃描，或輸入投影畫面目前顯示的點名碼。",

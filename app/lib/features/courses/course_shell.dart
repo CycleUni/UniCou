@@ -203,7 +203,8 @@ class CourseShell extends ConsumerWidget {
     ref.watch(courseContentSyncProvider(courseId)).visiblePath = tab;
     // Reached through the hub (a student's on a phone, the staff's at every width): it carries its own name there, and back
     // leads to the hub.
-    final behindHub = !courseTabs[current].hubOnly && (isStudent ? compact && hubBranchPaths.contains(tab) : staffHubPaths.contains(tab));
+    final behindHub =
+        !courseTabs[current].hubOnly && (groups.isEmpty ? compact && hubBranchPaths.contains(tab) : staffHubPaths.contains(tab));
     var selected = groups.isEmpty ? visible.indexOf(current) : courseGroupOf(tab);
     if (selected < 0 && behindHub) selected = visible.length - 1;
     final strip = groups.isEmpty ? const <String>[] : groups[selected].strip;
@@ -230,7 +231,7 @@ class CourseShell extends ConsumerWidget {
           Flexible(
             child: Text(
               role != null && behindHub
-                  ? (tab == 'stats' && statsView == StatsTab.gradesView ? l10n.gradeTab : labelOf(courseTabs[current]))
+                  ? (tab == 'stats' && !isStudent && statsView == StatsTab.gradesView ? l10n.gradeTab : labelOf(courseTabs[current]))
                   : course.value?.title ?? '',
               key: const ValueKey('course-title'),
               overflow: TextOverflow.ellipsis,
@@ -273,6 +274,7 @@ class CourseShell extends ConsumerWidget {
           AdaptiveDestination(
             icon: g.icon,
             label: g.label(l10n),
+            wraps: true,
             badge: {g.opens, ...g.strip}.fold<int>(0, (n, path) => n + (countOf(path) ?? 0)),
             // Something the class is answering right now, seen from another group.
             dot: g.opens == 'live' && i != selected && classRunning,

@@ -21,7 +21,8 @@ void main() {
       me: meJson(role: 'student'),
     );
     await bootApp(tester, student, location: '/courses/c1', size: const Size(1280, 800), settle: false);
-    expect(find.text('名單'), findsNothing);
+    expect(find.text('學生名單'), findsNothing);
+    expect(find.text('學生與成績'), findsNothing);
     // Settings is the student's own page now: the course details and leaving it.
     expect(find.text('設定'), findsWidgets);
     expect(find.text('即時'), findsWidgets);

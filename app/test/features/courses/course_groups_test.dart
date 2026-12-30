@@ -1,12 +1,17 @@
+import 'dart:async';
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/l10n/locale.dart' show LanguagePref;
 import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
 import 'package:unicou_app/core/layout/section_strip.dart';
 import 'package:unicou_app/core/routing/router.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../layout/layout_matrix.dart' show loadLayoutFonts;
 
 const _groups = ['上課', '作業與考試', '公告與討論', '學生與成績', '設定'];
 const _widths = [Size(390, 844), Size(800, 900), Size(1280, 900)];
@@ -154,5 +159,73 @@ void main() {
       isSemantics(label: '點名', isButton: true, isSelected: true, hasTapAction: true),
     );
     semantics.dispose();
+  });
+
+  // The role is not known yet: the old rule, not the staff's.
+  testWidgets('back while the course is still being read leaves the course on a wide window', (tester) async {
+    final never = Completer<FakeResponse>();
+    final api = await signedInApi({...courseRoutes(), 'GET /courses/c1': (o) => never.future}, me: meJson(id: 's1', role: 'student'));
+    final c = await bootApp(tester, api, location: '/courses/c1/stats', size: _widths.last, settle: false);
+    await pumpFrames(tester);
+    await _tap(tester, find.byKey(const ValueKey('back-to-courses')));
+    expect(_path(c), '/courses');
+    never.complete(json(courseDetail(role: 'student')));
+    await pumpFrames(tester);
+  });
+
+  testWidgets("a student's statistics keep their name whatever the address asks for", (tester) async {
+    await _boot(tester, '/courses/c1/stats?view=grades', role: 'student');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('course-title')).first).data, '統計');
+  });
+
+  testWidgets('the strip counts are read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1/badges': (o) async => json({'announcements': 2, 'assignments': null, 'discussions': 0}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/discussions', settle: false);
+    await pumpFrames(tester);
+    expect(tester.getSemantics(find.byKey(const ValueKey('strip-公告'))), isSemantics(label: '公告, 2', isButton: true));
+    semantics.dispose();
+  });
+
+  group('English', () {
+    setUpAll(loadLayoutFonts);
+
+    Future<void> english(WidgetTester tester, String location, Size size, double scale) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = await signedInApi(courseRoutes());
+      api.language = LanguagePref.en;
+      await bootApp(tester, api, location: location, size: size, settle: false);
+      await pumpFrames(tester, 20);
+    }
+
+    for (final (width, scale) in [(768.0, 1.0), (768.0, 2.0), (1000.0, 1.0), (1000.0, 1.3), (1280.0, 1.3)]) {
+      testWidgets('${width.round()} px, text x$scale: no group name is cut, in whole words', (tester) async {
+        await english(tester, '/courses/c1/settings', Size(width, 1000), scale);
+        for (final name in ['In class', 'Assignments & exams', 'News & discussion', 'Students & grades', 'Settings']) {
+          final p = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.descendant(of: _group(name), matching: find.text(name)),
+              matching: find.byType(RichText),
+            ),
+          );
+          expect(p.didExceedMaxLines, isFalse, reason: name);
+          for (final m in RegExp('[A-Za-z]+').allMatches(name)) {
+            final boxes = p.getBoxesForSelection(TextSelection(baseOffset: m.start, extentOffset: m.end));
+            expect(boxes.map((b) => b.top.round()).toSet(), hasLength(1), reason: '$name: ${m[0]}');
+          }
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('320 px, large text: the open page is in sight on the strip', (tester) async {
+      await english(tester, '/courses/c1/activities', const Size(320, 700), 2);
+      final r = tester.getRect(find.byKey(const ValueKey('strip-Questions & exams')));
+      expect(r.right, lessThanOrEqualTo(320));
+    });
   });
 }

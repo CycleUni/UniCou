@@ -46,8 +46,10 @@ Uri frontLocation(RouteMatchList config) {
 String? restorablePath(Uri location) {
   final path = location.path;
   if (_never.any((r) => r.hasMatch(path))) return null;
-  final tab = location.queryParameters['tab'];
-  return tab == null ? path : Uri(path: path, queryParameters: {'tab': tab}).toString();
+  final kept = {
+    for (final k in const ['tab', 'view']) k: ?location.queryParameters[k],
+  };
+  return kept.isEmpty ? path : Uri(path: path, queryParameters: kept).toString();
 }
 
 typedef SavedRoute = ({String user, String path});

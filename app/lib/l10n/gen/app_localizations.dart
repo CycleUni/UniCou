@@ -9680,7 +9680,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeActionConsole.
   ///
   /// In zh, this message translates to:
-  /// **'開啟控制台'**
+  /// **'開啟作答畫面'**
   String get homeActionConsole;
 
   /// No description provided for @homeTimeLeft.
@@ -17972,7 +17972,7 @@ abstract class AppLocalizations {
   /// No description provided for @remoteConsoleOnly.
   ///
   /// In zh, this message translates to:
-  /// **'考試與互評請於控制台操作。'**
+  /// **'考試與互評請於作答畫面操作。'**
   String get remoteConsoleOnly;
 
   /// No description provided for @remoteHeldTitle.

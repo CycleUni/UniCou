@@ -5235,7 +5235,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeActionView => '查看';
 
   @override
-  String get homeActionConsole => '開啟控制台';
+  String get homeActionConsole => '開啟作答畫面';
 
   @override
   String homeTimeLeft(String time) {
@@ -9821,7 +9821,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteNothing => '尚無已備好的題目。請先於「作業與考試」的「題目與考卷」新增題目，或於「課堂互動」使用快問快答。';
 
   @override
-  String get remoteConsoleOnly => '考試與互評請於控制台操作。';
+  String get remoteConsoleOnly => '考試與互評請於作答畫面操作。';
 
   @override
   String get remoteHeldTitle => '下一題已就緒';
