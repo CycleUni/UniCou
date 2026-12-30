@@ -406,7 +406,7 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     expect((await no(course, plain))?.n).toBe('P1');
   });
 
-  it('a number that was taken at joining goes by the same rules, found through its own index', async () => {
+  it('a number that was taken at joining goes by the same rules', async () => {
     const t = await createUser({ role: 'teacher' });
     const [cid, archived] = [await createCourse(t), await createCourse(t)];
     await d1
@@ -442,16 +442,30 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     expect(await rev(cid)).toBe(before + 1);
     await cleanup(env);
     expect(await rev(cid)).toBe(before + 1);
-    // Both partial indexes serve the rule for members who left, so the daily read need not go through the whole table.
-    const [, plan] = await d1.batch([
-      d1.prepare('SET LOCAL enable_seqscan = off'),
+  });
+
+  it('finds the numbers of members who left through the two partial indexes, not by reading the whole table', async () => {
+    // On a copy of a real size with fresh statistics: on the few rows a test has, the planner's choice depends on when autovacuum last
+    // looked at the table. The copy has the real table's indexes, under names Postgres makes up.
+    const [, , , plan, indexes] = await d1.batch([
+      d1.prepare('CREATE TEMP TABLE course_members (LIKE public.course_members INCLUDING INDEXES) ON COMMIT DROP'),
+      d1.prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, student_no, joined_via, status, created_at, removed_at, auditing)
+         SELECT 'c' || i / 50, 'u' || i, 'student', 'K' || i, 'import', CASE WHEN i % 50 = 0 THEN 'removed' ELSE 'active' END, 0,
+                CASE WHEN i % 50 = 0 THEN i END, 0
+         FROM generate_series(1, 5000) i`,
+      ),
+      d1.prepare('ANALYZE course_members'),
       d1.prepare(
         `EXPLAIN SELECT ctid FROM course_members WHERE (student_no IS NOT NULL OR student_no_taken IS NOT NULL) AND status = 'removed' AND removed_at < 5`,
       ),
+      d1.prepare(`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname LIKE 'pg_temp%' AND tablename = 'course_members'`),
     ]);
-    const text = JSON.stringify(plan?.results);
-    expect(text).toContain('ix_cm_removed_no_taken');
-    expect(text).toMatch(/ix_cm_removed_no\b(?!_taken)/);
+    const text = (plan?.results ?? []).map((r) => String(r['QUERY PLAN'])).join('\n');
+    const defs = new Map((indexes?.results ?? []).map((i) => [String(i.indexname), String(i.indexdef)]));
+    const used = [...text.matchAll(/Scan (?:using|on) (\w+)/g)].map((m) => defs.get(m[1] ?? '') ?? '');
+    const partial = used.flatMap((def) => /\(removed_at\) WHERE .*\((\w+) IS NOT NULL\)/.exec(def)?.[1] ?? []);
+    expect(partial.sort(), text).toEqual(['student_no', 'student_no_taken']);
   });
 
   it('works through a backlog in CRON_BATCH_LIMIT steps and reports it', async () => {
