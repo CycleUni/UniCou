@@ -14,8 +14,8 @@
  * sends the browser to CycleUni's sign-in page (which goes straight to that school) and the callback redeems CycleUni's
  * one-time code; the App cannot tell the difference. The local settings below are not read.
  */
-import { and, eq, gt, isNull } from 'drizzle-orm';
-import { createDb, schools, ssoFlows, ssoHandoffs } from '../../db';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { createDb, runBatch, schools, ssoFlows, ssoHandoffs } from '../../db';
 import type { Env } from '../../env';
 import { randomToken, sha256B64Url, sha256Hex, timingSafeEqual } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
@@ -36,7 +36,7 @@ import {
 import { uniauthEnabled } from './uniauth';
 import { GoogleTokenInvalid, GoogleUnavailable, verifyRs256IdToken } from './google';
 import type { ClientKind } from './sessions';
-import { findUserById, normaliseEmail } from './users';
+import { accountRead, normaliseEmail } from './users';
 
 const FLOW_TTL_MS = 10 * 60 * 1000;
 const HANDOFF_TTL_MS = 2 * 60 * 1000;
@@ -448,28 +448,29 @@ export async function exchangeSchoolHandoff(
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
   const t = now();
-  const [row] = await createDb(env.UNICOU_DB)
-    .update(ssoHandoffs)
-    .set({ consumedAt: t })
-    .where(and(eq(ssoHandoffs.codeHash, await sha256Hex(input.code)), isNull(ssoHandoffs.consumedAt), gt(ssoHandoffs.expiresAt, t)))
-    .returning();
+  const db = createDb(env.UNICOU_DB);
+  const codeHash = await sha256Hex(input.code);
+  // The code is spent, and whose it is read with their profile, in one round trip.
+  const account = accountRead(db, sql`(SELECT user_id FROM sso_handoffs WHERE code_hash = ${codeHash})`);
+  const [spent, ...rows] = await runBatch(db, [
+    db
+      .update(ssoHandoffs)
+      .set({ consumedAt: t })
+      .where(and(eq(ssoHandoffs.codeHash, codeHash), isNull(ssoHandoffs.consumedAt), gt(ssoHandoffs.expiresAt, t)))
+      .returning(),
+    ...account.statements,
+  ]);
+  const [row] = spent;
   if (row === undefined || !sameHash(await sha256B64Url(input.verifier), row.bindingHash))
     throw new AppError('auth.errSchoolHandoffInvalid');
-  const user = await findUserById(env, row.userId);
+  const { user, profile } = account.of(rows);
   if (user === null) throw new AppError('auth.errSchoolHandoffInvalid');
+  const me = profile(user);
   const how = { client: 'native' as const, deviceLabel: input.deviceLabel };
   if (uniauthEnabled(env)) {
     if (row.authTokenVersion === null) throw new AppError('auth.errSchoolHandoffInvalid');
-    return startUniauthSession(
-      env,
-      user,
-      { tokenVersion: row.authTokenVersion },
-      'school',
-      how,
-      meta,
-      row.created,
-      row.provenAt ?? undefined,
-    );
+    const au = { tokenVersion: row.authTokenVersion };
+    return { ...(await startUniauthSession(env, user, au, 'school', how, meta, row.created, row.provenAt ?? undefined)), me };
   }
-  return startProviderSession(env, user, { provider: 'school', created: row.created, ...how }, meta);
+  return { ...(await startProviderSession(env, user, { provider: 'school', created: row.created, ...how }, meta)), me };
 }

@@ -2,16 +2,16 @@
  * GET /me/home (SDD §22.10): one request for the App's home page. The course set is listMyCourses
  * (active memberships, undeleted and unarchived courses — SDD §22.11, students only see visible courses — T-CRS-06), so every list
  * below is limited to courses the per-course endpoints would let the caller read. Each list comes from a
- * statement owned by its domain service; what depends on no course rides the sign-in check (homeRead), the rest is one
- * batch, so Home is two statements, three when the course list is not cached (SDD §22.77). `done` asks the CourseLive DO
+ * statement owned by its domain service, which picks the courses in SQL (myCourseIds), so all of them ride the sign-in check
+ * (homeRead) and Home is one statement (SDD §22.77). `done` asks the CourseLive DO
  * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not
  * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
  * The account-level badges (`has_unread`, `friend_requests`) come with it.
  */
-import { inArray } from 'drizzle-orm';
-import { activityItems, createDb, runBatch, type Database } from '../../db';
-import { read, readTogether } from '../../db/read';
-import { versionsRead } from '../../lib/cache';
+import { and, eq, isNull } from 'drizzle-orm';
+import { activities, activityItems, type Database } from '../../db';
+import { nothing, read, readTogether } from '../../db/read';
+import { inIds } from '../../lib/sql';
 import type { UiLocale } from '../../lib/localeText';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
@@ -22,7 +22,7 @@ import { latestAcross, unreadByCourse } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
 import { liveExamTimes, myWindowsSelect, studentExamStatus, windowsOfRuns } from '../exams/windows';
-import { listMyCourses, type MyCourse, userCoursesNs } from '../courses/courses';
+import { type MyCourse, myCourseIds, myCoursesRead } from '../courses/courses';
 import { onTimetable } from '../courses/terms';
 import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
@@ -31,7 +31,6 @@ import { incomingRequestCount } from '../friends/friends';
 import { hasUnreadQuery } from '../notify/inbox';
 import { reviewCountsRead } from '../learning/review';
 import { nearestExamRead } from '../learning/studyPlan';
-import { SCHOOL_PERIODS_NS } from '../periods/periods';
 import { personalEntriesRead } from '../timetable/personal';
 
 export interface HomeLive {
@@ -109,10 +108,35 @@ export interface Home {
 
 const isStaff = (r: CourseRole) => r !== 'student';
 
-/** What Home needs that no course list decides: it rides the sign-in check, the versions of the course list too. */
+/** Everything Home reads from the database: it rides the sign-in check. */
 export function homeRead(db: Database, userId: string) {
+  const t = now();
+  const mine = myCourseIds(db, userId);
+  const asStudent = myCourseIds(db, userId, 'student');
+  const asStaff = myCourseIds(db, userId, 'staff');
+  const a = activities;
+  // T-EXAM-14: whether an open exam is open for this student is decided by their window, its title is made from its questions' texts.
+  const exams = db
+    .select({ id: a.id })
+    .from(a)
+    .where(and(inIds(a.courseId, asStudent), eq(a.kind, 'exam'), eq(a.status, 'open'), isNull(a.deletedAt)));
+  const N = POLICY.HOME_LIST_MAX;
   return readTogether({
-    versions: versionsRead(db, [userCoursesNs(userId), SCHOOL_PERIODS_NS]),
+    at: nothing(t),
+    courses: myCoursesRead(db, userId),
+    lists: read(
+      [
+        openSheets(db, mine, asStaff, POLICY.HOME_LIVE_MAX),
+        openActivities(db, mine, POLICY.HOME_LIVE_MAX),
+        latestAcross(db, mine, userId, N),
+        unreadByCourse(db, mine, userId),
+        studentTodo(db, asStudent, userId, t, N),
+        staffTodo(db, asStaff, t - POLICY.HOME_REVIEW_WINDOW, N),
+        myWindowsSelect(db, userId, exams),
+        db.select(promptCols).from(activityItems).where(inIds(activityItems.activityId, exams)),
+      ],
+      (rows) => rows,
+    ),
     personal: personalEntriesRead(db, userId),
     friends: read([incomingRequestCount(db, userId)], ([[row]]) => row?.n ?? 0),
     unreadDot: read([hasUnreadQuery(db, userId)], ([[row]]) => (row?.has_unread ?? 0) !== 0),
@@ -123,8 +147,7 @@ export function homeRead(db: Database, userId: string) {
 type HomeRead = ReturnType<ReturnType<typeof homeRead>['of']>;
 
 export async function homeSummary(env: Env, userId: string, viewerLocale: UiLocale, own: HomeRead): Promise<Home> {
-  const t = now();
-  const courses = await listMyCourses(env, userId);
+  const { at: t, courses } = own;
   const byId = new Map<string, MyCourse>(courses.map((c) => [c.id, c]));
   const title = (cid: string) => byId.get(cid)?.title ?? '';
   const role = (cid: string): CourseRole => byId.get(cid)?.role ?? 'student';
@@ -186,34 +209,12 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
     };
   }
 
-  const ids = courses.map((c) => c.id);
-  const studentIds = courses.filter((c) => !isStaff(c.role)).map((c) => c.id);
-  const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
-  const N = POLICY.HOME_LIST_MAX;
-  const db = createDb(env.UNICOU_DB);
-  const [sheets, acts, ann, unreadBy, studentRows, staffRows] = await runBatch(db, [
-    openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
-    openActivities(db, ids, POLICY.HOME_LIVE_MAX),
-    latestAcross(db, ids, userId, N),
-    unreadByCourse(db, ids, userId),
-    studentTodo(db, studentIds, userId, t, N),
-    staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
-  ]);
+  const [sheets, acts, ann, unreadBy, studentRows, staffRows, windowFound, promptRows] = own.lists;
 
   // T-EXAM-14 (SDD §22.32.3): a student sees an open exam only while it is open for them (their own deadline);
   // during the extension phase or a make-up the rest of the class no longer sees it here.
   const studentExams = acts.filter((r) => r.kind === 'exam' && !isStaff(role(r.course_id)));
-  const examIds = studentExams.map((r) => r.id);
-  const titleIds = examIds;
-  const [[windowFound, promptRows], examTimes] = await Promise.all([
-    examIds.length === 0
-      ? Promise.resolve([[], []] as const)
-      : runBatch(db, [
-          myWindowsSelect(db, userId, examIds),
-          ...(titleIds.length > 0 ? [db.select(promptCols).from(activityItems).where(inArray(activityItems.activityId, titleIds))] : []),
-        ]).then(([w, p]) => [w, p ?? []] as const),
-    liveExamTimes(env, studentExams, userId),
-  ]);
+  const examTimes = await liveExamTimes(env, studentExams, userId);
   const myWindows = windowsOfRuns(studentExams, windowFound);
   const masked = new Map(studentTitles(studentExams, promptRows, viewerLocale).map((r) => [r.id, r.title]));
   const shown = acts.flatMap((r) => {
@@ -285,7 +286,7 @@ export async function homeSummary(env: Env, userId: string, viewerLocale: UiLoca
     })),
   ]
     .sort((a, b) => (a.due_at ?? 9e15) - (b.due_at ?? 9e15))
-    .slice(0, N);
+    .slice(0, POLICY.HOME_LIST_MAX);
 
   const announcements = ann.map((r) => ({
     course_id: r.course_id,

@@ -93,12 +93,12 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
 
   .post('/exchange', ipRateLimit('login', '6000/min'), validate('json', ssoExchangeBody), async (c) => {
     const body = c.req.valid('json');
-    const { session, user, created } = await exchangeSchoolHandoff(
+    const { session, user, me, created } = await exchangeSchoolHandoff(
       c.env,
       { code: body.code, verifier: body.code_verifier, deviceLabel: body.device_label },
       requestMeta(c),
     );
-    return sessionResponse(c, session, user, created ? 201 : 200);
+    return sessionResponse(c, session, me ?? user, created ? 201 : 200);
   })
 
   .get('/account/start', ipRateLimit('login', '6000/min'), validate('query', ssoAccountStartQuery), async (c) => {

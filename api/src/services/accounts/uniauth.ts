@@ -24,7 +24,7 @@ import { currentTermsVersion } from './termsVersion';
 import { ask } from './uniauthSession';
 import { isUniqueViolation } from '../roster/members';
 import { mergeData, mergeTargetEmail } from './linking';
-import { findUserById, findUserByIdOrEmail, normaliseEmail, type AvatarVisibility, type UserRow } from './users';
+import { findUserById, findUserByIdOrEmail, normaliseEmail, type AvatarVisibility, type Me, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
@@ -134,13 +134,19 @@ export async function syncProfileOnEvent(env: Env, userId: string): Promise<void
   if (check.status === 'ok' && check.user !== undefined) await refreshMirror(env, existing, check.user);
 }
 
-/** The local row for a UniAuth user, created on first sight ([created]) and refreshed (name, picture, address, locale) after. */
-export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: UserRow; created: boolean }> {
+/**
+ * The local row for a UniAuth user, created on first sight ([created]) and refreshed (name, picture, address, locale) after.
+ * [profile] makes the public profile from the row, as long as its school and its role stay; null for a row just created.
+ */
+export async function mirrorUser(
+  env: Env,
+  au: UniAuthUser,
+): Promise<{ user: UserRow; created: boolean; profile: ((u: UserRow) => Me) | null }> {
   assertEmailVerified(au); // before anything is written: this also claims invitations
   const db = createDb(env.UNICOU_DB);
   const t = now();
   const email = normaliseEmail(au.email);
-  const { byId: existing, byEmail } = await findUserByIdOrEmail(env, au.id, email);
+  const { byId: existing, byEmail, profile } = await findUserByIdOrEmail(env, au.id, email);
   if (existing !== null) {
     const claimed = existing.activated_at === null;
     if (claimed) {
@@ -148,7 +154,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: Use
       await db.update(users).set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: t, updatedAt: t }).where(eq(users.id, au.id));
     }
     const changed = await refreshMirror(env, existing, au);
-    return { user: changed || claimed ? ((await findUserById(env, au.id)) ?? existing) : existing, created: false };
+    return { user: changed || claimed ? ((await findUserById(env, au.id)) ?? existing) : existing, created: false, profile };
   }
   if (byEmail !== null) throw new AppError('common.errConflict');
   try {
@@ -172,7 +178,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<{ user: Use
   }
   const row = await findUserById(env, au.id);
   if (row === null) throw new AppError('common.errConflict');
-  return { user: row, created: true };
+  return { user: row, created: true, profile: null };
 }
 
 /**

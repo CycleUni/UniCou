@@ -17,7 +17,7 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
+import { inIds, inList, jsonIndex, jsonRows, jsonValue, notInList, outer, type Ids } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
@@ -71,7 +71,7 @@ export function effectiveStatus(a: Pick<AssignmentRow, 'status' | 'due_at'>, at:
 }
 
 /** Student to-do list across courses, for db.batch (same filter, order and limit). */
-export function studentTodo(db: Database, courseIds: readonly string[], userId: string, at: number, limit: number) {
+export function studentTodo(db: Database, courseIds: Ids, userId: string, at: number, limit: number) {
   const a = assignments;
   const s = assignmentSubmissions;
   return db
@@ -79,7 +79,7 @@ export function studentTodo(db: Database, courseIds: readonly string[], userId: 
     .from(a)
     .where(
       and(
-        inList(a.courseId, courseIds),
+        inIds(a.courseId, courseIds),
         isNull(a.deletedAt),
         eq(a.status, 'published'),
         or(isNull(a.dueAt), gt(a.dueAt, at)),
@@ -96,7 +96,7 @@ export function studentTodo(db: Database, courseIds: readonly string[], userId: 
 }
 
 /** Staff review list across courses, for db.batch (same filter, counts, order and limit). */
-export function staffTodo(db: Database, courseIds: readonly string[], since: number, limit: number) {
+export function staffTodo(db: Database, courseIds: Ids, since: number, limit: number) {
   const a = assignments;
   const s = assignmentSubmissions;
   const cm = courseMembers;
@@ -123,7 +123,7 @@ export function staffTodo(db: Database, courseIds: readonly string[], since: num
     .from(a)
     .where(
       and(
-        inList(a.courseId, courseIds),
+        inIds(a.courseId, courseIds),
         isNull(a.deletedAt),
         ne(a.status, 'draft'),
         or(isNull(a.dueAt), gt(a.dueAt, since)),
