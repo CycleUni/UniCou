@@ -68,48 +68,44 @@ class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
     return UDialog(
       title: Text(l10n.memberAdd),
+      scrollable: true,
       content: SizedBox(
         width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              UTextField(
-                key: const ValueKey('member-email'),
-                controller: _email,
-                enabled: !_busy,
-                autofocus: true,
-                keyboardType: TextInputType.emailAddress,
-                label: l10n.fieldEmail,
-                error: err('email'),
-              ),
-              UTextField(
-                key: const ValueKey('member-name'),
-                controller: _name,
-                enabled: !_busy,
-                label: l10n.fieldDisplayName,
-                helper: l10n.optional,
-                error: err('display_name'),
-              ),
-              UTextField(
-                key: const ValueKey('member-student-no'),
-                controller: _studentNo,
-                enabled: !_busy,
-                label: l10n.fieldStudentNo,
-                helper: l10n.optional,
-                error: err('student_no'),
-              ),
-              UCheckRow(
-                key: const ValueKey('member-auditing'),
-                padding: EdgeInsets.zero,
-                title: Text(l10n.memberAddAuditing),
-                value: _auditing,
-                onChanged: _busy ? null : (v) => setState(() => _auditing = v),
-              ),
-              const SizedBox(height: 8),
-              ErrorBanner(error: _error),
-            ],
-          ),
+        child: UFormColumn(
+          children: [
+            UTextField(
+              key: const ValueKey('member-email'),
+              controller: _email,
+              enabled: !_busy,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              label: l10n.fieldEmail,
+              error: err('email'),
+            ),
+            UTextField(
+              key: const ValueKey('member-name'),
+              controller: _name,
+              enabled: !_busy,
+              label: l10n.fieldDisplayName,
+              helper: l10n.optional,
+              error: err('display_name'),
+            ),
+            UTextField(
+              key: const ValueKey('member-student-no'),
+              controller: _studentNo,
+              enabled: !_busy,
+              label: l10n.fieldStudentNo,
+              helper: l10n.optional,
+              error: err('student_no'),
+            ),
+            UCheckRow(
+              key: const ValueKey('member-auditing'),
+              title: Text(l10n.memberAddAuditing),
+              value: _auditing,
+              onChanged: _busy ? null : (v) => setState(() => _auditing = v),
+            ),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          ],
         ),
       ),
       actions: [

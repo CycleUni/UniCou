@@ -222,62 +222,76 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            USelect<String>(
-              key: const ValueKey('copy-source'),
-              value: _source,
-              label: l10n.copySourceCourse,
-              options: [
-                for (final c in courses)
-                  USelectOption(
-                    c.id,
-                    [
-                      c.title,
-                      if (c.semester != null && c.semester!.isNotEmpty) c.semester!,
-                      if (c.archived) l10n.pickSourceArchived,
-                    ].join(' · '),
-                  ),
-              ],
-              onChanged: _busy ? null : _pickSource,
-            ),
-            const SizedBox(height: 8),
-            USelect<String?>(
-              key: const ValueKey('copy-folder'),
-              value: _folder,
-              label: l10n.copyTargetFolder,
-              options: [USelectOption(null, l10n.copyNoFolder), for (final f in folders) USelectOption(f.id, f.name)],
-              onChanged: _busy ? null : (v) => setState(() => _folder = v),
-            ),
-            const SizedBox(height: 8),
-            if (acts != null) Text(l10n.copySelected(_picked.length, CopyActivitiesDialog.maxCopy), style: theme.textTheme.bodySmall),
             Expanded(
-              child: _loading
-                  ? const Center(child: USpinner())
-                  : acts == null
-                  ? const SizedBox.shrink()
-                  : acts.isEmpty
-                  ? Center(child: Text(l10n.copyNoActivities, key: const ValueKey('copy-empty')))
-                  : ListView.builder(
-                      itemCount: acts.length,
-                      itemBuilder: (context, i) {
-                        final a = acts[i];
-                        final on = _picked.contains(a.id);
-                        return UCheckRow(
-                          key: ValueKey('copy-pick-${a.id}'),
-                          value: on,
-                          title: Row(
-                            children: [
-                              Icon(actTypeIcon(a.itemType), size: 20),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                            ],
+              child: UHeadBody(
+                head: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    USelect<String>(
+                      key: const ValueKey('copy-source'),
+                      value: _source,
+                      label: l10n.copySourceCourse,
+                      options: [
+                        for (final c in courses)
+                          USelectOption(
+                            c.id,
+                            [
+                              c.title,
+                              if (c.semester != null && c.semester!.isNotEmpty) c.semester!,
+                              if (c.archived) l10n.pickSourceArchived,
+                            ].join(' · '),
                           ),
-                          subtitle: Text(actTypeLabel(l10n, a.itemType)),
-                          onChanged: _busy || (!on && full) ? null : (v) => setState(() => v ? _picked.add(a.id) : _picked.remove(a.id)),
-                        );
-                      },
+                      ],
+                      onChanged: _busy ? null : _pickSource,
                     ),
+                    const SizedBox(height: 16),
+                    USelect<String?>(
+                      key: const ValueKey('copy-folder'),
+                      value: _folder,
+                      label: l10n.copyTargetFolder,
+                      options: [USelectOption(null, l10n.copyNoFolder), for (final f in folders) USelectOption(f.id, f.name)],
+                      onChanged: _busy ? null : (v) => setState(() => _folder = v),
+                    ),
+                    const SizedBox(height: 8),
+                    if (acts != null)
+                      Text(l10n.copySelected(_picked.length, CopyActivitiesDialog.maxCopy), style: theme.textTheme.bodySmall),
+                  ],
+                ),
+                slivers: [
+                  _loading
+                      ? const UFillSliver(child: Center(child: USpinner()))
+                      : acts == null
+                      ? const SliverToBoxAdapter()
+                      : acts.isEmpty
+                      ? UFillSliver(
+                          child: Center(child: Text(l10n.copyNoActivities, key: const ValueKey('copy-empty'))),
+                        )
+                      : SliverList.builder(
+                          itemCount: acts.length,
+                          itemBuilder: (context, i) {
+                            final a = acts[i];
+                            final on = _picked.contains(a.id);
+                            return UCheckRow(
+                              key: ValueKey('copy-pick-${a.id}'),
+                              value: on,
+                              title: Row(
+                                children: [
+                                  Icon(actTypeIcon(a.itemType), size: 20),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                                ],
+                              ),
+                              subtitle: Text(actTypeLabel(l10n, a.itemType)),
+                              onChanged: _busy || (!on && full)
+                                  ? null
+                                  : (v) => setState(() => v ? _picked.add(a.id) : _picked.remove(a.id)),
+                            );
+                          },
+                        ),
+                ],
+              ),
             ),
-            if (fieldError != null) Text(fieldError, style: TextStyle(color: theme.colorScheme.error)),
+            if (fieldError != null) UFormError(fieldError),
             ErrorBanner(error: _error),
           ],
         ),
@@ -391,12 +405,9 @@ class _DeleteCourseDialogState extends State<_DeleteCourseDialog> {
       title: Text(l10n.courseDeleteConfirmTitle(widget.title)),
       content: SizedBox(
         width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: UFormColumn(
           children: [
             Text(l10n.courseDeleteHint),
-            const SizedBox(height: 12),
             UTextField(
               key: const ValueKey('delete-course-name'),
               controller: _typed,

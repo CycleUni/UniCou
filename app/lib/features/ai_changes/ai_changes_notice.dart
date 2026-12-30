@@ -70,18 +70,17 @@ class _AiChangesNoticeState extends ConsumerState<AiChangesNotice> {
     final meta = last.byId == _myId(ref) || last.byName.isEmpty
         ? l10n.aiNoticeMeta(standing.length, time)
         : l10n.aiNoticeMetaBy(standing.length, last.byName, time);
-    // A window with little height keeps it for the page.
-    final low = MediaQuery.sizeOf(context).height / MediaQuery.textScalerOf(context).scale(1) < 480;
+    final oneLine = UNoticeDock.oneLine(context);
     return UNotice(
       key: const ValueKey('ai-notice'),
       icon: AppIcons.sparkles,
       message: Text(
         l10n.aiNoticeTitle,
-        maxLines: low ? 1 : 2,
+        maxLines: oneLine ? 1 : 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
-      detail: low ? null : Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis),
+      detail: oneLine ? null : Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis),
       tapKey: const ValueKey('ai-notice-open'),
       tapTooltip: l10n.aiNoticeShow,
       tapLabel: '${l10n.aiNoticeTitle}, $meta, ${l10n.aiNoticeShow}',

@@ -124,9 +124,7 @@ class _LayoutDialogState extends ConsumerState<_LayoutDialog> {
         width: 520,
         child: o == null
             ? (_error == null ? const Center(child: USpinner()) : ErrorBanner(error: _error))
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            : UFormColumn(
                 children: [
                   for (var i = 0; i < _columns.length; i++)
                     Row(
@@ -140,15 +138,9 @@ class _LayoutDialogState extends ConsumerState<_LayoutDialog> {
                                 controller: _columns[i].title,
                                 label: '${i + 1}. ${_titleOf(l10n, _columns[i].key)}',
                                 hint: _columns[i].isText ? l10n.layoutHeading : _titleOf(l10n, _columns[i].key),
-                                dense: true,
                               ),
                               if (_columns[i].isText)
-                                UTextField(
-                                  key: ValueKey('layout-value-$i'),
-                                  controller: _columns[i].value,
-                                  label: l10n.layoutTextValue,
-                                  dense: true,
-                                ),
+                                UTextField(key: ValueKey('layout-value-$i'), controller: _columns[i].value, label: l10n.layoutTextValue),
                             ],
                           ),
                         ),
@@ -172,7 +164,6 @@ class _LayoutDialogState extends ConsumerState<_LayoutDialog> {
                         ),
                       ],
                     ),
-                  const SizedBox(height: 8),
                   USelect<String>(
                     key: const ValueKey('layout-add'),
                     label: l10n.layoutAddColumn,
@@ -198,7 +189,6 @@ class _LayoutDialogState extends ConsumerState<_LayoutDialog> {
                   ),
                   USwitchRow(
                     key: const ValueKey('layout-header'),
-                    padding: EdgeInsets.zero,
                     title: Text(l10n.layoutHeaderRow),
                     value: _header,
                     onChanged: (v) => setState(() => _header = v),
@@ -210,7 +200,7 @@ class _LayoutDialogState extends ConsumerState<_LayoutDialog> {
                     value: _scope,
                     onChanged: (v) => setState(() => _scope = v),
                   ),
-                  if (_error != null) ErrorBanner(error: _error),
+                  if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
                 ],
               ),
       ),

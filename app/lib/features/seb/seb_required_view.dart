@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/take_a_test.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/platform/safe_launch.dart';
 import '../../core/theme/app_icons.dart';
@@ -11,6 +12,9 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../exam/monitor_device.dart';
 import 'seb_repository.dart';
+
+// Fetched together (seb_gate.dart).
+export 'take_a_test_unlocked_view.dart';
 
 const _sebDownloadPage = 'https://safeexambrowser.org/download_en.html';
 
@@ -155,22 +159,24 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
     final ways = secMethodsOnThisDevice(seb: widget.seb, takeATest: widget.takeATest, device: widget.device);
     final seb = ways.seb;
     final tat = ways.takeATest;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(AppIcons.shieldCheck, size: 48, color: theme.colorScheme.primary),
-              const SizedBox(height: 12),
-              Text(
-                seb ? l10n.sebGateTitle : (tat ? l10n.tatGateTitle : (widget.seb ? l10n.secGateTitle : l10n.secGateNeedWindowsTitle)),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge,
-              ),
+    // Already in it (and outside the classroom network): there is nothing to open again.
+    final inTat = tat && ref.watch(inTakeATestProvider);
+    return UFitScroll.middle(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(AppIcons.shieldCheck, size: 48, color: theme.colorScheme.primary),
+            const SizedBox(height: 12),
+            Text(
+              seb ? l10n.sebGateTitle : (tat ? l10n.tatGateTitle : (widget.seb ? l10n.secGateTitle : l10n.secGateNeedWindowsTitle)),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge,
+            ),
+            if (seb || !inTat) ...[
               const SizedBox(height: 8),
               Text(
                 seb ? l10n.sebGateBody : (tat ? l10n.tatGateBody : (widget.seb ? l10n.secGateNeedComputer : l10n.tatGateNeedWindows)),
@@ -178,72 +184,74 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
               ),
-              // D16: why an install is being asked for at all, and to sort it out before the exam —
-              // not only what to tap. Only where SEB itself is the way in.
-              if (seb) ...[
-                const SizedBox(height: 8),
-                Text(l10n.sebGateWhy, key: const ValueKey('seb-gate-why'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-              ],
-              if (widget.reason == 'seb.network') ...[
-                const SizedBox(height: 8),
-                Text(
-                  l10n.sebGateOutsideNetwork,
-                  key: const ValueKey('seb-gate-network'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-                ),
-              ],
-              const SizedBox(height: 20),
-              if (seb) ...[
-                UButton(
-                  key: const ValueKey('seb-open'),
-                  onPressed: _busy ? null : _open,
-                  busy: _busy,
-                  icon: AppIcons.shieldCheck,
-                  label: Text(l10n.sebOpenInSeb),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (tat) ...[
-                seb
-                    ? UButton.secondary(
-                        key: const ValueKey('tat-open'),
-                        onPressed: _busy ? null : _openTakeATest,
-                        icon: AppIcons.monitorSmartphone,
-                        label: Text(l10n.tatOpen),
-                      )
-                    : UButton(
-                        key: const ValueKey('tat-open'),
-                        onPressed: _busy ? null : _openTakeATest,
-                        busy: _busy,
-                        icon: AppIcons.monitorSmartphone,
-                        label: Text(l10n.tatOpen),
-                      ),
-                const SizedBox(height: 8),
-              ],
-              if (seb) ...[
-                UButton.secondary(
-                  key: const ValueKey('seb-download'),
-                  onPressed: _busy ? null : _download,
-                  icon: AppIcons.download,
-                  label: Text(l10n.sebGateDownload),
-                ),
-                const SizedBox(height: 8),
-                UButton.quiet(
-                  key: const ValueKey('seb-get'),
-                  onPressed: () => launchUrl(Uri.parse(_sebDownloadPage), mode: LaunchMode.externalApplication),
-                  label: Text(l10n.sebGetSeb),
-                ),
-              ],
-              UButton.quiet(
-                key: const ValueKey('seb-short-code-get'),
-                onPressed: _busy ? null : _shortCode,
-                label: Text(l10n.examShortCodeGet),
-              ),
-              UButton.quiet(key: const ValueKey('seb-recheck'), onPressed: widget.onRecheck, label: Text(l10n.sebGateRecheck)),
-              if (_error != null) ...[const SizedBox(height: 12), ErrorView(error: _error!, describe: ErrorCodeMapper.describe)],
             ],
-          ),
+            // D16: why an install is being asked for at all, and to sort it out before the exam —
+            // not only what to tap. Only where SEB itself is the way in.
+            if (seb) ...[
+              const SizedBox(height: 8),
+              Text(l10n.sebGateWhy, key: const ValueKey('seb-gate-why'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            ],
+            if (widget.reason == 'seb.network') ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.sebGateOutsideNetwork,
+                key: const ValueKey('seb-gate-network'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+              ),
+            ],
+            const SizedBox(height: 20),
+            if (seb) ...[
+              UButton(
+                key: const ValueKey('seb-open'),
+                onPressed: _busy ? null : _open,
+                busy: _busy,
+                icon: AppIcons.shieldCheck,
+                label: Text(l10n.sebOpenInSeb),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (tat && !inTat) ...[
+              seb
+                  ? UButton.secondary(
+                      key: const ValueKey('tat-open'),
+                      onPressed: _busy ? null : _openTakeATest,
+                      icon: AppIcons.monitorSmartphone,
+                      label: Text(l10n.tatOpen),
+                    )
+                  : UButton(
+                      key: const ValueKey('tat-open'),
+                      onPressed: _busy ? null : _openTakeATest,
+                      busy: _busy,
+                      icon: AppIcons.monitorSmartphone,
+                      label: Text(l10n.tatOpen),
+                    ),
+              const SizedBox(height: 8),
+              Text(l10n.tatGateHow, key: const ValueKey('tat-gate-how'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+            ],
+            if (seb) ...[
+              UButton.secondary(
+                key: const ValueKey('seb-download'),
+                onPressed: _busy ? null : _download,
+                icon: AppIcons.download,
+                label: Text(l10n.sebGateDownload),
+              ),
+              const SizedBox(height: 8),
+              UButton.quiet(
+                key: const ValueKey('seb-get'),
+                onPressed: () => launchUrl(Uri.parse(_sebDownloadPage), mode: LaunchMode.externalApplication),
+                label: Text(l10n.sebGetSeb),
+              ),
+            ],
+            UButton.quiet(
+              key: const ValueKey('seb-short-code-get'),
+              onPressed: _busy ? null : _shortCode,
+              label: Text(l10n.examShortCodeGet),
+            ),
+            UButton.quiet(key: const ValueKey('seb-recheck'), onPressed: widget.onRecheck, label: Text(l10n.sebGateRecheck)),
+            if (_error != null) ...[const SizedBox(height: 12), ErrorView(error: _error!, describe: ErrorCodeMapper.describe)],
+          ],
         ),
       ),
     );

@@ -177,7 +177,7 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
       });
     return ListView(
       key: const ValueKey('gps-map'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
       children: [
         Text(l10n.gpsMapSummary(radius.round(), d.pins.length), style: theme.textTheme.titleMedium),
         Text(l10n.gpsMapHint, style: theme.textTheme.bodyMedium),

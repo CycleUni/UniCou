@@ -81,7 +81,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('study-start')), findsNothing);
 
-    expect(find.text('普物期中 · 還有 7 天'), findsOneWidget);
+    final event = find.byKey(const ValueKey('study-event-e1'));
+    expect(find.descendant(of: event, matching: find.text('普物期中')), findsOneWidget);
+    expect(find.descendant(of: event, matching: find.text('還有 7 天')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('study-remove-e1')));
     await tester.tap(find.byKey(const ValueKey('study-remove-e1')));
     await tester.pumpAndSettle();

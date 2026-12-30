@@ -35,7 +35,6 @@ class NumericAnswer extends StatelessWidget {
           key: fieldKey,
           controller: controller,
           enabled: enabled,
-          boxed: true,
           label: l10n.numericYourAnswer,
           keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
           error: text.isNotEmpty && parseNumber(text) == null ? l10n.numericNotNumber : error,

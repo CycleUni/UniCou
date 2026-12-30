@@ -187,10 +187,8 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
     final theme = Theme.of(context);
     final schools = ref.watch(schoolsProvider);
     final hasFieldError = ErrorCodeMapper.fieldError(l10n, _error, 'school_id') != null;
-    return Column(
+    return UFormColumn(
       key: const ValueKey('teacher-apply-form'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
       children: [
         schools.when(
           loading: () => const Padding(
@@ -217,12 +215,8 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
             );
           },
         ),
-        if (!hasFieldError) ErrorBanner(error: _error),
-        const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 8,
-          runSpacing: 8,
+        if (!hasFieldError && ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+        UFormActions(
           children: [
             if (widget.onCancel != null)
               UButton.quiet(

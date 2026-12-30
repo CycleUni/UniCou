@@ -3,12 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import 'field.dart';
 import 'fit_row.dart';
+import 'form.dart';
 import 'surfaces.dart';
 import 'tappable.dart';
 
@@ -42,14 +45,30 @@ class USegmented<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T>? onChanged;
 
+  /// On a desktop window a full row is no wider than this: the choices stay together at its start. In a form ([UFormScope])
+  /// it is as wide as the fields.
+  static const maxFill = 720.0;
+
   /// Null (default): fill when the parent stretches the row to a tight width, shrink-wrap
-  /// otherwise. True: always fill the available width. False: always shrink-wrap, even in a
+  /// otherwise. True: always fill the available width (up to [maxFill] on a desktop window). False: always shrink-wrap, even in a
   /// stretched parent.
   final bool? expand;
   final bool showIcons;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => WindowSize.of(context) == WindowSize.large && !UFormScope.of(context)
+      ? LayoutBuilder(
+          builder: (context, box) => box.maxWidth > maxFill && (expand ?? box.hasTightWidth)
+              ? Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: SizedBox(width: maxFill, child: _row()),
+                )
+              : _row(),
+        )
+      : _row();
+
+  Widget _row() => LayoutBuilder(
     builder: (context, constraints) {
       // A tight width means the parent stretched us (form column, dialog): fill it equally,
       // unless the caller explicitly asked to shrink-wrap.
@@ -383,8 +402,19 @@ class UCheckbox extends StatelessWidget {
   }
 }
 
+/// In a form the title of a row is a label like those of the fields.
+Widget _rowTitle(BuildContext context, Widget title, {required bool enabled}) => UFormScope.of(context)
+    ? DefaultTextStyle.merge(
+        style: uFieldLabelStyle(context, enabled: enabled),
+        child: title,
+      )
+    : title;
+
+/// A switch or check row, or a widget that builds just one: its text has a margin of its own, which the gaps of a UFormColumn allow for.
+abstract interface class UFormRow implements Widget {}
+
 /// A row with a title (and subtitle) and a [USwitch]; the whole row toggles.
-class USwitchRow extends StatelessWidget {
+class USwitchRow extends StatelessWidget implements UFormRow {
   const USwitchRow({
     super.key,
     required this.title,
@@ -405,10 +435,10 @@ class USwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: URow(
-      title: title,
+      title: _rowTitle(context, title, enabled: onChanged != null),
       subtitle: subtitle,
       leading: leading,
-      padding: padding ?? const EdgeInsets.symmetric(horizontal: 16),
+      padding: padding ?? EdgeInsets.symmetric(horizontal: UFormScope.of(context) ? uFieldIndent : 16),
       enabled: onChanged != null,
       // Always a control row, even while disabled: URow excludes its text from selection and
       // keeps the default cursor instead of falling back to a selectable information row.
@@ -423,7 +453,7 @@ class USwitchRow extends StatelessWidget {
 }
 
 /// A row with a title (and subtitle) and a [UCheckbox] in front; the whole row toggles.
-class UCheckRow extends StatelessWidget {
+class UCheckRow extends StatelessWidget implements UFormRow {
   const UCheckRow({super.key, required this.title, required this.value, required this.onChanged, this.subtitle, this.padding});
 
   final Widget title;
@@ -435,9 +465,13 @@ class UCheckRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: URow(
-      title: title,
+      title: _rowTitle(context, title, enabled: onChanged != null),
       subtitle: subtitle,
-      padding: padding ?? const EdgeInsetsDirectional.only(start: 4, end: 16),
+      padding:
+          padding ??
+          (UFormScope.of(context)
+              ? const EdgeInsetsDirectional.only(end: uFieldIndent)
+              : const EdgeInsetsDirectional.only(start: 4, end: 16)),
       enabled: onChanged != null,
       onTap: () => onChanged?.call(!value),
       leading: ExcludeFocus(

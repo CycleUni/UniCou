@@ -189,12 +189,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
         pages: single ? AiChangePage.account.where((p) => p.name == section!.name).toSet() : AiChangePage.account,
         child: ListDetail(
           listWidth: 320,
-          list: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: twoPanes ? double.infinity : 560),
-              child: menu,
-            ),
-          ),
+          list: menu,
           detail: section == null && !_besideMenu
               ? null
               : _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me, showTitle: !single),
@@ -217,79 +212,83 @@ class _AccountMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final startsOver = ref.read(sessionProvider).startsOver;
     final l10n = AppLocalizations.of(context);
-    return ListView(
-      key: const ValueKey('account-menu'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: UObjectRow(
-            leading: PersonPhoto(url: me.avatarUrl, size: 40, initial: const Icon(AppIcons.circleUser, size: 40)),
-            title: Text(me.displayName),
-            subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
-          ),
-        ),
-        if (!me.emailVerified)
+    return PageInsets(
+      width: PageWidth.settings,
+      padding: const EdgeInsets.symmetric(vertical: 8).clearOfBottom(context),
+      builder: (context, padding) => ListView(
+        key: const ValueKey('account-menu'),
+        padding: padding,
+        children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: UObjectRow(leading: const Icon(AppIcons.mailWarning), title: Text(l10n.emailNotVerified)),
-          ),
-        const TeacherApplicationNotice(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
-        for (final (title, all) in _groups) ...[
-          if (all.any((s) => s != AccountSection.language || !systemLanguageOnly)) _GroupTitle(title(l10n)),
-          for (final s in all.where((s) => s != AccountSection.language || !systemLanguageOnly))
-            URow(
-              key: ValueKey('account-${s.path}'),
-              leading: Icon(s.icon),
-              title: Text(s.label(l10n)),
-              // The current choice at a glance, as settings lists show it.
-              subtitle: switch (s) {
-                AccountSection.language => Text(languageLabel(l10n, ref.watch(languageProvider))),
-                AccountSection.appearance => Text(appearanceLabel(l10n, ref.watch(appearanceProvider))),
-                _ => null,
-              },
-              trailing: selected == null ? const Icon(AppIcons.chevronRight) : null,
-              selected: s == selected,
-              onTap: () => onOpen(s),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: UObjectRow(
+              leading: PersonPhoto(url: me.avatarUrl, size: 40, initial: const Icon(AppIcons.circleUser, size: 40)),
+              title: Text(me.displayName),
+              subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
             ),
+          ),
+          if (!me.emailVerified)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: UObjectRow(leading: const Icon(AppIcons.mailWarning), title: Text(l10n.emailNotVerified)),
+            ),
+          const TeacherApplicationNotice(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
+          for (final (title, all) in _groups) ...[
+            if (all.any((s) => s != AccountSection.language || !systemLanguageOnly)) _GroupTitle(title(l10n)),
+            for (final s in all.where((s) => s != AccountSection.language || !systemLanguageOnly))
+              URow(
+                key: ValueKey('account-${s.path}'),
+                leading: Icon(s.icon),
+                title: Text(s.label(l10n)),
+                // The current choice at a glance, as settings lists show it.
+                subtitle: switch (s) {
+                  AccountSection.language => Text(languageLabel(l10n, ref.watch(languageProvider))),
+                  AccountSection.appearance => Text(appearanceLabel(l10n, ref.watch(appearanceProvider))),
+                  _ => null,
+                },
+                trailing: selected == null ? const Icon(AppIcons.chevronRight) : null,
+                selected: s == selected,
+                onTap: () => onOpen(s),
+              ),
+          ],
+          const SizedBox(height: 12),
+          if (Env.aboutBase.isNotEmpty)
+            URow(
+              key: const ValueKey('account-about'),
+              leading: const Icon(AppIcons.info),
+              title: Text(l10n.aboutUniCou),
+              onTap: () => openAbout(context, ref),
+            ),
+          if (me.canCreateCourses)
+            URow(
+              key: const ValueKey('account-teacher-faq'),
+              leading: const Icon(AppIcons.info),
+              title: Text(l10n.faqTitle),
+              onTap: () => unawaited(context.push(Routes.teacherFaq)),
+            )
+          else
+            // D16: students get their own FAQ (joining, student number, SEB), not only teachers.
+            URow(
+              key: const ValueKey('account-student-faq'),
+              leading: const Icon(AppIcons.info),
+              title: Text(l10n.faqStudentTitle),
+              onTap: () => _showStudentFaq(context),
+            ),
+          for (final d in LegalDocument.values)
+            URow(
+              key: ValueKey('account-legal-${d.name}'),
+              leading: const Icon(AppIcons.fileText),
+              title: Text(d.label(l10n)),
+              onTap: () => ref.read(openLegalDocumentProvider)(context, d.url(context, ref.read(appConfigProvider)), d.label(l10n)),
+            ),
+          URow(
+            key: const ValueKey('logout'),
+            leading: Icon(startsOver ? AppIcons.rotateCcw : AppIcons.logOut),
+            title: Text(startsOver ? l10n.demoStartOver : l10n.logout),
+            onTap: () => ref.read(sessionProvider).logout(),
+          ),
         ],
-        const SizedBox(height: 12),
-        if (Env.aboutBase.isNotEmpty)
-          URow(
-            key: const ValueKey('account-about'),
-            leading: const Icon(AppIcons.info),
-            title: Text(l10n.aboutUniCou),
-            onTap: () => openAbout(context, ref),
-          ),
-        if (me.canCreateCourses)
-          URow(
-            key: const ValueKey('account-teacher-faq'),
-            leading: const Icon(AppIcons.info),
-            title: Text(l10n.faqTitle),
-            onTap: () => unawaited(context.push(Routes.teacherFaq)),
-          )
-        else
-          // D16: students get their own FAQ (joining, student number, SEB), not only teachers.
-          URow(
-            key: const ValueKey('account-student-faq'),
-            leading: const Icon(AppIcons.info),
-            title: Text(l10n.faqStudentTitle),
-            onTap: () => _showStudentFaq(context),
-          ),
-        for (final d in LegalDocument.values)
-          URow(
-            key: ValueKey('account-legal-${d.name}'),
-            leading: const Icon(AppIcons.fileText),
-            title: Text(d.label(l10n)),
-            onTap: () => ref.read(openLegalDocumentProvider)(context, d.url(context, ref.read(appConfigProvider)), d.label(l10n)),
-          ),
-        URow(
-          key: const ValueKey('logout'),
-          leading: Icon(startsOver ? AppIcons.rotateCcw : AppIcons.logOut),
-          title: Text(startsOver ? l10n.demoStartOver : l10n.logout),
-          onTap: () => ref.read(sessionProvider).logout(),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -350,12 +349,10 @@ class _SectionBody extends StatelessWidget {
       AccountSection.language => _LanguageChoices(showTitle: showTitle),
       AccountSection.appearance => _AppearanceChoices(showTitle: showTitle),
     };
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [body]),
-      ),
+    return PageInsets(
+      width: PageWidth.settings,
+      padding: const EdgeInsets.symmetric(vertical: 8).clearOfBottom(context),
+      builder: (context, padding) => ListView(padding: padding, children: [body]),
     );
   }
 }
@@ -579,12 +576,9 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
         return StatefulBuilder(
           builder: (context, setState) => UDialog(
             title: Text(l10n.deleteAccountTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            content: UFormColumn(
               children: [
                 Text(l10n.deleteAccountMessage),
-                const SizedBox(height: 12),
                 UTextField(
                   key: const ValueKey('delete-account-confirm-text'),
                   controller: ctrl,

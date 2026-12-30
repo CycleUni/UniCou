@@ -17,7 +17,6 @@ import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/updates_stopped.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import 'export_layout_dialog.dart';
@@ -243,115 +242,97 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
     final theme = Theme.of(context);
     return UPage(
       title: Text(l10n.exportTitle),
-      body: UHeadBody(
-        head: PageColumn(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Wrap(
-                  spacing: 16,
-                  runSpacing: 16,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _Labeled(
-                      label: l10n.exportKind,
-                      child: USegmented<String>(
-                        key: const ValueKey('export-kind'),
-                        segments: [for (final k in exportKinds) USegment(value: k, label: exportKindLabel(l10n, k))],
-                        selected: _kind,
-                        onChanged: _creating ? null : _setKind,
-                      ),
+      body: PagedListView<ExportJob>(
+        width: PageWidth.list,
+        controller: _history,
+        ruled: true,
+        padding: EdgeInsets.zero,
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _Labeled(
+                    label: l10n.exportKind,
+                    child: USegmented<String>(
+                      key: const ValueKey('export-kind'),
+                      segments: [for (final k in exportKinds) USegment(value: k, label: exportKindLabel(l10n, k))],
+                      selected: _kind,
+                      onChanged: _creating ? null : _setKind,
                     ),
-                    _Labeled(
-                      label: l10n.exportFormat,
-                      child: USegmented<String>(
-                        key: const ValueKey('export-format'),
-                        segments: [
-                          USegment(value: 'csv', label: l10n.exportFormatCsv),
-                          USegment(value: 'xlsx', label: l10n.exportFormatXlsx),
-                        ],
-                        selected: _format,
-                        onChanged: _creating ? null : _setFormat,
-                      ),
+                  ),
+                  _Labeled(
+                    label: l10n.exportFormat,
+                    child: USegmented<String>(
+                      key: const ValueKey('export-format'),
+                      segments: [
+                        USegment(value: 'csv', label: l10n.exportFormatCsv),
+                        USegment(value: 'xlsx', label: l10n.exportFormatXlsx),
+                      ],
+                      selected: _format,
+                      onChanged: _creating ? null : _setFormat,
                     ),
-                  ],
-                ),
-              ),
-              ActionBar.of(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                primary: UButton(
-                  key: const ValueKey('export-create'),
-                  onPressed: _creating ? null : () => _create(),
-                  icon: AppIcons.download,
-                  label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
-                ),
-                actions: [
-                  if (layoutKinds.contains(_kind))
-                    PageAction(
-                      key: const ValueKey('export-layout'),
-                      onPressed: _creating ? null : _createWithLayout,
-                      icon: AppIcons.table,
-                      label: l10n.layoutTitle,
-                    ),
-                  PageAction(
-                    key: const ValueKey('export-gradebook'),
-                    onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
-                    icon: AppIcons.fileUp,
-                    label: l10n.gbTitle,
                   ),
                 ],
               ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: ErrorBanner(error: _error),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                child: Text(l10n.exportHistory, style: theme.textTheme.titleMedium),
+            ),
+            ActionBar.of(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              primary: UButton(
+                key: const ValueKey('export-create'),
+                onPressed: _creating ? null : () => _create(),
+                icon: AppIcons.download,
+                label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
               ),
+              actions: [
+                if (layoutKinds.contains(_kind))
+                  PageAction(
+                    key: const ValueKey('export-layout'),
+                    onPressed: _creating ? null : _createWithLayout,
+                    icon: AppIcons.table,
+                    label: l10n.layoutTitle,
+                  ),
+                PageAction(
+                  key: const ValueKey('export-gradebook'),
+                  onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
+                  icon: AppIcons.fileUp,
+                  label: l10n.gbTitle,
+                ),
+              ],
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ErrorBanner(error: _error),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+              child: Text(l10n.exportHistory, style: theme.textTheme.titleMedium),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
+            ),
+            if (_poll.stopped)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
-              ),
-              if (_poll.stopped)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: UpdatesStopped(
-                    onRetry: () {
-                      _poll.retry();
-                      setState(() {});
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
-        body: ColoredBox(
-          color: context.appColors.paper,
-          child: PageColumn(
-            child: PagedListView<ExportJob>(
-              controller: _history,
-              ruled: true,
-              padding: EdgeInsets.zero,
-              // D22: the first export is created from the empty state, with the kind/format chosen above.
-              empty: EmptyView(
-                key: const ValueKey('exports-empty'),
-                icon: AppIcons.history,
-                message: l10n.exportEmpty,
-                action: UButton(
-                  key: const ValueKey('exports-empty-create'),
-                  onPressed: _creating ? null : () => _create(),
-                  icon: AppIcons.download,
-                  label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
+                child: UpdatesStopped(
+                  onRetry: () {
+                    _poll.retry();
+                    setState(() {});
+                  },
                 ),
               ),
-              itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
-            ),
-          ),
+          ],
         ),
+        // The button stays with the kind and format it goes by, right above.
+        empty: EmptyView(key: const ValueKey('exports-empty'), icon: AppIcons.history, message: l10n.exportEmpty),
+        itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
       ),
     );
   }

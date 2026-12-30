@@ -56,12 +56,14 @@ void main() {
         final list = [for (final e in lists.hitTestable().evaluate()) find.byElementPredicate((x) => x == e)]
           ..sort((a, b) => tester.getSize(b).height.compareTo(tester.getSize(a).height));
         expect(list, isNotEmpty, reason: page);
-        // Above a notice at the bottom, which takes its own room; else behind the bar.
+        // Behind the bar, and behind a notice that floats above it.
         final notice = find.descendant(of: find.byType(UNoticeDock), matching: find.byType(UNotice)).hitTestable();
-        if (notice.evaluate().isNotEmpty) {
-          expect(tester.getRect(list.first).bottom, lessThanOrEqualTo(tester.getRect(notice.first).top), reason: page);
+        final noticed = notice.evaluate().isNotEmpty;
+        if (noticed) {
           expect(tester.getRect(notice.first).bottom, lessThanOrEqualTo(capsule), reason: '$page: the notice is above the bar');
-        } else if (page != '/courses/join') {
+        }
+        final clear = noticed ? tester.getRect(notice.first).top : capsule;
+        if (page != '/courses/join') {
           expect(tester.getRect(list.first).bottom, _screen.height, reason: '$page is cut off above the bar');
         }
         // A list builds its end as it comes near: more than one jump.
@@ -75,7 +77,11 @@ void main() {
         for (final e in texts) {
           final box = e.renderObject! as RenderBox;
           final end = box.localToGlobal(Offset(0, box.size.height)).dy;
-          expect(end, lessThanOrEqualTo(capsule), reason: '$page: "${(e.widget as RichText).text.toPlainText()}" ends under the bar');
+          expect(
+            end,
+            lessThanOrEqualTo(clear),
+            reason: '$page: "${(e.widget as RichText).text.toPlainText()}" ends under the bar or the notice',
+          );
         }
       }
       await tester.pumpWidget(const SizedBox());

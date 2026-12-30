@@ -208,6 +208,90 @@ void main() {
     expect(find.byKey(const ValueKey('timetable-history')), findsOneWidget);
   });
 
+  group('the history is offered only when something can be put back:', () {
+    const button = ValueKey('timetable-history-open');
+    const emptyButton = ValueKey('timetable-empty-history');
+    Routes answering(bool Function() hasHistory) => {
+      'GET /me/timetable': (o) async => json({'periods': periodTable(), 'entries': saved, 'has_history': hasHistory()}),
+    };
+
+    testWidgets('not without it, in the week or in the empty state', (tester) async {
+      await open(tester, answering(() => false));
+      expect(find.byKey(const ValueKey('timetable-add-personal')), findsOneWidget);
+      expect(find.byKey(button), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      saved = [];
+      await open(tester, answering(() => false));
+      expect(find.byKey(const ValueKey('timetable-empty-add')), findsOneWidget);
+      expect(find.byKey(emptyButton), findsNothing);
+    });
+
+    testWidgets('with it, in the week and in the empty state', (tester) async {
+      await open(tester, answering(() => true));
+      expect(find.byKey(button), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      saved = [];
+      await open(tester, answering(() => true));
+      expect(find.byKey(emptyButton), findsOneWidget);
+    });
+
+    testWidgets('not while the classes could not be read', (tester) async {
+      await open(tester, {'GET /me/timetable': (o) async => FakeResponse.error(500, 'common.errInternal')});
+      expect(find.byKey(button), findsNothing);
+      expect(find.byKey(emptyButton), findsNothing);
+    });
+
+    testWidgets('a deletion brings it at once, and putting the class back takes it away', (tester) async {
+      var kept = false;
+      final old = saved.single;
+      await open(tester, {
+        ...answering(() => kept),
+        'DELETE /me/timetable/entries/p1': (o) async {
+          saved = [];
+          kept = true;
+          return const FakeResponse(204);
+        },
+        'GET /me/timetable/history': (o) async => json({
+          'versions': [versionJson('v1', old, 'delete')],
+        }),
+        'POST /me/timetable/history/v1/restore': (o) async {
+          saved = [old];
+          kept = false;
+          return json(old);
+        },
+      });
+      expect(find.byKey(button), findsNothing);
+      await edit(tester);
+      await tap(tester, 'personal-delete');
+      await tap(tester, 'confirm-ok');
+      await tap(tester, 'timetable-empty-history');
+      await tap(tester, 'timetable-restore-v1');
+      await tap(tester, 'confirm-ok');
+      expect(find.text('社團活動'), findsOneWidget);
+      expect(find.byKey(button), findsNothing);
+      await settle(tester);
+    });
+
+    testWidgets('an edit brings it at once', (tester) async {
+      var kept = false;
+      await open(tester, {
+        ...answering(() => kept),
+        'PUT /me/timetable/entries/p1': (o) async {
+          saved = [entryJson('p1', '社團會議', 1, 2, 3)];
+          kept = true;
+          return json(saved.single);
+        },
+      });
+      expect(find.byKey(button), findsNothing);
+      await edit(tester);
+      await tester.enterText(find.byKey(const ValueKey('personal-title')), '社團會議');
+      await tester.pump();
+      await tap(tester, 'personal-save');
+      expect(find.byKey(button), findsOneWidget);
+      await settle(tester);
+    });
+  });
+
   group('with real fonts, a small phone and large text:', () {
     setUpAll(loadLayoutFonts);
     for (final lang in [LanguagePref.zhTw, LanguagePref.en]) {

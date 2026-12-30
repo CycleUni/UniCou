@@ -706,6 +706,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fieldDisplayName => 'Name';
 
   @override
+  String get fieldDate => 'Date';
+
+  @override
+  String get fieldTime => 'Time';
+
+  @override
   String get accountTitle => 'Account';
 
   @override
@@ -7292,7 +7298,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pickAllFolders => 'All chapters';
 
   @override
-  String get pickSearch => 'Search titles or tags';
+  String get pickSearch => 'Search title or tag';
 
   @override
   String pickItemCount(int n) {
@@ -10205,6 +10211,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String studyCounts(int scheduled, int learned) {
     return 'Scheduled later: $scheduled · Learned: $learned';
   }
+
+  @override
+  String get studyTodayTitle => 'Today\'s review';
+
+  @override
+  String get studyDueNone => 'Nothing to review today';
+
+  @override
+  String get studyReminderSection => 'Reminders';
 
   @override
   String get studyStart => 'Start reviewing';
@@ -13644,4 +13659,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetOptionsSingleHint => 'Tick the box to mark the correct answer (optional)';
+
+  @override
+  String get tatGateHow =>
+      'The screen locks first, then the exam appears above the lock screen. If you only see the lock screen, sign in to the PC again and follow the note in the Take a Test window.';
+
+  @override
+  String get tatUnlockedWaiting => 'Waiting for Take a Test to lock the PC…';
+
+  @override
+  String get tatUnlockedTitle => 'Take a Test did not lock this PC';
+
+  @override
+  String get tatUnlockedBody =>
+      'The exam cannot start in this window. This is usually a setting of a school-managed PC, not something you did.';
+
+  @override
+  String get tatUnlockedRetry => 'Try locking again';
+
+  @override
+  String get tatUnlockedRetryHint => 'The exam opens by itself once the PC is locked.';
+
+  @override
+  String get tatUnlockedRetryFailed => 'This PC still could not be locked.';
+
+  @override
+  String get tatUnlockedRetryRefused => 'This PC is locked, but the exam could not be confirmed yet. Wait a moment, or try again.';
+
+  @override
+  String get tatUnlockedElse => 'If it still does not lock, close this window, use another Windows PC and tell your teacher.';
+
+  @override
+  String get tatUnlockedElseSeb =>
+      'If it still does not lock, close this window, use another Windows PC or open the exam in Safe Exam Browser, and tell your teacher.';
+
+  @override
+  String get tatUnlockedIt => 'For IT staff';
+
+  @override
+  String get tatUnlockedItPolicies =>
+      'If any step of the lock-down fails, Take a Test does not lock the PC at all. According to Microsoft, these Group Policies must not be configured:';
+
+  @override
+  String get tatUnlockedItUac => 'User Account Control: Run all administrators in Admin Approval Mode (must not be disabled)';
+
+  @override
+  String get tatUnlockedItLog =>
+      'Log (enable it first): Event Viewer > Applications and Services Logs > Microsoft > Windows > Management-SecureAssessment > Operational';
 }

@@ -6,7 +6,6 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/page_column.dart';
 import 'course_badges.dart';
 import 'course_models.dart';
 import 'course_role_gate.dart';
@@ -69,7 +68,7 @@ class CourseHubPage extends ConsumerWidget {
     final entries = staff ? staffHubEntries : studentHubEntries;
     return ListView(
       key: const ValueKey('course-hub'),
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: 16).clearOfBottom(context),
       children: [
         SectionHeading(staff ? l10n.tabHubStaff : l10n.tabHubStudent, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12)),
         const RuleDivider(),
@@ -147,6 +146,6 @@ class HubEntryPage extends StatelessWidget {
     leading: UBackButton(
       onPressed: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : context.go('/courses/$courseId/hub'),
     ),
-    body: PageColumn(child: child),
+    body: child,
   );
 }

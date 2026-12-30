@@ -8,7 +8,6 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_download.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import '../../shared/widgets/page_column.dart';
 import '../courses/courses_repository.dart' show courseZoneProvider;
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
@@ -129,9 +128,11 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
                     padding: const EdgeInsets.all(16),
                     child: ErrorBanner(error: _error),
                   ))
-          : PageColumn(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
+          : PageInsets(
+              width: PageWidth.list,
+              padding: const EdgeInsets.all(16).clearOfBottom(context),
+              builder: (context, padding) => ListView(
+                padding: padding,
                 children: [
                   Text(l10n.hwFfIntro, style: theme.textTheme.bodyMedium),
                   const SizedBox(height: 24),

@@ -108,44 +108,6 @@ const appPageTransitions = PageTransitionsTheme(
   },
 );
 
-/// Boxed (rectangular, filled) text-field theme, for forms that sit inside dialogs. The default theme is
-/// underline-only; wrap a subtree in [BoxedFields] to switch it to boxed fields.
-InputDecorationThemeData boxedInputDecorationTheme(BuildContext context) {
-  final theme = Theme.of(context);
-  final c = context.appColors;
-  final lw = context.ruleWidth;
-  final text = theme.textTheme;
-  OutlineInputBorder b(Color color, double w) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(AppRadius.input),
-    borderSide: BorderSide(color: color, width: w),
-  );
-  return theme.inputDecorationTheme.copyWith(
-    filled: true,
-    fillColor: c.card,
-    contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
-    border: b(c.lineStrong, lw),
-    enabledBorder: b(c.lineStrong, lw),
-    focusedBorder: b(c.accent, lw * 2),
-    errorBorder: b(c.danger, lw * 2),
-    focusedErrorBorder: b(c.danger, lw * 2),
-    disabledBorder: b(c.line, lw),
-    labelStyle: text.bodyMedium!.copyWith(color: c.inkSoft),
-  );
-}
-
-/// Switches text fields below it from the default underline style to boxed fields.
-class BoxedFields extends StatelessWidget {
-  const BoxedFields({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Theme(
-    data: Theme.of(context).copyWith(inputDecorationTheme: boxedInputDecorationTheme(context)),
-    child: child,
-  );
-}
-
 /// Component themes on top of one palette. `lineWidth` is 1 normally, 2 in projector mode; `minTarget`
 /// raises the button / tile minimum size (projector 56 dp). Flat throughout: no elevation, no tint, no
 /// pills; structure comes from 1px lines (`line` decorative, `lineStrong` interactive).
@@ -156,7 +118,8 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
   final lw = lineWidth;
   RoundedRectangleBorder shape(double r, [BorderSide side = BorderSide.none]) =>
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(r), side: side);
-  UnderlineInputBorder underline(Color color, double w) => UnderlineInputBorder(
+  OutlineInputBorder box(Color color, double w) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(AppRadius.input),
     borderSide: BorderSide(color: color, width: w),
   );
   const clear = Colors.transparent;
@@ -287,18 +250,19 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       ),
     ),
     iconButtonTheme: minTarget == null ? null : IconButtonThemeData(style: IconButton.styleFrom(minimumSize: Size(minTarget, minTarget))),
-    // Default: underline-only fields (1px lineStrong, focus 2px accent, error 2px danger). Boxed fields for
-    // dialogs: wrap in [BoxedFields].
+    // One look for every field, the one uFieldDecoration draws: an outlined box (1px lineStrong, focus 2px accent, error 2px danger).
     inputDecorationTheme: InputDecorationThemeData(
-      filled: false,
+      filled: true,
+      fillColor: p.card,
       isDense: false,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-      border: underline(p.lineStrong, lw),
-      enabledBorder: underline(p.lineStrong, lw),
-      focusedBorder: underline(p.accent, lw * 2),
-      errorBorder: underline(c.danger, lw * 2),
-      focusedErrorBorder: underline(c.danger, lw * 2),
-      disabledBorder: underline(p.line, lw),
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.md),
+      border: box(p.lineStrong, lw),
+      enabledBorder: box(p.lineStrong, lw),
+      focusedBorder: box(p.accent, lw * 2),
+      errorBorder: box(c.danger, lw * 2),
+      focusedErrorBorder: box(c.danger, lw * 2),
+      disabledBorder: box(p.line, lw),
       labelStyle: text.bodyMedium!.copyWith(color: p.inkSoft),
       floatingLabelStyle: text.bodyMedium!.copyWith(color: p.accent),
       hintStyle: text.bodyMedium!.copyWith(color: p.muted),

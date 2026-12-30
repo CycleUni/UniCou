@@ -95,47 +95,49 @@ class _GradeSchemeDialogState extends ConsumerState<_GradeSchemeDialog> {
       title: Text(l10n.gradeSettings),
       scrollable: true,
       maxWidth: 480,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: UFormColumn(
         children: [
-          if (_error != null) ErrorBanner(error: _error),
-          LayoutBuilder(
-            builder: (context, box) {
-              final cols = box.maxWidth >= 400 ? 3 : 2;
-              final w = (box.maxWidth - 12 * (cols - 1)) / cols;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final k in gradeComponents)
-                    SizedBox(
-                      width: w,
-                      child: UTextField(
-                        key: ValueKey('grade-weight-$k'),
-                        controller: _weights[k],
-                        enabled: !_busy,
-                        label: gradeComponentLabel(l10n, k),
-                        suffixText: '%',
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                ],
-              );
-            },
+          if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, box) {
+                  final cols = box.maxWidth >= 400 ? 3 : 2;
+                  final w = (box.maxWidth - 12 * (cols - 1)) / cols;
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: AppSpacing.lg,
+                    children: [
+                      for (final k in gradeComponents)
+                        SizedBox(
+                          width: w,
+                          child: UTextField(
+                            key: ValueKey('grade-weight-$k'),
+                            controller: _weights[k],
+                            enabled: !_busy,
+                            label: gradeComponentLabel(l10n, k),
+                            suffixText: '%',
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  l10n.gradeWeightTotal(total),
+                  key: const ValueKey('grade-weight-total'),
+                  style: theme.textTheme.labelLarge?.copyWith(color: total == 100 ? null : theme.colorScheme.error),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Text(
-              l10n.gradeWeightTotal(total),
-              key: const ValueKey('grade-weight-total'),
-              style: theme.textTheme.labelLarge?.copyWith(color: total == 100 ? null : theme.colorScheme.error),
-            ),
-          ),
-          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -159,10 +161,8 @@ class _GradeSchemeDialogState extends ConsumerState<_GradeSchemeDialog> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
           USwitchRow(
             key: const ValueKey('grade-visible'),
-            padding: EdgeInsets.zero,
             title: Text(l10n.gradeVisibleToStudents),
             value: _visible,
             onChanged: _busy ? null : (v) => setState(() => _visible = v),

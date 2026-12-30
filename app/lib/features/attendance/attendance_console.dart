@@ -184,6 +184,30 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final twoPanes = ListDetail.isSideBySide(context);
+    Widget tools({required bool start}) => ActionBar(
+      primary: !start
+          ? null
+          : UButton(key: const ValueKey('start-attendance'), onPressed: _start, icon: AppIcons.userCheck, label: Text(l10n.attStart)),
+      secondary: [
+        UButton.secondary(
+          key: const ValueKey('attendance-schedules'),
+          onPressed: () async {
+            final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
+            await context.push('/courses/${widget.courseId}/attendance/schedules');
+            // Scheduled sheets due soon show up in the history (old rows stay meanwhile).
+            if (mounted && away.mayHaveChanged) unawaited(_history.reload());
+          },
+          icon: AppIcons.calendarSync,
+          label: Text(l10n.attSchedules),
+        ),
+        UButton.secondary(
+          key: const ValueKey('attendance-summary'),
+          onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
+          icon: AppIcons.table,
+          label: Text(l10n.attSummary),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -194,72 +218,54 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
             child: _LiveSheetPanel(courseId: widget.courseId, sheet: current, offsetMs: live.offsetMs),
           )
         else ...[
-          ActionBar(
-            primary: archived
-                ? null
-                : UButton(key: const ValueKey('start-attendance'), onPressed: _start, icon: AppIcons.userCheck, label: Text(l10n.attStart)),
-            secondary: [
-              UButton.secondary(
-                key: const ValueKey('attendance-schedules'),
-                onPressed: () async {
-                  final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
-                  await context.push('/courses/${widget.courseId}/attendance/schedules');
-                  // Scheduled sheets due soon show up in the history (old rows stay meanwhile).
-                  if (mounted && away.mayHaveChanged) unawaited(_history.reload());
-                },
-                icon: AppIcons.calendarSync,
-                label: Text(l10n.attSchedules),
-              ),
-              UButton.secondary(
-                key: const ValueKey('attendance-summary'),
-                onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
-                icon: AppIcons.table,
-                label: Text(l10n.attSummary),
-              ),
-            ],
-          ),
           Expanded(
-            child: ListDetail(
-              list: PagedListView<AttendanceSheet>(
-                controller: _history,
-                ruled: true,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                // D22: the first sheet starts from the empty state (an archived course offers none).
-                empty: EmptyView(
-                  key: const ValueKey('attendance-empty'),
-                  icon: AppIcons.userCheck,
-                  message: l10n.attNoSheets,
-                  action: archived
-                      ? null
-                      : UButton(
-                          key: const ValueKey('attendance-empty-start'),
-                          onPressed: _start,
-                          icon: AppIcons.userCheck,
-                          label: Text(l10n.attStart),
-                        ),
+            child: ListenableBuilder(
+              listenable: _history,
+              builder: (context, _) => ListDetail(
+                list: PagedListView<AttendanceSheet>(
+                  controller: _history,
+                  head: tools(start: !archived),
+                  emptyHead: tools(start: false),
+                  ruled: true,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  // D22: the first sheet starts from the empty state (an archived course offers none).
+                  empty: EmptyView(
+                    key: const ValueKey('attendance-empty'),
+                    icon: AppIcons.userCheck,
+                    message: l10n.attNoSheets,
+                    action: archived
+                        ? null
+                        : UButton(
+                            key: const ValueKey('attendance-empty-start'),
+                            onPressed: _start,
+                            icon: AppIcons.userCheck,
+                            label: Text(l10n.attStart),
+                          ),
+                  ),
+                  itemBuilder: (context, s) => AttendanceSheetRow(
+                    courseId: widget.courseId,
+                    sheet: s,
+                    selected: twoPanes && s.id == _selectedId,
+                    onTap: () => _openSheet(s),
+                  ),
                 ),
-                itemBuilder: (context, s) => AttendanceSheetRow(
-                  courseId: widget.courseId,
-                  sheet: s,
-                  selected: twoPanes && s.id == _selectedId,
-                  onTap: () => _openSheet(s),
-                ),
+                nothingToPick: _history.isEmpty,
+                detail: _selectedId != null
+                    ? AttendanceRecordsPage(
+                        key: ValueKey('records-pane-$_selectedId'),
+                        courseId: widget.courseId,
+                        attendanceId: _selectedId!,
+                        mode: _selectedMode,
+                        embedded: true,
+                        onDeleted: () {
+                          setState(() => _selectedId = null);
+                          _history.reload();
+                        },
+                      )
+                    : null,
+                onCloseDetail: () => setState(() => _selectedId = null),
+                placeholder: EmptyView(icon: AppIcons.userCheck, message: l10n.attPickOne),
               ),
-              detail: _selectedId != null
-                  ? AttendanceRecordsPage(
-                      key: ValueKey('records-pane-$_selectedId'),
-                      courseId: widget.courseId,
-                      attendanceId: _selectedId!,
-                      mode: _selectedMode,
-                      embedded: true,
-                      onDeleted: () {
-                        setState(() => _selectedId = null);
-                        _history.reload();
-                      },
-                    )
-                  : null,
-              onCloseDetail: () => setState(() => _selectedId = null),
-              placeholder: EmptyView(icon: AppIcons.userCheck, message: l10n.attPickOne),
             ),
           ),
         ],
@@ -350,7 +356,11 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
     final theme = Theme.of(context);
     final s = widget.sheet;
     final counts = s.counts ?? _restCounts ?? const {};
-    return UHeadBody(
+    return RecordsList(
+      key: ValueKey('records-${s.id}'),
+      courseId: widget.courseId,
+      attendanceId: s.id,
+      onCounts: (c) => setState(() => _restCounts = c),
       head: UObjectCard(
         key: const ValueKey('live-sheet'),
         margin: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -433,12 +443,6 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
             ErrorBanner(error: _error),
           ],
         ),
-      ),
-      body: RecordsList(
-        key: ValueKey('records-${s.id}'),
-        courseId: widget.courseId,
-        attendanceId: s.id,
-        onCounts: (c) => setState(() => _restCounts = c),
       ),
     );
   }

@@ -161,33 +161,32 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
     final look = _look;
     return UPage(
       title: Text(l10n.gbTitle),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              UHelpText(l10n.gbIntro),
-              const SizedBox(height: 12),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: UButton.secondary(
-                  key: const ValueKey('gb-pick'),
-                  onPressed: _busy ? null : _pick,
-                  icon: AppIcons.fileUp,
-                  label: Text(_file?.name ?? l10n.gbPick),
-                ),
+      body: PageInsets(
+        width: PageWidth.table,
+        padding: const EdgeInsets.all(16).clearOfBottom(context),
+        builder: (context, padding) => ListView(
+          padding: padding,
+          children: [
+            UHelpText(l10n.gbIntro),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.secondary(
+                key: const ValueKey('gb-pick'),
+                onPressed: _busy ? null : _pick,
+                icon: AppIcons.fileUp,
+                label: Text(_file?.name ?? l10n.gbPick),
               ),
-              if (look != null) ..._mappingInputs(l10n, look),
-              if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
-              if (_busy)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: USpinner()),
-                ),
-              if (_report != null) ..._reportView(l10n, _report!),
-            ],
-          ),
+            ),
+            if (look != null) ..._mappingInputs(l10n, look),
+            if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: USpinner()),
+              ),
+            if (_report != null) ..._reportView(l10n, _report!),
+          ],
         ),
       ),
     );
@@ -197,78 +196,85 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
     final columns = [for (final c in look.columns) USelectOption(c, look.columnLabel(l10n, c, _header))];
     return [
       const SizedBox(height: 16),
-      if (look.sheets.length > 1)
-        USelect<String>(
-          key: const ValueKey('gb-sheet'),
-          label: l10n.gbSheet,
-          options: [for (final s in look.sheets) USelectOption(s, s)],
-          value: look.sheet,
-          onChanged: _busy ? null : _sheet,
-        ),
-      USelect<int>(
-        key: const ValueKey('gb-header'),
-        label: l10n.gbHeaderRow,
-        options: [
-          USelectOption(0, l10n.gbNoHeader),
-          for (var i = 1; i <= look.rows.length; i++)
-            USelectOption(i, l10n.gbRowOption(i, look.rows[i - 1].where((c) => c.isNotEmpty).take(4).join(' / '))),
-        ],
-        value: _header,
-        onChanged: _busy ? null : (v) => _change(() => _header = v),
-      ),
-      USelect<String>(
-        key: const ValueKey('gb-id-column'),
-        label: l10n.gbIdColumn,
-        options: columns,
-        value: _idColumn,
-        onChanged: _busy ? null : (v) => _change(() => _idColumn = v),
-      ),
-      const SizedBox(height: 24),
-      Text(l10n.gbFills, style: Theme.of(context).textTheme.titleMedium),
-      for (var i = 0; i < _fills.length; i++)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: USelect<String>(
-                key: ValueKey('gb-source-$i'),
-                label: l10n.gbScore,
-                options: [for (final s in _sources) USelectOption(s.key, _sourceLabel(l10n, s))],
-                value: _fills[i].source,
-                onChanged: _busy ? null : (v) => _change(() => _fills[i].source = v),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: USelect<String>(
-                key: ValueKey('gb-column-$i'),
-                label: l10n.gbIntoColumn,
-                options: columns,
-                value: _fills[i].column,
-                onChanged: _busy ? null : (v) => _change(() => _fills[i].column = v),
-              ),
-            ),
-            if (_fills.length > 1)
-              UIconButton(
-                key: ValueKey('gb-remove-$i'),
-                tooltip: l10n.gbRemoveFill,
-                icon: AppIcons.x,
-                onPressed: _busy ? null : () => _change(() => _fills.removeAt(i)),
-              ),
-          ],
-        ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      UFormColumn(
         children: [
-          UButton.quiet(
-            key: const ValueKey('gb-add'),
-            onPressed: _busy || _fills.length >= 20 ? null : () => _change(() => _fills.add(_Fill())),
-            icon: AppIcons.plus,
-            label: Text(l10n.gbAddFill),
+          if (look.sheets.length > 1)
+            USelect<String>(
+              key: const ValueKey('gb-sheet'),
+              label: l10n.gbSheet,
+              options: [for (final s in look.sheets) USelectOption(s, s)],
+              value: look.sheet,
+              onChanged: _busy ? null : _sheet,
+            ),
+          USelect<int>(
+            key: const ValueKey('gb-header'),
+            label: l10n.gbHeaderRow,
+            options: [
+              USelectOption(0, l10n.gbNoHeader),
+              for (var i = 1; i <= look.rows.length; i++)
+                USelectOption(i, l10n.gbRowOption(i, look.rows[i - 1].where((c) => c.isNotEmpty).take(4).join(' / '))),
+            ],
+            value: _header,
+            onChanged: _busy ? null : (v) => _change(() => _header = v),
           ),
-          UButton(key: const ValueKey('gb-check'), onPressed: _busy || _mapping == null ? null : _check, label: Text(l10n.gbCheck)),
+          USelect<String>(
+            key: const ValueKey('gb-id-column'),
+            label: l10n.gbIdColumn,
+            options: columns,
+            value: _idColumn,
+            onChanged: _busy ? null : (v) => _change(() => _idColumn = v),
+          ),
+          UFormGroup(
+            title: l10n.gbFills,
+            children: [
+              for (var i = 0; i < _fills.length; i++)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: USelect<String>(
+                        key: ValueKey('gb-source-$i'),
+                        label: l10n.gbScore,
+                        options: [for (final s in _sources) USelectOption(s.key, _sourceLabel(l10n, s))],
+                        value: _fills[i].source,
+                        onChanged: _busy ? null : (v) => _change(() => _fills[i].source = v),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: USelect<String>(
+                        key: ValueKey('gb-column-$i'),
+                        label: l10n.gbIntoColumn,
+                        options: columns,
+                        value: _fills[i].column,
+                        onChanged: _busy ? null : (v) => _change(() => _fills[i].column = v),
+                      ),
+                    ),
+                    if (_fills.length > 1)
+                      UFieldLabelRoom(
+                        label: l10n.gbIntoColumn,
+                        child: UIconButton(
+                          key: ValueKey('gb-remove-$i'),
+                          tooltip: l10n.gbRemoveFill,
+                          icon: AppIcons.x,
+                          onPressed: _busy ? null : () => _change(() => _fills.removeAt(i)),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          UFormActions(
+            children: [
+              UButton.quiet(
+                key: const ValueKey('gb-add'),
+                onPressed: _busy || _fills.length >= 20 ? null : () => _change(() => _fills.add(_Fill())),
+                icon: AppIcons.plus,
+                label: Text(l10n.gbAddFill),
+              ),
+              UButton(key: const ValueKey('gb-check'), onPressed: _busy || _mapping == null ? null : _check, label: Text(l10n.gbCheck)),
+            ],
+          ),
         ],
       ),
     ];

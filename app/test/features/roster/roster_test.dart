@@ -43,7 +43,8 @@ void main() {
     final api = await signedInApi(rosterRoutes([for (var i = 1; i <= 60; i++) member(i)], cursors: cursors));
     await bootApp(tester, api, location: '/courses/c1/roster');
     expect(find.text('學生1'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('學生40'), 500, scrollable: find.byType(Scrollable).last);
+    final page = find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('學生40'), 500, scrollable: page);
     await tester.pumpAndSettle();
     expect(find.text('學生40'), findsOneWidget);
     expect(cursors, containsAllInOrder(['null', '25']));
@@ -100,7 +101,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
     expect(find.byKey(const ValueKey('roster-empty')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('add-member')));
+    await tester.tap(find.byKey(const ValueKey('roster-empty-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('member-email')), 'new@example.edu');
     await tester.enterText(find.byKey(const ValueKey('member-student-no')), 'B9');

@@ -287,182 +287,173 @@ class _EditorState extends ConsumerState<_Editor> {
           // Through the navigator, so the unsaved-changes question is asked.
           leading: const UBackButton(),
           title: Text(widget.title),
-          body: ListView(
-            key: const ValueKey('qedit'),
-            padding: const EdgeInsets.all(16),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      USelect<String>(
-                        key: const ValueKey('qedit-type'),
-                        label: l10n.qimpFieldType,
-                        value: _type,
-                        options: [
-                          for (final t in const ['single', 'multi', 'text']) USelectOption(t, actTypeLabel(l10n, t)),
-                        ],
-                        onChanged: _busy ? null : _setType,
+          body: PageInsets(
+            width: PageWidth.form,
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
+            builder: (context, padding) => ListView(
+              key: const ValueKey('qedit'),
+              padding: padding,
+              children: [
+                UFormColumn(
+                  children: [
+                    USelect<String>(
+                      key: const ValueKey('qedit-type'),
+                      label: l10n.qimpFieldType,
+                      value: _type,
+                      options: [
+                        for (final t in const ['single', 'multi', 'text']) USelectOption(t, actTypeLabel(l10n, t)),
+                      ],
+                      onChanged: _busy ? null : _setType,
+                    ),
+                    UTextField(
+                      key: const ValueKey('qedit-prompt'),
+                      controller: _prompt,
+                      focusNode: _promptFocus,
+                      readOnly: _busy,
+                      minLines: 2,
+                      maxLines: 8,
+                      maxLength: questionPromptMax,
+                      showCounter: false,
+                      required: true,
+                      label: l10n.actPrompt,
+                      onChanged: _checked ? (_) => setState(() {}) : null,
+                      error: required(_prompt, l10n.v_activities_validation_promptRequired),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ImageUploadField(
+                        key: const ValueKey('qedit-media-field'),
+                        purpose: UploadPurpose.setMedia,
+                        fileId: _media,
+                        enabled: !_busy,
+                        keyPrefix: 'qedit-media',
+                        label: l10n.actPromptImage,
+                        onChanged: (id) => setState(() => _media = id),
+                        onUploading: (v) => _uploading('', v),
                       ),
-                      const SizedBox(height: 16),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        UTextField(
+                          key: const ValueKey('qedit-chapter'),
+                          controller: _chapter,
+                          readOnly: _busy,
+                          maxLength: questionChapterMax,
+                          showCounter: false,
+                          label: l10n.qsetPart,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        if (widget.chapters.isNotEmpty)
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final (i, c) in widget.chapters.indexed)
+                                UChip(
+                                  key: ValueKey('qedit-chapter-$i'),
+                                  label: c,
+                                  selected: _chapter.text.trim() == c,
+                                  onSelected: _busy ? null : (v) => setState(() => _chapter.text = v ? c : ''),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    if (_type == 'text')
                       UTextField(
-                        key: const ValueKey('qedit-prompt'),
-                        controller: _prompt,
-                        focusNode: _promptFocus,
+                        key: const ValueKey('qedit-answers'),
+                        controller: _answers,
                         readOnly: _busy,
-                        boxed: true,
                         minLines: 2,
                         maxLines: 8,
-                        maxLength: questionPromptMax,
+                        maxLength: questionTextKeyMax,
                         showCounter: false,
-                        required: true,
-                        label: l10n.actPrompt,
-                        onChanged: _checked ? (_) => setState(() {}) : null,
-                        error: required(_prompt, l10n.v_activities_validation_promptRequired),
-                      ),
-                      const SizedBox(height: 8),
+                        label: l10n.qsetCorrectAnswers,
+                        helper: l10n.qsetCorrectAnswersHint,
+                        helperMaxLines: 4,
+                        error: _checked && _answerCount > questionTextKeyAnswersMax
+                            ? l10n.qsetTooManyAnswers(questionTextKeyAnswersMax)
+                            : null,
+                      )
+                    else ...[
+                      Text(_type == 'single' ? l10n.qsetOptionsSingleHint : l10n.actOptionsMultiHint, style: text.bodyMedium),
+                      for (final (i, o) in _options.indexed)
+                        Row(
+                          key: ValueKey(o.option.id),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            UFieldLabelRoom(
+                              label: l10n.actOption(optionLetter(i)),
+                              child: UCheckbox(
+                                key: ValueKey('qedit-correct-$i'),
+                                semanticLabel: l10n.qsetCorrectOption(optionLetter(i)),
+                                value: o.option.correct,
+                                onChanged: _busy ? null : (v) => _mark(i, v),
+                              ),
+                            ),
+                            Expanded(child: _optionField(l10n, i, o, required)),
+                            UFieldLabelRoom(
+                              label: l10n.actOption(optionLetter(i)),
+                              child: UIconButton(
+                                key: ValueKey('qedit-remove-$i'),
+                                icon: AppIcons.x,
+                                tooltip: l10n.qsetRemoveOption(optionLetter(i)),
+                                onPressed: _busy || _options.length <= 2
+                                    ? null
+                                    : () => setState(() {
+                                        _pending.remove(o.option.id);
+                                        _removed.add(_options.removeAt(i));
+                                      }),
+                              ),
+                            ),
+                          ],
+                        ),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
-                        child: ImageUploadField(
-                          key: const ValueKey('qedit-media-field'),
-                          purpose: UploadPurpose.setMedia,
-                          fileId: _media,
-                          enabled: !_busy,
-                          keyPrefix: 'qedit-media',
-                          label: l10n.actPromptImage,
-                          onChanged: (id) => setState(() => _media = id),
-                          onUploading: (v) => _uploading('', v),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      UTextField(
-                        key: const ValueKey('qedit-chapter'),
-                        controller: _chapter,
-                        readOnly: _busy,
-                        maxLength: questionChapterMax,
-                        showCounter: false,
-                        label: l10n.qsetPart,
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      if (widget.chapters.isNotEmpty)
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final (i, c) in widget.chapters.indexed)
-                              UChip(
-                                key: ValueKey('qedit-chapter-$i'),
-                                label: c,
-                                selected: _chapter.text.trim() == c,
-                                onSelected: _busy ? null : (v) => setState(() => _chapter.text = v ? c : ''),
-                              ),
-                          ],
-                        ),
-                      const SizedBox(height: 16),
-                      if (_type == 'text')
-                        UTextField(
-                          key: const ValueKey('qedit-answers'),
-                          controller: _answers,
-                          readOnly: _busy,
-                          boxed: true,
-                          minLines: 2,
-                          maxLines: 8,
-                          maxLength: questionTextKeyMax,
-                          showCounter: false,
-                          label: l10n.qsetCorrectAnswers,
-                          helper: l10n.qsetCorrectAnswersHint,
-                          helperMaxLines: 4,
-                          error: _checked && _answerCount > questionTextKeyAnswersMax
-                              ? l10n.qsetTooManyAnswers(questionTextKeyAnswersMax)
-                              : null,
-                        )
-                      else ...[
-                        Text(_type == 'single' ? l10n.qsetOptionsSingleHint : l10n.actOptionsMultiHint, style: text.bodyMedium),
-                        for (final (i, o) in _options.indexed)
-                          Padding(
-                            key: ValueKey(o.option.id),
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                UCheckbox(
-                                  key: ValueKey('qedit-correct-$i'),
-                                  semanticLabel: l10n.qsetCorrectOption(optionLetter(i)),
-                                  value: o.option.correct,
-                                  onChanged: _busy ? null : (v) => _mark(i, v),
-                                ),
-                                Expanded(child: _optionField(l10n, i, o, required)),
-                                UIconButton(
-                                  key: ValueKey('qedit-remove-$i'),
-                                  icon: AppIcons.x,
-                                  tooltip: l10n.qsetRemoveOption(optionLetter(i)),
-                                  onPressed: _busy || _options.length <= 2
-                                      ? null
-                                      : () => setState(() {
-                                          _pending.remove(o.option.id);
-                                          _removed.add(_options.removeAt(i));
-                                        }),
-                                ),
-                              ],
-                            ),
-                          ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: UButton.quiet(
-                            key: const ValueKey('qedit-add-option'),
-                            onPressed: _busy || _options.length >= questionOptionsMax
-                                ? null
-                                : () => setState(() => _options.add(_OptionRow(SetOption.blank()))),
-                            icon: AppIcons.plus,
-                            label: Text(l10n.actAddOption),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      if (_conflict)
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(l10n.qsetConflict, key: const ValueKey('qedit-conflict'), style: text.bodyMedium),
-                        ),
-                      ErrorBanner(error: _error),
-                      for (final e in fieldErrors) Text(e, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
-                      const SizedBox(height: 8),
-                      if (_pending.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(l10n.qsetPicturePending, key: const ValueKey('qedit-pending'), style: text.bodyMedium),
-                          ),
-                        ),
-                      UKeepClear(
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            if (widget.onNext != null)
-                              UButton.secondary(
-                                key: const ValueKey('qedit-save-next'),
-                                onPressed: _busy || _pending.isNotEmpty ? null : () => _save(next: true),
-                                label: Text(l10n.actSaveAndNew),
-                              ),
-                            UButton(
-                              key: const ValueKey('qedit-save'),
-                              busy: _busy,
-                              onPressed: _pending.isNotEmpty ? null : _save,
-                              label: Text(l10n.save),
-                            ),
-                          ],
+                        child: UButton.quiet(
+                          key: const ValueKey('qedit-add-option'),
+                          onPressed: _busy || _options.length >= questionOptionsMax
+                              ? null
+                              : () => setState(() => _options.add(_OptionRow(SetOption.blank()))),
+                          icon: AppIcons.plus,
+                          label: Text(l10n.actAddOption),
                         ),
                       ),
                     ],
-                  ),
+                    if (_conflict)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(l10n.qsetConflict, key: const ValueKey('qedit-conflict'), style: text.bodyMedium),
+                      ),
+                    if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+                    for (final e in fieldErrors) UFormError(e),
+                    if (_pending.isNotEmpty)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(l10n.qsetPicturePending, key: const ValueKey('qedit-pending'), style: text.bodyMedium),
+                      ),
+                    UKeepClear(
+                      child: UFormActions(
+                        children: [
+                          if (widget.onNext != null)
+                            UButton.secondary(
+                              key: const ValueKey('qedit-save-next'),
+                              onPressed: _busy || _pending.isNotEmpty ? null : () => _save(next: true),
+                              label: Text(l10n.actSaveAndNew),
+                            ),
+                          UButton(
+                            key: const ValueKey('qedit-save'),
+                            busy: _busy,
+                            onPressed: _pending.isNotEmpty ? null : _save,
+                            label: Text(l10n.save),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -499,9 +490,10 @@ class _EditorState extends ConsumerState<_Editor> {
     );
     if (o.option.mediaFileId == null && !_pending.contains(slot)) {
       return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: field),
-          picture,
+          UFieldLabelRoom(label: l10n.actOption(optionLetter(i)), child: picture),
         ],
       );
     }

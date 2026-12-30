@@ -69,75 +69,84 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     final now = DateTime.now();
     final news = ref.watch(assignmentsIncomingProvider(_cid).select((i) => i.count));
 
+    final none = list.value?.isEmpty ?? false;
     final listPane = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (staff && !archived)
-          ActionBar(
-            primary: UButton(
-              key: const ValueKey('hw-new'),
-              onPressed: () => _push('/courses/$_cid/assignments/new'),
-              icon: AppIcons.plus,
-              label: Text(l10n.hwNew),
-            ),
-          ),
         if (news > 0)
           NewContentChip(label: l10n.liveNewAssignments(news), onTap: () => ref.read(assignmentsProvider(_cid).notifier).showIncoming()),
         Expanded(
           child: URefresh(
             onRefresh: () => ref.refresh(assignmentsProvider(_cid).future),
-            child: AsyncView<List<Assignment>>(
-              value: list,
-              loading: const SkeletonList(count: 4, itemHeight: 80, ruled: true),
-              onRetry: () => ref.invalidate(assignmentsProvider(_cid)),
-              describeError: ErrorCodeMapper.describe,
-              isEmpty: (v) => v.isEmpty,
-              // D22: staff create the first assignment from the empty state; students get the next step.
-              empty: EmptyView(
-                key: const ValueKey('hw-empty'),
-                icon: AppIcons.clipboardList,
-                message: staff ? l10n.hwEmpty : l10n.hwStudentEmpty,
-                action: staff && !archived
-                    ? UButton(
-                        key: const ValueKey('hw-empty-new'),
+            child: UHeadBody(
+              // The empty view has the button then.
+              head: staff && !archived && !none
+                  ? ActionBar(
+                      primary: UButton(
+                        key: const ValueKey('hw-new'),
                         onPressed: () => _push('/courses/$_cid/assignments/new'),
                         icon: AppIcons.plus,
                         label: Text(l10n.hwNew),
-                      )
-                    : null,
-              ),
-              data: (all) {
-                // A student sees what can still be handed in first.
-                final items = staff
-                    ? all
-                    : [...all.where((a) => a.acceptsSubmissions(now)), ...all.where((a) => !a.acceptsSubmissions(now))];
-                return ListView.builder(
-                  // Ruled rows inside the 16 px page margin.
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) {
-                    final a = items[i];
-                    return UListRow(
-                      key: ValueKey('hw-${a.id}'),
-                      first: i == 0,
-                      selected: twoPanes && a.id == _selectedId,
-                      leading: Icon(
-                        a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
-                        color: a.mySubmission != null ? context.appColors.accent : null,
                       ),
-                      title: AiMarked(
-                        courseId: _cid,
-                        target: 'assignment',
-                        id: a.id,
-                        child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    )
+                  : null,
+              slivers: [
+                AsyncView<List<Assignment>>.sliver(
+                  value: list,
+                  loading: const SkeletonList(count: 4, itemHeight: 80, ruled: true),
+                  onRetry: () => ref.invalidate(assignmentsProvider(_cid)),
+                  describeError: ErrorCodeMapper.describe,
+                  isEmpty: (v) => v.isEmpty,
+                  // D22: staff create the first assignment from the empty state; students get the next step.
+                  empty: EmptyView(
+                    key: const ValueKey('hw-empty'),
+                    icon: AppIcons.clipboardList,
+                    message: staff ? l10n.hwEmpty : l10n.hwStudentEmpty,
+                    action: staff && !archived
+                        ? UButton(
+                            key: const ValueKey('hw-empty-new'),
+                            onPressed: () => _push('/courses/$_cid/assignments/new'),
+                            icon: AppIcons.plus,
+                            label: Text(l10n.hwNew),
+                          )
+                        : null,
+                  ),
+                  data: (all) {
+                    // A student sees what can still be handed in first.
+                    final items = staff
+                        ? all
+                        : [...all.where((a) => a.acceptsSubmissions(now)), ...all.where((a) => !a.acceptsSubmissions(now))];
+                    return SliverPadding(
+                      // Ruled rows inside the 16 px page margin.
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                      sliver: SliverList.builder(
+                        itemCount: items.length,
+                        itemBuilder: (context, i) {
+                          final a = items[i];
+                          return UListRow(
+                            key: ValueKey('hw-${a.id}'),
+                            first: i == 0,
+                            selected: twoPanes && a.id == _selectedId,
+                            leading: Icon(
+                              a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
+                              color: a.mySubmission != null ? context.appColors.accent : null,
+                            ),
+                            title: AiMarked(
+                              courseId: _cid,
+                              target: 'assignment',
+                              id: a.id,
+                              child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            ),
+                            subtitle: Text([hwDueLabel(l10n, a.dueAt, zone), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
+                            trailing: HwStatusChip(status: a.status),
+                            onTap: () => _open(a),
+                          );
+                        },
                       ),
-                      subtitle: Text([hwDueLabel(l10n, a.dueAt, zone), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
-                      trailing: HwStatusChip(status: a.status),
-                      onTap: () => _open(a),
                     );
                   },
-                );
-              },
+                ),
+              ],
             ),
           ),
         ),
@@ -173,6 +182,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
               list: listPane,
               detail: detail,
               onCloseDetail: () => setState(() => _selectedId = null),
+              nothingToPick: none,
               placeholder: EmptyView(icon: AppIcons.clipboardList, message: l10n.hwPickOne),
             ),
     );

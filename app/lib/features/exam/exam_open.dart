@@ -69,25 +69,24 @@ class _ClassEndDialogState extends ConsumerState<_ClassEndDialog> {
     return UDialog(
       key: const ValueKey('exam-class-end-dialog'),
       title: Text(l10n.examTeachClassEndTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.examTeachClassEndBody),
-            if (widget.reopen) ...[const SizedBox(height: 8), Text(l10n.examTeachReopenNote, key: const ValueKey('exam-reopen-note'))],
-            const SizedBox(height: 16),
-            ExamLatestEndField(
-              value: _end,
-              zone: zone,
-              error: _past ? l10n.examSetLatestEndPast : null,
-              onChanged: (v) => setState(() {
-                _end = v;
-                _past = false;
-              }),
-            ),
-          ],
-        ),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.examTeachClassEndBody),
+          if (widget.reopen) ...[const SizedBox(height: 8), Text(l10n.examTeachReopenNote, key: const ValueKey('exam-reopen-note'))],
+          const SizedBox(height: 16),
+          ExamLatestEndField(
+            value: _end,
+            zone: zone,
+            error: _past ? l10n.examSetLatestEndPast : null,
+            onChanged: (v) => setState(() {
+              _end = v;
+              _past = false;
+            }),
+          ),
+        ],
       ),
       actions: [
         UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),

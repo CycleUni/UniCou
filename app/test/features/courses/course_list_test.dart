@@ -210,7 +210,9 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const ValueKey('course-card-c1'))).dx, 0);
   });
 
-  testWidgets('desktop: shadowless cards in a centred column, with role, semester and meetings; tapping opens the course', (tester) async {
+  testWidgets('desktop: shadowless cards side by side, as many as fit, with role, semester and meetings; tapping opens the course', (
+    tester,
+  ) async {
     final list = [
       {
         ...courseSummary('c1', '微積分'),
@@ -234,9 +236,10 @@ void main() {
     expect(find.descendant(of: cards, matching: find.byType(RuleDivider)), findsNothing);
     final a = tester.getTopLeft(row1);
     final b = tester.getTopLeft(find.byKey(const ValueKey('course-card-c2')));
-    expect(a.dx, b.dx, reason: 'one course per line');
-    expect(b.dy, greaterThan(a.dy));
-    expect(tester.getSize(row1).width, lessThanOrEqualTo(880));
+    expect(a.dy, b.dy, reason: 'two to a row in this window');
+    expect(tester.getRect(find.byKey(const ValueKey('course-card-c2'))).right, 1280 - 16);
+    expect(tester.getSize(row1).width, tester.getSize(find.byKey(const ValueKey('course-card-c2'))).width);
+    expect(b.dx - tester.getRect(row1).right, 12);
     expect(find.text('助教'), findsOneWidget);
     expect(find.text('週二 第3–4節 · 週四 第2節'), findsOneWidget);
     expect(find.text('尚未設定上課時間'), findsOneWidget);

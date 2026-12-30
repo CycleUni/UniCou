@@ -116,7 +116,7 @@ void main() {
       }, list: []);
       await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900), extra: [pickOverride, filesOverride]);
       expect(find.byKey(const ValueKey('hw-empty')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('hw-new')));
+      await tester.tap(find.byKey(const ValueKey('hw-empty-new')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('hw-due-field')).first, findsOneWidget); // a deadline by default
       await tester.enterText(find.byKey(const ValueKey('hw-title')), '作業二');

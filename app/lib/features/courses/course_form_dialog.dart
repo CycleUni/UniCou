@@ -100,45 +100,43 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
     return UDialog(
       title: Text(widget.existing == null ? l10n.courseCreate : l10n.courseEdit),
+      scrollable: true,
       content: SizedBox(
         width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              UTextField(
-                key: const ValueKey('course-title'),
-                controller: _title,
-                enabled: !_busy,
-                autofocus: true,
-                maxLength: 100,
-                required: true,
-                label: l10n.courseFieldTitle,
-                error: _validation.show(_title.text.trim().isEmpty ? l10n.formRequired : null) ?? err('title'),
-                onChanged: (_) => setState(() {}),
-              ),
-              CourseDateFields(
-                draft: _dates,
-                onChanged: () => setState(() {}),
-                ownRegion: widget.existing?.region,
-                ownSemester: widget.existing?.semester,
-                managed: widget.existing?.schoolManaged ?? false,
-                enabled: !_busy,
-                error: _error,
-                validate: _validation.show,
-              ),
-              UTextField(
-                key: const ValueKey('course-description'),
-                controller: _description,
-                enabled: !_busy,
-                maxLines: 4,
-                maxLength: 2000,
-                label: l10n.courseFieldDescription,
-                error: err('description'),
-              ),
-              ErrorBanner(error: _error),
-            ],
-          ),
+        child: UFormColumn(
+          children: [
+            UTextField(
+              key: const ValueKey('course-title'),
+              controller: _title,
+              enabled: !_busy,
+              autofocus: true,
+              maxLength: 100,
+              required: true,
+              label: l10n.courseFieldTitle,
+              error: _validation.show(_title.text.trim().isEmpty ? l10n.formRequired : null) ?? err('title'),
+              onChanged: (_) => setState(() {}),
+            ),
+            CourseDateFields(
+              draft: _dates,
+              onChanged: () => setState(() {}),
+              ownRegion: widget.existing?.region,
+              ownSemester: widget.existing?.semester,
+              managed: widget.existing?.schoolManaged ?? false,
+              enabled: !_busy,
+              error: _error,
+              validate: _validation.show,
+            ),
+            UTextField(
+              key: const ValueKey('course-description'),
+              controller: _description,
+              enabled: !_busy,
+              maxLines: 4,
+              maxLength: 2000,
+              label: l10n.courseFieldDescription,
+              error: err('description'),
+            ),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          ],
         ),
       ),
       actions: [

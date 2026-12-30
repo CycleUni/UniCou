@@ -125,21 +125,21 @@ class QuestionSetsSection extends ConsumerWidget {
             action: actions(WrapAlignment.center),
           ),
         ),
-        AsyncValue(:final value?) => ListView.builder(
-          key: const ValueKey('qset-list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          itemCount: value.length + 1,
-          itemBuilder: (context, i) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: i == 0
-                  ? Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Align(alignment: AlignmentDirectional.centerStart, child: actions(WrapAlignment.start)),
-                    )
-                  : _row(context, ref, l10n, value[i - 1], first: i == 1),
-            ),
+        // As wide as the review tab, from the same left edge.
+        AsyncValue(:final value?) => PageInsets(
+          width: PageWidth.columns,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32).clearOfBottom(context),
+          builder: (context, padding) => ListView.builder(
+            key: const ValueKey('qset-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: padding,
+            itemCount: value.length + 1,
+            itemBuilder: (context, i) => i == 0
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Align(alignment: AlignmentDirectional.centerStart, child: actions(WrapAlignment.start)),
+                  )
+                : _row(context, ref, l10n, value[i - 1], first: i == 1),
           ),
         ),
         AsyncValue(:final error?) => FillScrollable(

@@ -31,7 +31,10 @@ class SkeletonList extends StatelessWidget {
   Widget build(BuildContext context) => SelectionContainer.disabled(
     child: ListView.separated(
       key: const ValueKey('skeleton'),
-      padding: const EdgeInsets.all(16) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      // Under the head of a page the page scrolls, not the skeleton in it.
+      shrinkWrap: _inScroll(context),
+      physics: _inScroll(context) ? const NeverScrollableScrollPhysics() : null,
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
       itemCount: count,
       separatorBuilder: (_, _) => SizedBox(height: ruled ? 0 : 12),
       itemBuilder: (_, i) => ruled
@@ -49,6 +52,8 @@ class SkeletonList extends StatelessWidget {
           : UObjectCard(padding: const EdgeInsets.all(16), child: _bars),
     ),
   );
+
+  static bool _inScroll(BuildContext context) => Scrollable.maybeOf(context, axis: Axis.vertical) != null;
 
   // Short rows (dense lists) get one bar; two bars need ≥ 36 px.
   Widget get _bars => SizedBox(

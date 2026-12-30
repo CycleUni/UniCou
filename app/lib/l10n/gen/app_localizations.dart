@@ -1451,6 +1451,18 @@ abstract class AppLocalizations {
   /// **'姓名'**
   String get fieldDisplayName;
 
+  /// No description provided for @fieldDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期'**
+  String get fieldDate;
+
+  /// No description provided for @fieldTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間'**
+  String get fieldTime;
+
   /// No description provided for @accountTitle.
   ///
   /// In zh, this message translates to:
@@ -13064,7 +13076,7 @@ abstract class AppLocalizations {
   /// No description provided for @pickSearch.
   ///
   /// In zh, this message translates to:
-  /// **'搜尋題目名稱或標籤'**
+  /// **'搜尋題目或標籤'**
   String get pickSearch;
 
   /// No description provided for @pickItemCount.
@@ -18058,6 +18070,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'之後排定 {scheduled} 題 · 已熟練 {learned} 題'**
   String studyCounts(int scheduled, int learned);
+
+  /// No description provided for @studyTodayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日複習'**
+  String get studyTodayTitle;
+
+  /// No description provided for @studyDueNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天沒有需要複習的題目'**
+  String get studyDueNone;
+
+  /// No description provided for @studyReminderSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒'**
+  String get studyReminderSection;
 
   /// No description provided for @studyStart.
   ///
@@ -23908,6 +23938,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'勾選方框標記正確答案（可不設正確答案）'**
   String get qsetOptionsSingleHint;
+
+  /// No description provided for @tatGateHow.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟後螢幕會先鎖定，考試再顯示於鎖定畫面上方。如果只看到鎖定畫面，請重新登入電腦，並依 Take a Test 視窗中的說明操作。'**
+  String get tatGateHow;
+
+  /// No description provided for @tatUnlockedWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在等候 Take a Test 鎖定電腦…'**
+  String get tatUnlockedWaiting;
+
+  /// No description provided for @tatUnlockedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Take a Test 沒有鎖定這台電腦'**
+  String get tatUnlockedTitle;
+
+  /// No description provided for @tatUnlockedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試無法在這個視窗開始。這通常與學校電腦的管理設定有關，不是你的操作問題。'**
+  String get tatUnlockedBody;
+
+  /// No description provided for @tatUnlockedRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'再次嘗試鎖定'**
+  String get tatUnlockedRetry;
+
+  /// No description provided for @tatUnlockedRetryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'鎖定後會自動進入考試。'**
+  String get tatUnlockedRetryHint;
+
+  /// No description provided for @tatUnlockedRetryFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍然無法鎖定這台電腦。'**
+  String get tatUnlockedRetryFailed;
+
+  /// No description provided for @tatUnlockedRetryRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。'**
+  String get tatUnlockedRetryRefused;
+
+  /// No description provided for @tatUnlockedElse.
+  ///
+  /// In zh, this message translates to:
+  /// **'如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，並告知教師。'**
+  String get tatUnlockedElse;
+
+  /// No description provided for @tatUnlockedElseSeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，或改以 Safe Exam Browser 開啟考試，並告知教師。'**
+  String get tatUnlockedElseSeb;
+
+  /// No description provided for @tatUnlockedIt.
+  ///
+  /// In zh, this message translates to:
+  /// **'給資訊人員'**
+  String get tatUnlockedIt;
+
+  /// No description provided for @tatUnlockedItPolicies.
+  ///
+  /// In zh, this message translates to:
+  /// **'Take a Test 的任何一項鎖定步驟失敗，就完全不會鎖定。依 Microsoft 文件，下列群組原則不可設定：'**
+  String get tatUnlockedItPolicies;
+
+  /// No description provided for @tatUnlockedItUac.
+  ///
+  /// In zh, this message translates to:
+  /// **'User Account Control: Run all administrators in Admin Approval Mode（不可停用）'**
+  String get tatUnlockedItUac;
+
+  /// No description provided for @tatUnlockedItLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational'**
+  String get tatUnlockedItLog;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

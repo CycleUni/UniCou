@@ -14,7 +14,6 @@ import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import 'groups_repository.dart';
 
 String _memberLabel(GroupMember m) => m.seatNo == null ? m.displayName : '${m.seatNo} ${m.displayName}';
@@ -36,8 +35,11 @@ class GroupsPage extends ConsumerWidget {
 /// The groups list with its own action bar (add, random groups, disband): a page of its own ([GroupsPage]) or
 /// the "Groups" view of the roster tab.
 class GroupsBody extends ConsumerStatefulWidget {
-  const GroupsBody({super.key, required this.courseId});
+  const GroupsBody({super.key, required this.courseId, this.head});
   final String courseId;
+
+  /// The tools of the page it is a view of; they scroll with it.
+  final Widget? head;
 
   @override
   ConsumerState<GroupsBody> createState() => _GroupsBodyState();
@@ -145,41 +147,49 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
     for (final scope in const ['groups', 'roster']) {
       listenCourseChanged(ref, widget.courseId, scope, reload, active: () => mounted, ledger: ledger, readKey: 'groups');
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (view != null)
-          PageColumn(
-            maxWidth: PageColumn.wide,
-            child: ActionBar(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              primary: UButton(
-                key: const ValueKey('add-group'),
-                onPressed: _busy ? null : _add,
-                icon: AppIcons.userPlus,
-                label: Text(l10n.groupAdd),
+    return UHeadBody(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?widget.head,
+          if (view != null)
+            PageColumn(
+              width: PageWidth.table,
+              child: ActionBar(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                // With no group yet the empty view has the button.
+                primary: view.groups.isEmpty
+                    ? null
+                    : UButton(
+                        key: const ValueKey('add-group'),
+                        onPressed: _busy ? null : _add,
+                        icon: AppIcons.userPlus,
+                        label: Text(l10n.groupAdd),
+                      ),
+                secondary: [
+                  UButton.secondary(
+                    key: const ValueKey('auto-group'),
+                    onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
+                    icon: AppIcons.shuffle,
+                    label: Text(l10n.groupAuto),
+                  ),
+                ],
               ),
-              secondary: [
-                UButton.secondary(
-                  key: const ValueKey('auto-group'),
-                  onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
-                  icon: AppIcons.shuffle,
-                  label: Text(l10n.groupAuto),
-                ),
-              ],
             ),
-          ),
-        Expanded(
-          child: AsyncView<GroupsView>(
-            value: groups,
-            onRetry: () => ref.invalidate(groupsProvider(widget.courseId)),
-            describeError: ErrorCodeMapper.describe,
-            data: (v) => Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 960),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
+        ],
+      ),
+      slivers: [
+        AsyncView<GroupsView>.sliver(
+          value: groups,
+          onRetry: () => ref.invalidate(groupsProvider(widget.courseId)),
+          describeError: ErrorCodeMapper.describe,
+          data: (v) => SliverToBoxAdapter(
+            child: PageColumn(
+              width: PageWidth.table,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_busy) const UProgressBar(),
                     // D22: the first group is added from the empty state.
@@ -429,12 +439,9 @@ class _AutoGroupDialogState extends State<_AutoGroupDialog> {
       title: Text(l10n.groupAuto),
       content: SizedBox(
         width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: UFormColumn(
           children: [
             Text(l10n.groupAutoHint(widget.students)),
-            const SizedBox(height: 12),
             UTextField(
               key: const ValueKey('auto-count'),
               controller: _count,

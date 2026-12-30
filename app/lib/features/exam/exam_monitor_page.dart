@@ -16,7 +16,6 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/stat_tiles.dart';
 import '../activities/activity_page_nav.dart';
 import '../courses/courses_repository.dart' show courseZoneProvider;
@@ -397,121 +396,118 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     final sorts = _sorts(v.students.any((s) => s.data != null));
     final missing = v.students.any((s) => s.state != PaperState.notEntered && s.data != null && s.data != MonitorData.ok);
     final compact = WindowSize.of(context).isCompact;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-        child: ListView(
-          key: const ValueKey('exam-monitor-panel'),
-          padding: const EdgeInsets.all(16),
-          children: [
+    return PageInsets(
+      width: PageWidth.table,
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
+      builder: (context, padding) => ListView(
+        key: const ValueKey('exam-monitor-panel'),
+        padding: padding,
+        children: [
+          Text(
+            l10n.examMonitorRecordOnly(v.suspiciousAfterMs ~/ 1000),
+            key: const ValueKey('exam-monitor-rule'),
+            style: theme.textTheme.bodyMedium,
+          ),
+          if (zone.differs(DateTime.now().millisecondsSinceEpoch)) ...[
+            const SizedBox(height: 4),
+            Text(l10n.zoneNote(zone.city(l10n)), key: const ValueKey('course-zone-note'), style: theme.textTheme.bodyMedium),
+          ],
+          if (v.personal) ...[
+            const SizedBox(height: 8),
             Text(
-              l10n.examMonitorRecordOnly(v.suspiciousAfterMs ~/ 1000),
-              key: const ValueKey('exam-monitor-rule'),
+              [
+                examOwnTimeText(l10n, zone, durationSec: v.durationSec, latestEndAt: v.latestEndAt, withCourse: false),
+                if (v.durationSec != null) l10n.examTeachOwnTimeNote,
+              ].join('\n'),
+              key: const ValueKey('exam-monitor-own-time'),
               style: theme.textTheme.bodyMedium,
             ),
-            if (zone.differs(DateTime.now().millisecondsSinceEpoch)) ...[
-              const SizedBox(height: 4),
-              Text(l10n.zoneNote(zone.city(l10n)), key: const ValueKey('course-zone-note'), style: theme.textTheme.bodyMedium),
-            ],
-            if (v.personal) ...[
-              const SizedBox(height: 8),
-              Text(
-                [
-                  examOwnTimeText(l10n, zone, durationSec: v.durationSec, latestEndAt: v.latestEndAt, withCourse: false),
-                  if (v.durationSec != null) l10n.examTeachOwnTimeNote,
-                ].join('\n'),
-                key: const ValueKey('exam-monitor-own-time'),
-                style: theme.textTheme.bodyMedium,
-              ),
-            ],
-            const SizedBox(height: 24),
-            _Stats(summary: v.summary),
-            if (open && awayNow.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                key: const ValueKey('exam-monitor-away'),
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  PaperTag(
-                    l10n.examMonitorAwayNow(awayNow.length),
-                    key: const ValueKey('exam-monitor-tag-away'),
-                    variant: PaperTagVariant.brick,
-                  ),
-                  for (final s in awayNow) UChip(key: ValueKey('exam-monitor-away-${s.userId}'), label: _name(s), icon: AppIcons.eyeOff),
-                ],
-              ),
-            ],
-            const SizedBox(height: 24),
-            USegmented<_Tab>(
-              key: const ValueKey('exam-monitor-tabs'),
-              expand: compact,
-              segments: [
-                USegment(value: _Tab.students, label: l10n.examMonitorClassTitle, key: const ValueKey('exam-monitor-tab-students')),
-                USegment(value: _Tab.alerts, label: l10n.examMonitorAlerts, key: const ValueKey('exam-monitor-tab-feed')),
-              ],
-              selected: _tab,
-              onChanged: (t) => setState(() => _tab = t),
-            ),
-            const SizedBox(height: 12),
-            if (_tab == _Tab.alerts)
-              ..._feed(context, v, zone)
-            else ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  UChip(
-                    key: const ValueKey('exam-monitor-only-suspicious'),
-                    label: l10n.examMonitorOnlySuspicious,
-                    selected: _onlySuspicious,
-                    onSelected: (on) => setState(() => _onlySuspicious = on),
-                  ),
-                  if (v.students.any((s) => s.window != null))
-                    UChip(
-                      key: const ValueKey('exam-monitor-only-makeup'),
-                      label: l10n.examMonitorOnlyMakeup,
-                      selected: _onlyMakeup,
-                      onSelected: (on) => setState(() => _onlyMakeup = on),
-                    ),
-                  if (compact)
-                    SizedBox(
-                      width: 200,
-                      child: USelect<_Sort>(
-                        key: const ValueKey('exam-monitor-sort'),
-                        dense: true,
-                        boxed: true,
-                        value: _sort,
-                        options: [for (final s in sorts) USelectOption(s, _sortLabel(l10n, s))],
-                        // Names and seats read best A→Z; counts most first.
-                        onChanged: (s) => _sortBy(s, s == _Sort.seat || s == _Sort.name || s == _Sort.device),
-                      ),
-                    ),
-                ],
-              ),
-              if (missing)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: UHelpText(
-                    l10n.examMonitorDataHelp,
-                    key: const ValueKey('exam-monitor-data-help'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              const SizedBox(height: 16),
-              if (shown.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Text(l10n.examMonitorNoStudents, key: const ValueKey('exam-monitor-no-students'), textAlign: TextAlign.center),
-                )
-              else if (compact)
-                for (final s in shown) _StudentCard(student: s, away: away(s), time: timeOf(s), zone: zone)
-              else
-                _table(context, shown, away, timeOf, sorts, zone),
-            ],
           ],
-        ),
+          const SizedBox(height: 24),
+          _Stats(summary: v.summary),
+          if (open && awayNow.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              key: const ValueKey('exam-monitor-away'),
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                PaperTag(
+                  l10n.examMonitorAwayNow(awayNow.length),
+                  key: const ValueKey('exam-monitor-tag-away'),
+                  variant: PaperTagVariant.brick,
+                ),
+                for (final s in awayNow) UChip(key: ValueKey('exam-monitor-away-${s.userId}'), label: _name(s), icon: AppIcons.eyeOff),
+              ],
+            ),
+          ],
+          const SizedBox(height: 24),
+          USegmented<_Tab>(
+            key: const ValueKey('exam-monitor-tabs'),
+            expand: compact,
+            segments: [
+              USegment(value: _Tab.students, label: l10n.examMonitorClassTitle, key: const ValueKey('exam-monitor-tab-students')),
+              USegment(value: _Tab.alerts, label: l10n.examMonitorAlerts, key: const ValueKey('exam-monitor-tab-feed')),
+            ],
+            selected: _tab,
+            onChanged: (t) => setState(() => _tab = t),
+          ),
+          const SizedBox(height: 12),
+          if (_tab == _Tab.alerts)
+            ..._feed(context, v, zone)
+          else ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                UChip(
+                  key: const ValueKey('exam-monitor-only-suspicious'),
+                  label: l10n.examMonitorOnlySuspicious,
+                  selected: _onlySuspicious,
+                  onSelected: (on) => setState(() => _onlySuspicious = on),
+                ),
+                if (v.students.any((s) => s.window != null))
+                  UChip(
+                    key: const ValueKey('exam-monitor-only-makeup'),
+                    label: l10n.examMonitorOnlyMakeup,
+                    selected: _onlyMakeup,
+                    onSelected: (on) => setState(() => _onlyMakeup = on),
+                  ),
+                if (compact)
+                  SizedBox(
+                    width: 200,
+                    child: USelect<_Sort>(
+                      key: const ValueKey('exam-monitor-sort'),
+                      value: _sort,
+                      options: [for (final s in sorts) USelectOption(s, _sortLabel(l10n, s))],
+                      // Names and seats read best A→Z; counts most first.
+                      onChanged: (s) => _sortBy(s, s == _Sort.seat || s == _Sort.name || s == _Sort.device),
+                    ),
+                  ),
+              ],
+            ),
+            if (missing)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: UHelpText(
+                  l10n.examMonitorDataHelp,
+                  key: const ValueKey('exam-monitor-data-help'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            const SizedBox(height: 16),
+            if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text(l10n.examMonitorNoStudents, key: const ValueKey('exam-monitor-no-students'), textAlign: TextAlign.center),
+              )
+            else if (compact)
+              for (final s in shown) _StudentCard(student: s, away: away(s), time: timeOf(s), zone: zone)
+            else
+              _table(context, shown, away, timeOf, sorts, zone),
+          ],
+        ],
       ),
     );
   }
@@ -548,7 +544,16 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
       sortAscending: _ascending,
       columns: [
         for (final s in sorts)
-          UColumn(label: _sortLabel(l10n, s), numeric: const {_Sort.leaves, _Sort.suspicious, _Sort.away}.contains(s), onSort: sort),
+          UColumn(
+            label: _sortLabel(l10n, s),
+            numeric: const {_Sort.leaves, _Sort.suspicious, _Sort.away}.contains(s),
+            onSort: sort,
+            width: switch (s) {
+              _Sort.seat => UColumn.seatWidth,
+              _Sort.name => UColumn.studentWidth,
+              _ => null,
+            },
+          ),
       ],
       rows: [
         for (final s in students)

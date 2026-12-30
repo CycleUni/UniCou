@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/theme.dart'; // legacy re-export must keep working
 import 'package:unicou_app/core/theme/app_colors.dart';
-import 'package:unicou_app/core/theme/component_themes.dart';
 import 'package:unicou_app/core/theme/tokens.dart';
 import 'package:unicou_app/core/theme/typography.dart';
 import 'package:unicou_app/core/theme/ui_metrics.dart';
@@ -61,41 +60,16 @@ void main() {
     expect(t.filledButtonTheme.style?.minimumSize?.resolve({})?.height, 48);
   });
 
-  test('inputs default to underline; boxed variant is an outline', () {
+  test('every input is an outlined, filled box', () {
     final t = AppTheme.light();
     final i = t.inputDecorationTheme;
-    expect(i.border, isA<UnderlineInputBorder>());
-    expect(i.filled, isFalse);
-    expect((i.focusedBorder! as UnderlineInputBorder).borderSide.width, 2);
-    expect((i.focusedBorder! as UnderlineInputBorder).borderSide.color, AppTokens.light.accent);
-    expect((i.errorBorder! as UnderlineInputBorder).borderSide.color, AppColors.light.danger);
-    expect((i.enabledBorder! as UnderlineInputBorder).borderSide.width, 1);
-    expect((i.enabledBorder! as UnderlineInputBorder).borderSide.color, AppTokens.light.lineStrong);
-  });
-
-  testWidgets('BoxedFields switches to boxed, filled fields', (tester) async {
-    late InputDecorationThemeData plain, boxed;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: Builder(
-          builder: (context) {
-            plain = Theme.of(context).inputDecorationTheme;
-            return BoxedFields(
-              child: Builder(
-                builder: (context) {
-                  boxed = Theme.of(context).inputDecorationTheme;
-                  return const SizedBox();
-                },
-              ),
-            );
-          },
-        ),
-      ),
-    );
-    expect(plain.border, isA<UnderlineInputBorder>());
-    expect(boxed.border, isA<OutlineInputBorder>());
-    expect(boxed.filled, isTrue);
+    expect(i.border, isA<OutlineInputBorder>());
+    expect(i.filled, isTrue);
+    expect((i.focusedBorder! as OutlineInputBorder).borderSide.width, 2);
+    expect((i.focusedBorder! as OutlineInputBorder).borderSide.color, AppTokens.light.accent);
+    expect((i.errorBorder! as OutlineInputBorder).borderSide.color, AppColors.light.danger);
+    expect((i.enabledBorder! as OutlineInputBorder).borderSide.width, 1);
+    expect((i.enabledBorder! as OutlineInputBorder).borderSide.color, AppTokens.light.lineStrong);
   });
 
   test('typography: serif display/headline headings, sans titles and body, tabular figures', () {

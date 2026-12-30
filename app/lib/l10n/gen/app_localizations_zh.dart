@@ -695,6 +695,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fieldDisplayName => '姓名';
 
   @override
+  String get fieldDate => '日期';
+
+  @override
+  String get fieldTime => '時間';
+
+  @override
   String get accountTitle => '帳號';
 
   @override
@@ -7098,7 +7104,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pickAllFolders => '全部章節';
 
   @override
-  String get pickSearch => '搜尋題目名稱或標籤';
+  String get pickSearch => '搜尋題目或標籤';
 
   @override
   String pickItemCount(int n) {
@@ -9878,6 +9884,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String studyCounts(int scheduled, int learned) {
     return '之後排定 $scheduled 題 · 已熟練 $learned 題';
   }
+
+  @override
+  String get studyTodayTitle => '今日複習';
+
+  @override
+  String get studyDueNone => '今天沒有需要複習的題目';
+
+  @override
+  String get studyReminderSection => '提醒';
 
   @override
   String get studyStart => '開始複習';
@@ -13174,6 +13189,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetOptionsSingleHint => '勾選方框標記正確答案（可不設正確答案）';
+
+  @override
+  String get tatGateHow => '開啟後螢幕會先鎖定，考試再顯示於鎖定畫面上方。如果只看到鎖定畫面，請重新登入電腦，並依 Take a Test 視窗中的說明操作。';
+
+  @override
+  String get tatUnlockedWaiting => '正在等候 Take a Test 鎖定電腦…';
+
+  @override
+  String get tatUnlockedTitle => 'Take a Test 沒有鎖定這台電腦';
+
+  @override
+  String get tatUnlockedBody => '考試無法在這個視窗開始。這通常與學校電腦的管理設定有關，不是你的操作問題。';
+
+  @override
+  String get tatUnlockedRetry => '再次嘗試鎖定';
+
+  @override
+  String get tatUnlockedRetryHint => '鎖定後會自動進入考試。';
+
+  @override
+  String get tatUnlockedRetryFailed => '仍然無法鎖定這台電腦。';
+
+  @override
+  String get tatUnlockedRetryRefused => '電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。';
+
+  @override
+  String get tatUnlockedElse => '如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，並告知教師。';
+
+  @override
+  String get tatUnlockedElseSeb => '如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，或改以 Safe Exam Browser 開啟考試，並告知教師。';
+
+  @override
+  String get tatUnlockedIt => '給資訊人員';
+
+  @override
+  String get tatUnlockedItPolicies => 'Take a Test 的任何一項鎖定步驟失敗，就完全不會鎖定。依 Microsoft 文件，下列群組原則不可設定：';
+
+  @override
+  String get tatUnlockedItUac => 'User Account Control: Run all administrators in Admin Approval Mode（不可停用）';
+
+  @override
+  String get tatUnlockedItLog => '記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

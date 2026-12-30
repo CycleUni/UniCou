@@ -223,7 +223,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
   });
 
-  testWidgets('a wide window keeps the submissions in a readable column', (tester) async {
+  testWidgets('a wide window gives the submissions its whole width, from the margin the heading has', (tester) async {
     final api = await staffApi({
       'GET /assignments/h1/submissions': (o) async => json({
         'results': [subJson('u1', 1, fileId: 'f9')],
@@ -231,7 +231,8 @@ void main() {
       }),
     });
     await bootApp(tester, api, location: '/courses/c1/assignments/h1', size: const Size(1920, 1080));
-    expect(tester.getSize(find.byKey(const ValueKey('sub-u1'))).width, lessThanOrEqualTo(840));
+    final row = tester.getRect(find.byKey(const ValueKey('sub-u1')));
+    expect((row.left, row.right), (16, 1920 - 16));
     // The heading above starts on the same edge.
     expect(tester.getTopLeft(find.byKey(const ValueKey('hw-count'))).dx, tester.getTopLeft(find.byKey(const ValueKey('sub-u1'))).dx);
     tester.view.physicalSize = const Size(390, 844) * tester.view.devicePixelRatio;

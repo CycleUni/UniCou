@@ -20,20 +20,20 @@ class FormCard extends StatelessWidget {
       // Anchored to the top, not centred: centring re-laid the form out each time the keyboard opened or closed, so it
       // jumped under the finger. The top gap comes from the screen height, which the keyboard does not change.
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                // No head on these pages: the logo and [title] name them, and this button scrolls with the form.
-                const SelectionContainer.disabled(
-                  child: Align(
-                    alignment: AlignmentDirectional.topEnd,
-                    child: Padding(padding: EdgeInsetsDirectional.only(top: 4, end: 4), child: LanguageMenuButton()),
-                  ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // No head on these pages: the logo and [title] name them, and this button scrolls with the form.
+              const SelectionContainer.disabled(
+                child: Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  child: Padding(padding: EdgeInsetsDirectional.only(top: 4, end: 4), child: LanguageMenuButton()),
                 ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(24, (MediaQuery.sizeOf(context).height * 0.08).clamp(16, 96), 24, 24),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(24, (MediaQuery.sizeOf(context).height * 0.08).clamp(16, 96), 24, 24),
+                child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxWidth),
                     child: Column(
@@ -56,8 +56,8 @@ class FormCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

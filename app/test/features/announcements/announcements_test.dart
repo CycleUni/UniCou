@@ -186,7 +186,7 @@ void main() {
       }, list: []);
       await bootApp(tester, api, location: '/courses/c1/announcements', extra: [pickOverride]);
       expect(find.byKey(const ValueKey('ann-empty')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('ann-new')));
+      await tester.tap(find.byKey(const ValueKey('ann-empty-new')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('ann-title')), '停課通知');
       await tester.enterText(find.byKey(const ValueKey('ann-body')), '下週停課一次');

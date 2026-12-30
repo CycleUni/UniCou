@@ -253,18 +253,16 @@ class _PracticePageState extends ConsumerState<PracticePage> {
               message: widget.onlyWrong && _all.isNotEmpty ? l10n.qsetNoneMissed : l10n.qsetEmptyItems,
               action: UButton(onPressed: _back, label: Text(l10n.qsetBackToSet)),
             )
-          : ListView(
-              // A new question starts at the top.
-              key: ValueKey(_finished ? 'qprac-result' : 'qprac-$_index'),
-              padding: const EdgeInsets.all(16),
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: _finished ? _result(l10n) : _question(l10n, round),
-                  ),
-                ),
-              ],
+          // One question at a time, in the middle.
+          : PageInsets(
+              width: PageWidth.reading,
+              padding: const EdgeInsets.all(16).clearOfBottom(context),
+              builder: (context, padding) => ListView(
+                // A new question starts at the top.
+                key: ValueKey(_finished ? 'qprac-result' : 'qprac-$_index'),
+                padding: padding,
+                children: [_finished ? _result(l10n) : _question(l10n, round)],
+              ),
             ),
     );
   }
@@ -296,7 +294,6 @@ class _PracticePageState extends ConsumerState<PracticePage> {
             key: const ValueKey('qprac-text'),
             controller: _text,
             readOnly: _answered,
-            boxed: true,
             label: l10n.qsetYourAnswer,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) {

@@ -167,8 +167,7 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   Widget _form(AppLocalizations l10n, Object? error) {
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, error, f);
     final crossSchool = error is AppError && error.code == 'courses.errCrossSchool';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         UTextField(
           key: const ValueKey('copy-title'),
@@ -192,7 +191,6 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
           heading: l10n.courseCopyIncludesTitle,
           lines: [l10n.courseCopyIncludesContent, l10n.courseCopyIncludesAssignments, l10n.courseCopyIncludesSettings],
         ),
-        const SizedBox(height: 12),
         _List(
           icon: AppIcons.x,
           heading: l10n.courseCopyExcludesTitle,

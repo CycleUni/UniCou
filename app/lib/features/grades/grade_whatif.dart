@@ -78,7 +78,7 @@ class _WhatIfDialogState extends State<_WhatIfDialog> {
           children: [
             Text(l10n.gradeWhatIfNote, key: const ValueKey('grade-whatif-note')),
             for (final c in grade.components) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               UTextField(
                 key: ValueKey('whatif-${c.key}'),
                 controller: _inputs[c.key],

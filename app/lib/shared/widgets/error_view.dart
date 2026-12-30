@@ -34,38 +34,36 @@ class ErrorView extends ConsumerWidget {
     final message = describe?.call(context, error) ?? l10n.errorGeneric;
     final needsSignIn = error is AppError && (error as AppError).code == 'common.errUnauthorized';
     final forbidden = error is AppError && (error as AppError).code == 'common.errForbidden';
-    return Center(
-      child: UFitScroll(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(needsSignIn ? AppIcons.lock : AppIcons.circleAlert, size: 48, color: needsSignIn ? null : theme.colorScheme.error),
-            const SizedBox(height: 12),
-            if (subject case final s?) ...[
-              Text(s, key: const ValueKey('error-subject'), textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-              const SizedBox(height: 4),
-            ],
-            Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
-            // D53: unknown-code / request-id detail for support, selectable so it can be copied.
-            if (ErrorCodeMapper.supportDetail(l10n, error) case final detail?) ...[
-              const SizedBox(height: 8),
-              USelectableText(detail, key: const ValueKey('error-detail'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-            ],
-            if (needsSignIn) ...[
-              const SizedBox(height: 16),
-              UButton(
-                key: const ValueKey('error-sign-in'),
-                onPressed: () =>
-                    ref.read(authStateProvider) is SignedIn ? ref.read(sessionEndedProvider.notifier).signal() : context.go(Routes.login),
-                label: Text(l10n.errorGoSignIn),
-              ),
-            ] else if (onRetry != null && !forbidden) ...[
-              const SizedBox(height: 16),
-              UButton(onPressed: onRetry, label: Text(l10n.retry)),
-            ],
+    return UFitScroll.middle(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(needsSignIn ? AppIcons.lock : AppIcons.circleAlert, size: 48, color: needsSignIn ? null : theme.colorScheme.error),
+          const SizedBox(height: 12),
+          if (subject case final s?) ...[
+            Text(s, key: const ValueKey('error-subject'), textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+            const SizedBox(height: 4),
           ],
-        ),
+          Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+          // D53: unknown-code / request-id detail for support, selectable so it can be copied.
+          if (ErrorCodeMapper.supportDetail(l10n, error) case final detail?) ...[
+            const SizedBox(height: 8),
+            USelectableText(detail, key: const ValueKey('error-detail'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+          ],
+          if (needsSignIn) ...[
+            const SizedBox(height: 16),
+            UButton(
+              key: const ValueKey('error-sign-in'),
+              onPressed: () =>
+                  ref.read(authStateProvider) is SignedIn ? ref.read(sessionEndedProvider.notifier).signal() : context.go(Routes.login),
+              label: Text(l10n.errorGoSignIn),
+            ),
+          ] else if (onRetry != null && !forbidden) ...[
+            const SizedBox(height: 16),
+            UButton(onPressed: onRetry, label: Text(l10n.retry)),
+          ],
+        ],
       ),
     );
   }

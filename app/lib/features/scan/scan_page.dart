@@ -83,7 +83,7 @@ class _ScanPageState extends ConsumerState<ScanPage> {
       body: LayoutBuilder(
         builder: (context, box) => SingleChildScrollView(
           key: const ValueKey('scan-page'),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),

@@ -94,9 +94,7 @@ class CourseDateFields extends ConsumerWidget {
     final max = Duration(days: config.courseRangeMaxDays);
     final start = draft.start;
     final earliestEnd = start != null && _day(start).isAfter(today) ? start : today;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         // An older server (no COURSE_IDLE_DAYS) only knows terms.
         if (config.courseIdleDays > 0)
@@ -117,22 +115,23 @@ class CourseDateFields extends ConsumerWidget {
                 ? (config.courseIdleDays == 365 ? l10n.courseOpenHintYear : l10n.courseOpenHint(config.courseIdleDays))
                 : null,
           ),
-        CourseTermFields(
-          region: draft.region,
-          semester: draft.semester,
-          ownRegion: ownRegion,
-          own: ownSemester,
-          showRegion: showRegion,
-          showTerm: !dated,
-          onChanged: !enabled
-              ? null
-              : (r, t) => set(() {
-                  draft.region = r;
-                  draft.semester = t;
-                }),
-          regionError: err('region'),
-          error: err('semester'),
-        ),
+        if (!dated || showRegion)
+          CourseTermFields(
+            region: draft.region,
+            semester: draft.semester,
+            ownRegion: ownRegion,
+            own: ownSemester,
+            showRegion: showRegion,
+            showTerm: !dated,
+            onChanged: !enabled
+                ? null
+                : (r, t) => set(() {
+                    draft.region = r;
+                    draft.semester = t;
+                  }),
+            regionError: err('region'),
+            error: err('semester'),
+          ),
         if (dated)
           UDateField(
             key: const ValueKey('course-start-date'),

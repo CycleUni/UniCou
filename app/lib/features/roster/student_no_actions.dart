@@ -132,9 +132,7 @@ class _ChangeDialogState extends ConsumerState<_ChangeDialog> {
       title: Text(widget.member.studentNo == null ? l10n.studentNoSet : l10n.studentNoChange),
       content: SizedBox(
         width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: UFormColumn(
           children: [
             Text(widget.member.displayName),
             UTextField(
@@ -146,8 +144,7 @@ class _ChangeDialogState extends ConsumerState<_ChangeDialog> {
               error: ErrorCodeMapper.fieldError(l10n, _error, 'student_no'),
               onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: 8),
-            ErrorBanner(error: _error),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
           ],
         ),
       ),

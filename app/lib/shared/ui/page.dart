@@ -5,13 +5,16 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'button.dart';
 import 'document_title.dart';
 import 'keep_clear.dart';
+import 'page_wheel.dart';
 import 'progress.dart';
 
 /// The control at the far end of every top-level page's head (the account button), given once by the signed-in shell
@@ -34,8 +37,8 @@ class UHeadEnd extends InheritedWidget {
 /// and a hairline. As the page scrolls ([collapse] goes 0 → 1) the big title folds away and a small title
 /// fades into the running head (centred on phones; left-aligned at the same start edge on windows wider
 /// than 840 px), so a scrolled page keeps only a thin header.
-/// Not [large] (full-screen forms, pages that pass a whole `topBar`): the running head alone, small centred
-/// title. Shows a back button when the page can go back (unless [automaticallyImplyLeading] is false or a
+/// Not [large] (full-screen forms, pages that pass a whole `topBar`): the running head alone, small title, centred
+/// except on a desktop window. Shows a back button when the page can go back (unless [automaticallyImplyLeading] is false or a
 /// [leading] is given).
 /// With a [heading] instead of a [title]: the running head alone, without text; nothing at all when it has no
 /// button to show either.
@@ -151,8 +154,12 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     final width = MediaQuery.sizeOf(context).width;
     // Projector mode (×1.6 text): the big title keeps to one line.
     final oneLine = MediaQuery.textScalerOf(context).scale(10) > 14;
-    // Wide windows keep the folded title aligned with the big title's start edge; phones centre it.
-    final alignStart = large && width > 840;
+    // Wide windows keep the folded title aligned with the big title's start edge; phones centre it. On a desktop window every page's
+    // title is at that edge, also one that has only the running head.
+    final desktop = WindowSize.of(context) == WindowSize.large;
+    final alignStart = desktop || (large && width > 840);
+    // A desktop page stands in one column from its title down: the title starts at the content's own margin.
+    final start = desktop ? 16.0 : 20.0;
     final up = t >= 0.5;
     Widget fade(double opacity, Widget child) => Opacity(opacity: opacity.clamp(0.0, 1.0), child: child);
     final leadBox = lead == null ? null : Padding(padding: const EdgeInsetsDirectional.only(start: 4), child: lead);
@@ -172,7 +179,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
           );
     final runningContent = alignStart
         ? Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(leadBox == null ? 20 : 0, 0, 4, 0),
+            padding: EdgeInsetsDirectional.fromSTEB(leadBox == null ? start : 0, 0, 4, 0),
             child: Row(
               children: [
                 if (leadBox != null)
@@ -212,7 +219,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     final big = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: height),
       child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(leadBox == null || up ? 20 : 0, 4, 4, 8),
+        padding: EdgeInsetsDirectional.fromSTEB(leadBox == null || up ? start : 0, 4, 4, 8),
         child: IconTheme.merge(
           data: IconThemeData(color: c.ink),
           child: Row(
@@ -550,26 +557,28 @@ class _UPageState extends State<UPage> {
     );
     return UDocumentTitle(
       title: name,
-      child: Scaffold(
-        body: bar == null
-            ? body
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _HeadLineHost(lines: _lines, child: bar),
-                  // The strip is chrome (a switcher), like the head: never part of a text selection.
-                  if (w.strip != null) SelectionContainer.disabled(child: ClipRect(child: _clearOfSides(w.strip!))),
-                  Expanded(
-                    child: _RefreshHost(
-                      lines: _lines,
-                      child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
+      child: UPageWheel(
+        child: Scaffold(
+          body: bar == null
+              ? body
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _HeadLineHost(lines: _lines, child: bar),
+                    // The strip is chrome (a switcher), like the head: never part of a text selection.
+                    if (w.strip != null) SelectionContainer.disabled(child: ClipRect(child: _clearOfSides(w.strip!))),
+                    Expanded(
+                      child: _RefreshHost(
+                        lines: _lines,
+                        child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-        bottomNavigationBar: w.bottomBar == null ? null : UKeepClear(child: w.bottomBar!),
-        backgroundColor: w.backgroundColor ?? context.appColors.paper,
-        resizeToAvoidBottomInset: w.resizeToAvoidBottomInset,
+                  ],
+                ),
+          bottomNavigationBar: w.bottomBar == null ? null : UKeepClear(child: w.bottomBar!),
+          backgroundColor: w.backgroundColor ?? context.appColors.paper,
+          resizeToAvoidBottomInset: w.resizeToAvoidBottomInset,
+        ),
       ),
     );
   }
@@ -866,6 +875,27 @@ class UScrollBehavior extends ScrollBehavior {
 
   @override
   Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
+
+  /// With a mouse the bar is always there while a page can scroll: it says there is more, and can be dragged. It stands at the
+  /// edge of the scroll view, which is why pages limit the width of what is in it ([PageColumn]), never of the scroll view itself.
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) => switch (getPlatform(context)) {
+    TargetPlatform.linux ||
+    TargetPlatform.macOS ||
+    TargetPlatform.windows when axisDirectionToAxis(details.direction) == Axis.vertical => RawScrollbar(
+      controller: details.controller,
+      thumbVisibility: true,
+      thickness: 8,
+      crossAxisMargin: 2,
+      mainAxisMargin: 2,
+      minThumbLength: 48,
+      radius: const Radius.circular(AppRadius.button),
+      thumbColor: context.appColors.muted.withValues(alpha: 0.45),
+      child: child,
+    ),
+    TargetPlatform.linux || TargetPlatform.macOS || TargetPlatform.windows => RawScrollbar(controller: details.controller, child: child),
+    _ => child,
+  };
 
   @override
   Set<PointerDeviceKind> get dragDevices => {...super.dragDevices, PointerDeviceKind.trackpad};

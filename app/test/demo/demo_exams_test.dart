@@ -98,22 +98,41 @@ void main() {
   });
 
   test('only its own browser opens a locked exam', () async {
-    for (final (inSeb, inTakeATest) in [(false, false), (true, false), (false, true)]) {
-      final b = DemoBackend(student: true, inSeb: inSeb, inTakeATest: inTakeATest);
+    for (final (inSeb, inTakeATest, pcLocked) in [
+      (false, false, null),
+      (true, false, null),
+      (false, true, true),
+      (false, true, false),
+      (false, true, null),
+      (false, false, true),
+    ]) {
+      final b = DemoBackend(student: true, inSeb: inSeb, inTakeATest: inTakeATest, takeATestSecure: () async => pcLocked);
       for (final e in DemoExam.values) {
         final s = SebStatus.fromJson(mapOf((await ask(b, 'GET', '/activities/${e.id}/seb/status')).$2));
-        final reason = '$e $inSeb $inTakeATest';
+        final reason = '$e $inSeb $inTakeATest $pcLocked';
         final locked = e != DemoExam.fullscreen;
         expect(s.satisfied, switch (e) {
           DemoExam.fullscreen => true,
           DemoExam.seb => inSeb,
-          DemoExam.tat => inTakeATest,
+          DemoExam.tat => inTakeATest && pcLocked == true,
         }, reason: reason);
         expect((s.mode, s.required), (locked ? SebMode.required : SebMode.off, locked), reason: reason);
         if (locked) expect((s.sebAvailable, s.tatAvailable), (e == DemoExam.seb, e == DemoExam.tat), reason: reason);
-        expect(s.reason, isNull, reason: reason);
+        expect(s.reason, e == DemoExam.tat && inTakeATest && pcLocked != true ? 'tat.insecure' : null, reason: reason);
       }
     }
+  });
+
+  test('whether Take a Test locked the PC is asked for each status', () async {
+    var locked = false;
+    final b = DemoBackend(student: true, inTakeATest: true, takeATestSecure: () async => locked);
+    Future<bool> satisfied() async =>
+        SebStatus.fromJson(mapOf((await ask(b, 'GET', '/activities/${DemoExam.tat.id}/seb/status')).$2)).satisfied;
+    expect(await satisfied(), isFalse);
+    locked = true;
+    expect(await satisfied(), isTrue);
+    locked = false;
+    expect(await satisfied(), isFalse);
   });
 
   test('the buttons get links to the real programs', () async {

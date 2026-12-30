@@ -119,79 +119,76 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
     final timed = _mode != 'manual';
     return UDialog(
       title: Text(l10n.attStart),
+      scrollable: true,
       content: SizedBox(
         width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              USegmented<String>(
+        child: UFormColumn(
+          children: [
+            UFieldFrame(
+              helper: switch (_mode) {
+                'gps' => l10n.attModeGpsHint,
+                'manual' => l10n.attModeManualHint,
+                _ => l10n.attModeQuickHint,
+              },
+              child: USegmented<String>(
                 segments: [
                   for (final m in const ['quick', 'gps', 'manual']) USegment(value: m, label: attModeLabel(l10n, m)),
                 ],
                 selected: _mode,
                 onChanged: _busy ? null : (m) => setState(() => _mode = m),
               ),
-              const SizedBox(height: 8),
-              Text(switch (_mode) {
-                'gps' => l10n.attModeGpsHint,
-                'manual' => l10n.attModeManualHint,
-                _ => l10n.attModeQuickHint,
-              }, style: Theme.of(context).textTheme.bodyMedium),
-              if (timed) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: UTextField(
-                        key: const ValueKey('on-time-min'),
-                        controller: _onTime,
-                        enabled: !_busy,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        label: l10n.attOnTimeMin,
-                        suffixText: l10n.minutesUnit,
-                        onChanged: _checked ? (_) => setState(() {}) : null,
-                        error: _missing(_onTime) ?? err('on_time_min'),
-                      ),
+            ),
+            if (timed) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: UTextField(
+                      key: const ValueKey('on-time-min'),
+                      controller: _onTime,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      label: l10n.attOnTimeMin,
+                      suffixText: l10n.minutesUnit,
+                      onChanged: _checked ? (_) => setState(() {}) : null,
+                      error: _missing(_onTime) ?? err('on_time_min'),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: UTextField(
-                        key: const ValueKey('late-min'),
-                        controller: _late,
-                        enabled: !_busy,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        label: l10n.attLateMin,
-                        suffixText: l10n.minutesUnit,
-                        onChanged: _checked ? (_) => setState(() {}) : null,
-                        error: _missing(_late) ?? err('late_min'),
-                      ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: UTextField(
+                      key: const ValueKey('late-min'),
+                      controller: _late,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      label: l10n.attLateMin,
+                      suffixText: l10n.minutesUnit,
+                      onChanged: _checked ? (_) => setState(() {}) : null,
+                      error: _missing(_late) ?? err('late_min'),
                     ),
-                  ],
-                ),
-                USwitchRow(
-                  padding: EdgeInsets.zero,
-                  value: _recordLate,
-                  onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
-                  title: Text(l10n.attRecordLate),
-                ),
-                USwitchRow(
-                  key: const ValueKey('code-required'),
-                  padding: EdgeInsets.zero,
-                  value: _codeRequired,
-                  onChanged: _busy ? null : (v) => setState(() => _codeRequired = v),
-                  title: Text(l10n.attCodeRequired),
-                  subtitle: Text(l10n.attCodeRequiredHint),
-                ),
-                // Manual sheets are closed on creation and never open for check-in, so they have no Home entry.
-                ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
-              ],
-              if (_mode == 'gps') ...[
-                Text(l10n.attRadius(_radius.round())),
-                USlider(
+                  ),
+                ],
+              ),
+              USwitchRow(
+                value: _recordLate,
+                onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
+                title: Text(l10n.attRecordLate),
+              ),
+              USwitchRow(
+                key: const ValueKey('code-required'),
+                value: _codeRequired,
+                onChanged: _busy ? null : (v) => setState(() => _codeRequired = v),
+                title: Text(l10n.attCodeRequired),
+                subtitle: Text(l10n.attCodeRequiredHint),
+              ),
+              // Manual sheets are closed on creation and never open for check-in, so they have no Home entry.
+              ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
+            ],
+            if (_mode == 'gps') ...[
+              UFieldFrame(
+                label: l10n.attRadius(_radius.round()),
+                child: USlider(
                   key: const ValueKey('radius'),
                   value: _radius,
                   min: _cfg.gpsRadiusMin.toDouble(),
@@ -200,11 +197,11 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
                   label: '${_radius.round()} m',
                   onChanged: _busy ? null : (v) => setState(() => _radius = v),
                 ),
-              ],
-              if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
-              ErrorBanner(error: _error),
+              ),
             ],
-          ),
+            if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
+            if (ErrorBanner.shows(_error)) ErrorBanner(error: _error),
+          ],
         ),
       ),
       actions: [

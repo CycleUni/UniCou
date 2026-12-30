@@ -41,42 +41,35 @@ class ExamItemFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final local = parseScore(points.text).error;
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SizedBox(
-              width: 200,
-              child: UTextField(
-                key: ValueKey('${keyPrefix}exam-points'),
-                controller: points,
-                enabled: enabled,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                label: l10n.examPoints,
-                suffixText: l10n.examPointsUnit,
-                dense: true,
-                error: local != null ? ErrorCodeMapper.field(l10n, local) : pointsError,
-                onChanged: (_) => onPointsChanged(),
-              ),
+    return UFormColumn(
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SizedBox(
+            width: 200,
+            child: UTextField(
+              key: ValueKey('${keyPrefix}exam-points'),
+              controller: points,
+              enabled: enabled,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              label: l10n.examPoints,
+              suffixText: l10n.examPointsUnit,
+              error: local != null ? ErrorCodeMapper.field(l10n, local) : pointsError,
+              onChanged: (_) => onPointsChanged(),
             ),
           ),
-          const SizedBox(height: 8),
-          ExplanationField(
-            key: ValueKey('${keyPrefix}explanation-$explanationFileId'),
-            courseId: courseId,
-            fileId: explanationFileId,
-            enabled: enabled,
-            keyPrefix: '${keyPrefix}explanation',
-            onChanged: onExplanationChanged,
-          ),
-          if (explanationError != null) Text(explanationError!, style: TextStyle(color: theme.colorScheme.error)),
-        ],
-      ),
+        ),
+        ExplanationField(
+          key: ValueKey('${keyPrefix}explanation-$explanationFileId'),
+          courseId: courseId,
+          fileId: explanationFileId,
+          enabled: enabled,
+          keyPrefix: '${keyPrefix}explanation',
+          onChanged: onExplanationChanged,
+        ),
+        if (explanationError != null) UFormError(explanationError!),
+      ],
     );
   }
 }
@@ -112,8 +105,7 @@ class ExamSettingsFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         Text(
           itemsPerStudent == null ? l10n.examTotalPoints(formatScore(total)) : l10n.examPerStudent(itemsPerStudent!, formatScore(total)),
@@ -122,52 +114,39 @@ class ExamSettingsFields extends StatelessWidget {
         ),
         USwitchRow(
           key: const ValueKey('exam-shuffle-items'),
-          padding: EdgeInsets.zero,
           title: Text(l10n.examShuffleItems),
           value: settings.shuffleItems,
           onChanged: enabled ? (v) => onChanged(settings.copyWith(shuffleItems: v)) : null,
         ),
         USwitchRow(
           key: const ValueKey('exam-shuffle-options'),
-          padding: EdgeInsets.zero,
           title: Text(l10n.examShuffleOptions),
           value: settings.shuffleOptions,
           onChanged: enabled ? (v) => onChanged(settings.copyWith(shuffleOptions: v)) : null,
         ),
-        const SizedBox(height: 8),
         ExamPageSizeField(
           value: settings.pageSize,
           error: pageSizeError,
           onChanged: enabled ? (v) => onChanged(settings.copyWith(pageSize: () => v)) : null,
         ),
-        const SizedBox(height: 16),
-        Text(l10n.examMultiScoring, style: theme.textTheme.labelLarge),
-        const SizedBox(height: 4),
-        USegmented<String>(
-          key: const ValueKey('exam-multi-scoring'),
-          expand: true,
-          segments: [
-            for (final r in const ['all_or_nothing', 'per_option']) USegment(value: r, label: examMultiScoringLabel(l10n, r)),
-          ],
-          selected: settings.multiScoring,
-          onChanged: enabled ? (v) => onChanged(settings.copyWith(multiScoring: v)) : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            settings.multiScoring == 'per_option' ? l10n.examMultiPerOptionHint : l10n.examMultiAllOrNothingHint,
-            style: theme.textTheme.bodyMedium,
+        UFieldFrame(
+          label: l10n.examMultiScoring,
+          helper: settings.multiScoring == 'per_option' ? l10n.examMultiPerOptionHint : l10n.examMultiAllOrNothingHint,
+          enabled: enabled,
+          child: USegmented<String>(
+            key: const ValueKey('exam-multi-scoring'),
+            expand: true,
+            segments: [
+              for (final r in const ['all_or_nothing', 'per_option']) USegment(value: r, label: examMultiScoringLabel(l10n, r)),
+            ],
+            selected: settings.multiScoring,
+            onChanged: enabled ? (v) => onChanged(settings.copyWith(multiScoring: v)) : null,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(l10n.examNamedNotice, key: const ValueKey('exam-named'), style: theme.textTheme.bodyMedium),
-        ),
-        const SizedBox(height: 8),
+        Text(l10n.examNamedNotice, key: const ValueKey('exam-named'), style: theme.textTheme.bodyMedium),
         // T-EXAM-11 proctoring settings (SDD §22.30): off by default; fixed while the exam is played.
         USwitchRow(
           key: const ValueKey('exam-monitor-setting'),
-          padding: EdgeInsets.zero,
           title: Text(l10n.examMonitorSetting),
           subtitle: Text(
             locked ? l10n.examMonitorSettingLocked : l10n.examMonitorSettingHint,
@@ -179,40 +158,32 @@ class ExamSettingsFields extends StatelessWidget {
         if (settings.monitor)
           USwitchRow(
             key: const ValueKey('exam-monitor-fullscreen-setting'),
-            padding: EdgeInsets.zero,
             title: Text(l10n.examMonitorFullscreenSetting),
             subtitle: Text(l10n.examMonitorFullscreenSettingHint),
             value: settings.monitorFullscreen,
             onChanged: enabled ? (v) => onChanged(settings.copyWith(monitorFullscreen: v)) : null,
           ),
-        const SizedBox(height: 16),
-        USelect<String>(
-          key: const ValueKey('exam-review'),
-          label: l10n.examSetReview,
-          value: settings.review,
-          options: [
-            USelectOption('full', l10n.examSetReviewFull),
-            USelectOption('paper', l10n.examSetReviewPaper),
-            USelectOption('score', l10n.examSetReviewScore),
-          ],
-          onChanged: enabled ? (v) => onChanged(settings.copyWith(review: v)) : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            switch (settings.review) {
-              'paper' => l10n.examSetReviewPaperHint,
-              'score' => l10n.examSetReviewScoreHint,
-              _ => l10n.examSetReviewFullHint,
-            },
-            key: const ValueKey('exam-review-hint'),
-            style: theme.textTheme.bodyMedium,
+        UFieldFrame(
+          helper: switch (settings.review) {
+            'paper' => l10n.examSetReviewPaperHint,
+            'score' => l10n.examSetReviewScoreHint,
+            _ => l10n.examSetReviewFullHint,
+          },
+          helperKey: const ValueKey('exam-review-hint'),
+          child: USelect<String>(
+            key: const ValueKey('exam-review'),
+            label: l10n.examSetReview,
+            value: settings.review,
+            options: [
+              USelectOption('full', l10n.examSetReviewFull),
+              USelectOption('paper', l10n.examSetReviewPaper),
+              USelectOption('score', l10n.examSetReviewScore),
+            ],
+            onChanged: enabled ? (v) => onChanged(settings.copyWith(review: v)) : null,
           ),
         ),
-        const SizedBox(height: 8),
         USwitchRow(
           key: const ValueKey('exam-score-on-submit'),
-          padding: EdgeInsets.zero,
           title: Text(l10n.examSetScoreOnSubmit),
           subtitle: Text(l10n.examSetScoreOnSubmitHint),
           value: settings.scoreOnSubmit,
@@ -250,38 +221,31 @@ class ExamTimingFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final personal = settings.isPersonal;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
-        Text(l10n.examSetTiming, style: theme.textTheme.labelLarge),
-        const SizedBox(height: 4),
-        USegmented<String>(
-          key: const ValueKey('exam-timing'),
-          expand: true,
-          segments: [
-            USegment(value: 'personal', label: l10n.examSetTimingPersonal),
-            USegment(value: 'class', label: l10n.examSetTimingClass),
-          ],
-          selected: settings.timing,
-          onChanged: enabled ? (v) => onChanged(settings.copyWith(timing: v)) : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            switch ((personal, durationSec == null)) {
-              (true, false) => l10n.examSetTimingPersonalHint,
-              (true, true) => l10n.examSetTimingPersonalNoLimit,
-              (false, false) => l10n.examSetTimingClassHint,
-              (false, true) => l10n.examSetTimingClassNoLimit,
-            },
-            key: const ValueKey('exam-timing-hint'),
-            style: theme.textTheme.bodyMedium,
+        UFieldFrame(
+          label: l10n.examSetTiming,
+          helper: switch ((personal, durationSec == null)) {
+            (true, false) => l10n.examSetTimingPersonalHint,
+            (true, true) => l10n.examSetTimingPersonalNoLimit,
+            (false, false) => l10n.examSetTimingClassHint,
+            (false, true) => l10n.examSetTimingClassNoLimit,
+          },
+          helperKey: const ValueKey('exam-timing-hint'),
+          enabled: enabled,
+          child: USegmented<String>(
+            key: const ValueKey('exam-timing'),
+            expand: true,
+            segments: [
+              USegment(value: 'personal', label: l10n.examSetTimingPersonal),
+              USegment(value: 'class', label: l10n.examSetTimingClass),
+            ],
+            selected: settings.timing,
+            onChanged: enabled ? (v) => onChanged(settings.copyWith(timing: v)) : null,
           ),
         ),
         if (personal) ...[
-          const SizedBox(height: 16),
           ExamLatestEndField(
             value: settings.latestEndAt,
             zone: zone,
@@ -315,28 +279,22 @@ class ExamLatestEndField extends StatelessWidget {
     final wall = v == null ? null : zone.wall(v);
     final nowWall = zone.wall(DateTime.now().millisecondsSinceEpoch);
     final today = DateTime(nowWall.year, nowWall.month, nowWall.day);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        UDateTimeField(
-          key: const ValueKey('exam-latest-end'),
-          label: l10n.examSetLatestEnd,
-          hint: l10n.examSetLatestEndNone,
-          value: wall,
-          valueText: v == null ? null : zone.dateTime(v),
-          helper: v == null ? null : zone.note(l10n, v),
-          // A stored end that is over must still be inside the picker's range.
-          firstDate: wall != null && wall.isBefore(today) ? wall : today,
-          lastDate: DateTime(today.year + 1, today.month, today.day),
-          error: error,
-          onChanged: change == null ? null : (d) => change(zone.epoch(d)),
-          onClear: change == null ? null : () => change(null),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(l10n.examSetLatestEndHint, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-      ],
+    return UFieldFrame(
+      helper: l10n.examSetLatestEndHint,
+      child: UDateTimeField(
+        key: const ValueKey('exam-latest-end'),
+        label: l10n.examSetLatestEnd,
+        hint: l10n.examSetLatestEndNone,
+        value: wall,
+        valueText: v == null ? null : zone.dateTime(v),
+        helper: v == null ? null : zone.note(l10n, v),
+        // A stored end that is over must still be inside the picker's range.
+        firstDate: wall != null && wall.isBefore(today) ? wall : today,
+        lastDate: DateTime(today.year + 1, today.month, today.day),
+        error: error,
+        onChanged: change == null ? null : (d) => change(zone.epoch(d)),
+        onClear: change == null ? null : () => change(null),
+      ),
     );
   }
 }
@@ -402,8 +360,7 @@ class _ExamPageSizeFieldState extends State<ExamPageSizeField> {
     final l10n = AppLocalizations.of(context);
     final change = widget.onChanged;
     final error = ExamSettings.validPageSize(widget.value) ? widget.error : ErrorCodeMapper.field(l10n, 'exam.validation.pageSize');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         USelect<int>(
           key: const ValueKey('exam-page-size'),
@@ -418,7 +375,6 @@ class _ExamPageSizeFieldState extends State<ExamPageSizeField> {
           onChanged: change == null ? null : _pick,
         ),
         if (_typing) ...[
-          const SizedBox(height: 8),
           UTextField(
             key: const ValueKey('exam-page-size-own'),
             controller: _text,
@@ -535,15 +491,12 @@ class ExamDrawGroupsFields extends StatelessWidget {
     final theme = Theme.of(context);
     final c = context.appColors;
     void set(int i, DrawGroup g) => onChanged([...groups]..[i] = g);
-    return Column(
+    return UFormGroup(
       key: const ValueKey('exam-draw-groups'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      title: l10n.examDrawGroups,
+      hint: l10n.examDrawGroupsHint,
       children: [
-        Text(l10n.examDrawGroups, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text(l10n.examDrawGroupsHint, style: theme.textTheme.bodyMedium),
         for (var i = 0; i < groups.length; i++) ...[
-          const SizedBox(height: 12),
           Builder(
             builder: (context) {
               final g = groups[i];
@@ -555,7 +508,7 @@ class ExamDrawGroupsFields extends StatelessWidget {
               };
               return UObjectCard(
                 key: ValueKey('draw-group-$i'),
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -567,7 +520,6 @@ class ExamDrawGroupsFields extends StatelessWidget {
                             key: ValueKey('draw-group-$i-title'),
                             controller: titles(g),
                             enabled: enabled,
-                            dense: true,
                             maxLength: drawGroupTitleMax,
                             showCounter: false,
                             label: l10n.examDrawGroupTitle,
@@ -575,11 +527,14 @@ class ExamDrawGroupsFields extends StatelessWidget {
                             onChanged: (v) => set(i, g.copyWith(title: v)),
                           ),
                         ),
-                        UIconButton(
-                          key: ValueKey('draw-group-$i-remove'),
-                          tooltip: l10n.examDrawGroupRemove,
-                          onPressed: enabled ? () => onChanged([...groups]..removeAt(i)) : null,
-                          icon: AppIcons.trash2,
+                        UFieldLabelRoom(
+                          label: l10n.examDrawGroupTitle,
+                          child: UIconButton(
+                            key: ValueKey('draw-group-$i-remove'),
+                            tooltip: l10n.examDrawGroupRemove,
+                            onPressed: enabled ? () => onChanged([...groups]..removeAt(i)) : null,
+                            icon: AppIcons.trash2,
+                          ),
                         ),
                       ],
                     ),
@@ -590,7 +545,9 @@ class ExamDrawGroupsFields extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         // Stepper label is chrome, not content: never selectable, never I-beam.
-                        SelectionContainer.disabled(child: Text(l10n.examDrawGroupPick, style: theme.textTheme.labelLarge)),
+                        SelectionContainer.disabled(
+                          child: Text(l10n.examDrawGroupPick, style: uFieldLabelStyle(context, enabled: enabled)),
+                        ),
                         UIconButton(
                           key: ValueKey('draw-group-$i-minus'),
                           tooltip: l10n.examDrawGroupFewer,
@@ -616,12 +573,7 @@ class ExamDrawGroupsFields extends StatelessWidget {
                       key: ValueKey('draw-group-$i-summary'),
                       style: theme.textTheme.bodyMedium,
                     ),
-                    if (error != null)
-                      Text(
-                        error,
-                        key: ValueKey('draw-group-$i-error'),
-                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-                      ),
+                    if (error != null) UFormError(error, key: ValueKey('draw-group-$i-error')),
                     if (check.error == null && check.wholeGroup)
                       Text(l10n.examDrawGroupWhole, key: ValueKey('draw-group-$i-whole'), style: theme.textTheme.bodyMedium),
                     if (check.mixedTypes)
@@ -636,7 +588,6 @@ class ExamDrawGroupsFields extends StatelessWidget {
             },
           ),
         ],
-        const SizedBox(height: 8),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: UButton.quiet(
@@ -677,7 +628,6 @@ class ExamItemDrawGroupField extends StatelessWidget {
       value: groups.any((g) => g.key == value) ? value : null,
       label: l10n.examItemDrawGroup,
       error: error,
-      dense: true,
       options: [USelectOption(null, l10n.examItemFixed), for (final g in groups) USelectOption(g.key, drawGroupLabel(l10n, groups, g))],
       onChanged: enabled ? onChanged : null,
     );

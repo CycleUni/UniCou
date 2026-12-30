@@ -102,11 +102,18 @@ class MessageThreadView extends ConsumerWidget {
                           EmptyView(icon: AppIcons.messageCircle, message: staff ? l10n.msgEmptyWithStudent : l10n.msgEmptyStudent),
                         ],
                       )
-                    : ListView(
-                        key: const ValueKey('msg-list'),
-                        reverse: true,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        children: [for (final m in t.messages.reversed) _Bubble(message: m)],
+                    : PageInsets(
+                        width: PageWidth.detail,
+                        padding: archived && !canWrite
+                            ? const EdgeInsets.symmetric(vertical: 12).clearOfBottom(context)
+                            : const EdgeInsets.symmetric(vertical: 12),
+                        builder: (context, padding) => ListView(
+                          key: const ValueKey('msg-list'),
+                          reverse: true,
+                          // What stands below keeps clear of the bottom itself; an archived course has nothing there.
+                          padding: padding,
+                          children: [for (final m in t.messages.reversed) _Bubble(message: m)],
+                        ),
                       ),
               ),
             ),
@@ -115,11 +122,12 @@ class MessageThreadView extends ConsumerWidget {
                 fieldKey: const ValueKey('msg-input'),
                 sendKey: const ValueKey('msg-send'),
                 hint: l10n.msgHint,
+                width: PageWidth.detail,
                 maxLength: discReplyMax,
                 onSend: send,
               )
             else if (!archived)
-              DiscussionNotice('${l10n.msgClosedTitle} · ${l10n.msgClosedBody}'),
+              DiscussionNotice('${l10n.msgClosedTitle} · ${l10n.msgClosedBody}', width: PageWidth.detail),
           ],
         );
       },

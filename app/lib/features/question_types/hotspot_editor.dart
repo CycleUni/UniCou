@@ -44,12 +44,10 @@ class _HotspotEditorState extends State<HotspotEditor> {
     final spec = widget.spec;
     final file = widget.fileId;
     final full = spec.regions.length >= 10;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return UFormColumn(
       children: [
         Text(file == null ? l10n.hotspotNeedsImage : l10n.hotspotEditorHint, style: theme.textTheme.bodyMedium),
         if (file != null) ...[
-          const SizedBox(height: 8),
           Wrap(
             spacing: 12,
             runSpacing: 8,
@@ -77,7 +75,6 @@ class _HotspotEditorState extends State<HotspotEditor> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
           HotspotImage(
             fileId: file,
             regions: spec.regions,
@@ -91,7 +88,6 @@ class _HotspotEditorState extends State<HotspotEditor> {
                   )
                 : null,
           ),
-          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -108,28 +104,24 @@ class _HotspotEditorState extends State<HotspotEditor> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(l10n.hotspotTolerance, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 4),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: USegmented<double>(
-              key: const ValueKey('hotspot-tolerance'),
-              segments: [
-                for (final t in {..._tolerances, spec.tolerance}.toList()..sort()) USegment(value: t, label: '${(t * 100).round()}%'),
-              ],
-              selected: spec.tolerance,
-              showIcons: false,
-              onChanged: widget.enabled ? (v) => _set(tolerance: v) : null,
+          UFieldFrame(
+            label: l10n.hotspotTolerance,
+            enabled: widget.enabled,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: USegmented<double>(
+                key: const ValueKey('hotspot-tolerance'),
+                segments: [
+                  for (final t in {..._tolerances, spec.tolerance}.toList()..sort()) USegment(value: t, label: '${(t * 100).round()}%'),
+                ],
+                selected: spec.tolerance,
+                showIcons: false,
+                onChanged: widget.enabled ? (v) => _set(tolerance: v) : null,
+              ),
             ),
           ),
         ],
-        if (widget.error != null)
-          Text(
-            widget.error!,
-            key: const ValueKey('hotspot-error'),
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+        if (widget.error != null) UFormError(widget.error!, key: const ValueKey('hotspot-error')),
       ],
     );
   }

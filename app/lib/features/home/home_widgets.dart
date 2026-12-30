@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,32 +15,25 @@ import '../courses/courses_repository.dart';
 /// Space between home sections.
 const homeSectionGap = 24.0;
 
-/// Widest the two-column home gets (centred beyond that).
-const homeMaxWidth = 1100.0;
-
-/// Widest the single-column home gets on medium and wider windows.
-const homeSingleColumnMaxWidth = 720.0;
-
 /// Scrollable page body with the home margins: 16 on compact, 24 above, centred at [maxWidth].
 class HomeFrame extends StatelessWidget {
-  const HomeFrame({super.key, required this.children, this.maxWidth});
+  const HomeFrame({super.key, required this.children, this.two = false});
   final List<Widget> children;
-  final double? maxWidth;
+
+  /// Two columns of sections, which may use the whole of a wide window; one is no wider than a form.
+  final bool two;
 
   @override
   Widget build(BuildContext context) {
-    final size = WindowSize.of(context);
-    final gutter = size.isCompact ? 16.0 : 24.0;
-    final limit = maxWidth ?? (size.isCompact ? double.infinity : homeSingleColumnMaxWidth);
-    return LayoutBuilder(
-      builder: (context, c) {
-        final side = math.max(gutter, (c.maxWidth - limit) / 2);
-        return ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 16, side, 32 + MediaQuery.paddingOf(context).bottom),
-          children: children,
-        );
-      },
+    // Under the title of the other pages: a tablet's column keeps a wider margin.
+    final gutter = switch (WindowSize.of(context)) {
+      WindowSize.compact || WindowSize.large => 16.0,
+      _ => 24.0,
+    };
+    return PageInsets(
+      width: two ? PageWidth.columns : PageWidth.form,
+      padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 32).clearOfBottom(context),
+      builder: (context, padding) => ListView(physics: const AlwaysScrollableScrollPhysics(), padding: padding, children: children),
     );
   }
 }
@@ -202,7 +193,7 @@ class HomeSkeleton extends StatelessWidget {
     return ExcludeSemantics(
       child: HomeFrame(
         key: const ValueKey('home-skeleton'),
-        maxWidth: two ? homeMaxWidth : null,
+        two: two,
         children: [
           ...header,
           if (two)

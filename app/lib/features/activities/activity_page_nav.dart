@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/page_column.dart';
 
 /// The staff pages of one activity (`/courses/{cid}/activities/{aid}/{segment}`), in three groups.
 enum ActivityPageGroup { grade, monitor, stats }
@@ -73,7 +72,7 @@ class ActivityPageNav extends StatelessWidget {
       container: true,
       label: l10n.actNavLabel,
       child: PageColumn(
-        maxWidth: PageColumn.wide,
+        width: PageWidth.table,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Column(
