@@ -164,8 +164,9 @@ invitations. `GET /admin/audit` with a school grant returns only those schools' 
 
 `uniauth/api/src/migrate/staff-roles.ts` already turns an export of UniCou's admins into `staff_roles`. It is changed to write
 `school_owner`, skip a pair that exists, and list whom it could not map. Order of release: UniAuth (new roles known, old
-ones still valid) → run the script → UniCou. Until UniCou is released nothing changes for anybody. The people keep
-`role='admin'`, `admin_scope='school'` in UniCou, which no longer means anything there; the console lists them so that a
+ones still valid) → run the script → UniCou. In UniCou nothing changes until it is released, but in
+UniAuth the people are staff (second factor, its school console) as soon as the script's SQL is applied, so they are told
+before. They keep `role='admin'`, `admin_scope='school'` in UniCou, which no longer means anything there; the console lists them so that a
 platform admin can make them teachers.
 
 ## Not in this phase

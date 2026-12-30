@@ -78,6 +78,19 @@ npx wrangler secret put SECRET_KEY
 - **不可退回 2026-12-23 之前的版本**：課堂作答在 Durable Object 裡的主鍵改了（SDD §22.77），舊程式讀不了轉換後的資料，只能往前修
 - [ ] 新增的 migration 檔案若被文件引用，檔名必須真的存在：`test/lib/docMigrationRefs.test.ts` 在 CI 檢查
 
+### 4.4 本期（學校職務）的發版順序
+
+本期起 `AUTH_BACKEND="uniauth"` 的校方管理者只來自 UniAuth 的授權（`docs/04-admin.md` §2），`admin_scope='school'` 不再有效力。依序做；指令見 UniAuth `docs/03`〈員工角色〉與 `docs/12` §5.1。
+
+- [ ] 跑 UniAuth `docs/16` §6 的「已存學校端點」查詢，查到的先請學校改好
+- [ ] 部署 UniAuth（它的 migration 先跑）：認得新角色，`unicou_school_admin` 仍有效
+- [ ] 告知學校管理員：拿到角色起在 UniAuth 就是站務人員，也能用 UniAuth 的學校後台；**只用密碼登入的人角色休眠**，要先新增 passkey 或連結 Google、Apple 或學校帳號，並用它登入後台
+- [ ] 匯出、跑 `migrate-staff-roles`、讀報告、套 SQL，再看 UniAuth 的 `GET /admin/staff`。學校沒連到 UniAuth 會列為衝突：先在後台「學校」頁對好再重新匯出
+- [ ] 部署 UniCou：`0041_audit_school.sql` 只加欄位與索引並回填學校的稽核列，舊版 Worker 仍能執行
+- [ ] 平台管理員在「使用者」頁把留下的 `admin`／`school` 帳號改成教師
+
+回滾：舊版 UniCou 仍讀 `role`／`admin_scope`，所以先回滾 UniCou（再視需要回滾 UniAuth）；上面最後一步確定不回滾了才做。
+
 ## 5. 部署後驗證
 
 - [ ] `curl -fsS $API_URL/api/v1/health` 回 `status: ok`
