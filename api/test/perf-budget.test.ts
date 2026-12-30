@@ -29,6 +29,9 @@ async function counted(name: string, send: () => Promise<Response>): Promise<Cou
   }
 }
 
+/** Lets the background work of the request before (waitUntil: notices, nudges) end, so that it is not counted with the next one. */
+const settled = () => new Promise((r) => setTimeout(r, 500));
+
 describe('statements per request', () => {
   it('Home with an exam open: its window and its title come in the same statement', async () => {
     const lc = await liveCourse(1);
@@ -164,9 +167,12 @@ describe('statements per request', () => {
   it('a create with an Idempotency-Key costs two statements more than without, a replay only the claim and the read', async () => {
     const lc = await liveCourse(0);
     const url = `/courses/${lc.cid}/assignments`;
+    await settled();
     const plain = await counted('POST assignment', () => call('POST', url, { body: { title: 'A' }, headers: lc.staffHeaders }));
     const key = { ...lc.staffHeaders, 'Idempotency-Key': crypto.randomUUID() };
+    await settled(); // the notice of A reads the course's members
     const first = await counted('POST assignment + key', () => call('POST', url, { body: { title: 'B' }, headers: key }));
+    await settled();
     const replay = await counted('POST assignment + key (replay)', () => call('POST', url, { body: { title: 'B' }, headers: key }));
     expect(first.statements).toBe(plain.statements + 2);
     expect(replay.status).toBe(201);
