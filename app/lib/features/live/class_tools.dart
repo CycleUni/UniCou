@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +15,6 @@ import '../../shared/ui/ui.dart';
 import '../attendance/attendance_shortcut.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'class_feedback.dart';
-import 'class_row.dart';
 import 'draws.dart';
 import 'pulse.dart';
 import 'qa_wall.dart';
@@ -130,7 +131,7 @@ class _ClassStartState extends ConsumerState<ClassStart> {
   }
 }
 
-/// The other class tools, each with what it does and its button. One that is already on has its strip instead.
+/// The other class tools as tiles, two or more beside each other, each with what it does. One that is already on has its strip instead.
 class ClassTools extends ConsumerWidget {
   const ClassTools({super.key, required this.courseId, this.draw = true, this.onLeave, this.onTurnedOn});
   final String courseId;
@@ -161,64 +162,94 @@ class ClassTools extends ConsumerWidget {
       start(context, ref, courseId);
       onTurnedOn?.call();
     };
+    final tools = [
+      if (draw)
+        _Tool(
+          icon: AppIcons.dices,
+          name: l10n.drawTitle,
+          hint: l10n.classDrawHint,
+          action: l10n.drawTitle,
+          actionKey: 'draw-open',
+          onPressed: () => showDrawDialog(context, ref, courseId),
+        ),
+      if (!qa)
+        _Tool(
+          icon: AppIcons.messageCircleQuestion,
+          name: l10n.qaTitle,
+          hint: l10n.classQaHint,
+          action: l10n.classQaOpen,
+          actionKey: 'tool-qa',
+          onPressed: turnOn(openQa),
+        ),
+      if (!feedback)
+        _Tool(
+          icon: AppIcons.messageCircleHeart,
+          name: l10n.feedbackTitle,
+          hint: l10n.classFeedbackHint,
+          action: l10n.classFeedbackOpen,
+          actionKey: 'tool-feedback',
+          onPressed: turnOn(openFeedback),
+        ),
+      if (!pulse)
+        _Tool(
+          icon: AppIcons.timer,
+          name: l10n.pulseButton,
+          hint: l10n.classPulseHint,
+          action: l10n.classPulseStart,
+          actionKey: 'pulse-start',
+          onPressed: turnOn(startPulse),
+        ),
+      _Tool(
+        icon: AppIcons.smartphone,
+        name: l10n.remoteEntry,
+        hint: l10n.classRemoteHint,
+        action: l10n.classRemoteOpen,
+        actionKey: 'live-remote',
+        onPressed: open('remote'),
+      ),
+      if (ref.watch(appConfigProvider).slidesEnabled)
+        _Tool(
+          key: const ValueKey('tool-slides'),
+          icon: AppIcons.fileText,
+          name: l10n.slidesEntry,
+          hint: l10n.classSlidesHint,
+          action: l10n.classSlidesOpen,
+          actionKey: 'live-slides',
+          onPressed: open('slides'),
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeading(l10n.classTools, padding: const EdgeInsets.fromLTRB(16, 24, 16, 4)),
-        if (draw)
-          _Tool(
-            icon: AppIcons.dices,
-            name: l10n.drawTitle,
-            hint: l10n.classDrawHint,
-            action: l10n.drawTitle,
-            actionKey: 'draw-open',
-            onPressed: () => showDrawDialog(context, ref, courseId),
+        SectionHeading(l10n.classTools, padding: const EdgeInsets.fromLTRB(16, 24, 16, 12)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // A tile holds its icon, a name of a few words and a short line: as many beside each other as stay readable.
+              final n = (box.maxWidth / MediaQuery.textScalerOf(context).scale(170)).floor().clamp(1, 3);
+              return Column(
+                children: [
+                  for (var i = 0; i < tools.length; i += n) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Two beside each other: a last one by itself takes the whole row.
+                          for (var j = i; j < (n == 2 ? math.min(i + n, tools.length) : i + n); j++) ...[
+                            if (j > i) const SizedBox(width: 8),
+                            Expanded(child: j < tools.length ? tools[j] : const SizedBox.shrink()),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
-        if (!qa)
-          _Tool(
-            icon: AppIcons.messageCircleQuestion,
-            name: l10n.qaTitle,
-            hint: l10n.classQaHint,
-            action: l10n.classQaOpen,
-            actionKey: 'tool-qa',
-            onPressed: turnOn(openQa),
-          ),
-        if (!feedback)
-          _Tool(
-            icon: AppIcons.messageCircleHeart,
-            name: l10n.feedbackTitle,
-            hint: l10n.classFeedbackHint,
-            action: l10n.classFeedbackOpen,
-            actionKey: 'tool-feedback',
-            onPressed: turnOn(openFeedback),
-          ),
-        if (!pulse)
-          _Tool(
-            icon: AppIcons.timer,
-            name: l10n.pulseButton,
-            hint: l10n.classPulseHint,
-            action: l10n.classPulseStart,
-            actionKey: 'pulse-start',
-            onPressed: turnOn(startPulse),
-          ),
-        _Tool(
-          icon: AppIcons.presentation,
-          name: l10n.remoteEntry,
-          hint: l10n.classRemoteHint,
-          action: l10n.classRemoteOpen,
-          actionKey: 'live-remote',
-          onPressed: open('remote'),
         ),
-        if (ref.watch(appConfigProvider).slidesEnabled)
-          _Tool(
-            key: const ValueKey('tool-slides'),
-            icon: AppIcons.fileText,
-            name: l10n.slidesEntry,
-            hint: l10n.classSlidesHint,
-            action: l10n.classSlidesOpen,
-            actionKey: 'live-slides',
-            onPressed: open('slides'),
-          ),
       ],
     );
   }
@@ -243,19 +274,37 @@ class _Tool extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => ClassRow(
-    icon: icon,
-    title: Text(name),
-    hint: hint,
-    action: action,
-    // The name goes first for a screen reader: "Start" alone says nothing.
-    button: UButton.secondary(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final c = context.appColors;
+    return UObjectCard(
       key: ValueKey(actionKey),
-      onPressed: onPressed,
-      semanticLabel: action == name ? null : '$name, $action',
-      label: Text(action),
-    ),
-  );
+      shadow: false,
+      padding: const EdgeInsets.all(12),
+      onTap: onPressed,
+      // What a press does, for a screen reader: the name alone does not say it.
+      semanticLabel: [name, if (action != name) action, hint].join(', '),
+      child: ExcludeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: AppIconSize.md, color: c.accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: theme.titleSmall),
+                  const SizedBox(height: 4),
+                  Text(hint, style: theme.bodySmall?.copyWith(color: c.inkSoft)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// "Other class tools" on a question's console; nothing on an archived course.
@@ -324,8 +373,8 @@ class _ClassToolsSheet extends ConsumerWidget {
             ),
           ),
           ClassStart(courseId: courseId, onLeave: close),
-          ReadyQuestions(courseId: courseId, onOpened: close),
           ClassTools(courseId: courseId, draw: draw, onLeave: close, onTurnedOn: close),
+          ReadyQuestions(courseId: courseId, onOpened: close),
         ],
       ),
     );

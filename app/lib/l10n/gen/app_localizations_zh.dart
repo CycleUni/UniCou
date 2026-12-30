@@ -1052,9 +1052,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabLiveStaff => '課堂互動';
 
   @override
-  String get courseMenuMoved => '課程選單重新整理了：點名在「上課」，名單與統計在「學生與成績」。';
-
-  @override
   String get hubActivityResults => '作答結果';
 
   @override
@@ -1919,13 +1916,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get classQaOpen => '開放提問';
 
   @override
-  String get classFeedbackHint => '學生隨時回報理解、不理解、太快或太慢';
+  String get classFeedbackHint => '整堂課開著，學生隨時回報是否理解、快慢';
 
   @override
   String get classFeedbackOpen => '開始收集';
 
   @override
-  String get classPulseHint => '限時 30 秒，快速了解全班狀況';
+  String get classPulseHint => '問全班一次，限時 30 秒';
 
   @override
   String get classPulseStart => '開始';
@@ -5499,7 +5496,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
 
   @override
-  String get pulseButton => '30 秒回饋';
+  String get pulseButton => '30 秒理解度調查';
 
   @override
   String pulseCollecting(int n) {
@@ -12458,10 +12455,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiDidFeedbackReset => '清除課堂回饋';
 
   @override
-  String get aiDidPulse => '發起 30 秒回饋';
+  String get aiDidPulse => '發起 30 秒理解度調查';
 
   @override
-  String get aiDidPulseEnd => '提早結束回饋';
+  String get aiDidPulseEnd => '提早結束理解度調查';
 
   @override
   String get aiDidQa => '提問牆';
@@ -13280,6 +13277,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get actNewExam => '新增考卷';
+
+  @override
+  String get bankQuestions => '題目';
+
+  @override
+  String get bankExams => '考卷';
+
+  @override
+  String get bankNoExams => '尚無考卷';
+
+  @override
+  String get bankPickExam => '選擇左側考卷，或新增一份';
+
+  @override
+  String get liveProjectShort => '投影';
+
+  @override
+  String get hubGroupStudents => '學生';
+
+  @override
+  String get hubGroupResults => '成績與統計';
 
   @override
   String get liveShowKey => '顯示正確答案';

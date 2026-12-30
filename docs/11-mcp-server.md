@@ -263,7 +263,7 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 | `get_live_class` | `teacher:live` | `GET /courses/{c}/live`（目前開放的題目與點名、課堂回饋、匿名提問（不含提問者）） |
 | `set_class_feedback` | `teacher:live` | `GET /courses/{c}`、`PUT /courses/{c}/live-feedback`（開關課堂回饋；關閉會刪除票數） |
 | `reset_class_feedback` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-feedback/reset`（清除回饋票數） |
-| `start_class_pulse` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-feedback/pulse`（發起 30 秒回饋） |
+| `start_class_pulse` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-feedback/pulse`（發起 30 秒理解度調查） |
 | `end_class_pulse` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-feedback/pulse/end`（提早結束） |
 | `set_class_qa` | `teacher:live` | `GET /courses/{c}`、`PUT /courses/{c}/live-qa`（開關匿名提問牆） |
 | `clear_class_qa` | `teacher:live` | `GET /courses/{c}`、`POST /courses/{c}/live-qa/clear`（清空提問牆） |

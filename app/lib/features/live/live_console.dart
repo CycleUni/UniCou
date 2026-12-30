@@ -59,6 +59,7 @@ import 'other_texts.dart';
 import 'projector_cursor.dart';
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
+import 'stop_bar.dart';
 import 'vote_bars.dart';
 import 'word_cloud.dart';
 
@@ -205,6 +206,7 @@ class ActivityConsole extends ConsumerStatefulWidget {
 class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   final _questionPanel = GlobalKey();
   final _answersPanel = GlobalKey();
+  final _stopButton = GlobalKey();
 
   Activity? _activity;
   ActivityStats? _stats;
@@ -635,12 +637,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         children: [
           if (open) ...[
             if (!inSheet)
-              UButton.danger(
-                key: const ValueKey('live-stop'),
-                // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
-                onPressed: _busy.contains('stop') ? null : () => _stop(a),
-                icon: AppIcons.square,
-                label: Text(l10n.liveStop),
+              KeyedSubtree(
+                key: _stopButton,
+                child: UButton.danger(
+                  key: const ValueKey('live-stop'),
+                  // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
+                  onPressed: _busy.contains('stop') ? null : () => _stop(a),
+                  icon: AppIcons.square,
+                  label: Text(l10n.liveStop),
+                ),
               ),
             // Extending only makes sense with a countdown: on an untimed question it would start one instead.
             if (timed) ...[
@@ -1409,30 +1414,39 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       showCorrect: showCorrect,
     );
     return withKeys(
-      // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
-      SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ...widget.scrollHeader,
-            top,
-            if (two) ...[
-              const RuleDivider(height: 1),
-              TwoPanes(
-                firstFlex: large ? 3 : 1,
-                secondFlex: large ? 2 : 1,
-                dividerKey: large ? const ValueKey('console-two-columns') : null,
-                first: Padding(padding: const EdgeInsets.all(16), child: question),
-                second: answers,
-              ),
-            ] else ...[
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
-              const RuleDivider(height: 32),
-              answers,
+      StopWithinReach(
+        stop: _stopButton,
+        bar: open
+            ? (context) => StopBar(
+                count: _answeredText(l10n, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount, group: a.isGroup),
+                onStop: _busy.contains('stop') ? null : () => _stop(a),
+              )
+            : null,
+        // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...widget.scrollHeader,
+              top,
+              if (two) ...[
+                const RuleDivider(height: 1),
+                TwoPanes(
+                  firstFlex: large ? 3 : 1,
+                  secondFlex: large ? 2 : 1,
+                  dividerKey: large ? const ValueKey('console-two-columns') : null,
+                  first: Padding(padding: const EdgeInsets.all(16), child: question),
+                  second: answers,
+                ),
+              ] else ...[
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
+                const RuleDivider(height: 32),
+                answers,
+              ],
+              ...widget.scrollFooter,
             ],
-            ...widget.scrollFooter,
-          ],
+          ),
         ),
       ),
     );
@@ -1444,6 +1458,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     child: Align(child: OtherToolsButton(courseId: widget.courseId, draw: true)),
   );
 }
+
+String _answeredText(AppLocalizations l10n, int answered, int? roster, {required bool group}) => group
+    ? (roster == null ? l10n.liveAnsweredGroups(answered) : l10n.liveAnsweredGroupsOf(answered, roster))
+    : (roster == null ? l10n.liveAnsweredCount(answered) : l10n.liveAnsweredOf(answered, roster));
 
 /// Compact phone status row: status tag, countdown and answered count first so the chart stays in the first screen.
 class _CompactStatusRow extends StatelessWidget {

@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/ui/ui.dart';
-import '../courses/course_menu_notice.dart';
 import 'class_tools.dart';
 import 'ready_questions.dart';
 
 /// The teacher's class page while no question is on screen (SDD §22.111), always in this order: what is running ([header]),
-/// the two start buttons, the prepared questions, and the other tools with a line each on what they do.
+/// the two start buttons, the other tools with a line each on what they do, and the prepared questions.
 class ClassPage extends StatefulWidget {
   const ClassPage({super.key, required this.courseId, this.header = const []});
   final String courseId;
@@ -50,11 +49,10 @@ class _ClassPageState extends State<ClassPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const CourseMenuNotice(),
           ...widget.header,
           ClassStart(courseId: widget.courseId),
-          ReadyQuestions(courseId: widget.courseId),
           ClassTools(courseId: widget.courseId, onTurnedOn: _turnedOn),
+          ReadyQuestions(courseId: widget.courseId),
         ],
       ),
     ),

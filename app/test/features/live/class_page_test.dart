@@ -46,24 +46,24 @@ const toolLines = [
   '學生用手機簽到，或由你逐一標記',
   '隨機抽出學生或組別',
   '學生匿名提問、互相按讚，可投影',
-  '學生隨時回報理解、不理解、太快或太慢',
-  '限時 30 秒，快速了解全班狀況',
+  '整堂課開著，學生隨時回報是否理解、快慢',
+  '問全班一次，限時 30 秒',
   '用手機控制教室電腦的投影畫面',
 ];
 
 void main() {
   double top(WidgetTester tester, String key) => tester.getTopLeft(k(key)).dy;
 
-  testWidgets('every tool says what it does; start buttons first, then prepared questions, then tools', (tester) async {
+  testWidgets('every tool says what it does; start buttons first, then tools, then prepared questions', (tester) async {
     final api = await classApi();
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
     for (final t in toolLines) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
-    expect(top(tester, 'quick-question'), lessThan(top(tester, 'ready-q1')));
-    expect(top(tester, 'live-start-attendance'), lessThan(top(tester, 'ready-q1')));
-    expect(top(tester, 'ready-q1'), lessThan(top(tester, 'draw-open')));
+    expect(top(tester, 'quick-question'), lessThan(top(tester, 'draw-open')));
+    expect(top(tester, 'live-start-attendance'), lessThan(top(tester, 'draw-open')));
+    expect(top(tester, 'live-remote'), lessThan(top(tester, 'ready-q1')));
     expect(k('tool-slides'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

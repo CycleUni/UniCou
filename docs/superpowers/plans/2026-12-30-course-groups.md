@@ -93,6 +93,8 @@
 
 ### Task 4: One line for teachers who know the old menu
 
+> Taken out again before release: the line explained the change, not what to do. The steps are kept as a record.
+
 **Files:**
 - Create: `app/lib/features/courses/course_menu_notice.dart`
 - Modify: `course_shell.dart`, both `.arb` files

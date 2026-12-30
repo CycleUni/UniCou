@@ -84,8 +84,8 @@ void main() {
   ]) {
     testWidgets('$tool pressed twice at $size starts nothing else', (tester) async {
       final api = await openPage(tester, size: size);
-      final page = scrolls(tester).single.position;
-      page.jumpTo(page.maxScrollExtent);
+      // As far down as the tool can still be pressed: the most moves under the finger when the page goes back up.
+      await Scrollable.ensureVisible(tester.element(k(tool)));
       await tester.pumpAndSettle();
       final at = tester.getCenter(k(tool));
       final before = api.requests.length;
@@ -143,6 +143,29 @@ void main() {
     expect(k('live-start-attendance'), findsOneWidget);
     // Nothing else here draws.
     expect(k('draw-open'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('computer: once the stop button has scrolled away, one line at the bottom counts and stops', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(activity: activityJson(status: 'open')),
+      'POST /activities/q1/close': (o) async => json({'phase': 'closing'}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: const Size(1280, 500), settle: false);
+    await connectLive(tester, api, activities: [liveActivity()], settle: false);
+    await pumpFrames(tester);
+    final bar = find.byKey(const ValueKey('live-stop-bar'));
+    expect(bar, findsNothing);
+    final page = find.ancestor(of: k('live-stop'), matching: find.byType(SingleChildScrollView)).first;
+    await tester.drag(page, const Offset(0, -400));
+    await pumpFrames(tester);
+    expect(bar, findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.textContaining('已作答')), findsOneWidget);
+    await tester.tap(k('live-stop-again'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('confirm-ok'));
+    await pumpFrames(tester);
+    expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
 }

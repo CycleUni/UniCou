@@ -69,7 +69,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
-    expect(find.text('30 秒回饋'), findsOneWidget);
+    expect(find.text('30 秒理解度調查'), findsOneWidget);
     expect(find.textContaining('脈衝'), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('pulse-start')));
     await tester.pump();

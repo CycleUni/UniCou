@@ -25,7 +25,7 @@ class CourseGroup {
 }
 
 final courseGroups = [
-  CourseGroup('teach', AppIcons.presentation, (l) => l.groupTeach, opens: 'live', strip: const ['live', 'attendance']),
+  CourseGroup('teach', AppIcons.school, (l) => l.groupTeach, opens: 'live', strip: const ['live', 'attendance']),
   CourseGroup(
     'work',
     AppIcons.clipboardList,

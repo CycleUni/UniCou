@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
@@ -8,6 +9,21 @@ import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 
 export '../../core/platform/projector_window.dart';
+
+/// Opens a projector page from a strip: with its word where there is room, the icon alone on a phone.
+class ProjectorButton extends StatelessWidget {
+  const ProjectorButton({super.key, required this.location});
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    void open() => context.push(location);
+    return WindowSize.of(context).isCompact
+        ? UIconButton(tooltip: l10n.liveProjector, icon: AppIcons.presentation, onPressed: open)
+        : UButton.quiet(compact: true, icon: AppIcons.presentation, onPressed: open, label: Text(l10n.liveProjectShort));
+  }
+}
 
 /// "Project in a new window", beside a projector button, so the console stays on the teacher's own display. Show it only
 /// where [projectorWindowAvailableProvider] says so. [location] is the projector's address in the App.

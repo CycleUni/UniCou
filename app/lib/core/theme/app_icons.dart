@@ -108,12 +108,14 @@ abstract final class AppIcons {
   static const IconData refreshCw = LucideIcons.refreshCw;
   static const IconData rotateCcw = LucideIcons.rotateCcw;
   static const IconData rows2 = LucideIcons.rows2;
+  static const IconData school = LucideIcons.school;
   static const IconData search = LucideIcons.search;
   static const IconData searchCheck = LucideIcons.searchCheck;
   static const IconData searchX = LucideIcons.searchX;
   static const IconData send = LucideIcons.send;
   static const IconData settings = LucideIcons.settings;
   static const IconData shuffle = LucideIcons.shuffle;
+  static const IconData smartphone = LucideIcons.smartphone;
   static const IconData smile = LucideIcons.smile;
   static const IconData snail = LucideIcons.snail;
   static const IconData sparkles = LucideIcons.sparkles;

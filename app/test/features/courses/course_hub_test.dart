@@ -65,16 +65,16 @@ void main() {
     ('roster', '學生名單', '加入、匯入學生，管理助教', '/courses/c1/roster'),
     ('groups', '分組', '分組作答與同儕互評使用', '/courses/c1/roster/groups'),
     ('attendance', '出缺席統計', '每位學生的出席、遲到與缺席', '/courses/c1/stats/attendance'),
+    ('alerts', '學習預警', '需要關懷的學生', '/courses/c1/stats/alerts'),
     ('grades', '平時成績', '設定權重，查看總分', '/courses/c1/stats?view=grades'),
     ('stats', '作答統計', '答題率、答對率與課後報告', '/courses/c1/stats'),
-    ('alerts', '學習預警', '需要關懷的學生', '/courses/c1/stats/alerts'),
     ('exports', '匯出', '下載 CSV 或 Excel', '/courses/c1/stats/exports'),
   ];
 
   for (final size in [const Size(390, 844), const Size(1280, 900)]) {
     testWidgets('staff at ${size.width.round()} px: the list says what each page is for', (tester) async {
       await boot(tester, 'owner', '/courses/c1/hub', size: size);
-      var above = 0.0;
+      final last = <double, double>{};
       for (final (key, name, line, _) in staffEntries) {
         final row = find.byKey(ValueKey('hub-$key'));
         expect(
@@ -87,8 +87,10 @@ void main() {
           findsOneWidget,
           reason: key,
         );
-        expect(tester.getTopLeft(row).dy, greaterThan(above), reason: key);
-        above = tester.getTopLeft(row).dy;
+        // In this order down each column.
+        final at = tester.getTopLeft(row);
+        expect(at.dy, greaterThan(last[at.dx] ?? 0), reason: key);
+        last[at.dx] = at.dy;
       }
       // They have groups of their own.
       expect(find.byKey(const ValueKey('hub-activities')), findsNothing);
@@ -152,5 +154,16 @@ void main() {
     await boot(tester, 'student', '/courses/c1/live', size: const Size(1280, 900), settle: false);
     expect(tester.widgetList(find.byType(SidebarItem)).length, 9); // with exams and settings
     expect(find.text('紀錄'), findsNothing);
+  });
+
+  testWidgets('staff: students first, then results; beside each other on a computer, the arrow by its words', (tester) async {
+    Offset at(String text) => tester.getTopLeft(find.text(text));
+    for (final (size, beside) in [(const Size(390, 844), false), (const Size(1280, 900), true)]) {
+      final api = await signedInApi(courseRoutes());
+      await bootApp(tester, api, location: '/courses/c1/hub', size: size);
+      expect(at('學生').dy == at('成績與統計').dy, beside);
+      expect(find.byKey(const ValueKey('hub-alerts')), findsOneWidget);
+      if (beside) expect(tester.getSize(find.byKey(const ValueKey('hub-roster'))).width, lessThan(500));
+    }
   });
 }

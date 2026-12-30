@@ -41,8 +41,13 @@ final studentHubEntries = [
 ];
 
 /// 學生與成績: everything about the course's students, each page with a line that says what it is for. At every width, so a page
-/// is found in the same place on a phone and on a computer; back returns here.
-final staffHubEntries = [
+/// is found in the same place on a phone and on a computer; back returns here. The students first, then what they did.
+final staffHubSections = [
+  (title: (AppLocalizations l) => l.hubGroupStudents, entries: _aboutStudents),
+  (title: (AppLocalizations l) => l.hubGroupResults, entries: _aboutResults),
+];
+
+final _aboutStudents = [
   HubEntry('roster', 'roster', (l) => l.hubRoster, icon: AppIcons.users, hint: (l) => l.hubRosterHint),
   HubEntry('groups', 'roster/groups', (l) => l.groupsTitle, icon: AppIcons.shuffle, hint: (l) => l.hubGroupsHint, standalone: true),
   HubEntry(
@@ -53,9 +58,12 @@ final staffHubEntries = [
     hint: (l) => l.hubAttendanceHint,
     standalone: true,
   ),
+  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts, icon: AppIcons.bell, hint: (l) => l.hubAlertsHint, standalone: true),
+];
+
+final _aboutResults = [
   HubEntry('grades', 'stats?view=grades', (l) => l.gradeTab, icon: AppIcons.graduationCap, hint: (l) => l.hubGradesHint),
   HubEntry('stats', 'stats', (l) => l.hubStats, icon: AppIcons.chartColumn, hint: (l) => l.hubStatsHint),
-  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts, icon: AppIcons.bell, hint: (l) => l.hubAlertsHint, standalone: true),
   HubEntry('exports', 'stats/exports', (l) => l.hubExports, icon: AppIcons.download, hint: (l) => l.hubExportsHint, standalone: true),
 ];
 
@@ -86,23 +94,45 @@ class CourseHubPage extends ConsumerWidget {
 
   Widget _staff(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return PageInsets(
+    Widget section(({String Function(AppLocalizations) title, List<HubEntry> entries}) s) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(s.title(l10n), padding: const EdgeInsets.fromLTRB(16, 16, 16, 4)),
+        for (final e in s.entries)
+          URow(
+            key: ValueKey('hub-${e.key}'),
+            threeLine: true,
+            leading: Icon(e.icon),
+            title: e.key == 'roster' ? _InviteReminder(courseId: courseId, child: Text(e.label(l10n))) : Text(e.label(l10n)),
+            subtitle: Text(e.hint!(l10n)),
+            trailing: const Icon(AppIcons.chevronRight, size: AppIconSize.md),
+            onTap: () => _open(context, e),
+          ),
+      ],
+    );
+    return SingleChildScrollView(
+      key: const ValueKey('course-hub'),
       padding: const EdgeInsets.symmetric(vertical: 8).clearOfBottom(context),
-      builder: (context, padding) => ListView(
-        key: const ValueKey('course-hub'),
-        padding: padding,
-        children: [
-          for (final e in staffHubEntries)
-            URow(
-              key: ValueKey('hub-${e.key}'),
-              threeLine: true,
-              leading: Icon(e.icon),
-              title: e.key == 'roster' ? _InviteReminder(courseId: courseId, child: Text(e.label(l10n))) : Text(e.label(l10n)),
-              subtitle: Text(e.hint!(l10n)),
-              trailing: const Icon(AppIcons.chevronRight, size: AppIconSize.md),
-              onTap: () => _open(context, e),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final sections = [for (final s in staffHubSections) section(s)];
+          // Beside each other where both keep a readable width, and no wider: the arrow stays by its words.
+          if (box.maxWidth < MediaQuery.textScalerOf(context).scale(640)) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sections);
+          }
+          return Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, s) in sections.indexed) ...[if (i > 0) const SizedBox(width: 24), Expanded(child: s)],
+                ],
+              ),
             ),
-        ],
+          );
+        },
       ),
     );
   }

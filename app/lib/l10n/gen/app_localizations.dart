@@ -2129,12 +2129,6 @@ abstract class AppLocalizations {
   /// **'課堂互動'**
   String get tabLiveStaff;
 
-  /// No description provided for @courseMenuMoved.
-  ///
-  /// In zh, this message translates to:
-  /// **'課程選單重新整理了：點名在「上課」，名單與統計在「學生與成績」。'**
-  String get courseMenuMoved;
-
   /// No description provided for @hubActivityResults.
   ///
   /// In zh, this message translates to:
@@ -3758,7 +3752,7 @@ abstract class AppLocalizations {
   /// No description provided for @classFeedbackHint.
   ///
   /// In zh, this message translates to:
-  /// **'學生隨時回報理解、不理解、太快或太慢'**
+  /// **'整堂課開著，學生隨時回報是否理解、快慢'**
   String get classFeedbackHint;
 
   /// No description provided for @classFeedbackOpen.
@@ -3770,7 +3764,7 @@ abstract class AppLocalizations {
   /// No description provided for @classPulseHint.
   ///
   /// In zh, this message translates to:
-  /// **'限時 30 秒，快速了解全班狀況'**
+  /// **'問全班一次，限時 30 秒'**
   String get classPulseHint;
 
   /// No description provided for @classPulseStart.
@@ -10160,7 +10154,7 @@ abstract class AppLocalizations {
   /// No description provided for @pulseButton.
   ///
   /// In zh, this message translates to:
-  /// **'30 秒回饋'**
+  /// **'30 秒理解度調查'**
   String get pulseButton;
 
   /// No description provided for @pulseCollecting.
@@ -22640,13 +22634,13 @@ abstract class AppLocalizations {
   /// No description provided for @aiDidPulse.
   ///
   /// In zh, this message translates to:
-  /// **'發起 30 秒回饋'**
+  /// **'發起 30 秒理解度調查'**
   String get aiDidPulse;
 
   /// No description provided for @aiDidPulseEnd.
   ///
   /// In zh, this message translates to:
-  /// **'提早結束回饋'**
+  /// **'提早結束理解度調查'**
   String get aiDidPulseEnd;
 
   /// No description provided for @aiDidQa.
@@ -24112,6 +24106,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增考卷'**
   String get actNewExam;
+
+  /// No description provided for @bankQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get bankQuestions;
+
+  /// No description provided for @bankExams.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷'**
+  String get bankExams;
+
+  /// No description provided for @bankNoExams.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無考卷'**
+  String get bankNoExams;
+
+  /// No description provided for @bankPickExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇左側考卷，或新增一份'**
+  String get bankPickExam;
+
+  /// No description provided for @liveProjectShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影'**
+  String get liveProjectShort;
+
+  /// No description provided for @hubGroupStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get hubGroupStudents;
+
+  /// No description provided for @hubGroupResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績與統計'**
+  String get hubGroupResults;
 
   /// No description provided for @liveShowKey.
   ///

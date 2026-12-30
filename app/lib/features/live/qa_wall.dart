@@ -231,12 +231,7 @@ class _QaStripState extends ConsumerState<QaStrip> {
               onPressed: () => context.push('/courses/$cid/live/qa'),
               label: Text(l10n.qaView),
             ),
-            UIconButton(
-              key: const ValueKey('qa-projector'),
-              tooltip: l10n.liveProjector,
-              icon: AppIcons.presentation,
-              onPressed: () => context.push('/courses/$cid/live/qa-projector'),
-            ),
+            ProjectorButton(key: const ValueKey('qa-projector'), location: '/courses/$cid/live/qa-projector'),
             if (ref.watch(projectorWindowAvailableProvider))
               ProjectorWindowButton(
                 key: const ValueKey('qa-projector-window'),

@@ -1067,10 +1067,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabLiveStaff => 'Live class';
 
   @override
-  String get courseMenuMoved =>
-      'The course menu has moved: Attendance is under “In class”; the roster and statistics are under “Students & grades”.';
-
-  @override
   String get hubActivityResults => 'Answer results';
 
   @override
@@ -1961,13 +1957,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get classQaOpen => 'Open';
 
   @override
-  String get classFeedbackHint => 'Students say any time: got it, lost, too fast, too slow';
+  String get classFeedbackHint => 'Stays on; students say any time if they are lost or it is too fast';
 
   @override
   String get classFeedbackOpen => 'Start';
 
   @override
-  String get classPulseHint => 'A 30-second check of the whole class';
+  String get classPulseHint => 'Asks the whole class once, for 30 seconds';
 
   @override
   String get classPulseStart => 'Start';
@@ -5655,7 +5651,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
-  String get pulseButton => '30s feedback';
+  String get pulseButton => '30s understanding check';
 
   @override
   String pulseCollecting(int n) {
@@ -12875,10 +12871,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiDidFeedbackReset => 'Class feedback cleared';
 
   @override
-  String get aiDidPulse => '30-second quick feedback started';
+  String get aiDidPulse => '30-second understanding check started';
 
   @override
-  String get aiDidPulseEnd => 'Quick feedback ended early';
+  String get aiDidPulseEnd => 'Understanding check ended early';
 
   @override
   String get aiDidQa => 'Q&A wall';
@@ -13752,6 +13748,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actNewExam => 'New exam';
+
+  @override
+  String get bankQuestions => 'Questions';
+
+  @override
+  String get bankExams => 'Exams';
+
+  @override
+  String get bankNoExams => 'No exams yet';
+
+  @override
+  String get bankPickExam => 'Pick an exam on the left, or add one';
+
+  @override
+  String get liveProjectShort => 'Project';
+
+  @override
+  String get hubGroupStudents => 'Students';
+
+  @override
+  String get hubGroupResults => 'Grades & statistics';
 
   @override
   String get liveShowKey => 'Show answer key';

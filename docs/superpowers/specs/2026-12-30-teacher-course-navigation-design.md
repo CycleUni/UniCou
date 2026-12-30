@@ -75,7 +75,7 @@ One page with sections in a fixed order. A section with nothing to show is left 
 | 抽籤 | 隨機抽出學生或組別 | 抽籤 |
 | 提問牆 | 學生匿名提問、互相按讚，可投影 | 開放提問 |
 | 課堂回饋 | 學生隨時回報理解、不理解、太快或太慢 | 開始收集 |
-| 30 秒回饋 | 限時 30 秒，快速了解全班狀況 | 開始 |
+| 30 秒理解度調查 | 問全班一次，限時 30 秒 | 開始 |
 | 手機遙控投影 | 用手機控制教室電腦的投影畫面 | 開啟遙控 |
 | 投影片提問 | 投影 PDF 講義，在任一頁直接出題 | 選擇講義 |
 
@@ -105,8 +105,7 @@ Kept, because current teachers and the documents use them: 點名, 快問快答,
 
 - Every existing URL works and selects the right group and entry: push, inbox, MCP links, the page restored after an
   update. The route path contract test passes unchanged.
-- Existing teachers see one dismissible line on 上課, kept on the account:
-  「課程選單重新整理了：點名在「上課」，名單與統計在「學生與成績」。」
+- No notice about the change: the five names say what they hold (a dismissible line was built and taken out again).
 - Copy that names a place is corrected in the same release: `liveNoReady`, `remoteNothing`, the onboarding hints, the
   teacher FAQ, `hwReleaseGradeHidden`, `emptyRosterHint`. The SDD (§16.4, §16.5 and naming) follows.
 - Number-key shortcuts follow the new order.

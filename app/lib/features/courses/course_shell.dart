@@ -46,6 +46,7 @@ class CourseTab {
     this.icon,
     this.label, {
     this.staffLabel,
+    this.staffIcon,
     this.staffOnly = false,
     this.studentOnly = false,
     this.hubOnly = false,
@@ -56,6 +57,7 @@ class CourseTab {
 
   /// The teaching staff's name for the tab where it holds more for them; null = [label].
   final String Function(AppLocalizations)? staffLabel;
+  final IconData? staffIcon;
 
   /// Hidden from students; the backend refuses the data anyway (this is only navigation).
   final bool staffOnly;
@@ -69,7 +71,7 @@ class CourseTab {
 }
 
 final courseTabs = [
-  CourseTab('live', AppIcons.zap, (l) => l.tabLive, staffLabel: (l) => l.tabLiveStaff),
+  CourseTab('live', AppIcons.zap, (l) => l.tabLive, staffLabel: (l) => l.tabLiveStaff, staffIcon: AppIcons.monitorSmartphone),
   CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities, staffLabel: (l) => l.tabActivitiesStaff),
   CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
   CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
@@ -310,7 +312,10 @@ class CourseShell extends ConsumerWidget {
           if (strip.isNotEmpty)
             SectionStrip(
               label: groups[selected].label(l10n),
-              destinations: [for (final p in strip) AdaptiveDestination(icon: tabAt(p).icon, label: labelOf(tabAt(p)), badge: countOf(p))],
+              destinations: [
+                for (final p in strip)
+                  AdaptiveDestination(icon: tabAt(p).staffIcon ?? tabAt(p).icon, label: labelOf(tabAt(p)), badge: countOf(p)),
+              ],
               selectedIndex: strip.contains(tab) ? strip.indexOf(tab) : null,
               onSelected: (i) => open(strip[i]),
             ),

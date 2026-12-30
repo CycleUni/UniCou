@@ -38,7 +38,7 @@ class AttendanceSheetRow extends ConsumerWidget {
       key: ValueKey('sheet-${s.id}'),
       selected: selected,
       first: first,
-      leading: Icon(s.mode == 'gps' ? AppIcons.mapPin : (s.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
+      leading: Icon(s.mode == 'gps' ? AppIcons.mapPin : (s.mode == 'manual' ? AppIcons.notebookPen : AppIcons.userCheck)),
       title: AiMarked(
         courseId: courseId,
         target: 'attendance',

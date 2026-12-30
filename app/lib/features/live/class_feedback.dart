@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -529,12 +528,7 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                     ),
                   ),
                 if (f.open) ...[
-                  UIconButton(
-                    key: const ValueKey('feedback-projector'),
-                    tooltip: l10n.liveProjector,
-                    icon: AppIcons.presentation,
-                    onPressed: () => context.push('/courses/$cid/live/feedback'),
-                  ),
+                  ProjectorButton(key: const ValueKey('feedback-projector'), location: '/courses/$cid/live/feedback'),
                   if (ref.watch(projectorWindowAvailableProvider))
                     ProjectorWindowButton(
                       key: const ValueKey('feedback-projector-window'),
