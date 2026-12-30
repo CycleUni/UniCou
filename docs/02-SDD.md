@@ -5733,6 +5733,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **示範站（`/demo/`）**：真的 App（`lib/main_demo.dart`）接上頁面裡的假資料，教師與學生（`?as=student`）兩種身分、中英文（`?lang=zh|en`）都能走完每一頁。
 
+- **歡迎頁**（`lib/demo/demo_welcome.dart`）：網址沒有指定身分（`?as=teacher|student`、`?exam=`、`?quit=`）也沒有指定頁面時，先顯示 App 的歡迎頁（22.109，`WelcomePage.trial`），只有「認識 UniCou」與「選身分」兩步：示範站送不出通知，所以沒有通知那一步；選教師也不需要確認。選了身分後，「開始使用」進首頁，下方列出該身分的功能（`demoFeatures`，每個路徑都在 `pages.json`），點了直接到那一頁。每個選擇都是一個網址（一定帶 `as=`），由瀏覽器重新載入。示範橫條的「切換身分或功能」回到歡迎頁，改過的資料會還原（App 的第一頁按瀏覽器上一頁會留在原頁，與正式 App 相同，所以要有這個按鈕）；在 SEB 與 Take a Test 內沒有這個按鈕，`?banner=0` 沒有橫條。帶頁面的既有連結（說明中心的「立刻體驗」、考試設定檔）照舊直接開啟。
 - 資料：`demo_fixtures.dart` 是錄下的一門課（英文對照在 `demo_english.dart`），其餘由 `DemoWorld` 產生；點名、即時題、批改由 `DemoBackend` 演出。學期跟著日曆，課程有學期制、自訂日期、無期限、學校名單、下學期與封存各一。題目集、公告、討論、好友、課表等在記憶體裡可以修改，重新整理就還原。
 - 使用者能做的事都在記憶體裡真的做得到：建立、加入、複製與封存課程，出題、開放與作答，點名，作業與檔案，名單、助教與分組，互評，提問牆與即時回饋。同學的反應由示範演出；檔案留在頁面裡，邀請只顯示為待接受，不寄信。主要示範課程的名單預先放一組學號衝突（一人來自名單、一人自填）與一位自填學號待確認的學生；學號的確認、修改、清除、移除與匯入（不分大小寫、預覽的 `claim_conflict`、確認匯入後雙方標為衝突）照伺服器規則（22.69），在主要示範課程任選一個檔案匯入時，最後一列會撞到那個自填的學號。各領域的路由在 `lib/demo/world/`，同一路徑優先於 `DemoWorld` 的基本答案。
 - 仍然不做的動作（刪除帳號、通行密鑰、重新驗證、推播 token、資料匯出、教師申請、考試登入碼、儲存考試的安全設定與 SEB 範本、投影片、填入成績表、匯出 QTI、刪除主要示範課程）列在 `DemoWorld.refused` 或由路由拒絕，回 403 `client.errDemoReadOnly`；沒準備的讀取回 404 `client.errDemoNoData`。兩者只在用戶端，伺服器沒有這兩個代碼。App 新增端點時 `test/demo/demo_endpoints_test.dart` 會失敗，要在兩張表擇一加入。「登出」在示範站改名「清除示範資料並重新開始」：重新載入頁面（保留網址的語言、身分與橫條參數），資料都在記憶體，載入後就是原始內容；不會到登入頁，也不碰 unicou.app 的 localStorage。
@@ -6451,5 +6452,6 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **第三步：學生或教師**。點卡片只是選取；學生按「開始使用」結束，不送出請求。
 - **成為教師的雙重確認**（歡迎頁與帳號頁共用 `TeacherConsent`、`confirmBecomeTeacher`）：先看後果並勾選「我確實是教師」，再於對話框確認，之後才送出申請。後果包含 30 天沒有開課會改回學生（22.108）；`TEACHER_REVIEW` 改為 `"1"` 時這句話要一併修改，因為審核通過的教師不受此限。
 - 推播或通知中心開啟 `/me/profile` 時重新讀取帳號，身分改變立即反映在畫面上。
+- 示範站（22.79）用同一個頁面的 `WelcomePage.trial`：沒有登入的帳號、通知步驟與教師確認，選身分後多一份功能清單。
 
 **測試**：`app/test/features/onboarding/welcome_page_test.dart`、`app/test/features/auth/teacher_application_test.dart`、`app/test/core/push/push_service_test.dart`。
