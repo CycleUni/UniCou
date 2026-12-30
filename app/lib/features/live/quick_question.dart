@@ -13,6 +13,8 @@ import 'quick_key_picker.dart';
 Future<String?> startQuickQuestion(BuildContext context, WidgetRef ref, String courseId) async {
   final l10n = AppLocalizations.of(context);
   final repo = ref.read(activitiesRepositoryProvider);
+  // Off every time: it cannot be taken back once the question is open, so it is never switched on unseen.
+  var anonymous = false;
   final type = await showUSheet<String>(
     context: context,
     builder: (context) => Column(
@@ -26,6 +28,15 @@ Future<String?> startQuickQuestion(BuildContext context, WidgetRef ref, String c
             title: Text(t == 'text' ? actTypeLabel(l10n, t) : l10n.liveQuickChoice(actTypeLabel(l10n, t))),
             onTap: () => Navigator.of(context).pop(t),
           ),
+        StatefulBuilder(
+          builder: (context, setSheet) => USwitchRow(
+            key: const ValueKey('quick-anonymous'),
+            title: Text(l10n.actAnonymous),
+            subtitle: Text(l10n.actAnonymousHint),
+            value: anonymous,
+            onChanged: (v) => setSheet(() => anonymous = v),
+          ),
+        ),
       ],
     ),
   );
@@ -37,5 +48,5 @@ Future<String?> startQuickQuestion(BuildContext context, WidgetRef ref, String c
     if (key == null || !context.mounted) return null;
     correct = key;
   }
-  return (await repo.quick(courseId, type: type, correct: correct, idempotencyKey: const Uuid().v7())).id;
+  return (await repo.quick(courseId, type: type, correct: correct, anonymous: anonymous, idempotencyKey: const Uuid().v7())).id;
 }

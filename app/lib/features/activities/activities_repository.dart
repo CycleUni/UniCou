@@ -206,6 +206,7 @@ class ActivitiesRepository {
     String type = 'single',
     String? prompt,
     List<String> correct = const [],
+    bool anonymous = false,
     required String idempotencyKey,
   }) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
@@ -214,6 +215,7 @@ class ActivitiesRepository {
         'type': type,
         if (prompt != null && prompt.trim().isNotEmpty) 'prompt': prompt.trim(),
         if (correct.isNotEmpty) 'correct': correct,
+        if (anonymous) 'anonymous': true,
       },
       options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
     );

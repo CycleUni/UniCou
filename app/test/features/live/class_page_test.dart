@@ -185,6 +185,29 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('quick question: named unless the teacher turns anonymous on', (tester) async {
+    final sent = <Object?>[];
+    final api = await classApi(
+      extra: {
+        'POST /courses/c1/quick': (o) async {
+          sent.add(bodyOf(o)['anonymous']);
+          return FakeResponse.error(500, 'common.errInternal');
+        },
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(tester, api);
+    await tapKey(tester, 'quick-question');
+    expect(find.text('教師與助教無法查看作答者；開放作答後無法改為記名'), findsOneWidget);
+    await tapKey(tester, 'quick-anonymous');
+    await tapKey(tester, 'quick-text');
+    // Off again next time: anonymity cannot be taken back once the question is open.
+    await tapKey(tester, 'quick-question');
+    await tapKey(tester, 'quick-text');
+    expect(sent, [true, null]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('switching a tool on brings what now runs into view', (tester) async {
     final api = await classApi(
       extra: {
