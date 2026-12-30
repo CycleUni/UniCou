@@ -10,6 +10,7 @@ import '../core/config/app_config.dart';
 import '../core/l10n/locale.dart';
 import '../core/network/api_client.dart';
 import '../core/network/providers.dart';
+import '../core/network/take_a_test.dart';
 import '../core/network/token_store.dart';
 import '../core/network/token_stores.dart';
 import '../core/platform/projector_window.dart';
@@ -27,7 +28,13 @@ import 'reload_native.dart' if (dart.library.js_interop) 'reload_web.dart';
 
 /// The demo as the page's query asks for it: `?lang=en` English, `?as=student` the student's side. `?exam=` (with `-en`
 /// for English) and SEB's quit address are the student's side too. [page] is the demo's own address.
-DemoBackend demoBackendFor(Map<String, String> query, {Uri? page, bool inSeb = false, bool inTakeATest = false}) {
+DemoBackend demoBackendFor(
+  Map<String, String> query, {
+  Uri? page,
+  bool inSeb = false,
+  bool inTakeATest = false,
+  Future<bool?> Function()? takeATestSecure,
+}) {
   final exam = demoExamOf(query);
   final quit = query['quit'];
   return DemoBackend(
@@ -36,6 +43,7 @@ DemoBackend demoBackendFor(Map<String, String> query, {Uri? page, bool inSeb = f
     page: page,
     inSeb: inSeb,
     inTakeATest: inTakeATest,
+    takeATestSecure: takeATestSecure,
   );
 }
 
@@ -89,6 +97,9 @@ Future<Widget> demoApp(
         (ref) =>
             () => ref.read(openDemoProvider)(demoSebQuit(english: backend.english)),
       ),
+      // The page and the demo's answers agree on where they are.
+      inTakeATestProvider.overrideWithValue(backend.world.inTakeATest),
+      if (backend.takeATestSecure case final ask?) takeATestSecureProvider.overrideWithValue(ask),
       if (backend.world.inSeb)
         sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: true, opened: Uri.parse(opened), stored: storedSebLock())),
       ...extra,

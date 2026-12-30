@@ -47,6 +47,7 @@ void main() {
     Map<String, String> query, {
     bool inSeb = false,
     bool inTakeATest = false,
+    Future<bool?> Function()? takeATestSecure,
     String opened = '',
     Size size = const Size(1280, 2400),
     List<Override> extra = const [],
@@ -55,7 +56,7 @@ void main() {
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final backend = demoBackendFor(query, inSeb: inSeb, inTakeATest: inTakeATest);
+    final backend = demoBackendFor(query, inSeb: inSeb, inTakeATest: inTakeATest, takeATestSecure: takeATestSecure);
     late Widget app;
     await tester.runAsync(() async => app = await demoApp(backend, query: query, opened: opened, extra: extra));
     await tester.pumpWidget(app);
@@ -194,7 +195,7 @@ void main() {
 
   for (final param in ['tat', 'tat-en']) {
     testWidgets('inside Take a Test the exam opens, and its title says how to leave: $param', (tester) async {
-      final (c, _) = await boot(tester, {'exam': param}, inTakeATest: true);
+      final (c, _) = await boot(tester, {'exam': param}, inTakeATest: true, takeATestSecure: () async => true);
       await go(tester, c, DemoExam.tat.path);
       expect(key('seb-required'), findsNothing);
       expect(key('exam-entry'), findsOneWidget);
@@ -202,6 +203,22 @@ void main() {
       await end(tester);
     });
   }
+
+  testWidgets('inside a Take a Test that has not locked the PC: says so, and the exam opens once it has', (tester) async {
+    bool? locked = false;
+    final (c, _) = await boot(tester, const {'exam': 'tat'}, inTakeATest: true, takeATestSecure: () async => locked);
+    await go(tester, c, DemoExam.tat.path);
+    expect(key('tat-waiting'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    expect(key('tat-insecure'), findsOneWidget);
+    expect(key('exam-entry'), findsNothing);
+    locked = true;
+    await tester.pump(const Duration(seconds: 2));
+    await frames(tester);
+    expect(key('tat-insecure'), findsNothing);
+    expect(key('exam-entry'), findsOneWidget);
+    await end(tester);
+  });
 
   for (final (param, quit) in [('seb', '?quit=seb'), ('seb-en', '?quit=seb-en')]) {
     testWidgets('inside Safe Exam Browser the exam opens, and back leaves through the quit address: $param', (tester) async {

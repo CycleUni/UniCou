@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/network/take_a_test.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/deferred_part.dart';
 import 'exam_protection.dart';
@@ -17,7 +18,8 @@ Future<void> preloadSebGateParts() => seb_required.loadLibrary();
 /// Puts the student on a "use Safe Exam Browser" screen when the activity requires it and this request does not
 /// come from SEB; otherwise shows [child]. Inside SEB the web app's requests carry its keys (see `SebInterceptor`),
 /// so the status the server answers says whether SEB is running with this exam's settings. A failed status check
-/// never blocks the page: the server refuses the exam's content on its own.
+/// never blocks the page: the server refuses the exam's content on its own. Inside a Take a Test that has not locked the
+/// PC there is nothing to open, so that has a screen of its own.
 class SebGate extends ConsumerStatefulWidget {
   const SebGate({super.key, required this.activityId, required this.child});
   final String activityId;
@@ -58,6 +60,15 @@ class _SebGateState extends ConsumerState<SebGate> {
     final s = _status;
     if (s == null || !s.required || s.satisfied) {
       return ExamProtectionScope(status: s, child: widget.child);
+    }
+    // With both ways on, the server names SEB's reason first, so the page itself says where it is.
+    if (s.tatAvailable && s.reason != 'seb.network' && ref.watch(inTakeATestProvider)) {
+      return DeferredPart(
+        id: 'seb-required',
+        load: seb_required.loadLibrary,
+        // Stays while it checks: a refusal must not start its wait again.
+        builder: (_) => seb_required.TakeATestUnlockedView(key: const ValueKey('tat-unlocked'), seb: s.sebAvailable, onRecheck: _check),
+      );
     }
     return DeferredPart(
       id: 'seb-required',

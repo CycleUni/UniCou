@@ -57,6 +57,9 @@ class DemoWorld {
   final Uri page;
   final bool inSeb;
   final bool inTakeATest;
+
+  /// Whether Take a Test has locked the PC; [DemoBackend] asks before each status answer.
+  bool takeATestLocked = false;
   final int Function() now;
 
   /// The recorded answer of `GET <path>` ([DemoBackend]), a fresh copy; null when there is none.

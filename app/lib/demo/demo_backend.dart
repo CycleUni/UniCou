@@ -23,6 +23,7 @@ class DemoBackend {
     Uri? page,
     bool inSeb = false,
     bool inTakeATest = false,
+    this.takeATestSecure,
   }) : _random = random ?? Random(),
        _clock = clock ?? DateTime.now {
     final data = jsonDecode(demoFixturesJson) as Map<String, dynamic>;
@@ -45,6 +46,9 @@ class DemoBackend {
     )..push = _pushTo;
     world.liveDesk.projectorScreens = _projectorScreens;
   }
+
+  /// Whether Take a Test has locked the PC, asked anew for each status request: it may lock a moment after the page loads.
+  final Future<bool?> Function()? takeATestSecure;
 
   /// The made-up data in English (`?lang=en`).
   final bool english;
@@ -163,6 +167,7 @@ class DemoBackend {
     final body = data is Map ? Map<String, dynamic>.from(data) : (data is String && data.isNotEmpty ? _decode(data) : <String, dynamic>{});
     final q = Uri.splitQueryString(query);
 
+    if (world.inTakeATest && path.endsWith('/seb/status')) world.takeATestLocked = await takeATestSecure?.call() ?? false;
     final answered = world.answer(method, path, q, body);
     if (answered != null) return answered;
     if (world.refuses(method, path)) return (403, _error('client.errDemoReadOnly'));

@@ -296,18 +296,42 @@ Flutter 換頁不載入頁面，SEB 的網址過濾看不到，所以由 App 的
 
 ### 7.2 示範站的試考
 
-示範站（`/demo/`，`docs/02-SDD.md` §22.79）的三份考試（全螢幕、Take a Test、SEB）可用 `?exam=fullscreen|tat|seb`（加 `-en` 為英文）直接開啟。是否在 SEB／Take a Test 內只由頁面判斷，沒有金鑰與伺服器驗證。SEB 設定檔是建置時產生的靜態檔 `/demo/seb/exam-{zh,en}.seb`（`plnd`，沒有結束密碼，網址過濾只允許 `<origin>/demo` 與 `<origin>/demo/*`），離開考試會開 `/demo/?quit=seb[-en]`。考試登入碼、儲存安全設定與 SEB 範本在示範站一律拒絕。
+示範站（`/demo/`，`docs/02-SDD.md` §22.79）的三份考試（全螢幕、Take a Test、SEB）可用 `?exam=fullscreen|tat|seb`（加 `-en` 為英文）直接開啟。是否在 SEB／Take a Test 內只由頁面判斷，沒有金鑰與伺服器驗證；Take a Test 要回報已鎖定電腦才算通過，否則與正式 App 一樣顯示 §8.1 的說明。SEB 設定檔是建置時產生的靜態檔 `/demo/seb/exam-{zh,en}.seb`（`plnd`，沒有結束密碼，網址過濾只允許 `<origin>/demo` 與 `<origin>/demo/*`），離開考試會開 `/demo/?quit=seb[-en]`。考試登入碼、儲存安全設定與 SEB 範本在示範站一律拒絕。
 
 ## 8. Windows Take a Test
 
 Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessment:<網址>#enforceLockdown` 開啟。它**沒有伺服器能驗證的金鑰或標頭**；網頁只能在裡面呼叫 `SecureBrowser.security.isEnvironmentSecure` 得知環境是否鎖定。因此：
 
-- 網頁版在偵測到全域 `SecureBrowser` 物件時，對 `/activities/*` 與圖片下載網址的每個請求先呼叫 `isEnvironmentSecure`，把結果放進標頭 `X-UniCou-Tat: secure`（鎖定）或 `insecure`（未鎖定）。
+- 網頁版在偵測到全域 `SecureBrowser` 物件時，對 `/activities/*` 與圖片下載網址的每個請求先呼叫 `isEnvironmentSecure`，把結果放進標頭 `X-UniCou-Tat: secure`（鎖定）或 `insecure`（未鎖定）。回傳的 `secure` 可能是布林值或文字 `"true"`／`"false"`，兩者都接受；2 秒內沒有回答就不帶標頭。
 - 伺服器把它當作**用戶端自行回報**：`required` 模式會擋下沒有回報 `secure` 的學生，`record` 模式只記錄。知道這個標頭的學生可以在一般瀏覽器自己送出，所以它是嚇阻與紀錄，**不是鎖**。要真正的伺服器端驗證請用 SEB。
 - 同一份考試可同時開 SEB 與 Take a Test：任何一種通過就放行；嚴格度取兩者中較嚴的。其中一種只記錄、另一種必須時，只記錄的那種**不能**讓學生通過（§2.6）。豁免名單兩者通用。
 - 設定（`take_a_test`）：`mode`（`off`｜`record`｜`required`）、`text_suggestions`、`printing`、`screen_capture`（對應連結的 `&enableTextSuggestions`、`&requirePrinting`、`&enableScreenCapture`）。
 - 連結：`ms-edu-secureassessment:` + 考試頁網址（含一次性登入代碼，見 §4.1）+ `#enforceLockdown` 與所選選項（以 `&` 相接）。學生在 Take a Test 內不必再登入。
 - 記錄的原因：`tat.required`（沒有回報）、`tat.insecure`（回報未鎖定）。
+
+### 8.1 Take a Test 開了但沒有鎖定電腦
+
+**現象**：Windows 只進到鎖定畫面，重新登入後 Take a Test 是一般的小視窗。
+
+**原因**（[Microsoft 技術參考](https://learn.microsoft.com/en-us/education/windows/take-a-test-app-technical)）：鎖定是全有或全無，任何一步失敗，Take a Test 就不會顯示在鎖定畫面上方，也不套用任何限制。以下群組原則不可設定：
+
+| 群組原則 | 位置 |
+| --- | --- |
+| Interactive logon: Don't require CTRL+ALT+DEL | Computer Configuration\Windows Settings\Security Settings\Local Policies\Security Options |
+| Turn off app notifications on the lock screen | Computer Configuration\Administrative Templates\System\Logon |
+| Do not display the lock screen | Computer Configuration\Administrative Templates\Control Panel\Personalization |
+| User Account Control: Run all administrators in Admin Approval Mode（不可停用 UAC） | Computer Configuration\Windows Settings\Security Settings\Local Policies\Security Options |
+| Remove Lock Computer | User Configuration\Administrative Templates\System\Ctrl+Alt+Del Options |
+
+**查原因**：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational（要先啟用記錄）。學校電腦上實際是哪一項造成的尚未確認，要由資訊人員看這份記錄。
+
+**App 的行為**（網頁改不了電腦的設定，只能發現並說明；`app/lib/features/seb/take_a_test_unlocked_view.dart`，API 呼叫集中在 `app/lib/core/network/take_a_test.dart`）：
+
+- 頁面在 Take a Test 內、考試可用 Take a Test、但伺服器回報未通過時，不再顯示「以 Take a Test 開啟」。先等候 6 秒（鎖定可能比頁面晚一點完成），仍未鎖定才顯示「Take a Test 沒有鎖定這台電腦」與處理方式；群組原則與記錄檔位置收在「給資訊人員」。
+- 這個畫面顯示期間約每 2 秒呼叫一次 `isEnvironmentSecure`，變成已鎖定就重新向伺服器確認並進入考試；其他畫面不輪詢。
+- 「再次嘗試鎖定」呼叫 `lockDown(true)`，失敗時在原處說明。
+- 原因是教室網路（`seb.network`）時仍顯示一般的「需要考試防護」畫面，但不再提供開啟 Take a Test 的按鈕。
+- 一般瀏覽器中，「以 Take a Test 開啟」下方先說明螢幕會鎖定、考試顯示在鎖定畫面上方，以及只看到鎖定畫面時怎麼做。
 
 Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。微軟在 2026 年 10 月結束支援的是 **Windows 11 SE**（教育版作業系統），不是 Take a Test；Take a Test 文件沒有任何淘汰或停止支援的說明，一般 Windows 10／11 仍可使用。學校若還在用 Windows 11 SE 的裝置，問題在作業系統本身不再更新。
 

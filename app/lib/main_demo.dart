@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/network/take_a_test.dart';
 import 'core/theme/web_fonts.dart';
 import 'demo/demo_app.dart';
 import 'demo/demo_exams.dart';
@@ -35,7 +36,8 @@ Future<void> main() async {
     // Without the query and fragment.
     page: Uri.base.resolve(Uri.base.path),
     inSeb: env.inSafeExamBrowser(),
-    inTakeATest: env.inTakeATest(),
+    inTakeATest: inTakeATest(),
+    takeATestSecure: takeATestSecure,
   );
   final app = await demoApp(
     backend,
