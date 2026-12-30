@@ -1,112 +1,11 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
-import '../layout/selection_gate.dart';
-import '../routing/first_page.dart';
 import 'app_colors.dart';
+import 'page_transitions.dart';
 import 'tokens.dart';
 import 'ui_metrics.dart';
 
-/// Keeps a page's selectables parked until its route transition settles, via a constant
-/// [SelectionGate] so `SelectionRegistrarScope` never swaps during navigation animations.
-class _SelectionGate extends StatelessWidget {
-  const _SelectionGate({required this.animation, required this.secondaryAnimation, required this.child});
-
-  final Animation<double> animation;
-  final Animation<double> secondaryAnimation;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: animation,
-    builder: (context, child) => AnimatedBuilder(
-      animation: secondaryAnimation,
-      builder: (context, _) {
-        final settled = animation.status == AnimationStatus.completed && secondaryAnimation.status == AnimationStatus.dismissed;
-        return SelectionGate(enabled: settled, offstage: secondaryAnimation.status == AnimationStatus.completed, child: child!);
-      },
-    ),
-    child: child,
-  );
-}
-
-/// The native Cupertino transition, with the same selection gate as the paper slide.
-class _CupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
-  const _CupertinoPageTransitionsBuilder();
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    final entering = FirstPage.entersInPlace(route, animation) ? kAlwaysCompleteAnimation : animation;
-    return const CupertinoPageTransitionsBuilder().buildTransitions(
-      route,
-      context,
-      entering,
-      secondaryAnimation,
-      // A page inside the course frame has no ground of its own: the page it slides over would show through.
-      ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: _SelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child),
-      ),
-    );
-  }
-}
-
-/// "Paper slide": the new page slides in from the right like the next sheet laid on the pile, while the page
-/// under it drifts a little to the left (parallax). Replaces Material's zoom / fade-upwards transitions.
-/// iOS and macOS use the native Cupertino transition instead, which keeps the edge swipe-back gesture.
-class AppPageTransitionsBuilder extends PageTransitionsBuilder {
-  const AppPageTransitionsBuilder();
-
-  static final _in = Tween<Offset>(begin: const Offset(0.18, 0), end: Offset.zero);
-  static final _under = Tween<Offset>(begin: Offset.zero, end: const Offset(-0.06, 0));
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (FirstPage.entersInPlace(route, animation)) animation = kAlwaysCompleteAnimation;
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
-      return _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
-    }
-    final curved = CurvedAnimation(parent: animation, curve: AppMotion.curve, reverseCurve: Curves.easeInCubic);
-    final fade = CurvedAnimation(
-      parent: animation,
-      curve: const Interval(0, 0.6, curve: Curves.easeOut),
-    );
-    final under = CurvedAnimation(parent: secondaryAnimation, curve: AppMotion.curve, reverseCurve: Curves.easeInCubic);
-    return SafeSlideTransition(
-      position: under.drive(_under),
-      child: FadeTransition(
-        opacity: fade,
-        child: SafeSlideTransition(
-          position: curved.drive(_in),
-          child: _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
-        ),
-      ),
-    );
-  }
-}
-
-const appPageTransitions = PageTransitionsTheme(
-  builders: {
-    TargetPlatform.android: AppPageTransitionsBuilder(),
-    TargetPlatform.iOS: _CupertinoPageTransitionsBuilder(),
-    TargetPlatform.macOS: _CupertinoPageTransitionsBuilder(),
-    TargetPlatform.windows: AppPageTransitionsBuilder(),
-    TargetPlatform.linux: AppPageTransitionsBuilder(),
-    TargetPlatform.fuchsia: AppPageTransitionsBuilder(),
-  },
-);
+export 'page_transitions.dart' show AppPageTransitionsBuilder, buildAppPageTransitions;
 
 /// Component themes on top of one palette. `lineWidth` is 1 normally, 2 in projector mode; `minTarget`
 /// raises the button / tile minimum size (projector 56 dp). Flat throughout: no elevation, no tint, no
@@ -153,7 +52,7 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     dividerColor: p.line,
     textTheme: text,
     primaryTextTheme: text,
-    pageTransitionsTheme: appPageTransitions,
+    pageTransitionsTheme: buildAppPageTransitions(),
     // D54: the selection wash is the accent at 32% — accentSoft alone is only 1.09-1.35:1 against
     // paper/card, too faint to see what is selected; at 32% it clears 1.5:1 on both grounds in
     // every palette while ink on the wash stays above 6.5:1 (on_colour_contrast_test).

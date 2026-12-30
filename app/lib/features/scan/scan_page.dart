@@ -38,7 +38,7 @@ class ScanButton extends ConsumerWidget {
     final target = await Navigator.of(
       context,
       rootNavigator: true,
-    ).push<ScanTarget>(PageRouteBuilder(pageBuilder: (_, _, _) => const ScanPage()));
+    ).push<ScanTarget>(MaterialPageRoute<ScanTarget>(builder: (_) => const ScanPage()));
     if (target == null || !context.mounted) return;
     switch (target) {
       case ScannedPage(:final location):

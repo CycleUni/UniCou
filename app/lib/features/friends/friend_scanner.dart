@@ -27,8 +27,8 @@ Future<String?> _openScanner(BuildContext context) {
 /// code's text, or null when closed. Shared by the friend pass and the attendance code scanners.
 Future<String?> openQrScanner(BuildContext context, {required String title, required String hint}) =>
     Navigator.of(context, rootNavigator: true).push<String>(
-      PageRouteBuilder(
-        pageBuilder: (_, _, _) => _ScannerPage(title: title, hint: hint),
+      MaterialPageRoute<String>(
+        builder: (_) => _ScannerPage(title: title, hint: hint),
       ),
     );
 
