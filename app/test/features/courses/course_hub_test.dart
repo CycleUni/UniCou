@@ -62,11 +62,11 @@ void main() {
 
   // The staff's list 學生與成績, the same at every width.
   const staffEntries = [
-    ('roster', '學生名單', '加入、匯入學生，管理助教', '/courses/c1/roster'),
-    ('groups', '分組', '分組作答與同儕互評使用', '/courses/c1/roster/groups'),
-    ('attendance', '出缺席統計', '每位學生的出席、遲到與缺席', '/courses/c1/stats/attendance'),
-    ('alerts', '學習預警', '需要關懷的學生', '/courses/c1/stats/alerts'),
-    ('grades', '平時成績', '設定權重，查看總分', '/courses/c1/stats?view=grades'),
+    ('roster', '學生名單', '新增、匯入學生及管理助教', '/courses/c1/roster'),
+    ('groups', '分組', '用於分組作答與同儕互評', '/courses/c1/roster/groups'),
+    ('attendance', '出缺席統計', '各學生出席、遲到與缺席次數', '/courses/c1/stats/attendance'),
+    ('alerts', '學習預警', '達預警條件的學生', '/courses/c1/stats/alerts'),
+    ('grades', '平時成績', '權重設定與總分', '/courses/c1/stats?view=grades'),
     ('stats', '作答統計', '答題率、答對率與課後報告', '/courses/c1/stats'),
     ('exports', '匯出', '下載 CSV 或 Excel', '/courses/c1/stats/exports'),
   ];

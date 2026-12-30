@@ -2162,25 +2162,25 @@ abstract class AppLocalizations {
   /// No description provided for @hubRosterHint.
   ///
   /// In zh, this message translates to:
-  /// **'加入、匯入學生，管理助教'**
+  /// **'新增、匯入學生及管理助教'**
   String get hubRosterHint;
 
   /// No description provided for @hubGroupsHint.
   ///
   /// In zh, this message translates to:
-  /// **'分組作答與同儕互評使用'**
+  /// **'用於分組作答與同儕互評'**
   String get hubGroupsHint;
 
   /// No description provided for @hubAttendanceHint.
   ///
   /// In zh, this message translates to:
-  /// **'每位學生的出席、遲到與缺席'**
+  /// **'各學生出席、遲到與缺席次數'**
   String get hubAttendanceHint;
 
   /// No description provided for @hubGradesHint.
   ///
   /// In zh, this message translates to:
-  /// **'設定權重，查看總分'**
+  /// **'權重設定與總分'**
   String get hubGradesHint;
 
   /// No description provided for @hubStatsHint.
@@ -2192,7 +2192,7 @@ abstract class AppLocalizations {
   /// No description provided for @hubAlertsHint.
   ///
   /// In zh, this message translates to:
-  /// **'需要關懷的學生'**
+  /// **'達預警條件的學生'**
   String get hubAlertsHint;
 
   /// No description provided for @hubExports.
@@ -3686,7 +3686,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveReadyToPlay.
   ///
   /// In zh, this message translates to:
-  /// **'已備好的題目'**
+  /// **'已備妥的題目'**
   String get liveReadyToPlay;
 
   /// No description provided for @liveDraftToPlay.
@@ -3704,67 +3704,43 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoReady.
   ///
   /// In zh, this message translates to:
-  /// **'尚無備好的題目。先新增，上課時即可直接開放。'**
+  /// **'尚無已備妥的題目，請先新增'**
   String get liveNoReady;
 
   /// No description provided for @liveNoReadyArchived.
   ///
   /// In zh, this message translates to:
-  /// **'沒有備好的題目'**
+  /// **'尚無已備妥的題目'**
   String get liveNoReadyArchived;
-
-  /// No description provided for @classTools.
-  ///
-  /// In zh, this message translates to:
-  /// **'課堂工具'**
-  String get classTools;
-
-  /// No description provided for @classQuickHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'口頭出題，學生用手機選 A–D 或打字回答'**
-  String get classQuickHint;
-
-  /// No description provided for @classAttendanceHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'學生用手機簽到，或由你逐一標記'**
-  String get classAttendanceHint;
-
-  /// No description provided for @classDrawHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'隨機抽出學生或組別'**
-  String get classDrawHint;
 
   /// No description provided for @classQaHint.
   ///
   /// In zh, this message translates to:
-  /// **'學生匿名提問、互相按讚，可投影'**
+  /// **'學生匿名提問與按讚，可投影'**
   String get classQaHint;
 
   /// No description provided for @classQaOpen.
   ///
   /// In zh, this message translates to:
-  /// **'開放提問'**
+  /// **'開啟'**
   String get classQaOpen;
 
   /// No description provided for @classFeedbackHint.
   ///
   /// In zh, this message translates to:
-  /// **'整堂課開著，學生隨時回報是否理解、快慢'**
+  /// **'持續收集理解程度與教學速度'**
   String get classFeedbackHint;
 
   /// No description provided for @classFeedbackOpen.
   ///
   /// In zh, this message translates to:
-  /// **'開始收集'**
+  /// **'開啟'**
   String get classFeedbackOpen;
 
   /// No description provided for @classPulseHint.
   ///
   /// In zh, this message translates to:
-  /// **'問全班一次，限時 30 秒'**
+  /// **'單次調查，限時 30 秒'**
   String get classPulseHint;
 
   /// No description provided for @classPulseStart.
@@ -3776,19 +3752,19 @@ abstract class AppLocalizations {
   /// No description provided for @classRemoteHint.
   ///
   /// In zh, this message translates to:
-  /// **'用手機控制教室電腦的投影畫面'**
+  /// **'以手機控制教室電腦的投影畫面'**
   String get classRemoteHint;
 
   /// No description provided for @classRemoteOpen.
   ///
   /// In zh, this message translates to:
-  /// **'開啟遙控'**
+  /// **'開啟'**
   String get classRemoteOpen;
 
   /// No description provided for @classSlidesHint.
   ///
   /// In zh, this message translates to:
-  /// **'投影 PDF 講義，在任一頁直接出題'**
+  /// **'投影 PDF 講義，可於任一頁出題'**
   String get classSlidesHint;
 
   /// No description provided for @classSlidesOpen.
@@ -3812,7 +3788,7 @@ abstract class AppLocalizations {
   /// No description provided for @classSeeResults.
   ///
   /// In zh, this message translates to:
-  /// **'看結果'**
+  /// **'查看結果'**
   String get classSeeResults;
 
   /// No description provided for @classOtherTools.
@@ -3820,6 +3796,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'其他課堂工具'**
   String get classOtherTools;
+
+  /// No description provided for @classToolsHear.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生意見'**
+  String get classToolsHear;
+
+  /// No description provided for @classToolsScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影'**
+  String get classToolsScreen;
+
+  /// No description provided for @qaTurnOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟提問牆'**
+  String get qaTurnOn;
+
+  /// No description provided for @attRecordsLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名紀錄'**
+  String get attRecordsLink;
 
   /// No description provided for @attViewCurrent.
   ///
@@ -10967,12 +10967,6 @@ abstract class AppLocalizations {
   /// **'{n} 則提問'**
   String qaQuestions(int n);
 
-  /// No description provided for @qaView.
-  ///
-  /// In zh, this message translates to:
-  /// **'查看'**
-  String get qaView;
-
   /// No description provided for @qaTurnOff.
   ///
   /// In zh, this message translates to:
@@ -17120,7 +17114,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepClassHint.
   ///
   /// In zh, this message translates to:
-  /// **'在「上課」開始點名或快問快答，也可以先在「評量」備好題目。'**
+  /// **'於「上課」開始點名或快問快答，或先於「評量」新增題目。'**
   String get onboardingStepClassHint;
 
   /// No description provided for @onboardingStepExport.
@@ -17954,13 +17948,13 @@ abstract class AppLocalizations {
   /// No description provided for @remoteUpNext.
   ///
   /// In zh, this message translates to:
-  /// **'已備好的題目（點選後投影至螢幕，不會開放作答）'**
+  /// **'已備妥的題目（點選後投影至螢幕，不會開放作答）'**
   String get remoteUpNext;
 
   /// No description provided for @remoteNothing.
   ///
   /// In zh, this message translates to:
-  /// **'尚無已備好的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。'**
+  /// **'尚無已備妥的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。'**
   String get remoteNothing;
 
   /// No description provided for @remoteConsoleOnly.

@@ -284,7 +284,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live', size: const Size(390, 844), settle: false);
     await connectLive(tester, api);
     expect(find.byKey(const ValueKey('no-ready')), findsOneWidget);
-    expect(find.text('尚無備好的題目。先新增，上課時即可直接開放。'), findsOneWidget);
+    expect(find.text('尚無已備妥的題目，請先新增'), findsOneWidget);
     expect(find.byKey(const ValueKey('no-ready-add')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -659,21 +659,23 @@ void main() {
     }
   });
 
-  testWidgets('wide screens cap stretched primary button to 360 px while phones keep full width', (tester) async {
+  testWidgets('the start buttons: in line with the page and at most 360 px each on a wide window, the whole width on a phone', (
+    tester,
+  ) async {
     final wideApi = await staffApi(const {});
     await bootApp(tester, wideApi, location: '/courses/c1/live', size: large, settle: false);
     await connectLive(tester, wideApi);
     final wideBtn = tester.getRect(find.byKey(const ValueKey('quick-question')));
-    final wideHeading = tester.getRect(find.text('已備好的題目'));
+    final wideHeading = tester.getRect(find.text('已備妥的題目'));
     expect(wideBtn.width, lessThanOrEqualTo(360));
-    expect(wideBtn.left, closeTo(wideHeading.left, 1));
+    expect(tester.getRect(find.byKey(const ValueKey('live-start-attendance'))).left, closeTo(wideHeading.left, 1));
     await tester.pumpWidget(const SizedBox());
 
     final phoneApi = await staffApi(const {});
     await bootApp(tester, phoneApi, location: '/courses/c1/live', size: const Size(500, 844), settle: false);
     await connectLive(tester, phoneApi);
-    final phoneBtn = tester.getRect(find.byKey(const ValueKey('quick-question')));
-    expect(phoneBtn.width, closeTo(500 - 32, 1));
+    expect(tester.getRect(find.byKey(const ValueKey('live-start-attendance'))).left, 16);
+    expect(tester.getRect(find.byKey(const ValueKey('draw-open'))).right, closeTo(500 - 16, 1));
     await tester.pumpWidget(const SizedBox());
   });
 }

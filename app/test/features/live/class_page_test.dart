@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/countdown.dart';
 
@@ -11,6 +12,7 @@ import '../../helpers/activity_fixtures.dart';
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 const phone = Size(390, 844);
 const large = Size(1280, 900);
@@ -41,30 +43,59 @@ Future<FakeApi> classApi({
   ...extra,
 });
 
-const toolLines = [
-  '口頭出題，學生用手機選 A–D 或打字回答',
-  '學生用手機簽到，或由你逐一標記',
-  '隨機抽出學生或組別',
-  '學生匿名提問、互相按讚，可投影',
-  '整堂課開著，學生隨時回報是否理解、快慢',
-  '問全班一次，限時 30 秒',
-  '用手機控制教室電腦的投影畫面',
-];
+const toolLines = ['學生匿名提問與按讚，可投影', '持續收集理解程度與教學速度', '單次調查，限時 30 秒', '以手機控制教室電腦的投影畫面'];
 
 void main() {
   double top(WidgetTester tester, String key) => tester.getTopLeft(k(key)).dy;
 
-  testWidgets('every tool says what it does; start buttons first, then tools, then prepared questions', (tester) async {
+  testWidgets('phone: what a class starts with, the prepared questions, then one line for the other tools', (tester) async {
     final api = await classApi();
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
+    expect(top(tester, 'live-start-attendance'), top(tester, 'quick-question'));
+    expect(top(tester, 'draw-open'), top(tester, 'quick-question'));
+    // Three of them share the width: the icon stands over the label.
+    expect(tester.getCenter(find.byIcon(AppIcons.zap)).dy, lessThan(tester.getTopLeft(find.text('快問快答')).dy));
+    expect(top(tester, 'quick-question'), lessThan(top(tester, 'ready-q1')));
+    expect(top(tester, 'ready-q1'), lessThan(top(tester, 'class-tools-open')));
+    expect(find.text('提問牆、課堂回饋、30 秒理解度調查、手機遙控投影'), findsOneWidget);
+    // What they do is told where they are started.
+    for (final t in toolLines) {
+      expect(find.text(t), findsNothing, reason: t);
+    }
+    await showTool(tester, 'tool-qa');
     for (final t in toolLines) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
-    expect(top(tester, 'quick-question'), lessThan(top(tester, 'draw-open')));
-    expect(top(tester, 'live-start-attendance'), lessThan(top(tester, 'draw-open')));
-    expect(top(tester, 'live-remote'), lessThan(top(tester, 'ready-q1')));
-    expect(k('tool-slides'), findsNothing);
+    expect(k('live-slides'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('computer: the names of the other tools beside the questions; a name tells what it does before it starts', (tester) async {
+    final api = await classApi();
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api);
+    expect(tester.getTopLeft(k('open-tool-qa')).dx, greaterThan(tester.getTopRight(k('play-q1')).dx));
+    expect(tester.getCenter(find.byIcon(AppIcons.zap)).dx, lessThan(tester.getTopLeft(find.text('快問快答')).dx));
+    expect(tester.getTopLeft(find.text('其他課堂工具')).dy, tester.getTopLeft(find.text('已備妥的題目')).dy);
+    await showTool(tester, 'tool-feedback');
+    expect(find.text('持續收集理解程度與教學速度'), findsOneWidget);
+    expect(k('tool-qa'), findsNothing);
+    expect(api.calls('PUT', '/courses/c1/live-feedback'), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('closed with questions left: its line stays, and the tools do not list it a second time', (tester) async {
+    final api = await classApi();
+    await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(tester, api);
+    api.live.last.push('qa.state', seq: 2, data: {'open': true});
+    api.live.last.push('qa.question', seq: 3, data: {'id': 'x1', 'text': '請問', 'votes': 0, 'created_at': 0});
+    api.live.last.push('qa.state', seq: 4, data: {'open': false});
+    await tester.pumpAndSettle();
+    expect(find.text('已結束 · 1 則提問'), findsOneWidget);
+    await showTool(tester, 'live-remote');
+    expect(k('tool-qa'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -72,7 +103,8 @@ void main() {
     final api = await classApi();
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, config: const AppConfig(slidesEnabled: true), settle: false);
     await connectLive(tester, api);
-    expect(find.text('投影 PDF 講義，在任一頁直接出題'), findsOneWidget);
+    await showTool(tester, 'live-slides');
+    expect(find.text('投影 PDF 講義，可於任一頁出題'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -132,7 +164,7 @@ void main() {
     final api = await classApi(archived: true, ready: []);
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
-    expect(find.text('沒有備好的題目'), findsOneWidget);
+    expect(find.text('尚無已備妥的題目'), findsOneWidget);
     expect(find.textContaining('先新增'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -145,17 +177,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
     expect(k('ready-q1'), findsOneWidget);
-    for (final key in [
-      'quick-question',
-      'live-start-attendance',
-      'play-q1',
-      'draw-open',
-      'tool-qa',
-      'tool-feedback',
-      'pulse-start',
-      'live-remote',
-      'no-ready-add',
-    ]) {
+    for (final key in ['quick-question', 'live-start-attendance', 'play-q1', 'draw-open', 'class-tools-open', 'no-ready-add']) {
       expect(k(key), findsNothing, reason: key);
     }
     await tapKey(tester, 'ready-all');
@@ -216,7 +238,9 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/live', size: const Size(390, 600), settle: false);
     await connectLive(tester, api);
-    await tapKey(tester, 'tool-qa');
+    await showTool(tester, 'tool-qa');
+    await tester.tap(k('tool-qa'));
+    await tester.pumpAndSettle();
     // The page takes no presses for half a second after a tool was switched on.
     await tester.pump(const Duration(milliseconds: 500));
     expect(k('qa-view').hitTestable(), findsOneWidget);
@@ -227,10 +251,9 @@ void main() {
     final api = await classApi(extra: {'PUT /courses/c1/live-qa': (o) async => FakeResponse.error(409, 'courses.errArchived')});
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
-    await tester.ensureVisible(k('tool-qa'));
+    await showTool(tester, 'tool-qa');
     await tester.tap(k('tool-qa'));
     await pumpFrames(tester);
-    expect(k('tool-qa'), findsOneWidget);
     expect(k('qa-strip'), findsNothing);
     expect(find.byType(UToast), findsOneWidget);
     await tester.pumpAndSettle();
@@ -243,8 +266,7 @@ void main() {
     final api = await classApi();
     await bootApp(tester, api, location: '/courses/c1/live', size: const Size(320, 844), settle: false);
     await connectLive(tester, api);
-    await tester.ensureVisible(k('live-remote'));
-    await tester.pumpAndSettle();
+    await showTool(tester, 'live-remote');
     expect(tester.takeException(), isNull);
     expect(k('live-remote').hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

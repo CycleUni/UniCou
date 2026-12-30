@@ -1939,31 +1939,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveNoReadyArchived => 'No prepared questions';
 
   @override
-  String get classTools => 'Class tools';
-
-  @override
-  String get classQuickHint => 'Ask aloud; students pick A–D or type on their phones';
-
-  @override
-  String get classAttendanceHint => 'Students check in on their phones, or you mark them';
-
-  @override
-  String get classDrawHint => 'Pick students or groups at random';
-
-  @override
-  String get classQaHint => 'Students ask anonymously and upvote; can be projected';
+  String get classQaHint => 'Anonymous questions and upvotes; can be projected';
 
   @override
   String get classQaOpen => 'Open';
 
   @override
-  String get classFeedbackHint => 'Stays on; students say any time if they are lost or it is too fast';
+  String get classFeedbackHint => 'Collects understanding and pace throughout class';
 
   @override
-  String get classFeedbackOpen => 'Start';
+  String get classFeedbackOpen => 'Open';
 
   @override
-  String get classPulseHint => 'Asks the whole class once, for 30 seconds';
+  String get classPulseHint => 'One-time survey, 30 seconds';
 
   @override
   String get classPulseStart => 'Start';
@@ -1972,7 +1960,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get classRemoteHint => 'Control the classroom projector from your phone';
 
   @override
-  String get classRemoteOpen => 'Open remote';
+  String get classRemoteOpen => 'Open';
 
   @override
   String get classSlidesHint => 'Project PDF slides and ask on any page';
@@ -1995,6 +1983,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get classOtherTools => 'Other class tools';
+
+  @override
+  String get classToolsHear => 'Student input';
+
+  @override
+  String get classToolsScreen => 'Projector';
+
+  @override
+  String get qaTurnOn => 'Open Q&A wall';
+
+  @override
+  String get attRecordsLink => 'Attendance records';
 
   @override
   String get attViewCurrent => 'Now';
@@ -6114,9 +6114,6 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
     return '$_temp0';
   }
-
-  @override
-  String get qaView => 'View';
 
   @override
   String get qaTurnOff => 'Close Q&A wall';

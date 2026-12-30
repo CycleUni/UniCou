@@ -45,3 +45,16 @@ Future<void> pumpApp(
     await tester.pump();
   }
 }
+
+/// Opens the sheet of the class page's other tools and brings [tool] into reach: from its one line, or on a wide window from
+/// the tool's name.
+Future<void> showTool(WidgetTester tester, String tool) async {
+  final line = find.byKey(const ValueKey('class-tools-open'));
+  final entry = line.evaluate().isEmpty ? find.byKey(ValueKey('open-$tool')) : line;
+  await tester.ensureVisible(entry);
+  await tester.pumpAndSettle();
+  await tester.tap(entry);
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.byKey(ValueKey(tool)));
+  await tester.pumpAndSettle();
+}

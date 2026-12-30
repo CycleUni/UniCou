@@ -4,6 +4,7 @@ import 'package:unicou_app/features/live/class_feedback.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 Map<String, Object?> staffFeedback({bool open = true, int round = 1, Map<String, int> counts = const {}}) => {
   'open': open,
@@ -77,8 +78,7 @@ void main() {
     await connectLive(tester, api);
     // Off: its row among the tools starts it, and the strip takes over.
     expect(find.byKey(const ValueKey('feedback-strip')), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('tool-feedback')));
-    await tester.pumpAndSettle();
+    await showTool(tester, 'tool-feedback');
     await tester.tap(find.byKey(const ValueKey('tool-feedback')));
     await tester.pumpAndSettle();
     // The page takes no presses for half a second after a tool was switched on.
@@ -108,9 +108,9 @@ void main() {
     expect(find.text('4 人'), findsOneWidget);
     expect(find.text('3 人 · 75%'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('feedback-menu')));
+    await tester.ensureVisible(find.byKey(const ValueKey('feedback-off')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('清除並重新統計').last);
+    await tester.tap(find.byKey(const ValueKey('feedback-reset')));
     await tester.pumpAndSettle();
     // Starting over drops every vote: it asks first.
     expect(find.text('重新統計將清除目前所有學生的回饋，且無法復原。確定要重新統計嗎？'), findsOneWidget);
@@ -118,13 +118,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('0 人'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('feedback-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('關閉回饋').last);
+    await tester.tap(find.text('關閉回饋'));
     await tester.pumpAndSettle();
     expect(calls, ['on', 'reset', 'off']);
     expect(find.byKey(const ValueKey('feedback-strip')), findsNothing);
-    expect(find.byKey(const ValueKey('tool-feedback')), findsOneWidget);
+    await showTool(tester, 'tool-feedback');
     await tester.pumpWidget(const SizedBox());
   });
 

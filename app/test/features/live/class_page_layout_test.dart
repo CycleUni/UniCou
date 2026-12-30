@@ -6,6 +6,7 @@ import 'package:unicou_app/core/l10n/locale.dart';
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 import '../../layout/layout_matrix.dart' show loadLayoutFonts;
 
 Finder k(String key) => find.byKey(ValueKey(key));
@@ -59,7 +60,7 @@ void main() {
       .toList();
 
   for (final (name, activities, last) in [
-    ('class page', <Map<String, dynamic>>[], 'live-remote'),
+    ('class page', <Map<String, dynamic>>[], 'open-live-remote'),
     ('open question', [liveActivity(withKey: true)], 'responses'),
   ]) {
     testWidgets('wide window, $name: what is running scrolls away with the page, in one scroll view', (tester) async {
@@ -84,9 +85,7 @@ void main() {
   ]) {
     testWidgets('$tool pressed twice at $size starts nothing else', (tester) async {
       final api = await openPage(tester, size: size);
-      // As far down as the tool can still be pressed: the most moves under the finger when the page goes back up.
-      await Scrollable.ensureVisible(tester.element(k(tool)));
-      await tester.pumpAndSettle();
+      await showTool(tester, tool);
       final at = tester.getCenter(k(tool));
       final before = api.requests.length;
       await tester.tapAt(at);
@@ -118,15 +117,20 @@ void main() {
     }
   }
 
-  testWidgets('English at 390 px, text scale 1.3: the feedback strip does not overflow', (tester) async {
-    scaleText(tester, 1.3);
-    final api = await openPage(tester, size: const Size(390, 844), english: true);
-    api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
-    await tester.pumpAndSettle();
-    expect(k('feedback-strip'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
+  for (final (width, scale) in [(390.0, 1.3), (320.0, 2.0)]) {
+    testWidgets('English at $width px, text scale $scale: the running lines do not overflow', (tester) async {
+      scaleText(tester, scale);
+      final api = await openPage(tester, size: Size(width, 844), english: true);
+      api.live.last.push('qa.state', seq: 1, data: {'open': true});
+      api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
+      await tester.pumpAndSettle();
+      expect(k('feedback-strip'), findsOneWidget);
+      await tester.tap(k('feedback-expand'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('a question that cannot be loaded or shown still offers the other class tools', (tester) async {
     await openPage(

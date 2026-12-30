@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
-import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -15,16 +14,20 @@ import '../../shared/ui/ui.dart';
 import '../attendance/attendance_shortcut.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'class_feedback.dart';
+import 'class_row.dart' show lineWidth;
 import 'draws.dart';
 import 'pulse.dart';
 import 'qa_wall.dart';
 import 'quick_question.dart';
 import 'ready_questions.dart';
 
-/// The two things a class starts with, each with a line on what it does. Nothing on an archived course.
+/// What a teacher does again and again in class, one press away. Nothing on an archived course.
 class ClassStart extends ConsumerStatefulWidget {
-  const ClassStart({super.key, required this.courseId, this.onLeave});
+  const ClassStart({super.key, required this.courseId, this.draw = true, this.onLeave});
   final String courseId;
+
+  /// Off where the page has its own draw button, which knows the open question.
+  final bool draw;
 
   /// Before going to what was just started.
   final VoidCallback? onLeave;
@@ -34,6 +37,9 @@ class ClassStart extends ConsumerStatefulWidget {
 }
 
 class _ClassStartState extends ConsumerState<ClassStart> {
+  /// The padding of a button, and a little for rounding.
+  static const _beside = 34.0;
+
   bool _busy = false;
   Object? _error;
 
@@ -66,40 +72,32 @@ class _ClassStartState extends ConsumerState<ClassStart> {
   Widget build(BuildContext context) {
     if (ref.watch(courseArchivedProvider(widget.courseId))) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    final style = Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.appColors.inkSoft);
     // One sheet at a time: while it is open its card stands above instead.
     final attendanceOpen = ref.watch(liveProvider(widget.courseId).select((s) => s.openAttendance != null));
-    Widget choice(Widget button, String hint) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: button),
-        const SizedBox(height: 4),
-        Text(hint, style: style),
-      ],
-    );
-    final choices = [
-      choice(
-        // D21: the page's one primary action; the prepared questions keep their own play buttons.
-        UButton(
-          key: const ValueKey('quick-question'),
-          expand: true,
-          onPressed: _busy ? null : _quick,
-          icon: AppIcons.zap,
-          label: Text(l10n.liveQuickTitle),
-        ),
-        l10n.classQuickHint,
-      ),
+    List<Widget> buttons({required bool above}) => [
       if (!attendanceOpen)
-        choice(
-          UButton.secondary(
-            key: const ValueKey('live-start-attendance'),
-            expand: true,
-            onPressed: _busy ? null : _attendance,
-            icon: AppIcons.userCheck,
-            label: Text(l10n.attStart),
-          ),
-          l10n.classAttendanceHint,
+        UButton.secondary(
+          key: const ValueKey('live-start-attendance'),
+          onPressed: _busy ? null : _attendance,
+          icon: AppIcons.userCheck,
+          iconAbove: above,
+          label: Text(l10n.attStart),
+        ),
+      // D21: the page's one primary action; the prepared questions keep their own play buttons.
+      UButton(
+        key: const ValueKey('quick-question'),
+        onPressed: _busy ? null : _quick,
+        icon: AppIcons.zap,
+        iconAbove: above,
+        label: Text(l10n.liveQuickTitle),
+      ),
+      if (widget.draw)
+        UButton.secondary(
+          key: const ValueKey('draw-open'),
+          onPressed: () => showDrawDialog(context, ref, widget.courseId),
+          icon: AppIcons.dices,
+          iconAbove: above,
+          label: Text(l10n.drawTitle),
         ),
     ];
     return Padding(
@@ -107,23 +105,22 @@ class _ClassStartState extends ConsumerState<ClassStart> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (WindowSize.of(context).isCompact)
-            for (final (i, c) in choices.indexed) ...[if (i > 0) const SizedBox(height: 12), c]
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (i, c) in choices.indexed) ...[
-                  if (i > 0) const SizedBox(width: 16),
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: UWidePrimary.maxWidth),
-                      child: c,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final labels = [if (!attendanceOpen) l10n.attStart, l10n.liveQuickTitle, if (widget.draw) l10n.drawTitle];
+              final widest = labels.map((t) => lineWidth(context, t, Theme.of(context).textTheme.labelLarge)).reduce(math.max);
+              final share = (box.maxWidth - 8 * (labels.length - 1)) / labels.length;
+              // Side by side with the icon before the label, else over it; under each other where not even the label fits.
+              final label = widest + _beside;
+              return Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: UWidePrimary.maxWidth * labels.length),
+                  child: UFitRow.stack(children: buttons(above: label <= share && label + AppIconSize.sm + 8 > share)),
+                ),
+              );
+            },
+          ),
           if (_error != null) ErrorBanner(key: const ValueKey('class-start-error'), error: _error),
         ],
       ),
@@ -131,13 +128,88 @@ class _ClassStartState extends ConsumerState<ClassStart> {
   }
 }
 
-/// The other class tools as tiles, two or more beside each other, each with what it does. One that is already on has its strip instead.
+typedef _Tool = ({
+  String key,
+  IconData icon,
+  bool screen,
+  String name,
+  String hint,
+  String action,
+  Future<void> Function(BuildContext, WidgetRef, String)? start,
+  String? page,
+});
+
+/// The other class tools. One that is already on has its own line on the page instead.
+List<_Tool> _otherTools(BuildContext context, WidgetRef ref, String courseId) {
+  final l10n = AppLocalizations.of(context);
+  final (:qa, :feedback, :pulse) = ref.watch(
+    liveProvider(courseId).select((s) => (qa: qaShown(s.qa), feedback: s.feedback.open, pulse: s.pulse.endsAt != null)),
+  );
+  return [
+    if (!qa)
+      (
+        key: 'tool-qa',
+        icon: AppIcons.messageCircleQuestion,
+        screen: false,
+        name: l10n.qaTitle,
+        hint: l10n.classQaHint,
+        action: l10n.classQaOpen,
+        start: openQa,
+        page: null,
+      ),
+    if (!feedback)
+      (
+        key: 'tool-feedback',
+        icon: AppIcons.messageCircleHeart,
+        screen: false,
+        name: l10n.feedbackTitle,
+        hint: l10n.classFeedbackHint,
+        action: l10n.classFeedbackOpen,
+        start: openFeedback,
+        page: null,
+      ),
+    if (!pulse)
+      (
+        key: 'pulse-start',
+        icon: AppIcons.timer,
+        screen: false,
+        name: l10n.pulseButton,
+        hint: l10n.classPulseHint,
+        action: l10n.classPulseStart,
+        start: startPulse,
+        page: null,
+      ),
+    (
+      key: 'live-remote',
+      icon: AppIcons.smartphone,
+      screen: true,
+      name: l10n.remoteEntry,
+      hint: l10n.classRemoteHint,
+      action: l10n.classRemoteOpen,
+      start: null,
+      page: 'remote',
+    ),
+    if (ref.watch(appConfigProvider).slidesEnabled)
+      (
+        key: 'live-slides',
+        icon: AppIcons.fileText,
+        screen: true,
+        name: l10n.slidesEntry,
+        hint: l10n.classSlidesHint,
+        action: l10n.classSlidesOpen,
+        start: null,
+        page: 'slides',
+      ),
+  ];
+}
+
+/// The other class tools in their sheet, each with what it does: what the students say, then the projector.
 class ClassTools extends ConsumerWidget {
-  const ClassTools({super.key, required this.courseId, this.draw = true, this.onLeave, this.onTurnedOn});
+  const ClassTools({super.key, required this.courseId, this.only, this.onLeave, this.onTurnedOn});
   final String courseId;
 
-  /// Off where the page has its own draw button, which knows the open question.
-  final bool draw;
+  /// The one tool asked for by its name; null = all.
+  final String? only;
 
   /// Before going to a tool's page.
   final VoidCallback? onLeave;
@@ -149,158 +221,96 @@ class ClassTools extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    final (:qa, :feedback, :pulse) = ref.watch(
-      liveProvider(courseId).select((s) => (qa: s.qa.open, feedback: s.feedback.open, pulse: s.pulse.endsAt != null)),
-    );
-    VoidCallback open(String page) => () {
+    final theme = Theme.of(context).textTheme;
+    final c = context.appColors;
+    final tools = _otherTools(context, ref, courseId).where((t) => only == null || t.key == only);
+    void press(_Tool t) {
+      if (t.start case final start?) {
+        // Started first: closing the sheet it stands in ends this context.
+        start(context, ref, courseId);
+        onTurnedOn?.call();
+        return;
+      }
       final router = GoRouter.of(context);
       onLeave?.call();
-      router.push('/courses/$courseId/live/$page');
-    };
-    // Started first: closing the sheet it stands in ends this context.
-    VoidCallback turnOn(Future<void> Function(BuildContext, WidgetRef, String) start) => () {
-      start(context, ref, courseId);
-      onTurnedOn?.call();
-    };
-    final tools = [
-      if (draw)
-        _Tool(
-          icon: AppIcons.dices,
-          name: l10n.drawTitle,
-          hint: l10n.classDrawHint,
-          action: l10n.drawTitle,
-          actionKey: 'draw-open',
-          onPressed: () => showDrawDialog(context, ref, courseId),
-        ),
-      if (!qa)
-        _Tool(
-          icon: AppIcons.messageCircleQuestion,
-          name: l10n.qaTitle,
-          hint: l10n.classQaHint,
-          action: l10n.classQaOpen,
-          actionKey: 'tool-qa',
-          onPressed: turnOn(openQa),
-        ),
-      if (!feedback)
-        _Tool(
-          icon: AppIcons.messageCircleHeart,
-          name: l10n.feedbackTitle,
-          hint: l10n.classFeedbackHint,
-          action: l10n.classFeedbackOpen,
-          actionKey: 'tool-feedback',
-          onPressed: turnOn(openFeedback),
-        ),
-      if (!pulse)
-        _Tool(
-          icon: AppIcons.timer,
-          name: l10n.pulseButton,
-          hint: l10n.classPulseHint,
-          action: l10n.classPulseStart,
-          actionKey: 'pulse-start',
-          onPressed: turnOn(startPulse),
-        ),
-      _Tool(
-        icon: AppIcons.smartphone,
-        name: l10n.remoteEntry,
-        hint: l10n.classRemoteHint,
-        action: l10n.classRemoteOpen,
-        actionKey: 'live-remote',
-        onPressed: open('remote'),
-      ),
-      if (ref.watch(appConfigProvider).slidesEnabled)
-        _Tool(
-          key: const ValueKey('tool-slides'),
-          icon: AppIcons.fileText,
-          name: l10n.slidesEntry,
-          hint: l10n.classSlidesHint,
-          action: l10n.classSlidesOpen,
-          actionKey: 'live-slides',
-          onPressed: open('slides'),
-        ),
-    ];
+      router.push('/courses/$courseId/live/${t.page}');
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeading(l10n.classTools, padding: const EdgeInsets.fromLTRB(16, 24, 16, 12)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // A tile holds its icon, a name of a few words and a short line: as many beside each other as stay readable.
-              final n = (box.maxWidth / MediaQuery.textScalerOf(context).scale(170)).floor().clamp(1, 3);
-              return Column(
-                children: [
-                  for (var i = 0; i < tools.length; i += n) ...[
-                    if (i > 0) const SizedBox(height: 8),
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Two beside each other: a last one by itself takes the whole row.
-                          for (var j = i; j < (n == 2 ? math.min(i + n, tools.length) : i + n); j++) ...[
-                            if (j > i) const SizedBox(width: 8),
-                            Expanded(child: j < tools.length ? tools[j] : const SizedBox.shrink()),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
+        for (final screen in [false, true])
+          if (tools.where((t) => t.screen == screen).toList() case final group when group.isNotEmpty) ...[
+            if (only == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Semantics(
+                  header: true,
+                  child: Text(screen ? l10n.classToolsScreen : l10n.classToolsHear, style: theme.labelLarge?.copyWith(color: c.inkSoft)),
+                ),
+              ),
+            for (final t in group)
+              URow(
+                key: ValueKey(t.key),
+                leading: Icon(t.icon),
+                threeLine: true,
+                title: Text(t.name),
+                subtitle: Text(t.hint),
+                // The press does it at once: the word says what.
+                trailing: Text(t.action, style: theme.labelLarge?.copyWith(color: c.accent)),
+                onTap: () => press(t),
+              ),
+          ],
       ],
     );
   }
 }
 
-class _Tool extends StatelessWidget {
-  const _Tool({
-    super.key,
-    required this.icon,
-    required this.name,
-    required this.hint,
-    required this.action,
-    required this.actionKey,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String name;
-  final String hint;
-  final String action;
-  final String actionKey;
-  final VoidCallback onPressed;
+/// The way from the class page to the other tools: one line that names them, or beside the questions ([names]) the names alone.
+class ClassToolsEntry extends ConsumerWidget {
+  const ClassToolsEntry({super.key, required this.courseId, required this.onTurnedOn, this.names = false});
+  final String courseId;
+  final VoidCallback onTurnedOn;
+  final bool names;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final c = context.appColors;
-    return UObjectCard(
-      key: ValueKey(actionKey),
-      shadow: false,
-      padding: const EdgeInsets.all(12),
-      onTap: onPressed,
-      // What a press does, for a screen reader: the name alone does not say it.
-      semanticLabel: [name, if (action != name) action, hint].join(', '),
-      child: ExcludeSemantics(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: AppIconSize.md, color: c.accent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: theme.titleSmall),
-                  const SizedBox(height: 4),
-                  Text(hint, style: theme.bodySmall?.copyWith(color: c.inkSoft)),
-                ],
-              ),
-            ),
-          ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    final tools = _otherTools(context, ref, courseId);
+    void open([String? only]) => showUSheet<void>(
+      context: context,
+      builder: (_) => _ClassToolsSheet(courseId: courseId, only: only, others: true, onTurnedOn: onTurnedOn),
+    );
+    if (names) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeading(
+            l10n.classOtherTools,
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
+            action: SizedBox(height: context.ui.minTarget),
+          ),
+          for (final t in tools) URow(key: ValueKey('open-${t.key}'), leading: Icon(t.icon), title: Text(t.name), onTap: () => open(t.key)),
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: context.appColors.line, width: context.ui.lineWidth),
+          ),
+        ),
+        child: URow(
+          key: const ValueKey('class-tools-open'),
+          leading: const Icon(AppIcons.wrench),
+          threeLine: true,
+          title: Text(l10n.classOtherTools),
+          subtitle: Text(tools.map((t) => t.name).join(l10n.listSeparator)),
+          trailing: const Icon(AppIcons.chevronRight, size: AppIconSize.md),
+          onTap: open,
         ),
       ),
     );
@@ -337,9 +347,14 @@ Future<void> showClassTools(BuildContext context, String courseId, {bool draw = 
 );
 
 class _ClassToolsSheet extends ConsumerWidget {
-  const _ClassToolsSheet({required this.courseId, required this.draw});
+  const _ClassToolsSheet({required this.courseId, this.draw = false, this.others = false, this.only, this.onTurnedOn});
   final String courseId;
   final bool draw;
+
+  /// Over the class page itself: the tools it does not show.
+  final bool others;
+  final String? only;
+  final VoidCallback? onTurnedOn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -372,9 +387,16 @@ class _ClassToolsSheet extends ConsumerWidget {
               ],
             ),
           ),
-          ClassStart(courseId: courseId, onLeave: close),
-          ClassTools(courseId: courseId, draw: draw, onLeave: close, onTurnedOn: close),
-          ReadyQuestions(courseId: courseId, onOpened: close),
+          if (!others) ...[ClassStart(courseId: courseId, draw: draw, onLeave: close), ReadyQuestions(courseId: courseId, onOpened: close)],
+          ClassTools(
+            courseId: courseId,
+            only: only,
+            onLeave: close,
+            onTurnedOn: () {
+              close();
+              onTurnedOn?.call();
+            },
+          ),
         ],
       ),
     );

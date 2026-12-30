@@ -7,7 +7,7 @@ import 'class_tools.dart';
 import 'ready_questions.dart';
 
 /// The teacher's class page while no question is on screen (SDD §22.111), always in this order: what is running ([header]),
-/// the two start buttons, the other tools with a line each on what they do, and the prepared questions.
+/// what a class starts with, the prepared questions, and the way to the other tools.
 class ClassPage extends StatefulWidget {
   const ClassPage({super.key, required this.courseId, this.header = const []});
   final String courseId;
@@ -21,6 +21,9 @@ class ClassPage extends StatefulWidget {
 
 class _ClassPageState extends State<ClassPage> {
   final _scroll = ScrollController();
+
+  /// Keeps the list when the window changes to one column.
+  final _questions = GlobalKey();
   Timer? _still;
 
   /// What now runs stands at the top of the page. The page moves under the finger, so for a moment it takes no presses: the
@@ -46,14 +49,38 @@ class _ClassPageState extends State<ClassPage> {
       key: const ValueKey('class-page'),
       controller: _scroll,
       padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ...widget.header,
-          ClassStart(courseId: widget.courseId),
-          ClassTools(courseId: widget.courseId, onTurnedOn: _turnedOn),
-          ReadyQuestions(courseId: widget.courseId),
-        ],
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        // No wider than this: a button stays by the words it belongs to.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final questions = ReadyQuestions(key: _questions, courseId: widget.courseId);
+              final beside = box.maxWidth >= MediaQuery.textScalerOf(context).scale(720);
+              final tools = ClassToolsEntry(courseId: widget.courseId, names: beside, onTurnedOn: _turnedOn);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ...widget.header,
+                  ClassStart(courseId: widget.courseId),
+                  if (beside)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 2, child: questions),
+                        Expanded(child: tools),
+                      ],
+                    )
+                  else ...[
+                    questions,
+                    tools,
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
       ),
     ),
   );

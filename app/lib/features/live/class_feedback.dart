@@ -17,8 +17,8 @@ import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
-import 'class_row.dart';
 import 'pulse.dart';
+import 'running_tool_line.dart';
 
 /// Class feedback (T-FBK-03, S-FBK-02, D-17; SDD §22.18): `PUT /courses/{cid}/live-feedback[/mine]`, reset.
 class FeedbackRepository {
@@ -464,7 +464,6 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
-    final theme = Theme.of(context);
     final live = ref.watch(liveProvider(widget.courseId));
     final f = live.feedback;
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
@@ -472,114 +471,102 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
     final pulse = live.pulse.endsAt != null || (result != null && result.round != ref.watch(pulseHiddenProvider(widget.courseId)));
     if (!f.open && (!pulse || archived)) return const SizedBox.shrink();
     final cid = widget.courseId;
-    return DecoratedBox(
-      key: const ValueKey('feedback-strip'),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
-        ),
-      ),
-      child: Padding(
+    final below = [
+      Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+        child: PulsePanel(courseId: cid),
+      ),
+      if (f.open && _expanded)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FeedbackRows(feedback: f),
+              const SizedBox(height: 8),
+              FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: 36),
+              if (!archived) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    UButton.secondary(
+                      key: const ValueKey('feedback-off'),
+                      onPressed: _busy ? null : () => _run((r) => r.setOpen(cid, open: false), f.copyWith(open: false)),
+                      icon: AppIcons.x,
+                      label: Text(l10n.feedbackTurnOff),
+                    ),
+                    UButton.quiet(
+                      key: const ValueKey('feedback-reset'),
+                      onPressed: _busy ? null : _reset,
+                      icon: AppIcons.rotateCcw,
+                      label: Text(l10n.feedbackReset),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+    ];
+    if (!f.open) {
+      return DecoratedBox(
+        key: const ValueKey('feedback-strip'),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Icon(f.open ? AppIcons.messageCircleHeart : AppIcons.timer, size: 18, color: c.inkSoft),
-                const SizedBox(width: 8),
-                if (f.open) ...[
-                  Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                children: [
+                  Icon(AppIcons.timer, size: AppIconSize.md, color: c.inkSoft),
                   const SizedBox(width: 12),
-                  Expanded(
-                    child: UTappable(
-                      key: const ValueKey('feedback-expand'),
-                      onTap: () => setState(() => _expanded = !_expanded),
-                      builder: (context, _) {
-                        final count = Text(
-                          l10n.feedbackResponders(f.responders),
-                          key: const ValueKey('feedback-responders'),
-                          style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                        );
-                        return LayoutBuilder(
-                          builder: (context, box) {
-                            // A phone has little room: the count alone, or neither.
-                            final bar = box.maxWidth >= 32 + AppIconSize.sm + lineWidth(context, count.data!, count.style);
-                            return Row(
-                              children: [
-                                Expanded(
-                                  child: bar ? FeedbackShareBar(feedback: f) : _IfFits(child: count),
-                                ),
-                                if (bar) ...[const SizedBox(width: 8), count],
-                                const SizedBox(width: 4),
-                                Icon(_expanded ? AppIcons.chevronUp : AppIcons.chevronDown, size: AppIconSize.sm, color: c.inkSoft),
-                              ],
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ] else
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(l10n.pulseButton, style: theme.textTheme.titleSmall),
-                    ),
-                  ),
-                if (f.open) ...[
-                  ProjectorButton(key: const ValueKey('feedback-projector'), location: '/courses/$cid/live/feedback'),
-                  if (ref.watch(projectorWindowAvailableProvider))
-                    ProjectorWindowButton(
-                      key: const ValueKey('feedback-projector-window'),
-                      location: '/courses/$cid/live/feedback',
-                      iconOnly: true,
-                    ),
-                  UMenuButton<String>(
-                    key: const ValueKey('feedback-menu'),
-                    items: [
-                      UMenuItem(value: 'off', label: l10n.feedbackTurnOff, icon: AppIcons.x),
-                      UMenuItem(value: 'reset', label: l10n.feedbackReset, icon: AppIcons.rotateCcw, destructive: true),
-                    ],
-                    onSelected: (v) async {
-                      if (_busy) return;
-                      if (v == 'reset') {
-                        // Starting over drops every vote so far: ask first.
-                        final ok = await confirm(
-                          context,
-                          title: l10n.feedbackReset,
-                          message: l10n.feedbackResetConfirm,
-                          confirmLabel: l10n.feedbackReset,
-                          destructive: true,
-                        );
-                        if (!ok || !mounted) return;
-                      }
-                      await _run(
-                        (r) => v == 'reset' ? r.reset(cid) : r.setOpen(cid, open: false),
-                        v == 'reset' ? f.copyWith(clearCounts: true) : f.copyWith(open: false),
-                      );
-                    },
-                  ),
+                  Expanded(child: Text(l10n.pulseButton, style: Theme.of(context).textTheme.titleSmall)),
                 ],
-              ],
-            ),
-            PulsePanel(courseId: cid),
-            if (f.open && _expanded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 0, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FeedbackRows(feedback: f),
-                    const SizedBox(height: 8),
-                    FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: 36),
-                  ],
-                ),
               ),
+            ),
+            ...below,
           ],
         ),
-      ),
+      );
+    }
+    return RunningToolLine(
+      key: const ValueKey('feedback-strip'),
+      icon: AppIcons.messageCircleHeart,
+      name: l10n.feedbackTitle,
+      status: l10n.feedbackResponders(f.responders),
+      statusKey: const ValueKey('feedback-responders'),
+      openKey: const ValueKey('feedback-expand'),
+      onOpen: () => setState(() => _expanded = !_expanded),
+      expanded: _expanded,
+      actions: [
+        ProjectorButton(key: const ValueKey('feedback-projector'), location: '/courses/$cid/live/feedback'),
+        if (ref.watch(projectorWindowAvailableProvider))
+          ProjectorWindowButton(key: const ValueKey('feedback-projector-window'), location: '/courses/$cid/live/feedback', iconOnly: true),
+      ],
+      below: below,
     );
+  }
+
+  /// Starting over drops every vote so far: ask first.
+  Future<void> _reset() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l10n.feedbackReset,
+      message: l10n.feedbackResetConfirm,
+      confirmLabel: l10n.feedbackReset,
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final f = ref.read(liveProvider(widget.courseId)).feedback;
+    await _run((r) => r.reset(widget.courseId), f.copyWith(clearCounts: true));
   }
 }
 
@@ -669,19 +656,4 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
       ),
     );
   }
-}
-
-/// Its child at full size, or nothing where that is too wide.
-class _IfFits extends StatelessWidget {
-  const _IfFits({required this.child});
-
-  final Text child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final fits = lineWidth(context, child.data!, child.style) <= box.maxWidth;
-      return fits ? child : const SizedBox.shrink();
-    },
-  );
 }

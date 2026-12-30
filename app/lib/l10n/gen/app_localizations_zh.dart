@@ -1067,22 +1067,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hubSettings => '設定';
 
   @override
-  String get hubRosterHint => '加入、匯入學生，管理助教';
+  String get hubRosterHint => '新增、匯入學生及管理助教';
 
   @override
-  String get hubGroupsHint => '分組作答與同儕互評使用';
+  String get hubGroupsHint => '用於分組作答與同儕互評';
 
   @override
-  String get hubAttendanceHint => '每位學生的出席、遲到與缺席';
+  String get hubAttendanceHint => '各學生出席、遲到與缺席次數';
 
   @override
-  String get hubGradesHint => '設定權重，查看總分';
+  String get hubGradesHint => '權重設定與總分';
 
   @override
   String get hubStatsHint => '答題率、答對率與課後報告';
 
   @override
-  String get hubAlertsHint => '需要關懷的學生';
+  String get hubAlertsHint => '達預警條件的學生';
 
   @override
   String get hubExports => '匯出';
@@ -1883,7 +1883,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actDeleteConfirm => '刪除後，此題與作答紀錄將不再列入統計。確定要刪除嗎？';
 
   @override
-  String get liveReadyToPlay => '已備好的題目';
+  String get liveReadyToPlay => '已備妥的題目';
 
   @override
   String get liveDraftToPlay => '草稿題目';
@@ -1892,49 +1892,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSaveAndPlay => '儲存並開放作答';
 
   @override
-  String get liveNoReady => '尚無備好的題目。先新增，上課時即可直接開放。';
+  String get liveNoReady => '尚無已備妥的題目，請先新增';
 
   @override
-  String get liveNoReadyArchived => '沒有備好的題目';
+  String get liveNoReadyArchived => '尚無已備妥的題目';
 
   @override
-  String get classTools => '課堂工具';
+  String get classQaHint => '學生匿名提問與按讚，可投影';
 
   @override
-  String get classQuickHint => '口頭出題，學生用手機選 A–D 或打字回答';
+  String get classQaOpen => '開啟';
 
   @override
-  String get classAttendanceHint => '學生用手機簽到，或由你逐一標記';
+  String get classFeedbackHint => '持續收集理解程度與教學速度';
 
   @override
-  String get classDrawHint => '隨機抽出學生或組別';
+  String get classFeedbackOpen => '開啟';
 
   @override
-  String get classQaHint => '學生匿名提問、互相按讚，可投影';
-
-  @override
-  String get classQaOpen => '開放提問';
-
-  @override
-  String get classFeedbackHint => '整堂課開著，學生隨時回報是否理解、快慢';
-
-  @override
-  String get classFeedbackOpen => '開始收集';
-
-  @override
-  String get classPulseHint => '問全班一次，限時 30 秒';
+  String get classPulseHint => '單次調查，限時 30 秒';
 
   @override
   String get classPulseStart => '開始';
 
   @override
-  String get classRemoteHint => '用手機控制教室電腦的投影畫面';
+  String get classRemoteHint => '以手機控制教室電腦的投影畫面';
 
   @override
-  String get classRemoteOpen => '開啟遙控';
+  String get classRemoteOpen => '開啟';
 
   @override
-  String get classSlidesHint => '投影 PDF 講義，在任一頁直接出題';
+  String get classSlidesHint => '投影 PDF 講義，可於任一頁出題';
 
   @override
   String get classSlidesOpen => '選擇講義';
@@ -1950,10 +1938,22 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get classSeeResults => '看結果';
+  String get classSeeResults => '查看結果';
 
   @override
   String get classOtherTools => '其他課堂工具';
+
+  @override
+  String get classToolsHear => '學生意見';
+
+  @override
+  String get classToolsScreen => '投影';
+
+  @override
+  String get qaTurnOn => '開啟提問牆';
+
+  @override
+  String get attRecordsLink => '點名紀錄';
 
   @override
   String get attViewCurrent => '進行中';
@@ -5956,9 +5956,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get qaView => '查看';
-
-  @override
   String get qaTurnOff => '關閉提問牆';
 
   @override
@@ -9351,7 +9348,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepClass => '開第一堂課';
 
   @override
-  String get onboardingStepClassHint => '在「上課」開始點名或快問快答，也可以先在「評量」備好題目。';
+  String get onboardingStepClassHint => '於「上課」開始點名或快問快答，或先於「評量」新增題目。';
 
   @override
   String get onboardingStepExport => '匯出成績';
@@ -9812,10 +9809,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteNext => '下一題';
 
   @override
-  String get remoteUpNext => '已備好的題目（點選後投影至螢幕，不會開放作答）';
+  String get remoteUpNext => '已備妥的題目（點選後投影至螢幕，不會開放作答）';
 
   @override
-  String get remoteNothing => '尚無已備好的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。';
+  String get remoteNothing => '尚無已備妥的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。';
 
   @override
   String get remoteConsoleOnly => '考試與互評請於作答畫面操作。';

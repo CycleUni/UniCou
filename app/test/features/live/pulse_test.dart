@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 void main() {
   testWidgets('student: the card appears with the pulse, the third tap sends all three, then it goes with the pulse', (tester) async {
@@ -69,10 +70,9 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
+    await showTool(tester, 'pulse-start');
     expect(find.text('30 秒理解度調查'), findsOneWidget);
     expect(find.textContaining('脈衝'), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('pulse-start')));
-    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('pulse-start')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -161,7 +161,7 @@ void main() {
     api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byKey(const ValueKey('pulse-start')), findsOneWidget);
+    await showTool(tester, 'pulse-start');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

@@ -212,7 +212,20 @@ class _ReadyQuestionsState extends ConsumerState<ReadyQuestions> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeading(l10n.liveReadyToPlay, padding: const EdgeInsets.fromLTRB(16, 24, 16, 4)),
+        SectionHeading(
+          l10n.liveReadyToPlay,
+          padding: const EdgeInsets.fromLTRB(16, 24, 8, 4),
+          action: more
+              ? UButton.quiet(
+                  key: const ValueKey('ready-all'),
+                  compact: true,
+                  icon: _all ? AppIcons.chevronUp : AppIcons.chevronDown,
+                  onPressed: () => setState(() => _all = !_all),
+                  label: Text(_all ? l10n.helpLess : l10n.classReadyAll),
+                )
+              // As high as with the button: in line with the heading beside it.
+              : SizedBox(height: context.ui.minTarget),
+        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -265,19 +278,6 @@ class _ReadyQuestionsState extends ConsumerState<ReadyQuestions> {
           for (final a in drafts) draftRow(a),
           tail(_drafts, 'drafts-page-error'),
         ],
-        if (more)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: UButton.quiet(
-                key: const ValueKey('ready-all'),
-                onPressed: () => setState(() => _all = !_all),
-                icon: _all ? AppIcons.chevronUp : AppIcons.chevronDown,
-                label: Text(_all ? l10n.helpLess : l10n.classReadyAll),
-              ),
-            ),
-          ),
       ],
     );
   }
