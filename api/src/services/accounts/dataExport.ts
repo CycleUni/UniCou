@@ -61,6 +61,7 @@ import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { myGrade } from '../grades/grades';
 import { normalizeSetItems } from '../questionSets/media';
+import { takenNoSql } from '../roster/studentNo';
 
 const json = (s: string | null): unknown => {
   if (s === null) return null;
@@ -137,6 +138,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         status: courseMembers.status,
         seat_no: courseMembers.seatNo,
         student_no: courseMembers.studentNo,
+        /** What they typed when joining, where somebody else held it (SDD §22.69). */
+        student_no_taken: takenNoSql,
         auditing: courseMembers.auditing,
         joined_at: courseMembers.createdAt,
         removed_at: courseMembers.removedAt,

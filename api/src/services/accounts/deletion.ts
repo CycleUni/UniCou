@@ -207,10 +207,11 @@ export async function deleteAccount(
       .set({ status: 'orphaned', originalName: null })
       .where(and(eq(files.ownerId, userId), eq(files.purpose, 'set_media')))
       .returning({ id: files.id }),
-    // The student number goes in EVERY course they were ever in, removed rows included (SDD §22.69).
+    // The student number, and one that was taken when they joined, goes in EVERY course they were ever in, removed rows included
+    // (SDD §22.69).
     db
       .update(courseMembers)
-      .set({ studentNo: null, studentNoState: null, studentNoFromRoster: null })
+      .set({ studentNo: null, studentNoState: null, studentNoFromRoster: null, studentNoTaken: null })
       .where(eq(courseMembers.userId, userId)),
     db
       .update(courseMembers)

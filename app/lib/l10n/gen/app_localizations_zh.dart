@@ -8619,6 +8619,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studentNoClear => '清除學號';
 
   @override
+  String studentNoTakenAtJoin(String no) {
+    return '加入時填的學號 $no 已有人使用';
+  }
+
+  @override
+  String get studentNoTakenDismiss => '略過這個衝突';
+
+  @override
+  String studentNoTakenDismissMessage(String name, String no) {
+    return '「$name」將維持沒有學號，名單不再提示學號 $no 已有人使用。之後仍可設定學號。確定略過嗎？';
+  }
+
+  @override
   String studentNoConfirmMessage(String name, String no) {
     return '確認後，其他自行填寫或衝突中使用此學號的學生，其學號將被清除。確定學號 $no 屬於「$name」嗎？';
   }
@@ -12288,6 +12301,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiFieldNumberState => '學號狀態';
+
+  @override
+  String get aiFieldNumberTaken => '加入時已有人使用的學號';
 
   @override
   String get aiFieldStudents => '學生';

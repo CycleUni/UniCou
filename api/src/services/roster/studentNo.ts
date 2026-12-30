@@ -3,13 +3,19 @@
  * is left holding the number.
  */
 import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { raw, type Statement } from '../../db';
+import { courseMembers, raw, type Statement } from '../../db';
 import type { Env } from '../../env';
 import { notInList } from '../../lib/sql';
 import { notifyRosterChanged } from '../live/liveClient';
 
 /** `numberKey` (lib/studentNo.ts) in SQL. The unique index `ux_cm_course_student_no` ignores letter case too. */
 export const studentNoKeySql = (no: SQLWrapper | string | null): SQL => sql`UPPER(TRIM(${no}))`;
+
+/**
+ * The number a member without one asked for when joining, which somebody else held (SDD §22.69). Nothing once they have a number:
+ * the previous Worker gives one without clearing this. For staff only.
+ */
+export const takenNoSql = sql<string | null>`CASE WHEN ${courseMembers.studentNo} IS NULL THEN ${courseMembers.studentNoTaken} END`;
 
 /**
  * `lockCourse` (capacity.ts) for every course of `courses` (a SELECT of one column named course_id), in one order for every such

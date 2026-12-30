@@ -16,7 +16,7 @@ import { oneWrite } from '../courses/oneWrite';
 import { notifyRosterChanged } from '../live/liveClient';
 import { capacityCheck, isCapacityExceeded, lockCourse, staffCheck, staffLimit, studentNoFreeCheck } from './capacity';
 import { bumpStatsRev, isUniqueViolation, openFreezeStmt, studentNoHeldStmt } from './members';
-import { settledStateSql } from './studentNo';
+import { settledStateSql, takenNoSql } from './studentNo';
 
 const RESTORABLE = POLICY.AI_CHANGE_RETENTION;
 
@@ -31,6 +31,7 @@ export const memberOfRead = (db: Database, cid: string, userId: string) =>
           course_role: courseMembers.courseRole,
           student_no: courseMembers.studentNo,
           student_no_state: courseMembers.studentNoState,
+          student_no_taken: takenNoSql,
           seat_no: courseMembers.seatNo,
           auditing: courseMembers.auditing,
           group_id: groups.id,

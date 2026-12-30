@@ -359,6 +359,49 @@ void main() {
     expect(preview.claimConflicts, 0);
   });
 
+  test("student numbers: every page and export shows the roster's number of today", () async {
+    final b = DemoBackend();
+    final typed = (await byName(b)).values.firstWhere((m) => m.isConflict && m.joinedVia == 'join_code');
+    final (_, work) = await ask(b, 'GET', '/courses/$cid/assignments');
+    final homework = ((work as Map)['results'] as List).first as Map;
+    final (_, sheets) = await ask(b, 'GET', '/courses/$cid/attendance');
+    final sheet = ((sheets as Map)['results'] as List).cast<Map<String, dynamic>>().firstWhere((s) => s['status'] == 'closed');
+    final pages = [
+      '/courses/$cid/stats/summary',
+      '/courses/$cid/stats/students',
+      '/courses/$cid/attendance/summary',
+      '/attendance/${sheet['id']}/records',
+      '/activities/${DemoBackend.examId}/exam-stats',
+      '/assignments/${homework['id']}/submissions',
+    ];
+
+    Iterable<Object?> numbers(Object? v) sync* {
+      if (v is List) yield* v.expand(numbers);
+      if (v is! Map) return;
+      if (v['user_id'] == typed.userId && v.containsKey('student_no')) yield v['student_no'];
+      yield* v.values.expand(numbers);
+    }
+
+    Future<void> expectEverywhere(String? no) async {
+      for (final path in pages) {
+        final (status, body) = await ask(b, 'GET', path);
+        expect(status, 200, reason: path);
+        expect(numbers(body).toSet(), {no}, reason: path);
+      }
+      for (final path in ['/courses/$cid/attendance/export', '/exports/demo-export/download']) {
+        final (status, body) = await ask(b, 'GET', path);
+        expect(status, 200, reason: path);
+        expect(utf8.decode((body as List).cast<int>()), contains('${no ?? ''},${typed.displayName},'), reason: path);
+      }
+    }
+
+    await expectEverywhere(typed.studentNo);
+    expect((await setNo(b, typed, {'student_no': 'Z9'})).$1, 200);
+    await expectEverywhere('Z9');
+    expect((await setNo(b, typed, {'student_no': null})).$1, 200);
+    await expectEverywhere(null);
+  });
+
   test('staff and groups: tas, teachers, create/auto/rename/members/delete per course', () async {
     final b = DemoBackend();
     final (_, created) = await ask(b, 'POST', '/courses', '', {'title': 'Group Course'});

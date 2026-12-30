@@ -49,6 +49,7 @@ interface MemberRow {
   student_no: string | null;
   student_no_state: string | null;
   student_no_from_roster: number | null;
+  student_no_taken: string | null;
   joined_via: string;
   status: 'active' | 'removed';
   created_at: number;
@@ -98,7 +99,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
   };
 
   const members = await all<MemberRow>(
-    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.student_no_state, m.student_no_from_roster, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
+    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.student_no_state, m.student_no_from_roster, m.student_no_taken, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
             u.email
        FROM course_members m JOIN users u ON u.id = m.user_id
       WHERE m.user_id IN (?, ?)`,
@@ -473,6 +474,10 @@ function mergedMembership(
   const removedAt = active ? null : Math.max(kept.removed_at ?? 0, lost.removed_at ?? 0);
   // The roster gave it if it gave either account this number: a conflict between the two was between one person's own accounts.
   const fromRoster = numbered && [kept, lost].some((r) => same('student_no', r.student_no, numbered.student_no) && numberFromRoster(r));
+  // A number that was taken when they joined matters only while they have none.
+  const missed = numbered
+    ? null
+    : ([kept, lost].find((r) => r.student_no === null && r.student_no_taken !== null)?.student_no_taken ?? null);
   return [
     sql`DELETE FROM course_members WHERE course_id = ${cid} AND user_id = ${lost.user_id}`,
     sql`UPDATE course_members SET
@@ -483,6 +488,7 @@ function mergedMembership(
         student_no = ${numbered?.student_no ?? null},
         student_no_state = ${numbered?.student_no_state ?? null},
         student_no_from_roster = ${fromRoster === undefined ? null : fromRoster ? 1 : 0},
+        student_no_taken = ${missed},
         status = ${active ? 'active' : 'removed'},
         removed_at = ${removedAt},
         created_at = ${Math.min(kept.created_at, lost.created_at)}

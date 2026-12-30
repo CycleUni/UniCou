@@ -18,6 +18,7 @@ class Member {
     required this.courseRole,
     this.studentNo,
     this.studentNoState,
+    this.studentNoTaken,
     this.seatNo,
     this.activated = true,
     this.joinedVia,
@@ -33,6 +34,7 @@ class Member {
     email: j['email'] as String? ?? '',
     studentNo: j['student_no'] as String?,
     studentNoState: j['student_no_state'] as String?,
+    studentNoTaken: j['student_no'] == null ? j['student_no_taken'] as String? : null,
     seatNo: (j['seat_no'] as num?)?.toInt(),
     courseRole: j['course_role'] as String? ?? 'student',
     activated: j['activated'] as bool? ?? true,
@@ -52,6 +54,9 @@ class Member {
 
   /// `claimed` (typed in when joining, not on the roster yet) / `confirmed` / `conflict` (SDD §22.69); null = no number.
   final String? studentNoState;
+
+  /// The number they joined with and did not get, as somebody in the course held it (SDD §22.69); null once they have a number.
+  final String? studentNoTaken;
   final int? seatNo;
   final String courseRole;
 
@@ -83,6 +88,7 @@ class Member {
     courseRole: courseRole,
     studentNo: studentNo,
     studentNoState: studentNoState,
+    studentNoTaken: studentNoTaken,
     seatNo: seat,
     activated: activated,
     joinedVia: joinedVia,
@@ -97,7 +103,7 @@ class Member {
     return s.isEmpty ||
         displayName.toLowerCase().contains(s) ||
         email.toLowerCase().contains(s) ||
-        (studentNo ?? '').toLowerCase().contains(s);
+        (studentNo ?? studentNoTaken ?? '').toLowerCase().contains(s);
   }
 }
 

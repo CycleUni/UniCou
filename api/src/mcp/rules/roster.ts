@@ -9,7 +9,7 @@ const idIn = (v: unknown) => {
 };
 
 const person = ['user_id', 'display_name', 'course_role'] as const;
-const student = [...person, 'student_no', 'student_no_state', 'auditing'] as const;
+const student = [...person, 'student_no', 'student_no_state', 'student_no_taken', 'auditing'] as const;
 
 /** Someone new in the course: nobody was made when they were in it already. */
 const added = (target: 'member' | 'staff', id: (answer: Row) => string | null) =>
@@ -122,12 +122,15 @@ export const ROSTER_CALLS: readonly McpCall[] = [
     write: {
       target: 'member',
       action: 'edit',
-      fields: [...person, 'student_no', 'student_no_state'],
+      fields: [...person, 'student_no', 'student_no_state', 'student_no_taken'],
       read: { path: '/courses/{1}/members/{2}' },
       title: who,
-      // A number the student had only claimed cannot be made a claim again.
+      // A number the student had only claimed cannot be made a claim again, nor one that was taken when they joined be noted again.
       undo: ({ ids, before }) =>
-        before === null || before.student_no_state === 'claimed' || before.student_no_state === 'conflict'
+        before === null ||
+        before.student_no_state === 'claimed' ||
+        before.student_no_state === 'conflict' ||
+        typeof before.student_no_taken === 'string'
           ? null
           : { method: 'PATCH', path: `/courses/${ids[0]}/members/${ids[1]}/student-no`, body: { student_no: before.student_no } },
     },

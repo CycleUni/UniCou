@@ -387,6 +387,58 @@ describe('roster sync', () => {
     expect(m.calls.length).toBe(2); // done for today
   });
 
+  it('a conflict the school API causes reaches every teacher, the first one too; an upload by the school admin does as well (SDD §22.69)', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const URL_ = 'https://registrar.example.edu/unicou/conflicts';
+    const teachers = [row('NC1', 'teacher', 'nc.first@example.edu'), row('NC1', 'teacher', 'nc.second@example.edu')];
+    const cid = (await sync(schoolId, h, teachers)).results[0]?.course_id ?? '';
+    const claim = async (no: string) => {
+      const u = await createUser();
+      await d1
+        .prepare(
+          `INSERT INTO course_members (course_id, user_id, course_role, student_no, student_no_state, joined_via, status, created_at) VALUES (?, ?, 'student', ?, 'claimed', 'join_code', 'active', 0)`,
+        )
+        .bind(cid, u.id, no)
+        .run();
+    };
+    const told = async () =>
+      (
+        await d1
+          .prepare(
+            `SELECT u.email, COUNT(*) AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.course_id = ? AND n.kind = 'student_no_conflict' GROUP BY u.email ORDER BY u.email`,
+          )
+          .bind(cid)
+          .all<{ email: string; n: number }>()
+      ).results.map((r) => [r.email, r.n]);
+
+    await claim('NC01');
+    const put = await call('PUT', `/admin/schools/${schoolId}/roster-source`, {
+      headers: h,
+      body: { enabled: true, url: URL_, token: 'school-token', term: TERM },
+    });
+    expect(put.status).toBe(200);
+    const listed = row('NC1', 'student', 'nc.a@example.edu', { student_no: 'nc01' });
+    restore = mockOutbound({ [URL_]: () => Response.json({ rows: [...teachers, listed], next_cursor: null }) }).restore;
+    await rosterSourceJob(env);
+    expect(await told()).toEqual([
+      ['nc.first@example.edu', 1],
+      ['nc.second@example.edu', 1],
+    ]);
+    // The audit trail still names the first teacher as who acted.
+    const actor = await d1
+      .prepare(`SELECT u.email FROM audit_events a JOIN users u ON u.id = a.actor_id WHERE a.course_id = ? AND a.action = 'roster.import'`)
+      .bind(cid)
+      .first<{ email: string }>();
+    expect(actor?.email).toBe('nc.first@example.edu');
+
+    await claim('NC02');
+    await sync(schoolId, h, [...teachers, listed, row('NC1', 'student', 'nc.b@example.edu', { student_no: 'NC02' })]);
+    expect(await told()).toEqual([
+      ['nc.first@example.edu', 2],
+      ['nc.second@example.edu', 2],
+    ]);
+  });
+
   it('the stored token never follows the URL to another host: it must be entered again (SDD §22.76)', async () => {
     const { schoolId, h } = await schoolAdmin();
     const save = (body: Record<string, unknown>) =>

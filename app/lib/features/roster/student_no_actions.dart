@@ -32,9 +32,18 @@ List<UMenuItem<VoidCallback>> studentNoMenuItems(AppLocalizations l10n, void Fun
   ),
 ];
 
-/// For a student without a number: the same dialog and request as changing one.
-UMenuItem<VoidCallback> studentNoSetMenuItem(AppLocalizations l10n, void Function(StudentNoAction) run) =>
-    UMenuItem(key: const ValueKey('no-set'), value: () => run(StudentNoAction.change), icon: AppIcons.pencil, label: l10n.studentNoSet);
+/// For a student without a number: the same dialog and request as changing one. A number that was taken when they joined can be
+/// dismissed too, which is clearing it.
+List<UMenuItem<VoidCallback>> studentNoSetMenuItems(AppLocalizations l10n, Member m, void Function(StudentNoAction) run) => [
+  UMenuItem(key: const ValueKey('no-set'), value: () => run(StudentNoAction.change), icon: AppIcons.pencil, label: l10n.studentNoSet),
+  if (m.studentNoTaken != null)
+    UMenuItem(
+      key: const ValueKey('no-dismiss'),
+      value: () => run(StudentNoAction.clear),
+      icon: AppIcons.eraser,
+      label: l10n.studentNoTakenDismiss,
+    ),
+];
 
 /// Runs one action, asking first where it takes a number away; true when the server changed it.
 Future<bool> runStudentNoAction(BuildContext context, RosterRepository repo, String cid, Member m, StudentNoAction action) async {
@@ -58,12 +67,13 @@ Future<bool> runStudentNoAction(BuildContext context, RosterRepository repo, Str
         );
         if (no == null) return false;
       case StudentNoAction.clear:
+        final taken = m.studentNoTaken;
         if (!await confirm(
           context,
-          title: l10n.studentNoClear,
-          message: l10n.studentNoClearMessage(m.displayName),
-          confirmLabel: l10n.studentNoClear,
-          destructive: true,
+          title: taken == null ? l10n.studentNoClear : l10n.studentNoTakenDismiss,
+          message: taken == null ? l10n.studentNoClearMessage(m.displayName) : l10n.studentNoTakenDismissMessage(m.displayName, taken),
+          confirmLabel: taken == null ? l10n.studentNoClear : l10n.studentNoTakenDismiss,
+          destructive: taken == null,
         )) {
           return false;
         }
@@ -88,7 +98,8 @@ class _ChangeDialog extends ConsumerStatefulWidget {
 }
 
 class _ChangeDialogState extends ConsumerState<_ChangeDialog> {
-  final _no = TextEditingController();
+  /// Starts with the number they joined with, which may be free by now.
+  late final _no = TextEditingController(text: widget.member.studentNoTaken);
   bool _busy = false;
   Object? _error;
 

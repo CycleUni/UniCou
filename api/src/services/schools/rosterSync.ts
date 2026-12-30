@@ -132,6 +132,7 @@ async function syncCourse(
   code: string,
   rows: SyncRow[],
   meta: RequestMeta,
+  unattended: boolean,
 ): Promise<CourseOutcome> {
   const out: CourseOutcome = { course_code: code, course_id: null, created: false, added: 0, removed: 0, errors: [] };
   const fail = (email: string, e: unknown) => out.errors.push({ email, error: errorKey(e) });
@@ -179,6 +180,7 @@ async function syncCourse(
     out,
     fail,
     meta,
+    unattended,
   );
   return out;
 }
@@ -198,6 +200,7 @@ async function syncStudents(
   out: CourseOutcome,
   fail: (email: string, e: unknown) => void,
   meta: RequestMeta,
+  unattended: boolean,
 ): Promise<void> {
   const emails = new Set(students.map((s) => s.email));
   const before = await studentsByEmail(env, cid);
@@ -218,6 +221,7 @@ async function syncStudents(
       else if (incoming.length > 0) {
         const done = await commitImport(env, preview.import_id, actorId, meta, {
           onAdded: (ids) => (added = ids.map((user_id) => ({ user_id }))),
+          unattended,
         });
         out.added = done.added;
       }
@@ -298,12 +302,12 @@ export async function syncRoster(
 ): Promise<SyncSummary> {
   const byCourse = groupChecked(input.rows);
   // Writes need an actor: the uploader, or the school's first platform admin is not ours to pick, so the course
-  // owner stands in for API runs (audit rows still say source=api).
+  // owner stands in for API runs (audit rows still say source=api). They did nothing themselves, so they are notified like the others.
   const results: CourseOutcome[] = [];
   for (const [code, rows] of byCourse) {
     const actor = input.actorId ?? (await systemActor(env, rows));
     try {
-      results.push(await syncCourse(env, actor, input.schoolId, input.term, code, rows, meta));
+      results.push(await syncCourse(env, actor, input.schoolId, input.term, code, rows, meta, input.actorId === null));
     } catch (e) {
       results.push({
         course_code: code,
