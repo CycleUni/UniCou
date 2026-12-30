@@ -94,6 +94,83 @@ describe('an unconfirmed e-mail address', () => {
   });
 });
 
+describe('refresh when UniAuth answers slowly', () => {
+  /** Later than a refresh waits. `call` returns once the work after the response is done too. */
+  const slowly = (answer: () => Promise<unknown>): Stub => ({
+    checkSession: async () => {
+      await new Promise((r) => setTimeout(r, POLICY.UNIAUTH_REFRESH_WAIT + 800));
+      return answer();
+    },
+  });
+  const checkedAt = (u: TestUser, at: number) =>
+    d1.prepare('UPDATE refresh_tokens SET auth_checked_at = ? WHERE user_id = ?').bind(at, u.id).run();
+  const lastCheck = async (u: TestUser) => {
+    const row = await d1
+      .prepare('SELECT auth_checked_at AS at FROM refresh_tokens WHERE user_id = ? AND rotated_at IS NULL')
+      .bind(u.id)
+      .first<{ at: number }>();
+    return row?.at;
+  };
+
+  it('goes on at once when checked recently; the answer then counts as a check and brings a new name', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const before = Date.now() - 2 * HOUR;
+    await checkedAt(u, before);
+    const res = await refresh(s.refresh_token, withAuth(slowly(() => check(au(u, { displayName: 'Renamed There' })))));
+    expect(res.status).toBe(200);
+    // Issued before the answer: the name in it is the old one.
+    const issued = await res.json<Native & { user: { display_name: string } }>();
+    expect(issued.user.display_name).not.toBe('Renamed There');
+    expect(await lastCheck(u)).toBeGreaterThan(before + HOUR);
+    const me = await (await call('GET', '/me', { headers: auth(issued) })).json<{ display_name: string }>();
+    expect(me.display_name).toBe('Renamed There');
+  });
+
+  it.each([
+    ['a changed password', (u: TestUser) => check(au(u, { tokenVersion: 9 }))],
+    ['a locked account', () => ok({ status: 'locked', tokenVersion: 0, consentsOutdated: false })],
+  ])('%s: what was issued meanwhile is revoked', async (_, answer) => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const res = await refresh(s.refresh_token, withAuth(slowly(() => answer(u))));
+    expect(res.status).toBe(200);
+    const issued = await res.json<Native>();
+    expect(await errCode(await call('GET', '/me', { headers: auth(issued) }))).toBe('auth.errSessionRevoked');
+    expect((await refresh(issued.refresh_token)).status).toBe(401);
+  });
+
+  it('a replay of the token just rotated is judged by the late answer too', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    expect((await refresh(s.refresh_token, withAuth({ checkSession: () => check(au(u)) }))).status).toBe(200);
+    const again = await refresh(s.refresh_token, withAuth(slowly(() => check(au(u, { tokenVersion: 9 })))));
+    expect(again.status).toBe(200);
+    expect((await call('GET', '/me', { headers: auth(await again.json<Native>()) })).status).toBe(401);
+  });
+
+  it('no answer at all: the session stays, and the last check is not moved', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const before = Date.now() - 2 * HOUR;
+    await checkedAt(u, before);
+    const res = await refresh(s.refresh_token, withAuth(slowly(() => refuse('common.errUnavailable', 503))));
+    expect(res.status).toBe(200);
+    expect((await call('GET', '/me', { headers: auth(await res.json<Native>()) })).status).toBe(200);
+    expect(await lastCheck(u)).toBe(before);
+  });
+
+  it('is waited for when the last check is older than the grace period, or there was none', async () => {
+    for (const change of ['auth_checked_at = auth_checked_at - 25200000', 'auth_checked_at = NULL']) {
+      const u = await createUser();
+      const s = await signIn(u);
+      await d1.prepare(`UPDATE refresh_tokens SET ${change} WHERE user_id = ?`).bind(u.id).run();
+      const res = await refresh(s.refresh_token, withAuth(slowly(() => check(au(u, { tokenVersion: 9 })))));
+      expect(res.status, change).toBe(401);
+    }
+  });
+});
+
 describe('refresh asks UniAuth', () => {
   it('carries on while nothing changed, and copies a new name over', async () => {
     const u = await createUser();

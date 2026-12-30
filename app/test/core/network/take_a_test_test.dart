@@ -28,6 +28,6 @@ void main() {
   test('outside a web page there is no Take a Test', () async {
     expect(inTakeATest(), isFalse);
     expect(await takeATestSecure(), isNull);
-    expect(await requestTakeATestLockdown(), isFalse);
+    await requestTakeATestLockdown();
   });
 }

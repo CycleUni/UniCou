@@ -306,21 +306,34 @@ export interface MyCourse {
  * students (T-CRS-06). `archived` (SDD §22.11) picks the active (default) or the archived ones. The active
  * set is also the course set of GET /me/home and the week timetable, so these rules live here only.
  */
-export async function listMyCourses(env: Env, userId: string, opts: { archived?: boolean } = {}): Promise<MyCourse[]> {
-  const archived = opts.archived === true;
-  // Cache key 'list8:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at, owner_name
-  // the term (SDD §22.62) and date_mode (SDD §22.71).
-  return cached(env, userCoursesNs(userId), await timetableKey(env, `list8:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
-    const db = createDb(env.UNICOU_DB);
-    const filter = and(
-      eq(courseMembers.userId, userId),
-      eq(courseMembers.status, 'active'),
-      isNull(courses.deletedAt),
-      archived ? isNotNull(courses.archivedAt) : isNull(courses.archivedAt),
-      or(ne(courseMembers.courseRole, 'student'), eq(courses.visibleToStudents, true)),
+const inMyList = (userId: string, archived = false) =>
+  and(
+    eq(courseMembers.userId, userId),
+    eq(courseMembers.status, 'active'),
+    isNull(courses.deletedAt),
+    archived ? isNotNull(courses.archivedAt) : isNull(courses.archivedAt),
+    or(ne(courseMembers.courseRole, 'student'), eq(courses.visibleToStudents, true)),
+  );
+
+/** The ids of the caller's active courses (all, or those they are staff or a student of) as a select, for reads sent before the list is known. */
+export const myCourseIds = (db: Database, userId: string, as?: 'staff' | 'student') =>
+  db
+    .select({ id: courses.id })
+    .from(courseMembers)
+    .innerJoin(courses, eq(courses.id, courseMembers.courseId))
+    .where(
+      and(
+        inMyList(userId),
+        as === undefined ? undefined : as === 'student' ? eq(courseMembers.courseRole, 'student') : ne(courseMembers.courseRole, 'student'),
+      ),
     );
-    const mine = db.select({ id: courses.id }).from(courseMembers).innerJoin(courses, eq(courses.id, courseMembers.courseId)).where(filter);
-    const [rows, meetings] = await runBatch(db, [
+
+/** The caller's courses, to be sent with other reads. */
+export function myCoursesRead(db: Database, userId: string, archived = false): Read<MyCourse[]> {
+  const filter = inMyList(userId, archived);
+  const mine = db.select({ id: courses.id }).from(courseMembers).innerJoin(courses, eq(courses.id, courseMembers.courseId)).where(filter);
+  return read(
+    [
       db
         .select({
           id: courses.id,
@@ -356,13 +369,26 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
         .from(courseMeetings)
         .where(inArray(courseMeetings.courseId, mine))
         .orderBy(...meetingOrder),
-    ]);
-    const byCourse = groupMeetings(meetings);
-    // T-CRS-06: staff see hidden courses marked as such.
-    return rows.map(({ periods_json, school_periods_json, ...r }) => ({
-      ...r,
-      ...timetableOf(periods_json, school_periods_json, byCourse.get(r.id) ?? []),
-    }));
+    ],
+    ([rows, meetings]) => {
+      const byCourse = groupMeetings(meetings);
+      // T-CRS-06: staff see hidden courses marked as such.
+      return rows.map(({ periods_json, school_periods_json, ...r }) => ({
+        ...r,
+        ...timetableOf(periods_json, school_periods_json, byCourse.get(r.id) ?? []),
+      }));
+    },
+  );
+}
+
+/** The caller's courses through the cache (`user-courses:<uid>`), for a request whose first statement could not bring them. */
+export async function listMyCourses(env: Env, userId: string, opts: { archived?: boolean } = {}): Promise<MyCourse[]> {
+  const archived = opts.archived === true;
+  // Cache key 'list8:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at, owner_name
+  // the term (SDD §22.62) and date_mode (SDD §22.71).
+  return cached(env, userCoursesNs(userId), await timetableKey(env, `list8:${archived ? 'a' : 'n'}`), CACHE_TTL_S, () => {
+    const db = createDb(env.UNICOU_DB);
+    return runRead(db, myCoursesRead(db, userId, archived));
   });
 }
 

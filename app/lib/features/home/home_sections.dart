@@ -367,11 +367,8 @@ class _TimelineRow extends StatelessWidget {
         variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
       );
       // Same object card as the course list: inset rounded spine, everything left-aligned.
-      // In progress: a brick frame, like the class in progress on the timetable.
       return HomeCoverCard(
         onTap: open,
-        frame: current ? c.brick : null,
-        frameWidth: current ? 1.5 : null,
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: IntrinsicHeight(
           child: Row(

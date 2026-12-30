@@ -1,5 +1,5 @@
 /** User lookups shared by auth middleware and account services. */
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { getContext } from 'hono/context-storage';
 import { isDataError, createDb, refreshTokens, runBatch, schools, users, type Database } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
@@ -284,15 +284,22 @@ export async function findUserByEmail(env: Env, email: string): Promise<UserRow 
   return findUserWhere(createDb(env.UNICOU_DB), eq(users.email, normaliseEmail(email)));
 }
 
-/** The account with this id and the one with this address (the same one, or two, or none), in one statement. */
-export async function findUserByIdOrEmail(env: Env, id: string, email: string): Promise<{ byId: UserRow | null; byEmail: UserRow | null }> {
+/**
+ * The account with this id and the one with this address (the same one, or two, or none), and what makes the public profile of the
+ * one with the id, in one statement.
+ */
+export async function findUserByIdOrEmail(env: Env, id: string, email: string) {
   const address = normaliseEmail(email);
-  const rows = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const either = db
     .select(userRowCols)
     .from(users)
     .where(and(or(eq(users.id, id), eq(users.email, address)), isNull(users.deletedAt)));
-  const found = rows.map(toUserRow);
-  return { byId: found.find((u) => u.id === id) ?? null, byEmail: found.find((u) => u.email === address) ?? null };
+  const { found, profile } = await runRead(
+    db,
+    readTogether({ found: read([either], ([rows]) => rows.map(toUserRow)), profile: profileRead(db, id) }),
+  );
+  return { byId: found.find((u) => u.id === id) ?? null, byEmail: found.find((u) => u.email === address) ?? null, profile };
 }
 
 /** Who dials a course's live channel: the account and their place in the course, in one statement (every dial and redial). */
@@ -377,7 +384,7 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
 }
 
 /** GET /me and friends: the profile plus the user's teacher application state (SDD §22.33), made from the account row. */
-function profileRead(db: Database, userId: string) {
+function profileRead(db: Database, userId: string | SQL) {
   const school = db
     .select({ name: schools.name, value_json: sql<string | null>`COALESCE(${schools.periodsJson}, ${defaultPeriodsSql})` })
     .from(users)
@@ -400,12 +407,12 @@ export async function loadMe(env: Env, u: UserRow) {
 }
 
 /** findUserById, to be sent with other reads. */
-export function userRead(db: Database, userId: string): Read<UserRow | null> {
+export function userRead(db: Database, userId: string | SQL): Read<UserRow | null> {
   return read([userWhere(db, eq(users.id, userId))], ([[row]]) => (row ? toUserRow(row) : null));
 }
 
-/** The account row, and what makes its public profile once the row has been judged: for a sign-in that answers with both. */
-export function accountRead(db: Database, userId: string) {
+/** The account row, and what makes its public profile once the row has been judged: for a sign-in that answers with both. [userId] may be a sub-select. */
+export function accountRead(db: Database, userId: string | SQL) {
   return readTogether({ user: userRead(db, userId), profile: profileRead(db, userId) });
 }
 

@@ -3,4 +3,4 @@ bool inTakeATest() => false;
 
 Future<Object?> askEnvironmentSecure() async => null;
 
-Future<bool> askLockDown() async => false;
+Future<void> askLockDown() async {}

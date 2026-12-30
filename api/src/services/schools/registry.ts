@@ -9,8 +9,8 @@
  * school sign-in domain in common — and gets a new row otherwise. A platform admin can correct the link.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
-import { eq, sql } from 'drizzle-orm';
-import { createDb, platformSettings, schools, schoolSso, runBatch } from '../../db';
+import { eq, sql, type SQL } from 'drizzle-orm';
+import { createDb, platformSettings, schools, schoolSso, runBatch, type Database } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -173,14 +173,17 @@ export async function syncSchoolRegistry(env: Env, opts: { announced?: number; f
   return { version, ...report };
 }
 
-async function rowByUniauthId(env: Env, uniauthId: string): Promise<SchoolRow | null> {
-  const [row] = await createDb(env.UNICOU_DB).select().from(schools).where(eq(schools.uniauthId, uniauthId)).limit(1);
+/** [also]: a write (with a RETURNING) sent in the same statement; the read does not see it. */
+async function rowByUniauthId(env: Env, uniauthId: string, also?: (db: Database) => SQL): Promise<SchoolRow | null> {
+  const db = createDb(env.UNICOU_DB);
+  const from = also === undefined ? db : db.with(db.$with('also', { x: sql`x` }).as(also(db)));
+  const [row] = await from.select().from(schools).where(eq(schools.uniauthId, uniauthId)).limit(1);
   return row ?? null;
 }
 
-/** The local school for a registry id, fetched from UniAuth when no sync has brought it yet. Null: no such active school. */
-export async function schoolForUniauthId(env: Env, uniauthId: string): Promise<SchoolRow | null> {
-  const row = await rowByUniauthId(env, uniauthId);
+/** The local school for a registry id, fetched from UniAuth when no sync has brought it yet. Null: no such active school. [also]: see rowByUniauthId. */
+export async function schoolForUniauthId(env: Env, uniauthId: string, also?: (db: Database) => SQL): Promise<SchoolRow | null> {
+  const row = await rowByUniauthId(env, uniauthId, also);
   if (row !== null) return row;
   const record = unwrapAuth(
     await callAuth(() => env.UNICOU_AUTH.getSchool({ id: uniauthId }), { name: 'getSchool', retries: READ_RETRIES }),

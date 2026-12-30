@@ -63,6 +63,11 @@ export const POLICY = {
   UNIAUTH_CHECK_GRACE: 6 * HOUR,
   /** A UniAuth call at refresh that takes longer counts as unreachable. */
   UNIAUTH_TIMEOUT: 5 * SECOND,
+  /**
+   * How long a refresh waits for UniAuth's answer once its own reads are done. A later answer is applied after the response, as long as
+   * the last successful check is within UNIAUTH_CHECK_GRACE.
+   */
+  UNIAUTH_REFRESH_WAIT: 200,
   /** This many UniAuth calls in a row failing (thrown or timed out) opens the per-isolate breaker ... */
   UNIAUTH_BREAKER_FAILURES: 5,
   /** ... for this long: calls answer 503 at once instead of each waiting out the timeout. */

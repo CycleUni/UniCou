@@ -221,15 +221,13 @@ class HomeSkeleton extends StatelessWidget {
 }
 
 /// A tappable cover on Home (a live item, the class in progress): the shared rounded object card
-/// ([UObjectCard]). [frame] fixes the border colour (the class in progress keeps its brick frame).
+/// ([UObjectCard]).
 class HomeCoverCard extends StatelessWidget {
-  const HomeCoverCard({super.key, required this.onTap, required this.child, this.frame, this.frameWidth, this.padding = EdgeInsets.zero});
+  const HomeCoverCard({super.key, required this.onTap, required this.child, this.padding = EdgeInsets.zero});
   final VoidCallback onTap;
   final Widget child;
-  final Color? frame;
-  final double? frameWidth;
   final EdgeInsetsGeometry padding;
 
   @override
-  Widget build(BuildContext context) => UObjectCard(onTap: onTap, frame: frame, frameWidth: frameWidth, padding: padding, child: child);
+  Widget build(BuildContext context) => UObjectCard(onTap: onTap, padding: padding, child: child);
 }

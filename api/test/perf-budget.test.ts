@@ -30,6 +30,19 @@ async function counted(name: string, send: () => Promise<Response>): Promise<Cou
 }
 
 describe('statements per request', () => {
+  it('Home with an exam open: its window and its title come in the same statement', async () => {
+    const lc = await liveCourse(1);
+    const [student = lc.teacher] = lc.students;
+    const exam = await createQuestion(lc, { kind: 'exam' }, { points: 1 });
+    await playQuestion(lc, exam);
+    await new Promise((r) => setTimeout(r, 500)); // the nudge to Home, as below
+    const headers = await bearer(student);
+    const n = await counted('GET /me/home (an open exam)', () => call('GET', '/me/home', { headers }));
+    expect.soft([n.status, n.statements]).toEqual([200, 1]);
+    const { live } = await (await call('GET', '/me/home', { headers })).json<{ live: { id: string }[] }>();
+    expect(live.map((l) => l.id)).toEqual([exam.id]);
+  });
+
   it('an App start as a student, opening a course and checking in stay within their budget', async () => {
     const lc = await liveCourse(2);
     const [student = lc.teacher] = lc.students;
@@ -42,9 +55,7 @@ describe('statements per request', () => {
       ['GET /status', () => call('GET', '/status'), 4],
       // What needs only the signed-in user rides the sign-in check (middleware/auth.ts signedInWith).
       ['GET /me', () => call('GET', '/me', { headers }), 1],
-      // Sign-in with everything no course decides, the course list (not cached yet), what the courses decide.
-      ['GET /me/home', () => call('GET', '/me/home', { headers }), 3],
-      ['GET /me/home (again)', () => call('GET', '/me/home', { headers }), 2],
+      ['GET /me/home', () => call('GET', '/me/home', { headers }), 1],
       ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 1],
       ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 1],
       ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 3],
@@ -65,7 +76,7 @@ describe('statements per request', () => {
       expect.soft({ name, status: n.status }).toEqual({ name, status: 200 });
       expect.soft({ name, statements: Math.min(n.statements, budget) }).toEqual({ name, statements: n.statements });
     }
-    // Opened after the loop: an open question adds a read to GET /me/home. One statement: sign-in, SEB settings (sebGate)
+    // Opened after the loop, for the budgets above. One statement: sign-in, SEB settings (sebGate)
     // and course membership.
     const q = await createQuestion(lc);
     await playQuestion(lc, q);

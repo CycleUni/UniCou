@@ -112,7 +112,7 @@ class UCard extends StatelessWidget {
 /// hairline border and the same soft shadow as the phone navigation capsule, so list objects and
 /// the capsule read as one language in both themes. Selection is the accent-soft ground alone, no
 /// accent frame; with [onTap] the ground deepens one step while pressed, and focus draws the shared ring at the object
-/// radius. [frame] fixes the border color (the class in progress keeps its brick frame). Callers
+/// radius. [frame] fixes the border color (a row in error). Callers
 /// own the page margins and the gap between objects (12 is the list rhythm).
 class UObjectCard extends StatelessWidget {
   const UObjectCard({

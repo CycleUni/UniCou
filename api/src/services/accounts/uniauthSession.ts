@@ -87,6 +87,25 @@ export function verdictOf(env: Env, check: AskResult, stamp: SessionStamp, start
   return { kind: 'ok', stamp: { authTokenVersion: check.tokenVersion, authCheckedAt: now() }, check };
 }
 
+/**
+ * [asked]'s answer, or 'late' when it takes longer than POLICY.UNIAUTH_REFRESH_WAIT and this session may go on without it for now: the
+ * session was checked before, recently enough that it would also go on if UniAuth could not be reached at all (checkGraceMs).
+ */
+export async function answerSoon(env: Env, asked: Promise<AskResult>, stamp: SessionStamp): Promise<AskResult | 'late'> {
+  if (stamp.authTokenVersion === null || stamp.authCheckedAt === null || now() - stamp.authCheckedAt > checkGraceMs(env)) return asked;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => {
+      resolve('late');
+    }, POLICY.UNIAUTH_REFRESH_WAIT);
+  });
+  try {
+    return await Promise.race([asked, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** [startedAt] (ms) stands in for the last check of a session that was never checked. */
 export async function checkUniauthSession(env: Env, userId: string, stamp: SessionStamp, startedAt: number): Promise<SessionVerdict> {
   return verdictOf(env, await ask(env, userId), stamp, startedAt);

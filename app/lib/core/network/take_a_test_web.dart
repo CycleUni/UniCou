@@ -23,22 +23,21 @@ Future<Object?> askEnvironmentSecure() async {
   return done.future.timeout(const Duration(seconds: 2), onTimeout: () => null);
 }
 
-/// Calls `lockDown(true)`. Both callbacks bring the state the PC is in now; no answer within 5 seconds counts as not locked.
-Future<bool> askLockDown() async {
+/// Calls `lockDown(true)` and waits for either callback, 5 seconds at most. Which one it was says nothing: where Windows
+/// cannot lock (a restricted virtual PC, for one) success has been reported with the PC not locked.
+Future<void> askLockDown() async {
   final security = _security('lockDown');
-  if (security == null) return false;
-  final done = Completer<bool>();
-  JSFunction answers({required bool unlessTold}) => (([JSAny? locked]) {
-    if (done.isCompleted) return;
-    final told = locked.dartify();
-    done.complete(told is bool ? told : unlessTold);
+  if (security == null) return;
+  final done = Completer<void>();
+  final answered = (([JSAny? _]) {
+    if (!done.isCompleted) done.complete();
   }).toJS;
   try {
-    security.callMethod<JSAny?>('lockDown'.toJS, true.toJS, answers(unlessTold: true), answers(unlessTold: false));
+    security.callMethod<JSAny?>('lockDown'.toJS, true.toJS, answered, answered);
   } on Object {
-    return false;
+    return;
   }
-  return done.future.timeout(const Duration(seconds: 5), onTimeout: () => false);
+  await done.future.timeout(const Duration(seconds: 5), onTimeout: () {});
 }
 
 JSObject? _security(String method) {

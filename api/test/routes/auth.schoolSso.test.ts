@@ -1,6 +1,7 @@
 import { d1 } from '../pg';
 /** SDD §22.20: sign in with the school's account (OAuth 2.0 / OpenID Connect, authorization code + PKCE). */
 import { afterEach, describe, expect, it } from 'vitest';
+import { setQueryProbe } from '../../src/db';
 import { sha256B64Url } from '../../src/lib/crypto';
 import { _resetGoogleKeyCache } from '../../src/services/accounts/google';
 import { API, call, cookieValue, errCode, setCookies } from '../helpers/app';
@@ -209,9 +210,16 @@ describe('school sign-in', () => {
     await idp({ sub: 'u-4', email: 'native4@example.edu', nonce: url.searchParams.get('nonce') });
     const cb = await navigate(`/auth/sso/callback?state=${url.searchParams.get('state') ?? ''}&code=x`);
     const code = new URL(cb.headers.get('Location') ?? '').searchParams.get('code') ?? '';
+    const sent: string[] = [];
+    setQueryProbe({ query: () => undefined, batch: () => undefined, sent: (q) => sent.push(q) });
     const res = await call('POST', '/auth/sso/exchange', { browser: false, body: { code, code_verifier: verifier } });
+    setQueryProbe(undefined);
     expect(res.status).toBe(201);
-    const tokens = await res.json<{ access_token?: string; refresh_token?: string }>();
+    // Two round trips: spending the code with the account and its profile (one transaction), then the session.
+    expect([sent.indexOf('BEGIN'), sent.indexOf('COMMIT'), sent.length], sent.join('\n')).toEqual([0, 5, 7]);
+    const tokens = await res.json<{ access_token?: string; refresh_token?: string; user: object }>();
+    const me = await call('GET', '/me', { headers: { Authorization: `Bearer ${tokens.access_token ?? ''}` } });
+    expect(await me.json()).toEqual({ ...tokens.user, site_notice: null });
     expect(typeof tokens.access_token).toBe('string');
     expect(typeof tokens.refresh_token).toBe('string');
   });
