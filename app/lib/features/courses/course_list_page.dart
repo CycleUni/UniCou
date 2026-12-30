@@ -264,7 +264,7 @@ String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
 
 /// My courses: a ruled list on phones (like the Manage hub), or rounded shadowless cards ([UObjectCard])
 /// with a 12 px gap in a centred column (about the width of a handout) on wider windows.
-class CourseRuledList extends StatelessWidget {
+class CourseRuledList extends ConsumerWidget {
   const CourseRuledList({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false, this.header});
   final List<CourseSummary> courses;
 
@@ -278,10 +278,12 @@ class CourseRuledList extends StatelessWidget {
   static const maxWidth = 880.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final compact = WindowSize.of(context) == WindowSize.compact;
     // A role tag on every line says nothing when they are all the same (a teacher's own courses).
-    final showRole = courses.map((c) => c.role).toSet().length > 1;
+    final mixed = courses.map((c) => c.role).toSet().length > 1;
+    // Being a student goes unsaid, unless the account also teaches.
+    final markStudent = mixed && ref.watch(marksStudentRoleProvider);
     return LayoutBuilder(
       builder: (context, box) {
         final side = compact ? 0.0 : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
@@ -294,7 +296,7 @@ class CourseRuledList extends StatelessWidget {
             final row = CourseRow(
               key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
               course: courses[i],
-              showRole: showRole,
+              showRole: mixed && (courses[i].role.isStaff || markStudent),
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -351,8 +353,8 @@ class _TermHeading extends StatelessWidget {
 /// One course row: on phones a ruled list entry (no card border or shadow); on wider windows a rounded
 /// shadowless card ([UObjectCard]). Both keep the inset spine bar in the course's colour (same as its
 /// timetable blocks), then the title, the semester (and instructor for students and TAs) and the meeting
-/// times. Tags only when they tell something apart: the role (when roles are mixed) and "hidden from
-/// students". Archived courses go grey and show the archive date.
+/// times. Tags only when they tell something apart: the role (when roles are mixed; "student" only for
+/// an account that also teaches) and "hidden from students". Archived courses go grey and show the archive date.
 class CourseRow extends StatelessWidget {
   const CourseRow({super.key, required this.course, this.showRole = true});
   final CourseSummary course;

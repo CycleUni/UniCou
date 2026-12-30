@@ -199,8 +199,9 @@ class CourseShell extends ConsumerWidget {
     final frame = AdaptiveScaffold(
       documentTitle: course.value?.title,
       leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: behindHub ? toHub : () => context.go(Routes.courses)),
-      // D26: the title carries the viewer's role in this course (teacher / TA / student), so the frame says
-      // which side of the course this is without opening a tab. Behind the hub it is the page's name alone.
+      // D26: the title carries the viewer's role in this course (teacher / TA), so the frame says which side of
+      // the course this is without opening a tab. A student is marked only when the account also teaches
+      // ([marksStudentRoleProvider]). Behind the hub it is the page's name alone.
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -211,7 +212,7 @@ class CourseShell extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (role != null && !behindHub) ...[
+          if (role != null && !behindHub && (role.isStaff || ref.watch(marksStudentRoleProvider))) ...[
             const SizedBox(width: 8),
             // Role badge is chrome, not content: never selectable, never I-beam.
             SelectionContainer.disabled(
