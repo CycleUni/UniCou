@@ -44,6 +44,7 @@ const sameAsTemplate = {
   'peerTotalOf',
   'homeDueWeekday',
   'homeDueDate',
+  'classCheckedIn',
 };
 
 /// May contain Chinese in another language: only the language's own name.
