@@ -6,6 +6,7 @@ import '../attendance/attendance_code_page.dart';
 import '../attendance/attendance_records_page.dart';
 import '../attendance/attendance_schedules_page.dart';
 import '../attendance/attendance_summary_page.dart';
+import '../attendance/attendance_table_page.dart';
 import '../attendance/check_in_page.dart';
 import '../attendance/gps_map_page.dart';
 import '../attendance/my_attendance_page.dart';
@@ -28,6 +29,11 @@ List<RouteBase> attendanceRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => 
     parentNavigatorKey: rootNavigatorKey,
     path: 'summary',
     builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
+  ),
+  KeyedRoute(
+    parentNavigatorKey: rootNavigatorKey,
+    path: 'table',
+    builder: (_, state) => AttendanceTablePage(courseId: state.pathParameters['cid']!),
   ),
   KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,

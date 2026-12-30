@@ -207,7 +207,9 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
           : const SkeletonList(count: 6, itemHeight: 56, ruled: true);
     }
     final head = _SheetHead(courseId: widget.courseId, sheet: sheet);
-    if (!_unopened) return RecordsList(courseId: widget.courseId, attendanceId: widget.attendanceId, head: head);
+    if (!_unopened) {
+      return RecordsList(courseId: widget.courseId, attendanceId: widget.attendanceId, head: head, about: _aboutOf(l10n, sheet));
+    }
     return URefresh(
       onRefresh: _gate.now,
       child: UHeadBody(
@@ -215,6 +217,13 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
         slivers: [if (sheet.status == 'cancelled') _cancelled(l10n, sheet) else SliverToBoxAdapter(child: _scheduled(l10n, sheet))],
       ),
     );
+  }
+
+  /// The sheet in one line, for a message that may still be there on another page.
+  String _aboutOf(AppLocalizations l10n, AttendanceSheet s) {
+    final name = _nameOf(l10n, s);
+    final at = ref.watch(courseZoneProvider(widget.courseId)).text(l10n, s.openedAt ?? s.createdAt);
+    return at == name ? name : '$name · $at';
   }
 
   Widget _cancelled(AppLocalizations l10n, AttendanceSheet sheet) => UFillSliver(

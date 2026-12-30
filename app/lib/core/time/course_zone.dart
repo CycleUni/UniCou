@@ -110,6 +110,9 @@ class CourseZone {
     return DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
   }
 
+  /// The time a sheet or a class is called by when nobody named it (`yyyy-MM-dd HH:mm`, on whatever clock [t] is of).
+  static String stamp(DateTime t) => '${_date(t)} ${_clock(t)}';
+
   /// The device's clock shows another time than the course's at [ms].
   bool differs(int ms) => _course(ms).timeZoneOffset != deviceUtcOffset(ms);
 

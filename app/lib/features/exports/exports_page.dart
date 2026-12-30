@@ -54,8 +54,12 @@ String exportStatusLabel(AppLocalizations l10n, String status) => switch (status
 /// T-GRD-05/06: request an export (kind × csv/xlsx), then wait for the server's hint (one slow safety read) until it is ready and
 /// download it (a browser download on Web, a save dialog on native — the shared [fileSaverProvider]).
 class ExportsPage extends ConsumerStatefulWidget {
-  const ExportsPage({super.key, required this.courseId});
+  const ExportsPage({super.key, required this.courseId, this.kind, this.format});
   final String courseId;
+
+  /// Chosen when the page opens (`?kind=attendance&format=xlsx`); the first ones when null or unknown.
+  final String? kind;
+  final String? format;
 
   @override
   ConsumerState<ExportsPage> createState() => _ExportsPageState();
@@ -63,8 +67,8 @@ class ExportsPage extends ConsumerStatefulWidget {
 
 class _ExportsPageState extends ConsumerState<ExportsPage> {
   late final _history = PagedController<ExportJob>((cursor) => ref.read(exportsRepositoryProvider).list(widget.courseId, cursor: cursor));
-  String _kind = exportKinds.first;
-  String _format = exportFormats.first;
+  late String _kind = exportKinds.contains(widget.kind) ? widget.kind! : exportKinds.first;
+  late String _format = exportFormats.contains(widget.format) ? widget.format! : exportFormats.first;
   bool _creating = false;
   Object? _error;
   String? _idempotencyKey;

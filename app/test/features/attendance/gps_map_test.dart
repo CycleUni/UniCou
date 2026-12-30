@@ -146,14 +146,14 @@ void main() {
       },
     );
     await bootApp(tester, api, location: '/courses/c1/attendance/a1/map', size: _wide);
-    expect(find.text('距中心 0 公尺 · 精度 ±10 公尺 · 裝置回報使用模擬定位 · 同一裝置有多人簽到'), findsOneWidget);
+    expect(find.text('距中心 0 公尺 · 精度 ±10 公尺 · 裝置回報定位由軟體設定 · 同一裝置有多人簽到'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('pin-u2')));
     await tester.pumpAndSettle();
     expect(find.text('標示為已確認'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-gps')));
     await tester.pumpAndSettle();
     expect(patch, {'rev': 1, 'gps_flag': 'confirmed'});
-    expect(find.textContaining('模擬定位'), findsNothing);
+    expect(find.textContaining('定位由軟體設定'), findsNothing);
   });
 
   testWidgets('no positions yet / purged', (tester) async {

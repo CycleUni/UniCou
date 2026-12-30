@@ -5942,7 +5942,7 @@ abstract class AppLocalizations {
   /// No description provided for @attReviewMockLocation.
   ///
   /// In zh, this message translates to:
-  /// **'裝置回報使用模擬定位'**
+  /// **'裝置回報定位由軟體設定'**
   String get attReviewMockLocation;
 
   /// No description provided for @attReviewOther.
@@ -5968,6 +5968,120 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已確認'**
   String get attReviewed;
+
+  /// No description provided for @attTable.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班出缺席表'**
+  String get attTable;
+
+  /// No description provided for @attTableHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'點選日期或任一格，可開啟該次點名紀錄。'**
+  String get attTableHint;
+
+  /// No description provided for @attTableSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋姓名或學號'**
+  String get attTableSearchHint;
+
+  /// No description provided for @attTableNoMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有符合搜尋條件的學生'**
+  String get attTableNoMatch;
+
+  /// No description provided for @attTableNoStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程尚無學生'**
+  String get attTableNoStudents;
+
+  /// No description provided for @attTableInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'有點名、題目或考試正在進行或結算中，尚未納入此表。'**
+  String get attTableInProgress;
+
+  /// No description provided for @attTableExcel.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往匯出 Excel'**
+  String get attTableExcel;
+
+  /// No description provided for @attTableStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get attTableStudent;
+
+  /// No description provided for @attNotOnRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在名單'**
+  String get attNotOnRoster;
+
+  /// No description provided for @attTableCell.
+  ///
+  /// In zh, this message translates to:
+  /// **'{student}，{sheet}，{status}'**
+  String attTableCell(String student, String sheet, String status);
+
+  /// No description provided for @attTableTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'{student}，{status} {n} 次'**
+  String attTableTotal(String student, String status, int n);
+
+  /// No description provided for @attMarkRest.
+  ///
+  /// In zh, this message translates to:
+  /// **'其餘 {n} 人記為準時'**
+  String attMarkRest(int n);
+
+  /// No description provided for @attMarkRestTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'其餘學生記為準時'**
+  String get attMarkRestTitle;
+
+  /// No description provided for @attMarkRestConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 位未到的學生尚未簽到，也未經教師更改，將記為準時。已簽到、請假或已更改的紀錄不受影響。'**
+  String attMarkRestConfirm(int n);
+
+  /// No description provided for @attMarkRestDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已將 {n} 位學生記為準時'**
+  String attMarkRestDone(int n);
+
+  /// No description provided for @attMarkRestNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有需要更改的紀錄'**
+  String get attMarkRestNone;
+
+  /// No description provided for @attMarkRestUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已復原 {n} 位學生的紀錄'**
+  String attMarkRestUndone(int n);
+
+  /// No description provided for @attMarkRestPartlyUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已復原 {n} 位學生的紀錄，其餘在這之後已有更改，維持不變'**
+  String attMarkRestPartlyUndone(int n);
+
+  /// No description provided for @attUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原'**
+  String get attUndo;
 
   /// No description provided for @attWeekday0.
   ///

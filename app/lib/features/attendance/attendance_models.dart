@@ -20,6 +20,22 @@ List<String> _reasonsAfter(String gpsFlag, List<String> before) => gpsFlag == 'c
           if (r != 'out_of_range' && r != 'low_accuracy') r,
       ];
 
+/// How many records of a sheet have each status.
+class StatusCounts {
+  const StatusCounts({this.onTime = 0, this.late = 0, this.absent = 0, this.leave = 0});
+
+  static StatusCounts? fromJson(Object? v) =>
+      v is Map ? StatusCounts(onTime: _int(v['on_time']), late: _int(v['late']), absent: _int(v['absent']), leave: _int(v['leave'])) : null;
+
+  final int onTime;
+  final int late;
+  final int absent;
+  final int leave;
+
+  /// Every status with its number, in the order they are always listed.
+  List<(String status, int n)> get all => [('on_time', onTime), ('late', late), ('absent', absent), ('leave', leave)];
+}
+
 /// `attendance_sessions` row as the API returns it (T-ATT-01–06).
 class AttendanceSheet {
   const AttendanceSheet({
@@ -37,6 +53,7 @@ class AttendanceSheet {
     this.closesAt,
     this.closedAt,
     this.recordCount,
+    this.counts,
     this.rev = 0,
     this.createdAt = 0,
     this.scheduledOpenAt,
@@ -59,6 +76,7 @@ class AttendanceSheet {
     closesAt: _intOrNull(j['closes_at']),
     closedAt: _intOrNull(j['closed_at']),
     recordCount: _intOrNull(j['record_count']),
+    counts: StatusCounts.fromJson(j['counts']),
     rev: _int(j['rev']),
     createdAt: _int(j['created_at']),
     scheduledOpenAt: _intOrNull(j['scheduled_open_at']),
@@ -84,6 +102,9 @@ class AttendanceSheet {
   final int? closesAt;
   final int? closedAt;
   final int? recordCount;
+
+  /// Of a closed sheet in the list; null for any other sheet and from an older server.
+  final StatusCounts? counts;
   final int rev;
   final int createdAt;
 
@@ -111,6 +132,7 @@ class AttendanceRecord {
     this.gpsFlag = 'none',
     this.distanceM,
     this.reviewReasons = const [],
+    this.source,
   });
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> j) {
@@ -126,6 +148,7 @@ class AttendanceRecord {
       gpsFlag: j['gps_flag'] as String? ?? 'none',
       distanceM: gps == null ? null : (gps['distance_m'] as num?)?.round(),
       reviewReasons: _reviewReasons(j),
+      source: j['source'] as String?,
       rev: _int(j['rev']),
     );
   }
@@ -149,7 +172,13 @@ class AttendanceRecord {
   /// A sign to check, not proof.
   final List<String> reviewReasons;
 
+  /// Who wrote it last: `system` (as the sheet began), the student or staff; null when not known.
+  final String? source;
+
   bool get suspicious => reviewReasons.isNotEmpty;
+
+  /// An absence nobody has touched: the student did not check in and staff said nothing about it.
+  bool get untouchedAbsence => source == 'system' && status == 'absent';
 
   /// [merge], unless this record is already past that version.
   AttendanceRecord mergeNewer(Map<String, dynamic> j) => (_intOrNull(j['rev']) ?? rev) < rev ? this : merge(j);
@@ -166,6 +195,8 @@ class AttendanceRecord {
     gpsFlag: j['gps_flag'] as String? ?? gpsFlag,
     reviewReasons: j['review_reasons'] is List ? _reviewReasons(j) : _reasonsAfter(j['gps_flag'] as String? ?? gpsFlag, reviewReasons),
     distanceM: distanceM,
+    // A change that does not say who made it was made by somebody.
+    source: j['source'] as String?,
     rev: j.containsKey('rev') ? _int(j['rev']) : rev,
   );
 }
@@ -216,6 +247,53 @@ class AttendanceSummary {
   const AttendanceSummary({required this.closedSessions, required this.rows});
   final int closedSessions;
   final List<SummaryRow> rows;
+}
+
+/// One column of the table: a closed sheet.
+class MatrixSheet {
+  const MatrixSheet({required this.id, required this.title, required this.mode, this.openedAt});
+
+  factory MatrixSheet.fromJson(Map<String, dynamic> j) => MatrixSheet(
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    mode: j['mode'] as String? ?? 'quick',
+    openedAt: _intOrNull(j['opened_at']),
+  );
+
+  final String id;
+  final String title;
+  final String mode;
+  final int? openedAt;
+}
+
+/// One row of the table: a student, with a mark for each sheet.
+class MatrixStudent {
+  const MatrixStudent({required this.who, required this.marks});
+
+  factory MatrixStudent.fromJson(Map<String, dynamic> j) =>
+      MatrixStudent(who: SummaryRow.fromJson(j), marks: [for (final m in j['marks'] as List<dynamic>? ?? const []) m as String?]);
+
+  /// The student and the totals.
+  final SummaryRow who;
+
+  /// on_time / late / absent / leave, in the order of the sheets; null = not on the roster of that sheet.
+  final List<String?> marks;
+}
+
+/// `GET /courses/{cid}/attendance/matrix`: the whole class by every closed sheet, the oldest first.
+class AttendanceMatrix {
+  const AttendanceMatrix({required this.sheets, required this.students, this.inProgress = false});
+
+  factory AttendanceMatrix.fromJson(Map<String, dynamic> j) => AttendanceMatrix(
+    inProgress: j['in_progress'] == true,
+    sheets: [for (final s in j['sheets'] as List<dynamic>? ?? const []) MatrixSheet.fromJson(Map<String, dynamic>.from(s as Map))],
+    students: [for (final s in j['students'] as List<dynamic>? ?? const []) MatrixStudent.fromJson(Map<String, dynamic>.from(s as Map))],
+  );
+
+  /// Attendance, a question or an exam is running or being settled: not in the table yet.
+  final bool inProgress;
+  final List<MatrixSheet> sheets;
+  final List<MatrixStudent> students;
 }
 
 /// `POST /attendance/{id}/check-in` result (S-ATT-01/02).

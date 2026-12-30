@@ -3137,7 +3137,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attReviewSharedDevice => '同一裝置有多人簽到';
 
   @override
-  String get attReviewMockLocation => '裝置回報使用模擬定位';
+  String get attReviewMockLocation => '裝置回報定位由軟體設定';
 
   @override
   String get attReviewOther => '有其他事項待確認';
@@ -3150,6 +3150,77 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attReviewed => '已確認';
+
+  @override
+  String get attTable => '全班出缺席表';
+
+  @override
+  String get attTableHint => '點選日期或任一格，可開啟該次點名紀錄。';
+
+  @override
+  String get attTableSearchHint => '搜尋姓名或學號';
+
+  @override
+  String get attTableNoMatch => '沒有符合搜尋條件的學生';
+
+  @override
+  String get attTableNoStudents => '課程尚無學生';
+
+  @override
+  String get attTableInProgress => '有點名、題目或考試正在進行或結算中，尚未納入此表。';
+
+  @override
+  String get attTableExcel => '前往匯出 Excel';
+
+  @override
+  String get attTableStudent => '學生';
+
+  @override
+  String get attNotOnRoster => '不在名單';
+
+  @override
+  String attTableCell(String student, String sheet, String status) {
+    return '$student，$sheet，$status';
+  }
+
+  @override
+  String attTableTotal(String student, String status, int n) {
+    return '$student，$status $n 次';
+  }
+
+  @override
+  String attMarkRest(int n) {
+    return '其餘 $n 人記為準時';
+  }
+
+  @override
+  String get attMarkRestTitle => '其餘學生記為準時';
+
+  @override
+  String attMarkRestConfirm(int n) {
+    return '有 $n 位未到的學生尚未簽到，也未經教師更改，將記為準時。已簽到、請假或已更改的紀錄不受影響。';
+  }
+
+  @override
+  String attMarkRestDone(int n) {
+    return '已將 $n 位學生記為準時';
+  }
+
+  @override
+  String get attMarkRestNone => '沒有需要更改的紀錄';
+
+  @override
+  String attMarkRestUndone(int n) {
+    return '已復原 $n 位學生的紀錄';
+  }
+
+  @override
+  String attMarkRestPartlyUndone(int n) {
+    return '已復原 $n 位學生的紀錄，其餘在這之後已有更改，維持不變';
+  }
+
+  @override
+  String get attUndo => '復原';
 
   @override
   String get attWeekday0 => '日';

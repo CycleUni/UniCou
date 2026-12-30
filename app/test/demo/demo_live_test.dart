@@ -97,6 +97,66 @@ void main() {
     });
   });
 
+  test('attendance: the table agrees with the sheets, the summary and the file; the rest on time and back', () async {
+    final b = DemoBackend(random: Random(3));
+    Future<Map<String, dynamic>> read(String path) async {
+      final (status, body) = await ask(b, 'GET', path);
+      expect(status, 200, reason: path);
+      return mapOf(body);
+    }
+
+    Future<AttendanceMatrix> table() async => AttendanceMatrix.fromJson(await read('/courses/$cid/attendance/matrix'));
+    final before = await table();
+    expect(before.sheets.length, greaterThan(1));
+    expect(before.students, isNotEmpty);
+    final opened = [for (final s in before.sheets) s.openedAt!];
+    expect(opened, [...opened]..sort());
+    expect(before.students.every((s) => s.marks.length == before.sheets.length), isTrue);
+    final summary = {
+      for (final r in listOf((await read('/courses/$cid/attendance/summary'))['results'])) r['user_id']: SummaryRow.fromJson(r),
+    };
+    for (final s in before.students) {
+      expect(s.marks.where((m) => m == 'absent').length, summary[s.who.userId]!.absent);
+    }
+
+    Future<Map<String, dynamic>> listed() async =>
+        listOf((await read('/courses/$cid/attendance'))['results']).singleWhere((s) => s['id'] == closedSheetId);
+    final counts = AttendanceSheet.fromJson(await listed()).counts!;
+    final column = before.sheets.indexWhere((s) => s.id == closedSheetId);
+    expect(counts.absent, before.students.where((s) => s.marks[column] == 'absent').length);
+    expect(counts.absent, greaterThan(0));
+
+    final (status, marked) = await ask(b, 'POST', '/attendance/$closedSheetId/records:bulk', '', {'status': 'on_time'});
+    expect(status, 200);
+    final changed = listOf(mapOf(marked)['changed']);
+    expect(changed, hasLength(counts.absent));
+    expect((await table()).students.where((s) => s.marks[column] == 'absent'), isEmpty);
+    final (_, again) = await ask(b, 'POST', '/attendance/$closedSheetId/records:bulk', '', {'status': 'on_time'});
+    expect(mapOf(again)['changed'], isEmpty);
+    // No check-in is made up on a sheet that students checked in to.
+    final rows = listOf((await read('/attendance/$closedSheetId/records'))['results']);
+    expect(rows.singleWhere((r) => r['user_id'] == changed.first['user_id'])['checked_in_at'], isNull);
+
+    // One of them is changed again: it stays.
+    final kept = changed.first;
+    await ask(b, 'PATCH', '/attendance/$closedSheetId/records/${kept['user_id']}', '', {'rev': kept['rev'], 'status': 'late'});
+    final (_, undone) = await ask(b, 'POST', '/attendance/$closedSheetId/records:bulk-undo', '', {'records': changed});
+    expect(mapOf(undone)['reverted'], changed.length - 1);
+    expect((await table()).students.singleWhere((s) => s.who.userId == kept['user_id']).marks[column], 'late');
+    expect(AttendanceSheet.fromJson(await listed()).counts!.absent, counts.absent - 1);
+
+    // Somebody who was not in the class then: a dash in the table, words in the file.
+    await ask(b, 'POST', '/courses/$otherCid/attendance', '', {'mode': 'quick'});
+    final running = AttendanceMatrix.fromJson(await read('/courses/$otherCid/attendance/matrix'));
+    expect(running.inProgress, isTrue);
+    final (_, file) = await ask(b, 'GET', '/courses/$cid/attendance/export');
+    final lines = const LineSplitter().convert(utf8.decode((file! as List).cast<int>().skip(3).toList()));
+    final head = lines.indexWhere((l) => l.startsWith('座號,學號,姓名,Email,'));
+    expect(head, before.inProgress ? 1 : 0);
+    expect(lines[head], endsWith(',準時,遲到,未到,請假'));
+    expect(lines.length - head - 1, before.students.length);
+  });
+
   test('attendance: gps check-in with rotating code, locations, auto-close, overrides on recorded sheets, summary and schedules', () {
     fakeAsync((async) {
       final t0 = DateTime.utc(2027, 4, 1, 2, 0);

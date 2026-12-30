@@ -3226,6 +3226,82 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attReviewed => 'Checked';
 
   @override
+  String get attTable => 'Attendance table';
+
+  @override
+  String get attTableHint => 'Select a date or a cell to open that sheet.';
+
+  @override
+  String get attTableSearchHint => 'Search name or student number';
+
+  @override
+  String get attTableNoMatch => 'No students match the search';
+
+  @override
+  String get attTableNoStudents => 'This course has no students yet';
+
+  @override
+  String get attTableInProgress =>
+      'Attendance, a question or an exam is still in progress or being finalized. It is not included in this table yet.';
+
+  @override
+  String get attTableExcel => 'Go to Excel export';
+
+  @override
+  String get attTableStudent => 'Student';
+
+  @override
+  String get attNotOnRoster => 'Not on roster';
+
+  @override
+  String attTableCell(String student, String sheet, String status) {
+    return '$student, $sheet, $status';
+  }
+
+  @override
+  String attTableTotal(String student, String status, int n) {
+    return '$student, $status: $n';
+  }
+
+  @override
+  String attMarkRest(int n) {
+    return 'Mark the other $n on time';
+  }
+
+  @override
+  String get attMarkRestTitle => 'Mark the rest on time';
+
+  @override
+  String attMarkRestConfirm(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n absent students have', one: '1 absent student has');
+    return '$_temp0 not checked in and not been changed by staff. Mark them on time? Check-ins, leave and changed records stay as they are.';
+  }
+
+  @override
+  String attMarkRestDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 marked on time';
+  }
+
+  @override
+  String get attMarkRestNone => 'There was nothing left to change';
+
+  @override
+  String attMarkRestUndone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 restored to absent';
+  }
+
+  @override
+  String attMarkRestPartlyUndone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 restored to absent. The others were changed since and stay as they are.';
+  }
+
+  @override
+  String get attUndo => 'Undo';
+
+  @override
   String get attWeekday0 => 'Sun';
 
   @override

@@ -194,6 +194,12 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
           icon: AppIcons.table,
           label: Text(l10n.attSummary),
         ),
+        UButton.secondary(
+          key: const ValueKey('attendance-table-open'),
+          onPressed: () => context.push('/courses/${widget.courseId}/attendance/table'),
+          icon: AppIcons.grid3x3,
+          label: Text(l10n.attTable),
+        ),
       ],
     );
     // While a sheet is open, the head of either view; it scrolls with the rows.

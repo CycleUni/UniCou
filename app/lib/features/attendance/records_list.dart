@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,11 +15,13 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -26,7 +30,7 @@ import 'attendance_repository.dart';
 /// (T-ATT-02/05/08). While the sheet is live, `attendance.updated` changes patch rows in place: of the version read and the one
 /// heard, the newer counts, in whatever order they arrive.
 class RecordsList extends ConsumerStatefulWidget {
-  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.head});
+  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.head, this.about});
 
   final String courseId;
   final String attendanceId;
@@ -36,6 +40,9 @@ class RecordsList extends ConsumerStatefulWidget {
 
   /// The sheet's own card; it scrolls with the rows.
   final Widget? head;
+
+  /// The sheet in one line, under what a toast says about it.
+  final String? about;
 
   @override
   ConsumerState<RecordsList> createState() => RecordsListState();
@@ -68,6 +75,10 @@ class RecordsListState extends ConsumerState<RecordsList> {
   Object? _actionError;
   final _search = TextEditingController();
   _Filter _filter = _Filter.all;
+  String? _phase;
+
+  /// From the press to the answer, the question included: a second press does nothing.
+  bool _marking = false;
 
   /// Every read goes through here, so a reason to read that comes up during one is not lost: it is read once more afterwards.
   late final _gate = ReloadGate(_load, steadyGap: const Duration(seconds: 10));
@@ -97,14 +108,19 @@ class RecordsListState extends ConsumerState<RecordsList> {
       final rows = <AttendanceRecord>[];
       String? cursor;
       Map<String, int>? counts;
+      String? phase;
       do {
         final page = await _repo.records(widget.attendanceId, cursor: cursor);
         rows.addAll(page.items);
         counts ??= page.counts;
+        phase ??= page.phase;
         cursor = page.nextCursor;
       } while (cursor != null);
       if (!mounted) return;
-      setState(() => _rows = _newest(rows, heard));
+      setState(() {
+        _rows = _newest(rows, heard);
+        _phase = phase;
+      });
       widget.onCounts?.call(counts);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
@@ -170,6 +186,60 @@ class RecordsListState extends ConsumerState<RecordsList> {
     }
   }
 
+  /// On time for the absences nobody has touched, with a way back in the toast.
+  Future<void> _markRest(int n) async {
+    if (_marking) return;
+    _marking = true;
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final repo = _repo;
+    final atid = widget.attendanceId;
+    try {
+      final ok = await confirm(
+        context,
+        title: l10n.attMarkRestTitle,
+        message: l10n.attMarkRestConfirm(n),
+        confirmLabel: l10n.attMarkRest(n),
+      );
+      if (!ok || !mounted) return;
+      setState(() => _actionError = null);
+      final changed = await repo.markRestOnTime(atid);
+      if (changed.isEmpty) {
+        toast.show(l10n.attMarkRestNone);
+      } else {
+        var undone = false;
+        toast.show(
+          l10n.attMarkRestDone(changed.length),
+          // Also tells two sheets apart: a toast that says the same as the one on screen is not shown, and its way back would be lost.
+          detail: widget.about,
+          actionLabel: l10n.attUndo,
+          duration: const Duration(seconds: 8),
+          onAction: () {
+            if (undone) return;
+            undone = true;
+            unawaited(_undoMark(repo, atid, changed, l10n, toast));
+          },
+        );
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _actionError = e);
+    } finally {
+      _marking = false;
+    }
+    if (mounted) await reload();
+  }
+
+  /// Works after the page is left too, as the toast stays.
+  Future<void> _undoMark(AttendanceRepository repo, String atid, List<MarkedRecord> changed, AppLocalizations l10n, UToaster toast) async {
+    try {
+      final n = await repo.undoBulk(atid, changed);
+      toast.show(n == changed.length ? l10n.attMarkRestUndone(n) : l10n.attMarkRestPartlyUndone(n));
+    } on Object catch (e) {
+      toast.showError(l10n, e);
+    }
+    if (mounted) await reload();
+  }
+
   Widget _name(AttendanceRecord r) =>
       AiMarked(courseId: widget.courseId, target: 'attendance', id: '${widget.attendanceId}/${r.userId}', child: Text(r.displayName));
 
@@ -217,7 +287,30 @@ class RecordsListState extends ConsumerState<RecordsList> {
   }
 
   /// Search and filters; they scroll with the rows.
-  Widget _tools(AppLocalizations l10n, List<AttendanceRecord> rows) => Padding(
+  Widget _tools(AppLocalizations l10n, List<AttendanceRecord> rows) {
+    // While students can check in a mark of the teacher's would take the place of their own.
+    final rest = _phase == 'closed' && !ref.watch(courseArchivedProvider(widget.courseId))
+        ? rows.where((r) => r.untouchedAbsence).length
+        : 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _filters(l10n, rows),
+        if (rest > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: UButton.secondary(
+              key: const ValueKey('mark-rest'),
+              onPressed: () => _markRest(rest),
+              icon: AppIcons.checkCheck,
+              label: Text(l10n.attMarkRest(rest)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _filters(AppLocalizations l10n, List<AttendanceRecord> rows) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
     child: LayoutBuilder(
       builder: (context, box) => Wrap(
