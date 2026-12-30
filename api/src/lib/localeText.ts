@@ -40,6 +40,15 @@ export function acceptLanguageLocale(header: string | null | undefined): UiLocal
 }
 
 /**
+ * A guest's language, who has no account locale: Chinese when the browser lists it anywhere (Chrome on a Chinese computer
+ * or phone often puts English first; the web App decides alike), English when it asks for English first, else Chinese.
+ */
+export function guestLocale(acceptLanguage: string | null | undefined): UiLocale {
+  const codes = (acceptLanguage ?? '').split(',').map((part) => part.trim().toLowerCase().split(/[-;]/)[0]);
+  return codes[0] === 'en' && !codes.includes('zh') ? 'en' : 'zh-TW';
+}
+
+/**
  * Locale for a server-generated document: the account preference (users.locale) wins,
  * Accept-Language is only the fallback for a caller with no account preference
  * (signed out, or no stored value), and Traditional Chinese is the default.

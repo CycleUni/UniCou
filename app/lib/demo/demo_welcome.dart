@@ -66,7 +66,7 @@ class _DemoWelcomeState extends ConsumerState<DemoWelcome> {
     darkTheme: AppTheme.dark(),
     onGenerateTitle: (_) => UDocumentTitle.current,
     locale: ref.watch(languageProvider).locale,
-    localeListResolutionCallback: (device, _) => resolveLocale(device),
+    localeListResolutionCallback: (device, _) => ref.read(languageProvider).locale ?? resolveLocale(device),
     supportedLocales: supportedLocales,
     localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
   );

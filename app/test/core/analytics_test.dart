@@ -37,7 +37,12 @@ void main() {
   test('the web bridge names the page itself on every hit', () {
     final js = File('web/analytics.js').readAsStringSync();
     expect(js, contains("gtag('set', { page_location: location.origin + path, page_referrer:"));
-    expect(js.indexOf("place('/')"), lessThan(js.indexOf("gtag('config'")));
+    // Both before 'js': the tag sends a page view of the full address as soon as that command starts it.
+    final start = js.indexOf("gtag('js'");
+    expect(start, greaterThan(0));
+    expect(js.indexOf("gtag('set', { send_page_view: false })"), inInclusiveRange(0, start));
+    expect(js.indexOf("place('/')"), inInclusiveRange(0, start));
+    expect(start, lessThan(js.indexOf("gtag('config'")));
     expect(js, isNot(contains('location.href')));
     expect(js, isNot(contains('location.search')));
   });

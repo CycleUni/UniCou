@@ -16,8 +16,11 @@
       gaId = ga;
       window.dataLayer = window.dataLayer || [];
       window.gtag = gtag;
-      gtag('js', new Date());
+      // Before 'js', which starts the tag: once started it sends a page view of its own with the full address, query
+      // included, and send_page_view in 'config' comes too late to stop it.
+      gtag('set', { send_page_view: false });
       place('/');
+      gtag('js', new Date());
       // Page views are sent on route changes (an SPA); no advertising signals (UniCou runs no ads).
       gtag('config', ga, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
       var s = document.createElement('script');
