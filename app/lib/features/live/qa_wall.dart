@@ -429,7 +429,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
                     ),
                   ),
           ),
-          if (!staff && qa.open && !archived) _composer(l10n, c, theme),
+          if (!staff && qa.open && !archived) UKeepClear(child: _composer(l10n, c, theme)),
         ],
       ),
     );

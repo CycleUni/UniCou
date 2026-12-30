@@ -5,6 +5,7 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../../helpers/page_name.dart';
+import '../../helpers/ui_finders.dart';
 
 const t0 = 1767225600000; // 2026-01-01
 
@@ -107,6 +108,20 @@ void main() {
       await tester.tap(find.byType(UBackButton).last);
       await tester.pumpAndSettle();
       expect(find.textContaining('2 則留言'), findsOneWidget);
+    });
+
+    testWidgets('a reply that is not taken: the message floats above the reply box, which keeps the text', (tester) async {
+      final api = await studentApi({
+        'GET /discussions/d1': (o) async => json(topicJson('d1')),
+        'POST /discussions/d1/replies': (o) async => FakeResponse.error(500, 'server.error'),
+      });
+      await bootApp(tester, api, location: '/courses/c1/discussions/d1');
+      await tester.enterText(key('disc-reply-input'), '我也學到了');
+      await tester.tap(key('disc-reply-send'));
+      await tester.pumpAndSettle();
+      final card = tester.getRect(find.descendant(of: anyToast, matching: find.byType(UNotice)));
+      expect(card.bottom, lessThanOrEqualTo(tester.getRect(key('disc-reply-input')).top));
+      expect(find.text('我也學到了'), findsOneWidget);
     });
 
     testWidgets('a closed topic has no reply box for students', (tester) async {

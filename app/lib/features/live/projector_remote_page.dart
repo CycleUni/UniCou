@@ -435,37 +435,39 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                 ],
               ),
             ),
-            // Pinned at the bottom, under the thumb.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      button(
-                        'open',
-                        AppIcons.play,
-                        phase == 'closed' ? l10n.remoteReopen : l10n.remoteOpen,
-                        canOpen ? () => _open(a.id) : null,
-                      ),
-                      const SizedBox(width: 12),
-                      button('stop', AppIcons.square, l10n.liveStop, canStop ? () => _stop(a.id) : null),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      button('reveal', AppIcons.eye, l10n.remoteReveal, canReveal ? () => _reveal(a) : null),
-                      const SizedBox(width: 12),
-                      button(
-                        'next',
-                        AppIcons.chevronRight,
-                        l10n.remoteNext,
-                        canNext ? () => _run(name: 'next', () => moreItems ? _move(a!.id, index + 1) : _move(queue.first.id, 0)) : null,
-                      ),
-                    ],
-                  ),
-                ],
+            // Pinned at the bottom, under the thumb: "stopped, undo" must not lie on "next".
+            UKeepClear(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        button(
+                          'open',
+                          AppIcons.play,
+                          phase == 'closed' ? l10n.remoteReopen : l10n.remoteOpen,
+                          canOpen ? () => _open(a.id) : null,
+                        ),
+                        const SizedBox(width: 12),
+                        button('stop', AppIcons.square, l10n.liveStop, canStop ? () => _stop(a.id) : null),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        button('reveal', AppIcons.eye, l10n.remoteReveal, canReveal ? () => _reveal(a) : null),
+                        const SizedBox(width: 12),
+                        button(
+                          'next',
+                          AppIcons.chevronRight,
+                          l10n.remoteNext,
+                          canNext ? () => _run(name: 'next', () => moreItems ? _move(a!.id, index + 1) : _move(queue.first.id, 0)) : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
