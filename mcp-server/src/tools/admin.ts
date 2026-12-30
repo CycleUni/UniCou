@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { apiPage, localPage } from './api';
 import { defineTool, empty, paging, uuid, type Tool } from './define';
 import { omit, pick, row, rows, type Row } from './shape';

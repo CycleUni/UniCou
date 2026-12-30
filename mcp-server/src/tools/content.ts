@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { course as courseFields } from './common';
 import { activityTools, UNDO } from './contentActivities';
 import { ToolError, type ToolApi } from './api';

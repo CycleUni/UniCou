@@ -28,6 +28,8 @@ function formatter(tz: string): Intl.DateTimeFormat {
   }
   return f;
 }
+// Loading the time zone's data takes milliseconds: done when the isolate starts, not in its first request.
+formatter(STATS_TZ);
 
 export interface LocalParts {
   year: number;

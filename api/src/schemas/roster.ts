@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
 import { displayName, email, studentNo, uuid } from './common';

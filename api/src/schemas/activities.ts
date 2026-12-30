@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { hasScorePrecision, normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
 import { isNewItemType } from '../durable-objects/live/policies/questionTypes';

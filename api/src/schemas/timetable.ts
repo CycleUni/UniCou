@@ -1,5 +1,5 @@
 /** Personal timetable (SDD §22.10): the user's own classes. */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 
 const optionalText = (max: number, message: string) =>

@@ -1,5 +1,5 @@
 /** School-administration export format (SDD §22.43, P1-10): which columns a grade export has, in what order, under which headings and encoding. */
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The exports whose columns a school format can rearrange. */
 export const LAYOUT_KINDS = ['weighted_grades', 'grade_summary'] as const;

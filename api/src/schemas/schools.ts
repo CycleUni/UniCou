@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { deviceLabel, uuid } from './common';
 import { REGION_IDS } from '../services/courses/terms';
 

@@ -1,5 +1,5 @@
 /** Spaced review and study reminders (SDD §22.52). */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 

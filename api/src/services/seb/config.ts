@@ -3,7 +3,7 @@
  * uploaded template (or nothing), then sets what the exam needs: the start and quit pages, key sending and the URL
  * filter; the teacher's options override only when set.
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { sha256Hex } from '../../lib/crypto';
 import { parsePlist, PData, PDate, type PDict, type PValue } from './plist';
 

@@ -3,7 +3,7 @@
  * projector. Course staff only. Opening, stopping and revealing stay on the activity routes.
  */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getAuth, requireAuth } from '../middleware/auth';

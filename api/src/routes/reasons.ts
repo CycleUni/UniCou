@@ -4,7 +4,7 @@
  *  - GET /activities/{aid}/reasons   staff: the closed question's reasons, without names
  */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { BY_ACTIVITY, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';

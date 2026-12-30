@@ -1,5 +1,5 @@
 /** Weighted course grade (T-GRD-08, SDD §22.19). Messages are i18n keys (SDD §7 #16). */
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Components in display / export order. */
 export const GRADE_COMPONENTS = ['attendance', 'answer_rate', 'correct_rate', 'exam', 'homework', 'peer'] as const;

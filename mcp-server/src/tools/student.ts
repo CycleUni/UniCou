@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { localPage } from './api';
 import { announcement } from './common';
 import { courseId, defineTool, empty, moment, paging, toMs, uuid, type Tool } from './define';

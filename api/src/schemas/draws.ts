@@ -1,5 +1,5 @@
 /** POST /courses/{cid}/draws (SDD §9.2, §10.10). Messages are i18n keys (SDD §7 #16). */
-import { z } from 'zod';
+import * as z from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 

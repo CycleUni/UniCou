@@ -1,6 +1,6 @@
 /** /api/v1/notifications (notification center, migration 0011). Own rows only: every query is scoped to the caller. */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { pageQueryWithDefault } from '../lib/cursor';
 import { POLICY } from '../lib/policy';

@@ -1,6 +1,6 @@
 /** /api/v1/assignments/{hid}/feedback-first*, …/my-feedback/* (SDD §22.61, feedback-first; P1-26). */
 import { Hono } from 'hono';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, signedInWith } from '../middleware/auth';
 import { getCourse, STAFF } from '../middleware/courseRole';
