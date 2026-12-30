@@ -13200,7 +13200,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tatUnlockedTitle => 'Take a Test 沒有鎖定這台電腦';
 
   @override
-  String get tatUnlockedBody => '考試無法在這個視窗開始。這通常與學校電腦的管理設定有關，不是你的操作問題。';
+  String get tatUnlockedBody => '考試無法在這個視窗開始。這通常與電腦的管理設定，或遠端、虛擬機器環境有關，不是你的操作問題。';
 
   @override
   String get tatUnlockedRetry => '再次嘗試鎖定';
@@ -13212,7 +13212,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tatUnlockedRetryFailed => '仍然無法鎖定這台電腦。';
 
   @override
-  String get tatUnlockedRetryRefused => '電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。';
+  String get tatUnlockedRetryRefused => 'Take a Test 回報電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。';
 
   @override
   String get tatUnlockedElse => '如果還是無法鎖定，請關閉這個視窗，改用另一台 Windows 電腦，並告知教師。';

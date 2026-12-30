@@ -23960,7 +23960,7 @@ abstract class AppLocalizations {
   /// No description provided for @tatUnlockedBody.
   ///
   /// In zh, this message translates to:
-  /// **'考試無法在這個視窗開始。這通常與學校電腦的管理設定有關，不是你的操作問題。'**
+  /// **'考試無法在這個視窗開始。這通常與電腦的管理設定，或遠端、虛擬機器環境有關，不是你的操作問題。'**
   String get tatUnlockedBody;
 
   /// No description provided for @tatUnlockedRetry.
@@ -23984,7 +23984,7 @@ abstract class AppLocalizations {
   /// No description provided for @tatUnlockedRetryRefused.
   ///
   /// In zh, this message translates to:
-  /// **'電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。'**
+  /// **'Take a Test 回報電腦已鎖定，但還無法確認可以開始考試。請稍候，或再試一次。'**
   String get tatUnlockedRetryRefused;
 
   /// No description provided for @tatUnlockedElse.
