@@ -2587,7 +2587,7 @@ npm run deploy         # 之後：build:site → migrate:remote（先 migrate，
 
 build:site     = scripts/build-site.sh production（Flutter Web 讀 wrangler.jsonc vars，API_BASE 為空；Astro 以 /api/v1）
 migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
-原生 App：tool/build_native.sh android|ios（defines.dart --production → 混淆、分離除錯符號的 appbundle / ipa）→ 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
+原生 App：tool/build_native.sh android|ios|macos（defines.dart --production → 混淆、分離除錯符號的 appbundle / ipa / pkg）→ 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
 ```
 
 - Worker secrets（`SECRET_KEY`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）以 `wrangler secret put` 預先設定。
@@ -5886,7 +5886,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - Windows 的程式只在 CI 編譯（`.github/workflows/windows-app.yml`：runner 或外掛變動時，或手動執行），還沒有在實機跑過。
 - 桌面選取的 HEIC 照片會原檔上傳（手機會轉成 JPEG），裡面的拍攝位置不會移除。
-- 上傳與簽章步驟：`docs/runbook-launch.md` §13。
+- 上傳與簽章步驟：`docs/runbook-launch.md` §13。macOS 由 `release-native` 與 iOS 一起打包、簽章並上傳 App Store Connect；專案檔保持 ad-hoc 簽章，匯出時才換成 App Store 的簽章。
 
 **測試**：`app/test/desktop/`、`app/macos/RunnerTests/`（選單、拖曳、書寫工具；CI 沒有跑，要在 Mac 上執行）、`app/test/shared/projector/projector_platform_test.dart`、`app/test/features/exam/exam_monitor_test.dart`、`api/test/routes/schoolRegistry.test.ts`、`api/test/routes/auth.schoolSso.test.ts`。
 
