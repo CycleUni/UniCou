@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -106,7 +107,15 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
           builder: (context, padding) => ListView(
             padding: padding,
             children: [
-              Text(l10n.attClosedSessions(s.closedSessions)),
+              // Who was away on a given day, and correcting it, is on the sheets.
+              UTextAction(
+                text: Text(l10n.attClosedSessions(s.closedSessions)),
+                action: UButton.quiet(
+                  key: const ValueKey('attendance-records'),
+                  onPressed: () => context.go('/courses/${widget.courseId}/attendance'),
+                  label: Text(l10n.attRecordsLink),
+                ),
+              ),
               // UTable scrolls sideways by itself when names are long.
               UTable(
                 key: const ValueKey('summary-table'),

@@ -13,7 +13,7 @@ import 'courses_repository.dart';
 
 /// One contents entry of the hub.
 class HubEntry {
-  const HubEntry(this.key, this.path, this.label, {this.standalone = false});
+  const HubEntry(this.key, this.path, this.label, {this.standalone = false, this.icon, this.hint});
   final String key;
 
   /// Path below `/courses/{id}/`.
@@ -22,11 +22,14 @@ class HubEntry {
 
   /// Opens as its own page above the course frame (its title, back to the hub) instead of switching tabs.
   final bool standalone;
+
+  /// The staff's entries: what the page is for, in one line, and its icon.
+  final IconData? icon;
+  final String Function(AppLocalizations)? hint;
 }
 
-/// Entries gathered into the fifth bottom-bar slot on phones. Navigation only: the pages keep their own
-/// branches and the backend still refuses what a role may not use. A student's Records section: each entry is its own
-/// page, back returns here.
+/// Navigation only: the pages keep their own branches and the backend still refuses what a role may not use.
+/// A student's Records section, the last slot on phones: each entry is its own page, back returns here.
 final studentHubEntries = [
   // D29: one named place for the course grade, first in the record; the card itself says whether the
   // teacher has released it yet (D28), so the entry is always here.
@@ -36,18 +39,42 @@ final studentHubEntries = [
   HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance, standalone: true),
   HubEntry('settings', 'settings', (l) => l.hubSettings),
 ];
-final staffHubEntries = [
-  HubEntry('activities', 'activities', (l) => l.hubQuestionBank),
-  HubEntry('roster', 'roster', (l) => l.hubRoster),
-  HubEntry('stats', 'stats', (l) => l.hubStats),
-  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts, standalone: true),
-  HubEntry('settings', 'settings', (l) => l.hubSettings),
+
+/// 學生與成績: everything about the course's students, each page with a line that says what it is for. At every width, so a page
+/// is found in the same place on a phone and on a computer; back returns here. The students first, then what they did.
+final staffHubSections = [
+  (title: (AppLocalizations l) => l.hubGroupStudents, entries: _aboutStudents),
+  (title: (AppLocalizations l) => l.hubGroupResults, entries: _aboutResults),
 ];
 
-/// Branch paths shown through the hub (the fifth bottom slot is selected while one of them is open).
+final _aboutStudents = [
+  HubEntry('roster', 'roster', (l) => l.hubRoster, icon: AppIcons.users, hint: (l) => l.hubRosterHint),
+  HubEntry('groups', 'roster/groups', (l) => l.groupsTitle, icon: AppIcons.shuffle, hint: (l) => l.hubGroupsHint, standalone: true),
+  HubEntry(
+    'attendance',
+    'stats/attendance',
+    (l) => l.attSummary,
+    icon: AppIcons.userCheck,
+    hint: (l) => l.hubAttendanceHint,
+    standalone: true,
+  ),
+  HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts, icon: AppIcons.bell, hint: (l) => l.hubAlertsHint, standalone: true),
+];
+
+final _aboutResults = [
+  HubEntry('grades', 'stats?view=grades', (l) => l.gradeTab, icon: AppIcons.graduationCap, hint: (l) => l.hubGradesHint),
+  HubEntry('stats', 'stats', (l) => l.hubStats, icon: AppIcons.chartColumn, hint: (l) => l.hubStatsHint),
+  HubEntry('exports', 'stats/exports', (l) => l.hubExports, icon: AppIcons.download, hint: (l) => l.hubExportsHint, standalone: true),
+];
+
+/// Course tabs a student reaches through the hub on a phone (its slot is selected while one of them is open).
 const hubBranchPaths = {'hub', 'activities', 'stats', 'roster', 'settings'};
 
-/// Handout table of contents: name, dotted leader, chevron. No cards, no extra requests.
+/// Course tabs the staff reach through their list, at every width.
+const staffHubPaths = {'roster', 'stats'};
+
+/// A student's records as a handout's table of contents (name, dotted leader, chevron), or the staff's described list. No extra
+/// requests.
 class CourseHubPage extends ConsumerWidget {
   const CourseHubPage({super.key, required this.courseId});
 
@@ -58,26 +85,73 @@ class CourseHubPage extends ConsumerWidget {
     // The entries depend on the role: nothing is listed until the course says which one this is.
     return ColoredBox(
       color: context.appColors.paper,
-      child: CourseRoleGate(courseId: courseId, builder: (role) => _hub(context, role.isStaff)),
+      child: CourseRoleGate(courseId: courseId, builder: (role) => role.isStaff ? _staff(context) : _student(context)),
     );
   }
 
-  Widget _hub(BuildContext context, bool staff) {
+  void _open(BuildContext context, HubEntry e) =>
+      e.standalone ? context.push('/courses/$courseId/${e.path}') : context.go('/courses/$courseId/${e.path}');
+
+  Widget _staff(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    Widget section(({String Function(AppLocalizations) title, List<HubEntry> entries}) s) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(s.title(l10n), padding: const EdgeInsets.fromLTRB(16, 16, 16, 4)),
+        for (final e in s.entries)
+          URow(
+            key: ValueKey('hub-${e.key}'),
+            threeLine: true,
+            leading: Icon(e.icon),
+            title: e.key == 'roster' ? _InviteReminder(courseId: courseId, child: Text(e.label(l10n))) : Text(e.label(l10n)),
+            subtitle: Text(e.hint!(l10n)),
+            trailing: const Icon(AppIcons.chevronRight, size: AppIconSize.md),
+            onTap: () => _open(context, e),
+          ),
+      ],
+    );
+    return SingleChildScrollView(
+      key: const ValueKey('course-hub'),
+      padding: const EdgeInsets.symmetric(vertical: 8).clearOfBottom(context),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final sections = [for (final s in staffHubSections) section(s)];
+          // Beside each other where both keep a readable width, and no wider: the arrow stays by its words.
+          if (box.maxWidth < MediaQuery.textScalerOf(context).scale(640)) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sections);
+          }
+          return Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, s) in sections.indexed) ...[if (i > 0) const SizedBox(width: 24), Expanded(child: s)],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _student(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
-    final entries = staff ? staffHubEntries : studentHubEntries;
     return ListView(
       key: const ValueKey('course-hub'),
       padding: const EdgeInsets.symmetric(vertical: 16).clearOfBottom(context),
       children: [
-        SectionHeading(staff ? l10n.tabHubStaff : l10n.tabHubStudent, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12)),
+        SectionHeading(l10n.tabHubStudent, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12)),
         const RuleDivider(),
-        for (final e in entries) ...[
+        for (final e in studentHubEntries) ...[
           UTappable(
             key: ValueKey('hub-${e.key}'),
             // The inset ground below is the focus cue; the default ring would draw square-ish corners.
             focusRing: false,
-            onTap: () => e.standalone ? context.push('/courses/$courseId/${e.path}') : context.go('/courses/$courseId/${e.path}'),
+            onTap: () => _open(context, e),
             // The shared inset ground at its defaults (8 inset, dialog corners; the label stays
             // at 20px: 8 inset + 12 padding), matching URow's language instead of no visible
             // state at all. A hub entry is never selected, and focus shows as the ground alone.
@@ -91,10 +165,7 @@ class CourseHubPage extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     children: [
-                      if (e.key == 'roster')
-                        _InviteReminder(courseId: courseId, child: _label(context, e.label(l10n)))
-                      else
-                        _label(context, e.label(l10n)),
+                      _label(context, e.label(l10n)),
                       const SizedBox(width: 8),
                       const Expanded(child: DottedLine()),
                       const SizedBox(width: 8),

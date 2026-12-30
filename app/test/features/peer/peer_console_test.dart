@@ -79,6 +79,17 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the other class tools are in reach during a peer review', (tester) async {
+    final api = await signedInApi(peerStaffRoutes());
+    await bootApp(tester, api, location: '/courses/c1/live/p1', size: large, settle: false);
+    await connectLive(tester, api, activities: [livePeerJson()]);
+    await tapKey(tester, 'live-other-tools');
+    expect(find.byKey(const ValueKey('class-tools-sheet')), findsOneWidget);
+    // This console has no draw of its own.
+    expect(find.byKey(const ValueKey('draw-open')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('results details: criterion averages, comments with the reviewer; hide reviewers re-reads', (tester) async {
     final api = await signedInApi({
       ...peerStaffRoutes(),

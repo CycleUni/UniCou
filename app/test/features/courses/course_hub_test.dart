@@ -46,63 +46,6 @@ void main() {
     expect(find.byKey(const ValueKey('hub-alerts')), findsNothing); // students never see alerts
   });
 
-  testWidgets('staff phone: six slots ending in manage, hub lists the five entries', (tester) async {
-    await boot(tester, 'owner', '/courses/c1/hub');
-    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '討論', '管理']);
-    for (final k in ['hub-activities', 'hub-roster', 'hub-stats', 'hub-alerts', 'hub-settings']) {
-      expect(find.byKey(ValueKey(k)), findsOneWidget);
-    }
-  });
-
-  for (final p in ['activities', 'stats', 'roster', 'settings']) {
-    testWidgets('staff on $p: the hub slot is selected; tapping it returns to the hub', (tester) async {
-      final c = await boot(tester, 'owner', '/courses/c1/$p');
-      final bar = find.byType(UContents);
-      expect(tester.widget<UContents>(bar).selectedIndex, 5);
-      await tester.tap(find.descendant(of: bar, matching: find.text('管理')));
-      await pumpFrames(tester);
-      expect(path(c), '/courses/c1/hub');
-      expect(find.byType(CourseHubPage), findsOneWidget);
-    });
-  }
-
-  for (final (p, title) in [('activities', '題目與考卷'), ('stats', '統計'), ('roster', '名單'), ('settings', '設定')]) {
-    testWidgets('staff phone on $p: named after the entry; back returns to manage, then to the courses', (tester) async {
-      final c = await boot(tester, 'owner', '/courses/c1/hub');
-      await tester.tap(find.byKey(ValueKey('hub-$p')));
-      await pumpFrames(tester);
-      expect(path(c), '/courses/c1/$p');
-      expect(_courseTitle(tester), title);
-      await tester.tap(find.byKey(const ValueKey('back-to-courses')));
-      await pumpFrames(tester);
-      expect(path(c), '/courses/c1/hub');
-      expect(find.byType(CourseHubPage), findsOneWidget);
-      expect(_courseTitle(tester), '微積分');
-      await tester.tap(find.byKey(const ValueKey('back-to-courses')));
-      await pumpFrames(tester);
-      expect(path(c), '/courses');
-    });
-
-    testWidgets('staff phone on $p: the system back returns to manage too', (tester) async {
-      final c = await boot(tester, 'owner', '/courses/c1/$p');
-      await tester.binding.handlePopRoute();
-      await pumpFrames(tester);
-      expect(path(c), '/courses/c1/hub');
-      expect(find.byType(CourseHubPage), findsOneWidget);
-    });
-  }
-
-  testWidgets('staff phone: learning alerts open over manage, and back returns there', (tester) async {
-    final c = await boot(tester, 'owner', '/courses/c1/hub');
-    await tester.tap(find.byKey(const ValueKey('hub-alerts')));
-    await pumpFrames(tester);
-    expect(path(c), '/courses/c1/stats/alerts');
-    await tester.tap(find.byType(UBackButton).last);
-    await pumpFrames(tester);
-    expect(path(c), '/courses/c1/hub');
-    expect(find.byType(CourseHubPage), findsOneWidget);
-  });
-
   testWidgets('student phone: back from the course settings returns to records', (tester) async {
     final c = await boot(tester, 'student', '/courses/c1/hub');
     await tester.tap(find.byKey(const ValueKey('hub-settings')));
@@ -112,42 +55,81 @@ void main() {
     expect(path(c), '/courses/c1/hub');
   });
 
-  testWidgets('wide window: every tab is in sight, so back leaves the course as before', (tester) async {
-    final c = await boot(tester, 'owner', '/courses/c1/roster', size: const Size(1280, 900));
-    expect(_courseTitle(tester), '微積分');
-    await tester.tap(find.byKey(const ValueKey('back-to-courses')));
-    await pumpFrames(tester);
-    expect(path(c), '/courses');
-  });
-
   testWidgets('student on stats: hub slot selected', (tester) async {
     await boot(tester, 'student', '/courses/c1/stats');
     expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 6);
   });
 
-  testWidgets('hub entries navigate to the existing paths', (tester) async {
-    final expected = {
-      'owner': {
-        'hub-activities': '/courses/c1/activities',
-        'hub-roster': '/courses/c1/roster',
-        'hub-stats': '/courses/c1/stats',
-        'hub-alerts': '/courses/c1/stats/alerts',
-        'hub-settings': '/courses/c1/settings',
-      },
-      'student': {
-        'hub-activities': '/courses/c1/hub/activities',
-        'hub-stats': '/courses/c1/hub/stats',
-        'hub-attendance-mine': '/courses/c1/attendance/mine',
-      },
-    };
-    for (final MapEntry(key: role, value: entries) in expected.entries) {
-      for (final MapEntry(key: k, value: p) in entries.entries) {
-        final c = await boot(tester, role, '/courses/c1/hub');
-        await tester.tap(find.byKey(ValueKey(k)));
+  // The staff's list 學生與成績, the same at every width.
+  const staffEntries = [
+    ('roster', '學生名單', '新增、匯入學生及管理助教', '/courses/c1/roster'),
+    ('groups', '分組', '用於分組作答與同儕互評', '/courses/c1/roster/groups'),
+    ('attendance', '出缺席統計', '各學生出席、遲到與缺席次數', '/courses/c1/stats/attendance'),
+    ('alerts', '學習預警', '達預警條件的學生', '/courses/c1/stats/alerts'),
+    ('grades', '平時成績', '權重設定與總分', '/courses/c1/stats?view=grades'),
+    ('stats', '作答統計', '答題率、答對率與課後報告', '/courses/c1/stats'),
+    ('exports', '匯出', '下載 CSV 或 Excel', '/courses/c1/stats/exports'),
+  ];
+
+  for (final size in [const Size(390, 844), const Size(1280, 900)]) {
+    testWidgets('staff at ${size.width.round()} px: the list says what each page is for', (tester) async {
+      await boot(tester, 'owner', '/courses/c1/hub', size: size);
+      final last = <double, double>{};
+      for (final (key, name, line, _) in staffEntries) {
+        final row = find.byKey(ValueKey('hub-$key'));
+        expect(
+          find.descendant(of: row, matching: find.text(name)),
+          findsOneWidget,
+          reason: key,
+        );
+        expect(
+          find.descendant(of: row, matching: find.text(line)),
+          findsOneWidget,
+          reason: key,
+        );
+        // In this order down each column.
+        final at = tester.getTopLeft(row);
+        expect(at.dy, greaterThan(last[at.dx] ?? 0), reason: key);
+        last[at.dx] = at.dy;
+      }
+      // They have groups of their own.
+      expect(find.byKey(const ValueKey('hub-activities')), findsNothing);
+      expect(find.byKey(const ValueKey('hub-settings')), findsNothing);
+    });
+
+    testWidgets('staff at ${size.width.round()} px: each entry opens its page, and back returns to the list', (tester) async {
+      for (final (key, name, _, address) in staffEntries) {
+        final c = await boot(tester, 'owner', '/courses/c1/hub', size: size);
+        await tester.tap(find.byKey(ValueKey('hub-$key')));
         await pumpFrames(tester);
-        expect(path(c), p, reason: '$role $k');
+        final config = c.read(routerProvider).routerDelegate.currentConfiguration;
+        expect(path(c), Uri.parse(address).path, reason: key);
+        if (key == 'grades' || key == 'roster' || key == 'stats') {
+          expect('${config.uri}', address);
+          expect(_courseTitle(tester), name);
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.tap(find.byType(UBackButton).last);
+        }
+        await pumpFrames(tester);
+        expect(path(c), '/courses/c1/hub', reason: key);
+        expect(_courseTitle(tester), '微積分');
         await tester.pumpWidget(const SizedBox());
       }
+    });
+  }
+
+  testWidgets("a student's hub entries navigate to the existing paths", (tester) async {
+    for (final MapEntry(key: k, value: p) in {
+      'hub-activities': '/courses/c1/hub/activities',
+      'hub-stats': '/courses/c1/hub/stats',
+      'hub-attendance-mine': '/courses/c1/attendance/mine',
+    }.entries) {
+      final c = await boot(tester, 'student', '/courses/c1/hub');
+      await tester.tap(find.byKey(ValueKey(k)));
+      await pumpFrames(tester);
+      expect(path(c), p, reason: k);
+      await tester.pumpWidget(const SizedBox());
     }
   });
 
@@ -168,14 +150,20 @@ void main() {
     }
   });
 
-  testWidgets('wide screens keep every tab and no hub', (tester) async {
-    await boot(tester, 'owner', '/courses/c1/live', size: const Size(800, 900), settle: false);
-    expect(find.byType(UContents), findsNothing);
-    final rail = tester.widget<URail>(find.byType(URail));
-    expect(rail.destinations.length, 9);
-    await tester.pumpWidget(const SizedBox());
+  testWidgets('a student on a wide screen keeps every tab and no hub', (tester) async {
     await boot(tester, 'student', '/courses/c1/live', size: const Size(1280, 900), settle: false);
     expect(tester.widgetList(find.byType(SidebarItem)).length, 9); // with exams and settings
     expect(find.text('紀錄'), findsNothing);
+  });
+
+  testWidgets('staff: students first, then results; beside each other on a computer, the arrow by its words', (tester) async {
+    Offset at(String text) => tester.getTopLeft(find.text(text));
+    for (final (size, beside) in [(const Size(390, 844), false), (const Size(1280, 900), true)]) {
+      final api = await signedInApi(courseRoutes());
+      await bootApp(tester, api, location: '/courses/c1/hub', size: size);
+      expect(at('學生').dy == at('成績與統計').dy, beside);
+      expect(find.byKey(const ValueKey('hub-alerts')), findsOneWidget);
+      if (beside) expect(tester.getSize(find.byKey(const ValueKey('hub-roster'))).width, lessThan(500));
+    }
   });
 }

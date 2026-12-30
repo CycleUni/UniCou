@@ -22,6 +22,8 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../live/activity_actions.dart';
+import '../live/class_tools.dart';
+import '../live/stop_bar.dart';
 import 'peer_models.dart';
 import 'peer_repository.dart';
 import 'peer_results_view.dart';
@@ -35,7 +37,14 @@ String peerModeLabel(AppLocalizations l10n, String mode) => mode == 'intra' ? l1
 /// group(s), switched live; intra: every group starts open), live reviewer count, stop / extend / replay,
 /// and the results with ranking, averages and comments (reviewer names hideable; never for anonymous).
 class PeerConsole extends ConsumerStatefulWidget {
-  const PeerConsole({super.key, required this.courseId, required this.activity, this.onDone, this.scrollHeader = const []});
+  const PeerConsole({
+    super.key,
+    required this.courseId,
+    required this.activity,
+    this.onDone,
+    this.scrollHeader = const [],
+    this.scrollFooter = const [],
+  });
   final String courseId;
   final Activity activity;
   final VoidCallback? onDone;
@@ -44,6 +53,9 @@ class PeerConsole extends ConsumerStatefulWidget {
   /// the caller keeps them fixed above the columns).
   final List<Widget> scrollHeader;
 
+  /// Strips under its last section, likewise.
+  final List<Widget> scrollFooter;
+
   @override
   ConsumerState<PeerConsole> createState() => _PeerConsoleState();
 }
@@ -51,6 +63,7 @@ class PeerConsole extends ConsumerStatefulWidget {
 class _PeerConsoleState extends ConsumerState<PeerConsole> {
   final _targetsPanel = GlobalKey();
   final _resultsPanel = GlobalKey();
+  final _stopButton = GlobalKey();
 
   PeerResults? _results;
   bool _hideReviewers = false;
@@ -253,11 +266,14 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (open) ...[
-          UButton.danger(
-            key: const ValueKey('live-stop'),
-            onPressed: _busy.contains('stop') ? null : _stop,
-            icon: AppIcons.square,
-            label: Text(l10n.liveStop),
+          KeyedSubtree(
+            key: _stopButton,
+            child: UButton.danger(
+              key: const ValueKey('live-stop'),
+              onPressed: _busy.contains('stop') ? null : _stop,
+              icon: AppIcons.square,
+              label: Text(l10n.liveStop),
+            ),
           ),
           // On an untimed review it would start a countdown instead.
           if (endsAt != null)
@@ -315,6 +331,8 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
             key: const ValueKey('live-projector-window'),
             location: '/courses/${widget.courseId}/live/$_aid/peer-projector',
           ),
+        // This console has no draw of its own.
+        OtherToolsButton(courseId: widget.courseId, draw: true),
       ],
     );
 
@@ -423,35 +441,34 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     // The panels keep their state when the window changes between one and two panes.
     final targetsPanel = KeyedSubtree(key: _targetsPanel, child: targets);
     final resultsPanel = KeyedSubtree(key: _resultsPanel, child: resultsView);
-    if (WindowSize.fitsPanesUnderHead(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          top,
-          const RuleDivider(height: 1),
-          Expanded(
-            child: TwoPanes(
-              secondFlex: 2,
-              first: SingleChildScrollView(padding: const EdgeInsets.all(16).clearOfBottom(context), child: targetsPanel),
-              second: ListView(children: [resultsTitle, resultsPanel]),
-            ),
-          ),
-        ],
-      );
-    }
+    final two = WindowSize.fitsPanesUnderHead(context);
     // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ...widget.scrollHeader,
-          top,
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targetsPanel),
-          const SizedBox(height: 16),
-          resultsTitle,
-          resultsPanel,
-        ],
+    return StopWithinReach(
+      stop: _stopButton,
+      bar: open ? (context) => StopBar(count: l10n.peerReviewerCount(reviewers), onStop: _busy.contains('stop') ? null : _stop) : null,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...widget.scrollHeader,
+            top,
+            if (two) ...[
+              const RuleDivider(height: 1),
+              TwoPanes(
+                secondFlex: 2,
+                first: Padding(padding: const EdgeInsets.all(16), child: targetsPanel),
+                second: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [resultsTitle, resultsPanel]),
+              ),
+            ] else ...[
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targetsPanel),
+              const SizedBox(height: 16),
+              resultsTitle,
+              resultsPanel,
+            ],
+            ...widget.scrollFooter,
+          ],
+        ),
       ),
     );
   }

@@ -132,7 +132,7 @@ class _Row extends StatelessWidget {
     return UListRow(
       key: ValueKey('my-att-${r.attendanceId}'),
       first: first,
-      leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
+      leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.userCheck)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(
         [

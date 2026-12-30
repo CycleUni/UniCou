@@ -6,9 +6,18 @@ import '../../shared/brand/unicou_mark.dart';
 import '../../shared/ui/ui.dart';
 import 'breakpoints.dart';
 import 'nav_shortcuts.dart';
+import 'reveal_strip.dart';
 
 class AdaptiveDestination {
-  const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge, this.dot = false, this.dotColor});
+  const AdaptiveDestination({
+    required this.icon,
+    required this.label,
+    this.selectedIcon,
+    this.badge,
+    this.dot = false,
+    this.dotColor,
+    this.wraps = false,
+  });
 
   final IconData icon;
   final IconData? selectedIcon;
@@ -19,6 +28,9 @@ class AdaptiveDestination {
 
   /// A plain dot without a number (e.g. attendance open and not signed yet); a count badge wins.
   final bool dot;
+
+  /// A name of several words: on a rail or sidebar it takes a second line instead of being cut.
+  final bool wraps;
 
   /// The dot's color; brick unless set (the notification dot is accent).
   final Color? dotColor;
@@ -261,7 +273,8 @@ class SidebarItem extends StatelessWidget {
             final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || pressed;
             final base = hover ? p.accentSoft.withValues(alpha: selected ? 0.35 : 0.5) : Colors.transparent;
             return Container(
-              height: context.ui.minTarget,
+              height: destination.wraps ? null : context.ui.minTarget,
+              constraints: destination.wraps ? BoxConstraints(minHeight: context.ui.minTarget) : null,
               // An index entry, not a pill: the selected one is marked by the ink bar and bold ink-blue text.
               // Pressed deepens the ground one step; focus takes the inset accent frame (D43).
               decoration: BoxDecoration(
@@ -285,7 +298,7 @@ class SidebarItem extends StatelessWidget {
                   Expanded(
                     child: Text(
                       destination.label,
-                      maxLines: 1,
+                      maxLines: destination.wraps ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: selected ? text.labelLarge?.extraStrong(color) : text.labelLarge?.medium(color),
                     ),
@@ -441,7 +454,7 @@ class UNavBar extends StatelessWidget {
 /// A page's own sections as a line of text under its title (a table of contents): scrolls sideways when it
 /// does not fit, the selected entry ink-blue and underlined. Phones use it for a course's tabs. An edge that has
 /// more entries beyond it fades out, and the selected entry scrolls into view when it changes.
-class UContents extends StatefulWidget implements PreferredSizeWidget {
+class UContents extends StatelessWidget implements PreferredSizeWidget {
   const UContents({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
 
   final List<AdaptiveDestination> destinations;
@@ -450,134 +463,43 @@ class UContents extends StatefulWidget implements PreferredSizeWidget {
 
   static const height = 48.0;
 
-  /// Width of the fade on an edge with more entries beyond it.
-  static const fade = 16.0;
-
   @override
   Size get preferredSize => const Size.fromHeight(height);
-
-  @override
-  State<UContents> createState() => _UContentsState();
-}
-
-class _UContentsState extends State<UContents> {
-  final _scroll = ScrollController();
-  final _keys = <int, GlobalKey>{};
-  var _more = (start: false, end: false);
-
-  GlobalKey _key(int i) => _keys.putIfAbsent(i, GlobalKey.new);
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_measure);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(animate: false));
-  }
-
-  @override
-  void didUpdateWidget(UContents old) {
-    super.didUpdateWidget(old);
-    if (old.selectedIndex != widget.selectedIndex) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(animate: true));
-    }
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _reveal({required bool animate}) {
-    if (!mounted) return;
-    final target = _keys[widget.selectedIndex]?.currentContext;
-    final box = target?.findRenderObject();
-    // Not laid out while its route is offstage (a page under the one on top): nothing to reveal yet.
-    if (target != null && box is RenderBox && box.attached && box.hasSize) {
-      Scrollable.ensureVisible(
-        target,
-        alignment: 0.5,
-        duration: animate && !MediaQuery.disableAnimationsOf(context) ? const Duration(milliseconds: 200) : Duration.zero,
-      );
-    }
-    _measure();
-  }
-
-  void _measure() {
-    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return;
-    final pos = _scroll.position;
-    final more = (start: pos.pixels > pos.minScrollExtent + 1, end: pos.pixels < pos.maxScrollExtent - 1);
-    if (more != _more) setState(() => _more = more);
-  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
-    final destinations = widget.destinations;
-    Widget strip = NotificationListener<ScrollMetricsNotification>(
-      onNotification: (_) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-        return false;
-      },
-      // Every entry is built (a handful of tabs), so the selected one can always be scrolled to.
-      child: SingleChildScrollView(
-        controller: _scroll,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < destinations.length; i++)
-              UTappable(
-                key: ValueKey('nav-${destinations[i].label}'),
-                onTap: () => widget.onSelected(i),
-                selected: i == widget.selectedIndex,
-                semanticLabel: destinations[i].label,
-                excludeChildSemantics: true,
-                builder: (context, st) {
-                  final on = i == widget.selectedIndex;
-                  final pressed = st.contains(WidgetState.pressed);
-                  final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || pressed;
-                  final fg = on ? p.accent : (hover ? p.ink : p.inkSoft);
-                  return ConstrainedBox(
-                    key: _key(i),
-                    constraints: BoxConstraints(minWidth: context.ui.minTarget),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: pressed ? uPressedGround(p.accentSoft, p.ink) : (st.contains(WidgetState.focused) ? p.accentSoft : null),
-                        border: Border(
-                          bottom: BorderSide(color: on ? p.accent : Colors.transparent, width: context.ui.lineWidth * 2),
-                        ),
-                      ),
-                      child: destinations[i].labelWidget(on ? text.labelLarge!.strong(fg) : text.labelLarge!.medium(fg)),
-                    ),
-                  );
-                },
+    final strip = RevealStrip(
+      count: destinations.length,
+      selectedIndex: selectedIndex,
+      itemBuilder: (context, i) => UTappable(
+        key: ValueKey('nav-${destinations[i].label}'),
+        onTap: () => onSelected(i),
+        selected: i == selectedIndex,
+        semanticLabel: destinations[i].label,
+        excludeChildSemantics: true,
+        builder: (context, st) {
+          final on = i == selectedIndex;
+          final pressed = st.contains(WidgetState.pressed);
+          final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || pressed;
+          final fg = on ? p.accent : (hover ? p.ink : p.inkSoft);
+          return ConstrainedBox(
+            constraints: BoxConstraints(minWidth: context.ui.minTarget),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: pressed ? uPressedGround(p.accentSoft, p.ink) : (st.contains(WidgetState.focused) ? p.accentSoft : null),
+                border: Border(
+                  bottom: BorderSide(color: on ? p.accent : Colors.transparent, width: context.ui.lineWidth * 2),
+                ),
               ),
-          ],
-        ),
+              child: destinations[i].labelWidget(on ? text.labelLarge!.strong(fg) : text.labelLarge!.medium(fg)),
+            ),
+          );
+        },
       ),
-    );
-    // A mask, not a painted gradient: the entries themselves thin out towards an edge that has more. Always in the
-    // tree (opaque when nothing is hidden), so the list keeps its scroll position when the fade comes and goes.
-    strip = ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (r) {
-        final f = (UContents.fade / r.width).clamp(0.0, 0.5);
-        return LinearGradient(
-          colors: [
-            _more.start ? Colors.transparent : Colors.black,
-            Colors.black,
-            Colors.black,
-            _more.end ? Colors.transparent : Colors.black,
-          ],
-          stops: [0, f, 1 - f, 1],
-        ).createShader(r);
-      },
-      child: strip,
     );
     return _navChrome(
       SizedBox(
@@ -672,12 +594,16 @@ class URail extends StatelessWidget {
                               const SizedBox(height: 4),
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                                child: Text(
-                                  destinations[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: on ? text.labelSmall!.strong(color) : text.labelSmall!.medium(color),
+                                // The slot is 72 wide: a wrapping name grows only as far as its longest word fits.
+                                child: MediaQuery.withClampedTextScaling(
+                                  maxScaleFactor: destinations[i].wraps ? 1.1 : double.infinity,
+                                  child: Text(
+                                    destinations[i].label,
+                                    maxLines: destinations[i].wraps ? 2 : 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: on ? text.labelSmall!.strong(color) : text.labelSmall!.medium(color),
+                                  ),
                                 ),
                               ),
                             ],

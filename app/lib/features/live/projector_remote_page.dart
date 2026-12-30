@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/retry_policy.dart';
 import '../../core/realtime/live_controller.dart';
@@ -19,7 +18,6 @@ import '../../shared/widgets/updates_stopped.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
-import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'item_nav.dart';
 import 'projector_cursor.dart';
 import 'quick_key_picker.dart';
@@ -27,54 +25,6 @@ import 'quick_key_picker.dart';
 /// How often the remote re-reads whether a projector is connected (cursor changes arrive live; this only catches a
 /// projector that connected or went away). Skipped while nobody is using the app.
 const remotePollInterval = Duration(seconds: 30);
-
-/// The ways into the remote, and the slides when they are switched on, above the live console.
-class RemoteEntry extends ConsumerWidget {
-  const RemoteEntry({super.key, required this.courseId, this.bare = false});
-  final String courseId;
-
-  /// Just the buttons, without their own right-aligned row, so the caller can put them on the
-  /// same row as the other live entries.
-  final bool bare;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
-    final l10n = AppLocalizations.of(context);
-    final buttons = <Widget>[
-      if (ref.watch(appConfigProvider).slidesEnabled)
-        UButton.quiet(
-          key: const ValueKey('live-slides'),
-          compact: true,
-          icon: AppIcons.fileText,
-          label: Text(l10n.slidesEntry),
-          onPressed: () => context.push('/courses/$courseId/live/slides'),
-        ),
-      UButton.quiet(
-        key: const ValueKey('live-remote'),
-        compact: true,
-        icon: AppIcons.presentation,
-        label: Text(l10n.remoteEntry),
-        onPressed: () => context.push('/courses/$courseId/live/remote'),
-      ),
-    ];
-    if (bare) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 8), buttons[i]],
-        ],
-      );
-    }
-    return Align(
-      alignment: AlignmentDirectional.centerEnd,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Wrap(spacing: 8, children: buttons),
-      ),
-    );
-  }
-}
 
 /// The teacher's phone as a projector remote (SDD §22.51.1): the question on the wall, and four large buttons —
 /// open, stop, reveal, next — always in the same places. Opening, stopping and revealing are the console's own

@@ -7,6 +7,7 @@ import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 import '../../helpers/ui_finders.dart';
 
 const phone = Size(390, 844);
@@ -142,10 +143,11 @@ void main() {
     expect(api.calls('PUT', '/courses/c1/projector'), hasLength(1));
   });
 
-  testWidgets('live console: the remote is one tap away', (tester) async {
+  testWidgets('live console: the remote is among the other tools', (tester) async {
     final api = await _api();
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
     await connectLive(tester, api);
+    await showTool(tester, 'live-remote');
     await tester.tap(find.byKey(const ValueKey('live-remote')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('remote-open')), findsOneWidget);

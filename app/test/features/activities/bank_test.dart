@@ -270,15 +270,15 @@ void main() {
     expect(find.text('改過的標題'), findsNothing);
   });
 
-  testWidgets('compact: new exam opens exam creation alongside new question; radio hint uses circle copy', (tester) async {
+  testWidgets('compact: new exam, in the exams view, opens exam creation; radio hint uses circle copy', (tester) async {
     final api = await staffApi({});
     await bootApp(tester, api, location: '/courses/c1/activities');
-    expect(find.byKey(const ValueKey('new-activity')), findsOneWidget);
-    expect(find.byKey(const ValueKey('new-exam')), findsOneWidget);
     expect(find.text('新增題目'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('bank-exams')));
+    await tester.pumpAndSettle();
     expect(find.text('新增考卷'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('new-exam')));
+    await tester.tap(find.byKey(const ValueKey('activities-empty-new-exam')));
     await tester.pumpAndSettle();
     expect(find.text('新增考卷'), findsOneWidget);
     expect(find.text('考卷必須設定標題。學生在開考前即可看到標題，請勿包含題目內容。'), findsOneWidget);
@@ -289,11 +289,15 @@ void main() {
   testWidgets('large: new exam opens exam editor in side-by-side detail panel', (tester) async {
     final api = await staffApi({});
     await bootApp(tester, api, location: '/courses/c1/activities', size: large);
-    await tester.tap(find.byKey(const ValueKey('new-exam')));
+    await tester.tap(find.byKey(const ValueKey('bank-exams')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('activities-empty-new-exam')));
     await tester.pumpAndSettle();
     expect(find.text('考卷必須設定標題。學生在開考前即可看到標題，請勿包含題目內容。'), findsOneWidget);
     expect(find.byKey(const ValueKey('item-add')), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('bank-questions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('new-activity')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('item-add')), findsNothing);
@@ -313,7 +317,9 @@ void main() {
       final list = find.ancestor(of: search, matching: find.byType(CustomScrollView));
       expect(find.descendant(of: list, matching: find.byKey(const ValueKey('activity-q1'))), findsOneWidget);
       final pane = tester.getRect(list);
-      for (final label in ['新增考卷', '新增題目']) {
+      for (final (view, label) in [('bank-exams', '新增考卷'), ('bank-questions', '新增題目')]) {
+        await tester.tap(find.byKey(ValueKey(view)));
+        await tester.pumpAndSettle();
         final button = tester.getRect(find.descendant(of: list, matching: find.widgetWithText(UButton, label)));
         expect(button.right, lessThanOrEqualTo(pane.right), reason: label);
       }
@@ -340,5 +346,40 @@ void main() {
       expect(find.byKey(const ValueKey('activity-q1')), shown);
       expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
     }
+  });
+
+  group('exams have their own list', () {
+    Map<String, dynamic> exam() => activityRow(id: 'e1', title: '期中考')..['kind'] = 'exam';
+
+    testWidgets('questions leave exams out; the other view asks for exams only, with its own button', (tester) async {
+      final api = await staffApi({}, list: [activityRow(), exam()]);
+      await bootApp(tester, api, location: '/courses/c1/activities', size: large);
+      expect(find.byKey(const ValueKey('activity-q1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('activity-e1')), findsNothing);
+      expect(find.byKey(const ValueKey('new-activity')), findsOneWidget);
+      expect(find.byKey(const ValueKey('new-exam')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('bank-exams')));
+      await tester.pumpAndSettle();
+      expect(api.calls('GET', '/courses/c1/activities').last.queryParameters['kind'], 'exam');
+      expect(find.byKey(const ValueKey('activity-e1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('activity-q1')), findsNothing);
+      expect(find.byKey(const ValueKey('new-exam')), findsOneWidget);
+      expect(find.byKey(const ValueKey('new-activity')), findsNothing);
+      expect(find.byKey(const ValueKey('kind-filter')), findsNothing);
+      expect(find.text('選擇左側考卷，或新增一份'), findsOneWidget);
+    });
+
+    testWidgets('no exam yet: says so, offers one, and the way back to the questions stays', (tester) async {
+      final api = await staffApi({}, list: [activityRow()]);
+      await bootApp(tester, api, location: '/courses/c1/activities');
+      await tester.tap(find.byKey(const ValueKey('bank-exams')));
+      await tester.pumpAndSettle();
+      expect(find.text('尚無考卷'), findsOneWidget);
+      expect(find.byKey(const ValueKey('activities-empty-new-exam')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('bank-questions')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('activity-q1')), findsOneWidget);
+    });
   });
 }

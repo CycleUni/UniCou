@@ -410,19 +410,29 @@
   "folderDeleteConfirm": "章節內的題目不會被刪除。確定要刪除「{name}」嗎？",
   "tabLive": "即時",
   "tabActivities": "題目",
-  "tabActivitiesStaff": "題目與考卷",
+  "tabActivitiesStaff": "題庫",
   "tabAttendance": "點名",
-  "tabRoster": "名單",
   "tabStats": "統計",
   "tabSettings": "設定",
   "tabHubStudent": "紀錄",
-  "tabHubStaff": "管理",
+  "groupTeach": "上課",
+  "groupWork": "評量",
+  "groupNews": "公告",
+  "groupStudents": "學生與成績",
+  "tabLiveStaff": "課堂互動",
   "hubActivityResults": "作答結果",
   "hubMyAttendance": "我的出席紀錄",
-  "hubQuestionBank": "題目與考卷",
-  "hubRoster": "名單",
-  "hubStats": "統計",
+  "hubRoster": "學生名單",
+  "hubStats": "作答統計",
   "hubSettings": "設定",
+  "hubRosterHint": "新增、匯入學生及管理助教",
+  "hubGroupsHint": "用於分組作答與同儕互評",
+  "hubAttendanceHint": "各學生出席、遲到與缺席次數",
+  "hubGradesHint": "權重設定與總分",
+  "hubStatsHint": "答題率、答對率與課後報告",
+  "hubAlertsHint": "達預警條件的學生",
+  "hubExports": "匯出",
+  "hubExportsHint": "下載 CSV 或 Excel",
   "backToCourses": "回到我的課程",
   "staffOnly": "僅教師與助教可使用此頁面",
   "@folderDeleteConfirm": {
@@ -841,17 +851,87 @@
       }
     }
   },
-  "actOpenConsole": "即時控制台",
+  "actOpenConsole": "作答畫面",
   "actDuplicate": "複製",
   "actMore": "更多",
   "helpLess": "收合",
   "actDelete": "刪除題目",
   "actDeleteConfirm": "刪除後，此題與作答紀錄將不再列入統計。確定要刪除嗎？",
-  "liveNothingPlaying": "目前沒有作答中的題目",
-  "liveReadyToPlay": "可開放作答的題目",
+  "liveReadyToPlay": "已備妥的題目",
   "liveDraftToPlay": "草稿題目",
   "liveSaveAndPlay": "儲存並開放作答",
-  "liveNoReady": "尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。",
+  "liveNoReady": "尚無已備妥的題目，請先新增",
+  "liveNoReadyArchived": "尚無已備妥的題目",
+  "classQaHint": "學生匿名提問與按讚，可投影",
+  "classQaOpen": "開啟",
+  "classFeedbackHint": "持續收集理解程度與教學速度",
+  "classFeedbackOpen": "開啟",
+  "classPulseHint": "單次調查，限時 30 秒",
+  "classPulseStart": "開始",
+  "classRemoteHint": "以手機控制教室電腦的投影畫面",
+  "classRemoteOpen": "開啟",
+  "classSlidesHint": "投影 PDF 講義，可於任一頁出題",
+  "classSlidesOpen": "選擇講義",
+  "classCheckedIn": "{n}／{total}",
+  "@classCheckedIn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "classCheckedInSemantics": "已簽到 {n} 人，共 {total} 人",
+  "@classCheckedInSemantics": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "classSeeResults": "查看結果",
+  "classOtherTools": "其他課堂工具",
+  "classToolsHear": "學生意見",
+  "classToolsScreen": "投影",
+  "toolOn": "開啟中",
+  "feedbackLostCount": "不理解 {n} 人",
+  "@feedbackLostCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "feedbackTrendOf": "{choice}的比例變化",
+  "@feedbackTrendOf": {
+    "placeholders": {
+      "choice": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackTrendChange": "{from}% → {to}%",
+  "@feedbackTrendChange": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "feedbackTrendNow": "現在",
+  "qaTurnOn": "開啟提問牆",
+  "attRecordsLink": "點名紀錄",
+  "attViewCurrent": "進行中",
+  "attViewHistory": "過去紀錄",
+  "classReadyAll": "查看全部",
   "liveStop": "停止作答",
   "liveExtend": "延長 {n} 秒",
   "liveReveal": "公布正確答案",
@@ -1207,7 +1287,7 @@
     }
   },
   "hwUnreleaseConfirm": "取消公布後，學生將無法查看分數與評語，此作業也暫不計入平時成績。確定要取消公布嗎？",
-  "hwReleaseGradeHidden": "學生目前無法查看平時成績總分。如需開放，請至「統計」的平時成績，開啟「學生可查看」。",
+  "hwReleaseGradeHidden": "學生目前無法查看平時成績總分。如需開放，請至「學生與成績」的「平時成績」，開啟「學生可查看」。",
   "hwReleased": "成績已公布",
   "hwNotReleased": "成績尚未公布，學生無法查看",
   "hwResubmitted": "學生於批改後重新繳交，待重新批改",
@@ -3186,7 +3266,7 @@
   "homeActionCheckIn": "簽到",
   "homeActionAnswer": "作答",
   "homeActionView": "查看",
-  "homeActionConsole": "開啟控制台",
+  "homeActionConsole": "開啟作答畫面",
   "homeTimeLeft": "剩餘時間 {time}",
   "@homeTimeLeft": {
     "placeholders": {
@@ -3350,7 +3430,7 @@
   "profileNamesInAccountCenter": "姓名和使用者名稱請至 CycleUni 帳號中心修改。",
   "profileNameInAccountCenter": "姓名請至 CycleUni 帳號中心修改。",
   "err_auth_errManagedByAccountCenter": "請到 CycleUni 帳號中心進行這項操作",
-  "pulseButton": "30 秒回饋",
+  "pulseButton": "30 秒理解度調查",
   "pulseCollecting": "{n} 人已回答",
   "@pulseCollecting": {
     "placeholders": {
@@ -3602,7 +3682,7 @@
   "feedbackSlow": "太慢",
   "feedbackReset": "清除並重新統計",
   "feedbackTurnOff": "關閉回饋",
-  "feedbackResponders": "{n} 人",
+  "feedbackResponders": "{n} 人已回饋",
   "@feedbackResponders": {
     "placeholders": {
       "n": {
@@ -3683,7 +3763,6 @@
       }
     }
   },
-  "qaView": "查看",
   "qaTurnOff": "關閉提問牆",
   "qaClear": "清空提問牆",
   "qaClearConfirm": "所有提問與讚數皆會刪除，無法復原。確定要清空嗎？",
@@ -5941,11 +6020,11 @@
   "v_gradebook_validation_sourceGone": "選擇的成績項目已不存在",
   "onboardingTitle": "開課設定：三個步驟",
   "onboardingStepRoster": "匯入名單",
-  "onboardingStepRosterHint": "在課程的「名單」匯入檔案，或貼上名單。",
+  "onboardingStepRosterHint": "在課程的「學生與成績」開啟「學生名單」，匯入檔案或貼上名單。",
   "onboardingStepClass": "開第一堂課",
-  "onboardingStepClassHint": "在「點名」開始快速點名，或在「題目與考卷」新增題目並開放作答。",
+  "onboardingStepClassHint": "於「上課」開始點名或快問快答，或先於「評量」新增題目。",
   "onboardingStepExport": "匯出成績",
-  "onboardingStepExportHint": "在「統計」建立匯出，下載 CSV 或 Excel。",
+  "onboardingStepExportHint": "在「學生與成績」開啟「匯出」，下載 CSV 或 Excel。",
   "onboardingGo": "前往",
   "onboardingHide": "關閉引導",
   "onboardingShow": "開課引導",
@@ -5958,9 +6037,9 @@
   "sampleDeleted": "已刪除範例課程",
   "faqTitle": "教師常見問題",
   "faqJoinQ": "學生如何加入課程？",
-  "faqJoinA": "在課程中點選「邀請學生」，將加課碼提供給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
+  "faqJoinA": "在課程中點選「邀請學生」，將加課碼提供給學生；或在「學生與成績」的「學生名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
   "faqZuvioQ": "可以匯入 Zuvio 的資料嗎？",
-  "faqZuvioA": "可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「題目與考卷」的匯入功能一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
+  "faqZuvioA": "可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「評量」的「題庫」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。",
   "faqAppQ": "學生是否需要安裝 App？",
   "faqAppA": "不需要，使用手機瀏覽器即可簽到與作答。",
   "faqProxyQ": "如何降低代為簽到的情形？",
@@ -5968,7 +6047,7 @@
   "faqGpsQ": "學生的定位資料會保存多久？",
   "faqGpsA": "每次點名結束滿 30 天後清除該次的座標，出席結果會保留。",
   "faqExportQ": "如何匯出成績？",
-  "faqExportA": "在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。",
+  "faqExportA": "在課程的「學生與成績」開啟「匯出」，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。",
   "faqDeleteQ": "刪除課程後，資料是否會保留？",
   "faqDeleteA": "主授教師可在課程「設定」中刪除課程，刪除後無法復原。課程將不再顯示，但學生的作答、成績、出席紀錄與上傳的檔案仍會保留於系統中。UniCou 目前不提供永久刪除這些資料的功能。",
   "faqContactTitle": "聯絡客服",
@@ -6256,9 +6335,9 @@
   "remoteReveal": "公布答案",
   "remoteRevealed": "答案已公布",
   "remoteNext": "下一題",
-  "remoteUpNext": "可開放作答的題目（點選後投影至螢幕，不會開放作答）",
-  "remoteNothing": "尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於控制台建立快速題。",
-  "remoteConsoleOnly": "考試與互評請於控制台操作。",
+  "remoteUpNext": "已備妥的題目（點選後投影至螢幕，不會開放作答）",
+  "remoteNothing": "尚無已備妥的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。",
+  "remoteConsoleOnly": "考試與互評請於作答畫面操作。",
   "remoteHeldTitle": "下一題已就緒",
   "remoteHeldHint": "教師開放作答後，題目將顯示於此",
   "qrCodeExpired": "QR code 中的點名碼已過期。請重新掃描，或輸入投影畫面目前顯示的點名碼。",
@@ -7594,7 +7673,7 @@
   "emptyNoPermissionHint": "如需使用此頁面，請聯絡課程教師。",
   "emptyHiddenHint": "對方公開後，才能查看此內容。",
   "emptyGoRoster": "前往名單",
-  "emptyRosterHint": "請至「名單」匯入名單或加入學生。",
+  "emptyRosterHint": "請至「學生與成績」的「學生名單」匯入名單或加入學生。",
   "emptyEndedHint": "本次作答已結束。結果公布後，可於課程中查看。",
   "emptyNotFoundHint": "請確認連結是否正確，或返回上一頁。",
   "emptyTimetableStudentHint": "加入課程後，上課時間將顯示於此。",
@@ -8267,8 +8346,8 @@
   "aiDidClassEnd": "結束這堂課",
   "aiDidFeedback": "課堂回饋",
   "aiDidFeedbackReset": "清除課堂回饋",
-  "aiDidPulse": "發起 30 秒回饋",
-  "aiDidPulseEnd": "提早結束回饋",
+  "aiDidPulse": "發起 30 秒理解度調查",
+  "aiDidPulseEnd": "提早結束理解度調查",
   "aiDidQa": "提問牆",
   "aiDidQaClear": "清空提問牆",
   "aiDidQaQuestion": "提問牆上的提問",
@@ -8829,6 +8908,13 @@
   "liveProjectorNewWindow": "在新視窗投影",
   "liveProjectorNewWindowBlocked": "瀏覽器已封鎖新視窗。請允許本站開啟彈出式視窗，再試一次。",
   "actNewExam": "新增考卷",
+  "bankQuestions": "題目",
+  "bankExams": "考卷",
+  "bankNoExams": "尚無考卷",
+  "bankPickExam": "選擇左側考卷，或新增一份",
+  "liveProjectShort": "投影",
+  "hubGroupStudents": "學生",
+  "hubGroupResults": "成績與統計",
   "liveShowKey": "顯示正確答案",
   "liveHideKey": "隱藏正確答案",
   "qsetOptionsSingleHint": "勾選方框標記正確答案（可不設正確答案）",

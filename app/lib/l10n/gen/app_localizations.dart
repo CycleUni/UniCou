@@ -2072,7 +2072,7 @@ abstract class AppLocalizations {
   /// No description provided for @tabActivitiesStaff.
   ///
   /// In zh, this message translates to:
-  /// **'題目與考卷'**
+  /// **'題庫'**
   String get tabActivitiesStaff;
 
   /// No description provided for @tabAttendance.
@@ -2080,12 +2080,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'點名'**
   String get tabAttendance;
-
-  /// No description provided for @tabRoster.
-  ///
-  /// In zh, this message translates to:
-  /// **'名單'**
-  String get tabRoster;
 
   /// No description provided for @tabStats.
   ///
@@ -2105,11 +2099,35 @@ abstract class AppLocalizations {
   /// **'紀錄'**
   String get tabHubStudent;
 
-  /// No description provided for @tabHubStaff.
+  /// No description provided for @groupTeach.
   ///
   /// In zh, this message translates to:
-  /// **'管理'**
-  String get tabHubStaff;
+  /// **'上課'**
+  String get groupTeach;
+
+  /// No description provided for @groupWork.
+  ///
+  /// In zh, this message translates to:
+  /// **'評量'**
+  String get groupWork;
+
+  /// No description provided for @groupNews.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get groupNews;
+
+  /// No description provided for @groupStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生與成績'**
+  String get groupStudents;
+
+  /// No description provided for @tabLiveStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂互動'**
+  String get tabLiveStaff;
 
   /// No description provided for @hubActivityResults.
   ///
@@ -2123,22 +2141,16 @@ abstract class AppLocalizations {
   /// **'我的出席紀錄'**
   String get hubMyAttendance;
 
-  /// No description provided for @hubQuestionBank.
-  ///
-  /// In zh, this message translates to:
-  /// **'題目與考卷'**
-  String get hubQuestionBank;
-
   /// No description provided for @hubRoster.
   ///
   /// In zh, this message translates to:
-  /// **'名單'**
+  /// **'學生名單'**
   String get hubRoster;
 
   /// No description provided for @hubStats.
   ///
   /// In zh, this message translates to:
-  /// **'統計'**
+  /// **'作答統計'**
   String get hubStats;
 
   /// No description provided for @hubSettings.
@@ -2146,6 +2158,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'設定'**
   String get hubSettings;
+
+  /// No description provided for @hubRosterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增、匯入學生及管理助教'**
+  String get hubRosterHint;
+
+  /// No description provided for @hubGroupsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用於分組作答與同儕互評'**
+  String get hubGroupsHint;
+
+  /// No description provided for @hubAttendanceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'各學生出席、遲到與缺席次數'**
+  String get hubAttendanceHint;
+
+  /// No description provided for @hubGradesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'權重設定與總分'**
+  String get hubGradesHint;
+
+  /// No description provided for @hubStatsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'答題率、答對率與課後報告'**
+  String get hubStatsHint;
+
+  /// No description provided for @hubAlertsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'達預警條件的學生'**
+  String get hubAlertsHint;
+
+  /// No description provided for @hubExports.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出'**
+  String get hubExports;
+
+  /// No description provided for @hubExportsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 CSV 或 Excel'**
+  String get hubExportsHint;
 
   /// No description provided for @backToCourses.
   ///
@@ -3590,7 +3650,7 @@ abstract class AppLocalizations {
   /// No description provided for @actOpenConsole.
   ///
   /// In zh, this message translates to:
-  /// **'即時控制台'**
+  /// **'作答畫面'**
   String get actOpenConsole;
 
   /// No description provided for @actDuplicate.
@@ -3623,16 +3683,10 @@ abstract class AppLocalizations {
   /// **'刪除後，此題與作答紀錄將不再列入統計。確定要刪除嗎？'**
   String get actDeleteConfirm;
 
-  /// No description provided for @liveNothingPlaying.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前沒有作答中的題目'**
-  String get liveNothingPlaying;
-
   /// No description provided for @liveReadyToPlay.
   ///
   /// In zh, this message translates to:
-  /// **'可開放作答的題目'**
+  /// **'已備妥的題目'**
   String get liveReadyToPlay;
 
   /// No description provided for @liveDraftToPlay.
@@ -3650,8 +3704,170 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoReady.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。'**
+  /// **'尚無已備妥的題目，請先新增'**
   String get liveNoReady;
+
+  /// No description provided for @liveNoReadyArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無已備妥的題目'**
+  String get liveNoReadyArchived;
+
+  /// No description provided for @classQaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生匿名提問與按讚，可投影'**
+  String get classQaHint;
+
+  /// No description provided for @classQaOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟'**
+  String get classQaOpen;
+
+  /// No description provided for @classFeedbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'持續收集理解程度與教學速度'**
+  String get classFeedbackHint;
+
+  /// No description provided for @classFeedbackOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟'**
+  String get classFeedbackOpen;
+
+  /// No description provided for @classPulseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'單次調查，限時 30 秒'**
+  String get classPulseHint;
+
+  /// No description provided for @classPulseStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始'**
+  String get classPulseStart;
+
+  /// No description provided for @classRemoteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以手機控制教室電腦的投影畫面'**
+  String get classRemoteHint;
+
+  /// No description provided for @classRemoteOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟'**
+  String get classRemoteOpen;
+
+  /// No description provided for @classSlidesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影 PDF 講義，可於任一頁出題'**
+  String get classSlidesHint;
+
+  /// No description provided for @classSlidesOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇講義'**
+  String get classSlidesOpen;
+
+  /// No description provided for @classCheckedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n}／{total}'**
+  String classCheckedIn(int n, int total);
+
+  /// No description provided for @classCheckedInSemantics.
+  ///
+  /// In zh, this message translates to:
+  /// **'已簽到 {n} 人，共 {total} 人'**
+  String classCheckedInSemantics(int n, int total);
+
+  /// No description provided for @classSeeResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看結果'**
+  String get classSeeResults;
+
+  /// No description provided for @classOtherTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他課堂工具'**
+  String get classOtherTools;
+
+  /// No description provided for @classToolsHear.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生意見'**
+  String get classToolsHear;
+
+  /// No description provided for @classToolsScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影'**
+  String get classToolsScreen;
+
+  /// No description provided for @toolOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟中'**
+  String get toolOn;
+
+  /// No description provided for @feedbackLostCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'不理解 {n} 人'**
+  String feedbackLostCount(int n);
+
+  /// No description provided for @feedbackTrendOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{choice}的比例變化'**
+  String feedbackTrendOf(String choice);
+
+  /// No description provided for @feedbackTrendChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{from}% → {to}%'**
+  String feedbackTrendChange(int from, int to);
+
+  /// No description provided for @feedbackTrendNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在'**
+  String get feedbackTrendNow;
+
+  /// No description provided for @qaTurnOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟提問牆'**
+  String get qaTurnOn;
+
+  /// No description provided for @attRecordsLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名紀錄'**
+  String get attRecordsLink;
+
+  /// No description provided for @attViewCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'進行中'**
+  String get attViewCurrent;
+
+  /// No description provided for @attViewHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'過去紀錄'**
+  String get attViewHistory;
+
+  /// No description provided for @classReadyAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部'**
+  String get classReadyAll;
 
   /// No description provided for @liveStop.
   ///
@@ -4610,7 +4826,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwReleaseGradeHidden.
   ///
   /// In zh, this message translates to:
-  /// **'學生目前無法查看平時成績總分。如需開放，請至「統計」的平時成績，開啟「學生可查看」。'**
+  /// **'學生目前無法查看平時成績總分。如需開放，請至「學生與成績」的「平時成績」，開啟「學生可查看」。'**
   String get hwReleaseGradeHidden;
 
   /// No description provided for @hwReleased.
@@ -9488,7 +9704,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeActionConsole.
   ///
   /// In zh, this message translates to:
-  /// **'開啟控制台'**
+  /// **'開啟作答畫面'**
   String get homeActionConsole;
 
   /// No description provided for @homeTimeLeft.
@@ -9968,7 +10184,7 @@ abstract class AppLocalizations {
   /// No description provided for @pulseButton.
   ///
   /// In zh, this message translates to:
-  /// **'30 秒回饋'**
+  /// **'30 秒理解度調查'**
   String get pulseButton;
 
   /// No description provided for @pulseCollecting.
@@ -10484,7 +10700,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedbackResponders.
   ///
   /// In zh, this message translates to:
-  /// **'{n} 人'**
+  /// **'{n} 人已回饋'**
   String feedbackResponders(int n);
 
   /// No description provided for @feedbackShare.
@@ -10780,12 +10996,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{n} 則提問'**
   String qaQuestions(int n);
-
-  /// No description provided for @qaView.
-  ///
-  /// In zh, this message translates to:
-  /// **'查看'**
-  String get qaView;
 
   /// No description provided for @qaTurnOff.
   ///
@@ -16922,7 +17132,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepRosterHint.
   ///
   /// In zh, this message translates to:
-  /// **'在課程的「名單」匯入檔案，或貼上名單。'**
+  /// **'在課程的「學生與成績」開啟「學生名單」，匯入檔案或貼上名單。'**
   String get onboardingStepRosterHint;
 
   /// No description provided for @onboardingStepClass.
@@ -16934,7 +17144,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepClassHint.
   ///
   /// In zh, this message translates to:
-  /// **'在「點名」開始快速點名，或在「題目與考卷」新增題目並開放作答。'**
+  /// **'於「上課」開始點名或快問快答，或先於「評量」新增題目。'**
   String get onboardingStepClassHint;
 
   /// No description provided for @onboardingStepExport.
@@ -16946,7 +17156,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepExportHint.
   ///
   /// In zh, this message translates to:
-  /// **'在「統計」建立匯出，下載 CSV 或 Excel。'**
+  /// **'在「學生與成績」開啟「匯出」，下載 CSV 或 Excel。'**
   String get onboardingStepExportHint;
 
   /// No description provided for @onboardingGo.
@@ -17024,7 +17234,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqJoinA.
   ///
   /// In zh, this message translates to:
-  /// **'在課程中點選「邀請學生」，將加課碼提供給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。'**
+  /// **'在課程中點選「邀請學生」，將加課碼提供給學生；或在「學生與成績」的「學生名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。'**
   String get faqJoinA;
 
   /// No description provided for @faqZuvioQ.
@@ -17036,7 +17246,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「題目與考卷」的匯入功能一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
+  /// **'可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「評量」的「題庫」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -17084,7 +17294,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqExportA.
   ///
   /// In zh, this message translates to:
-  /// **'在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。'**
+  /// **'在課程的「學生與成績」開啟「匯出」，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。'**
   String get faqExportA;
 
   /// No description provided for @faqDeleteQ.
@@ -17768,19 +17978,19 @@ abstract class AppLocalizations {
   /// No description provided for @remoteUpNext.
   ///
   /// In zh, this message translates to:
-  /// **'可開放作答的題目（點選後投影至螢幕，不會開放作答）'**
+  /// **'已備妥的題目（點選後投影至螢幕，不會開放作答）'**
   String get remoteUpNext;
 
   /// No description provided for @remoteNothing.
   ///
   /// In zh, this message translates to:
-  /// **'尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於控制台建立快速題。'**
+  /// **'尚無已備妥的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。'**
   String get remoteNothing;
 
   /// No description provided for @remoteConsoleOnly.
   ///
   /// In zh, this message translates to:
-  /// **'考試與互評請於控制台操作。'**
+  /// **'考試與互評請於作答畫面操作。'**
   String get remoteConsoleOnly;
 
   /// No description provided for @remoteHeldTitle.
@@ -20612,7 +20822,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyRosterHint.
   ///
   /// In zh, this message translates to:
-  /// **'請至「名單」匯入名單或加入學生。'**
+  /// **'請至「學生與成績」的「學生名單」匯入名單或加入學生。'**
   String get emptyRosterHint;
 
   /// No description provided for @emptyEndedHint.
@@ -22448,13 +22658,13 @@ abstract class AppLocalizations {
   /// No description provided for @aiDidPulse.
   ///
   /// In zh, this message translates to:
-  /// **'發起 30 秒回饋'**
+  /// **'發起 30 秒理解度調查'**
   String get aiDidPulse;
 
   /// No description provided for @aiDidPulseEnd.
   ///
   /// In zh, this message translates to:
-  /// **'提早結束回饋'**
+  /// **'提早結束理解度調查'**
   String get aiDidPulseEnd;
 
   /// No description provided for @aiDidQa.
@@ -23920,6 +24130,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增考卷'**
   String get actNewExam;
+
+  /// No description provided for @bankQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get bankQuestions;
+
+  /// No description provided for @bankExams.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷'**
+  String get bankExams;
+
+  /// No description provided for @bankNoExams.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無考卷'**
+  String get bankNoExams;
+
+  /// No description provided for @bankPickExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇左側考卷，或新增一份'**
+  String get bankPickExam;
+
+  /// No description provided for @liveProjectShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影'**
+  String get liveProjectShort;
+
+  /// No description provided for @hubGroupStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get hubGroupStudents;
+
+  /// No description provided for @hubGroupResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績與統計'**
+  String get hubGroupResults;
 
   /// No description provided for @liveShowKey.
   ///

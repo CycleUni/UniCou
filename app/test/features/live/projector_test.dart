@@ -215,6 +215,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('projector-phase')), findsOneWidget);
     expect(find.text('結算中…'), findsWidgets);
+    // The console behind asks for the reasons again in the last frame.
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('a dropped socket shows the reconnecting badge and keeps the last data on screen', (tester) async {

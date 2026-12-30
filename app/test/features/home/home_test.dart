@@ -312,8 +312,8 @@ void main() {
       final api = await homeApi(() => homeJson(live: [live('q1', role: 'owner', done: true)]));
       final c = await bootApp(tester, api);
       expect(find.byKey(const ValueKey('home-live-done-q1')), findsNothing);
-      expect(find.descendant(of: find.byKey(const ValueKey('home-live-action-q1')), matching: find.text('開啟控制台')), findsOneWidget);
-      await tester.tap(find.text('開啟控制台'));
+      expect(find.descendant(of: find.byKey(const ValueKey('home-live-action-q1')), matching: find.text('開啟作答畫面')), findsOneWidget);
+      await tester.tap(find.text('開啟作答畫面'));
       await pumpFrames(tester);
       expect(currentPath(c), '/courses/c1/live/q1');
     });
@@ -338,7 +338,7 @@ void main() {
       expect(homeLiveActionLabel(l, row(live('a', kind: 'attendance'))), '簽到');
       expect(homeLiveActionLabel(l, row(live('q'))), '作答');
       expect(homeLiveActionLabel(l, row(live('p', activityKind: 'peer'))), '查看');
-      expect(homeLiveActionLabel(l, row(live('q', role: 'ta'))), '開啟控制台');
+      expect(homeLiveActionLabel(l, row(live('q', role: 'ta'))), '開啟作答畫面');
     });
   });
 

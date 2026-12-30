@@ -175,9 +175,9 @@ void main() {
   });
 
   group('the other projectors with an address', () {
-    Future<void> opens(WidgetTester tester, Key button, FakeProjectorWindow window, String location) async {
+    Future<void> opens(WidgetTester tester, Key button, FakeProjectorWindow window, String location, {bool always = false}) async {
       expect(tester.takeException(), isNull);
-      if (tester.view.physicalSize.width / tester.view.devicePixelRatio < 600) {
+      if (!always && tester.view.physicalSize.width / tester.view.devicePixelRatio < 600) {
         expect(find.byTooltip('在新視窗投影'), findsNothing);
         await tester.pumpWidget(const SizedBox());
         return;
@@ -205,7 +205,8 @@ void main() {
       await opens(tester, const ValueKey('show-code-window'), window, '/courses/c1/attendance/a1/code');
     });
 
-    // The strips are single rows: a narrow browser window on a computer has no room for one more button.
+    // Slides stand in a single row: a narrow browser window has no room for one more button there. The feedback panel and the
+    // wall have.
     for (final size in [_wide, const Size(610, 844), const Size(400, 844)]) {
       testWidgets('class feedback, ${size.width.toInt()} wide', (tester) async {
         final window = FakeProjectorWindow();
@@ -214,7 +215,9 @@ void main() {
         await connectLive(tester, api);
         api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
         await tester.pumpAndSettle();
-        await opens(tester, const ValueKey('feedback-projector-window'), window, '/courses/c1/live/feedback');
+        await tester.tap(find.byKey(const ValueKey('feedback-expand')));
+        await tester.pumpAndSettle();
+        await opens(tester, const ValueKey('feedback-projector-window'), window, '/courses/c1/live/feedback', always: true);
       });
 
       testWidgets('question wall, ${size.width.toInt()} wide', (tester) async {
@@ -224,7 +227,9 @@ void main() {
         await connectLive(tester, api);
         api.live.last.push('qa.state', seq: 2, data: {'open': true, 'opened_at': 0, 'cleared': false});
         await tester.pumpAndSettle();
-        await opens(tester, const ValueKey('qa-projector-window'), window, '/courses/c1/live/qa-projector');
+        await tester.tap(find.byKey(const ValueKey('qa-view')));
+        await tester.pumpAndSettle();
+        await opens(tester, const ValueKey('qa-projector-window'), window, '/courses/c1/live/qa-projector', always: true);
       });
 
       testWidgets('slides, ${size.width.toInt()} wide', (tester) async {

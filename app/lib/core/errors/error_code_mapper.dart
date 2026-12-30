@@ -40,10 +40,11 @@ class ErrorCodeMapper {
   }
 
   /// For ErrorView / AsyncView `describe` callbacks.
-  static String describe(BuildContext context, Object error) {
-    final l10n = AppLocalizations.of(context);
-    return error is AppError ? detailed(l10n, error) ?? l10n.errorGeneric : l10n.errorGeneric;
-  }
+  static String describe(BuildContext context, Object error) => text(AppLocalizations.of(context), error);
+
+  /// [describe] where the page that asked may be gone by the time the error comes.
+  static String text(AppLocalizations l10n, Object error) =>
+      error is AppError ? detailed(l10n, error) ?? l10n.errorGeneric : l10n.errorGeneric;
 
   /// D53 support detail shown under the message (ErrorBanner / ErrorView / error toast, the D23
   /// mechanism): the raw code when this build does not know it, and the request id when the

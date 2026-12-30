@@ -57,7 +57,10 @@ class QuestionBankPage extends ConsumerStatefulWidget {
 class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   String? _folder;
 
-  /// D15: kind filter (`question` / `set` / `exam` / `peer` / `quick`); null = all. Sent to the server
+  /// The exams, or everything else: two things a teacher looks for by name, each with its own button to add one.
+  bool _exams = false;
+
+  /// D15: kind filter (`question` / `set` / `peer` / `quick`), beside [_exams]; null = all. Sent to the server
   /// (`kind` on the list endpoint, as the student exam list already does).
   String? _kind;
   final _search = TextEditingController();
@@ -81,7 +84,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   }
 
   Future<paged.Page<Activity>> _page([String? cursor]) =>
-      ref.read(activitiesRepositoryProvider).list(widget.courseId, folder: _folder, kind: _kind, cursor: cursor);
+      ref.read(activitiesRepositoryProvider).list(widget.courseId, folder: _folder, kind: _exams ? 'exam' : _kind, cursor: cursor);
 
   /// Nothing says how many answers a running question has by now, so a list with one in it is read again on the way back.
   bool get _anyLive => _list.items.any((a) => a.isLive);
@@ -102,7 +105,16 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     });
   }
 
+  void _showExams(bool exams) {
+    if (exams == _exams) return;
+    setState(() => _exams = exams);
+    _list.setFetcher(_fetch);
+    if (_search.text.trim().isNotEmpty) _list.loadAll();
+  }
+
   bool _matches(Activity a) {
+    // The server lists by one kind or by none.
+    if (a.isExam != _exams) return false;
     final q = _search.text.trim().toLowerCase();
     return q.isEmpty || a.title.toLowerCase().contains(q) || a.tags.any((t) => t.toLowerCase().contains(q));
   }
@@ -224,13 +236,15 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   }
 
   void _onSaved(Activity a) {
+    // The view may have been switched while the new one was being written: show the list it went into.
+    if (_selected == _newId || _selected == _newExamId) _showExams(a.isExam);
     final known = _list.items.any((x) => x.id == a.id);
     if (known) {
       _list.replaceWhere((x) => x.id == a.id, a);
     } else {
       _list.reload();
     }
-    if (_selected == _newId) setState(() => _selected = a.id);
+    if (_selected == _newId || _selected == _newExamId) setState(() => _selected = a.id);
   }
 
   @override
@@ -274,7 +288,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final zone = ref.watch(courseZoneProvider(widget.courseId));
     // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.
-    final filtering = _search.text.trim().isNotEmpty || _kind != null || _folder != null;
+    final filtering = _search.text.trim().isNotEmpty || (!_exams && _kind != null) || _folder != null;
     // Toolbar controls, built once and arranged by the available width below (the master column is at most 360 wide).
     final folderSelect = USelect<String?>(
       key: const ValueKey('folder-filter'),
@@ -325,7 +339,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         ),
       ],
     );
-    final newExamButton = UButton.secondary(
+    final newExamButton = UButton(
       key: const ValueKey('new-exam'),
       onPressed: () => _open(_newExamId),
       icon: AppIcons.fileCheck,
@@ -355,7 +369,6 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         USelectOption(null, l10n.actKindAll),
         USelectOption('question', l10n.actKindQuestion),
         USelectOption('set', l10n.actKindSet),
-        USelectOption('exam', l10n.examKind),
         USelectOption('peer', l10n.actKindPeer),
         USelectOption('quick', l10n.actQuickShort),
       ],
@@ -365,6 +378,16 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         if (_search.text.trim().isNotEmpty) _list.loadAll();
       },
     );
+    final view = USegmented<bool>(
+      key: const ValueKey('bank-view'),
+      segments: [
+        USegment(key: const ValueKey('bank-questions'), value: false, label: l10n.bankQuestions, icon: AppIcons.fileQuestionMark),
+        USegment(key: const ValueKey('bank-exams'), value: true, label: l10n.bankExams, icon: AppIcons.fileCheck),
+      ],
+      selected: _exams,
+      onChanged: _showExams,
+    );
+    final createButton = _exams ? newExamButton : newButton;
     // Looking for a question first (search, then the two filters), then what can be done: the same order as the roster.
     Widget toolbar({required bool create}) => LayoutBuilder(
       builder: (context, constraints) {
@@ -373,7 +396,9 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
         // Large text (or a very narrow column): every field takes its own full-width row, so no label is squeezed.
         final stacked = textScale > 1.6 || width < 300;
         final wide = width >= 560 && textScale <= 1.3;
-        final filters = stacked
+        final filters = _exams
+            ? folderSelect
+            : stacked
             ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [folderSelect, const SizedBox(height: 8), kindSelect])
             : Row(
                 children: [
@@ -387,21 +412,20 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              view,
+              const SizedBox(height: 8),
               // The menu ends the first row, so that the buttons have the whole width below.
               Row(
                 children: [
                   Expanded(child: searchField),
                   const SizedBox(width: 12),
-                  if (wide && create) ...[newExamButton, const SizedBox(width: 8), newButton, const SizedBox(width: 4)],
+                  if (wide && create) ...[createButton, const SizedBox(width: 4)],
                   more,
                 ],
               ),
               const SizedBox(height: 8),
               filters,
-              if (!wide && create) ...[
-                const SizedBox(height: 8),
-                UFitRow.stack(children: [newExamButton, newButton]),
-              ],
+              if (!wide && create) ...[const SizedBox(height: 8), createButton],
             ],
           ),
         );
@@ -415,12 +439,12 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       ruled: true,
       // Ruled rows inside the 16 px page margin.
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-      filter: _search.text.trim().isEmpty ? null : _matches,
+      filter: _matches,
       empty: EmptyView(
         key: const ValueKey('activities-empty'),
-        icon: filtering ? AppIcons.searchX : AppIcons.fileQuestionMark,
+        icon: filtering ? AppIcons.searchX : (_exams ? AppIcons.fileCheck : AppIcons.fileQuestionMark),
         kind: filtering ? EmptyKind.notFound : EmptyKind.empty,
-        message: filtering ? l10n.actSearchEmpty : l10n.actEmpty,
+        message: filtering ? l10n.actSearchEmpty : (_exams ? l10n.bankNoExams : l10n.actEmpty),
         // D22: no match offers clearing the filters; a truly empty bank offers creating the first
         // question or chapter folder. An archived course offers neither.
         action: filtering
@@ -443,18 +467,20 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
-                  UButton(
-                    key: const ValueKey('activities-empty-new'),
-                    onPressed: () => _open(_newId),
-                    icon: AppIcons.plus,
-                    label: Text(l10n.actNew),
-                  ),
-                  UButton.secondary(
-                    key: const ValueKey('activities-empty-new-exam'),
-                    onPressed: () => _open(_newExamId),
-                    icon: AppIcons.fileCheck,
-                    label: Text(l10n.actNewExam),
-                  ),
+                  if (_exams)
+                    UButton(
+                      key: const ValueKey('activities-empty-new-exam'),
+                      onPressed: () => _open(_newExamId),
+                      icon: AppIcons.fileCheck,
+                      label: Text(l10n.actNewExam),
+                    )
+                  else
+                    UButton(
+                      key: const ValueKey('activities-empty-new'),
+                      onPressed: () => _open(_newId),
+                      icon: AppIcons.plus,
+                      label: Text(l10n.actNew),
+                    ),
                   UButton.secondary(
                     key: const ValueKey('activities-empty-folder'),
                     onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
@@ -524,7 +550,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       listenable: _list,
       builder: (context, _) => ListDetail(
         list: list,
-        placeholder: EmptyView(icon: AppIcons.notebookPen, message: l10n.actPickOne),
+        placeholder: EmptyView(icon: AppIcons.notebookPen, message: _exams ? l10n.bankPickExam : l10n.actPickOne),
         onCloseDetail: () async {
           if (await _mayLeaveEditor()) _closeEditor();
         },

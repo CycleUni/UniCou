@@ -36,9 +36,10 @@ void main() {
     }
   });
 
-  test('only the path and the tab are kept', () {
+  test('only the path, the tab and the view are kept', () {
     expect(restorablePath(Uri.parse('/courses/c1/assignments/h1')), '/courses/c1/assignments/h1');
     expect(restorablePath(Uri.parse('/questions?tab=sets&x=1')), '/questions?tab=sets');
+    expect(restorablePath(Uri.parse('/courses/c1/stats?view=grades&x=1')), '/courses/c1/stats?view=grades');
     expect(restorablePath(Uri.parse('/courses/c1/activities/a1/grading?user=u2')), '/courses/c1/activities/a1/grading');
   });
 

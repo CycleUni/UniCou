@@ -143,105 +143,24 @@ class StudentQaBar extends ConsumerWidget {
   }
 }
 
-/// T-INT-05 in the live console: the switch; when on (or questions remain), the count, the wall and the projector.
-class QaStrip extends ConsumerStatefulWidget {
-  const QaStrip({super.key, required this.courseId});
-  final String courseId;
-
-  @override
-  ConsumerState<QaStrip> createState() => _QaStripState();
-}
-
-class _QaStripState extends ConsumerState<QaStrip> {
-  bool _busy = false;
-
-  Future<void> _switch(bool open) async {
-    if (_busy) return;
-    final live = ref.read(liveProvider(widget.courseId).notifier);
-    final prev = ref.read(liveProvider(widget.courseId)).qa;
-    setState(() => _busy = true);
-    // Optimistic flip; the response confirms, a failure restores the wall with a toast.
-    live.recordQa(prev.copyWith(open: open));
-    try {
-      final qa = await ref.read(qaRepositoryProvider).setOpen(widget.courseId, open: open);
-      live.recordQa(qa);
-    } on Object catch (e) {
-      live.recordQa(prev);
-      if (mounted) _showError(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
-    final theme = Theme.of(context);
-    final qa = ref.watch(liveProvider(widget.courseId).select((s) => s.qa));
-    final archived = ref.watch(courseArchivedProvider(widget.courseId));
-    if (archived && !qa.open && qa.questions.isEmpty) return const SizedBox.shrink();
-    final cid = widget.courseId;
-    final active = qa.open || qa.questions.isNotEmpty;
-    return DecoratedBox(
-      key: const ValueKey('qa-strip'),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
-        ),
-      ),
-      child: Padding(
-        // The switch brings 4 of its own: it ends in line with the rest of the page, clear of the scrollbar.
-        padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
-        child: Row(
-          children: [
-            Icon(AppIcons.messageCircleQuestion, size: 18, color: c.inkSoft),
-            const SizedBox(width: 8),
-            Text(l10n.qaTitle, style: theme.textTheme.titleSmall),
-            const SizedBox(width: 12),
-            Expanded(
-              child: active
-                  ? Text(
-                      l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length),
-                      key: const ValueKey('qa-count'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            if (active) ...[
-              UButton.quiet(
-                key: const ValueKey('qa-view'),
-                compact: true,
-                onPressed: () => context.push('/courses/$cid/live/qa'),
-                label: Text(l10n.qaView),
-              ),
-              UIconButton(
-                key: const ValueKey('qa-projector'),
-                tooltip: l10n.liveProjector,
-                icon: AppIcons.presentation,
-                onPressed: () => context.push('/courses/$cid/live/qa-projector'),
-              ),
-              if (ref.watch(projectorWindowAvailableProvider))
-                ProjectorWindowButton(
-                  key: const ValueKey('qa-projector-window'),
-                  location: '/courses/$cid/live/qa-projector',
-                  iconOnly: true,
-                ),
-            ],
-            USwitch(
-              key: const ValueKey('qa-switch'),
-              value: qa.open,
-              semanticLabel: l10n.qaTitle,
-              onChanged: _busy || archived ? null : _switch,
-            ),
-          ],
-        ),
-      ),
-    );
+/// Opens the wall from the class page. The switch flips at once; a refusal puts it back and says why.
+Future<void> openQa(BuildContext context, WidgetRef ref, String courseId) async {
+  final live = ref.read(liveProvider(courseId).notifier);
+  final repo = ref.read(qaRepositoryProvider);
+  final prev = ref.read(liveProvider(courseId)).qa;
+  final toast = UToaster.of(context);
+  final l10n = AppLocalizations.of(context);
+  live.recordQa(prev.copyWith(open: true));
+  try {
+    live.recordQa(await repo.setOpen(courseId, open: true));
+  } on Object catch (e) {
+    live.recordQa(prev);
+    toast.show(ErrorCodeMapper.text(l10n, e));
   }
 }
+
+/// On, or off with questions left: the page shows it as such, so the tools do not offer it as well.
+bool qaShown(LiveQa qa) => qa.open || qa.questions.isNotEmpty;
 
 // ── the wall ─────────────────────────────────────────
 
@@ -337,13 +256,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
         if (staff && !archived)
           UMenuButton<String>(
             key: const ValueKey('qa-menu'),
-            items: [
-              if (qa.open)
-                UMenuItem(value: 'off', label: l10n.qaTurnOff, icon: AppIcons.x)
-              else
-                UMenuItem(value: 'on', label: l10n.qaTitle, icon: AppIcons.messageCircleQuestion),
-              UMenuItem(value: 'clear', label: l10n.qaClear, icon: AppIcons.eraser, destructive: true),
-            ],
+            items: [UMenuItem(value: 'clear', label: l10n.qaClear, icon: AppIcons.eraser, destructive: true)],
             onSelected: _staffAction,
           ),
       ],
@@ -401,6 +314,34 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
                         ],
                       ),
                     ),
+                    if (staff)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            UButton.secondary(
+                              key: const ValueKey('qa-projector'),
+                              onPressed: () => context.push('/courses/$cid/live/qa-projector'),
+                              icon: AppIcons.presentation,
+                              label: Text(l10n.liveProjectShort),
+                            ),
+                            if (!archived)
+                              UButton.secondary(
+                                key: const ValueKey('qa-switch'),
+                                onPressed: () => _staffAction(qa.open ? 'off' : 'on'),
+                                icon: qa.open ? AppIcons.circleStop : AppIcons.messageCircleQuestion,
+                                label: Text(qa.open ? l10n.qaTurnOff : l10n.qaTurnOn),
+                              ),
+                            if (ref.watch(projectorWindowAvailableProvider))
+                              ProjectorWindowButton(
+                                key: const ValueKey('qa-projector-window'),
+                                location: '/courses/$cid/live/qa-projector',
+                              ),
+                          ],
+                        ),
+                      ),
                     if (!qa.open)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

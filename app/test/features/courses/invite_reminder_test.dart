@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/features/courses/course_badges.dart';
+import 'package:unicou_app/shared/ui/ui.dart' show UBadge;
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -20,11 +21,20 @@ void main() {
     expect(AppConfig.fromJson(const {'account_center_url': 'https://a.example/'}).accountCenterUrl, 'https://a.example/');
   });
 
-  testWidgets('staff on a wide window: roster carries the count of invitations about to expire', (tester) async {
-    final api = await signedInApi(routes());
-    await bootApp(tester, api, location: '/courses/c1/live', size: const Size(1280, 900), settle: false);
+  for (final size in [const Size(390, 844), const Size(1280, 900)]) {
+    testWidgets('staff at ${size.width.round()} px: the group counts the invitations about to expire once', (tester) async {
+      final api = await signedInApi(routes());
+      await bootApp(tester, api, location: '/courses/c1/live', size: size, settle: false);
+      await pumpFrames(tester);
+      expect(tester.widget<UBadge>(find.byKey(const ValueKey('nav-badge-學生與成績'))).count, 3);
+    });
+  }
+
+  testWidgets('an archived course has no count on the group either', (tester) async {
+    final api = await signedInApi(routes(archived: true));
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await pumpFrames(tester);
-    expect(find.byKey(const ValueKey('nav-badge-名單')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-badge-學生與成績')), findsNothing);
   });
 
   for (final scale in [1.0, 2.0]) {

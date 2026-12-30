@@ -1037,13 +1037,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabActivities => 'Questions';
 
   @override
-  String get tabActivitiesStaff => 'Questions & exams';
+  String get tabActivitiesStaff => 'Question bank';
 
   @override
   String get tabAttendance => 'Attendance';
-
-  @override
-  String get tabRoster => 'Roster';
 
   @override
   String get tabStats => 'Stats';
@@ -1055,7 +1052,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabHubStudent => 'Records';
 
   @override
-  String get tabHubStaff => 'Manage';
+  String get groupTeach => 'In class';
+
+  @override
+  String get groupWork => 'Assessment';
+
+  @override
+  String get groupNews => 'News';
+
+  @override
+  String get groupStudents => 'Students & grades';
+
+  @override
+  String get tabLiveStaff => 'Live class';
 
   @override
   String get hubActivityResults => 'Answer results';
@@ -1064,16 +1073,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubMyAttendance => 'My attendance';
 
   @override
-  String get hubQuestionBank => 'Questions & exams';
+  String get hubRoster => 'Student roster';
 
   @override
-  String get hubRoster => 'Roster';
-
-  @override
-  String get hubStats => 'Stats';
+  String get hubStats => 'Answer statistics';
 
   @override
   String get hubSettings => 'Settings';
+
+  @override
+  String get hubRosterHint => 'Add or import students, manage TAs';
+
+  @override
+  String get hubGroupsHint => 'For group answers and peer review';
+
+  @override
+  String get hubAttendanceHint => 'Each student\'s presence, lateness and absence';
+
+  @override
+  String get hubGradesHint => 'Set the weights, see the totals';
+
+  @override
+  String get hubStatsHint => 'Answer rate, correct rate and the after-class report';
+
+  @override
+  String get hubAlertsHint => 'Students who may need support';
+
+  @override
+  String get hubExports => 'Exports';
+
+  @override
+  String get hubExportsHint => 'Download CSV or Excel';
 
   @override
   String get backToCourses => 'Back to my courses';
@@ -1876,7 +1906,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get actOpenConsole => 'Live console';
+  String get actOpenConsole => 'Answer screen';
 
   @override
   String get actDuplicate => 'Duplicate';
@@ -1894,10 +1924,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actDeleteConfirm => 'The question and its answers will no longer count in statistics. Delete it?';
 
   @override
-  String get liveNothingPlaying => 'No question is live';
-
-  @override
-  String get liveReadyToPlay => 'Ready to open';
+  String get liveReadyToPlay => 'Prepared questions';
 
   @override
   String get liveDraftToPlay => 'Draft questions';
@@ -1906,7 +1933,98 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveSaveAndPlay => 'Save and open for responses';
 
   @override
-  String get liveNoReady => 'There are no questions ready to open. Add questions in Questions & exams (on phones, under Manage).';
+  String get liveNoReady => 'No prepared questions yet. Add one now and open it in class.';
+
+  @override
+  String get liveNoReadyArchived => 'No prepared questions';
+
+  @override
+  String get classQaHint => 'Anonymous questions and upvotes; can be projected';
+
+  @override
+  String get classQaOpen => 'Open';
+
+  @override
+  String get classFeedbackHint => 'Collects understanding and pace throughout class';
+
+  @override
+  String get classFeedbackOpen => 'Open';
+
+  @override
+  String get classPulseHint => 'One-time survey, 30 seconds';
+
+  @override
+  String get classPulseStart => 'Start';
+
+  @override
+  String get classRemoteHint => 'Control the classroom projector from your phone';
+
+  @override
+  String get classRemoteOpen => 'Open';
+
+  @override
+  String get classSlidesHint => 'Project PDF slides and ask on any page';
+
+  @override
+  String get classSlidesOpen => 'Choose slides';
+
+  @override
+  String classCheckedIn(int n, int total) {
+    return '$n／$total';
+  }
+
+  @override
+  String classCheckedInSemantics(int n, int total) {
+    return '$n of $total checked in';
+  }
+
+  @override
+  String get classSeeResults => 'See results';
+
+  @override
+  String get classOtherTools => 'Other class tools';
+
+  @override
+  String get classToolsHear => 'Student input';
+
+  @override
+  String get classToolsScreen => 'Projector';
+
+  @override
+  String get toolOn => 'On';
+
+  @override
+  String feedbackLostCount(int n) {
+    return '$n not clear';
+  }
+
+  @override
+  String feedbackTrendOf(String choice) {
+    return '$choice, share over time';
+  }
+
+  @override
+  String feedbackTrendChange(int from, int to) {
+    return '$from% → $to%';
+  }
+
+  @override
+  String get feedbackTrendNow => 'Now';
+
+  @override
+  String get qaTurnOn => 'Open Q&A wall';
+
+  @override
+  String get attRecordsLink => 'Attendance records';
+
+  @override
+  String get attViewCurrent => 'Now';
+
+  @override
+  String get attViewHistory => 'Past sheets';
+
+  @override
+  String get classReadyAll => 'Show all';
 
   @override
   String get liveStop => 'Stop';
@@ -2467,7 +2585,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwReleaseGradeHidden =>
-      'Students cannot see their course grade yet. To show it, open the course grade under Statistics and turn on “Visible to students”.';
+      'Students cannot see their course grade yet. To show it, open Course grade under Students & grades and turn on “Visible to students”.';
 
   @override
   String get hwReleased => 'Grades released';
@@ -5279,7 +5397,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeActionView => 'View';
 
   @override
-  String get homeActionConsole => 'Open console';
+  String get homeActionConsole => 'Open answer screen';
 
   @override
   String homeTimeLeft(String time) {
@@ -5554,7 +5672,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
-  String get pulseButton => '30s feedback';
+  String get pulseButton => '30s understanding check';
 
   @override
   String pulseCollecting(int n) {
@@ -6017,9 +6135,6 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
     return '$_temp0';
   }
-
-  @override
-  String get qaView => 'View';
 
   @override
   String get qaTurnOff => 'Close Q&A wall';
@@ -9552,19 +9667,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStepRoster => 'Import your roster';
 
   @override
-  String get onboardingStepRosterHint => 'In the course\'s Roster, import a roster file or paste the list.';
+  String get onboardingStepRosterHint => 'In the course\'s Students & grades, open Student roster and import a file or paste the list.';
 
   @override
   String get onboardingStepClass => 'Run your first class';
 
   @override
-  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions & exams.';
+  String get onboardingStepClassHint => 'Take attendance or ask a quick question in In class, or prepare questions first in Assessment.';
 
   @override
   String get onboardingStepExport => 'Export grades';
 
   @override
-  String get onboardingStepExportHint => 'In Statistics, create an export and download CSV or Excel.';
+  String get onboardingStepExportHint => 'In Students & grades, open Exports and download CSV or Excel.';
 
   @override
   String get onboardingGo => 'Open';
@@ -9604,14 +9719,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqJoinA =>
-      'Select \"Invite students\" in the course and provide the join code, or import the roster under \"Roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.';
+      'Select \"Invite students\" in the course and provide the join code, or import the roster under \"Students & grades\", \"Student roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.';
 
   @override
   String get faqZuvioQ => 'Can I import my Zuvio data?';
 
   @override
   String get faqZuvioA =>
-      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then select all the files at once in the question import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
+      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then open the Question bank under Assessment and select all the files at once in the import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
 
   @override
   String get faqAppQ => 'Do students have to install an app?';
@@ -9637,7 +9752,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqExportA =>
-      'Open exports from the course\'s Statistics: attendance, grade summary, answers and course grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
+      'Open Exports from the course\'s Students & grades: attendance, grade summary, answers and course grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
 
   @override
   String get faqDeleteQ => 'Is the data gone when I delete a course?';
@@ -10032,14 +10147,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteNext => 'Next';
 
   @override
-  String get remoteUpNext => 'Questions ready to open (select to display on the projector; answering does not open yet)';
+  String get remoteUpNext => 'Prepared questions (select to display on the projector; answering does not open yet)';
 
   @override
   String get remoteNothing =>
-      'No questions are available to open. Add questions in the question bank or create a quick question from the console.';
+      'No prepared questions yet. Add one in the Question bank under Assessment, or ask a quick question from the Live class page.';
 
   @override
-  String get remoteConsoleOnly => 'Manage exams and peer review from the console.';
+  String get remoteConsoleOnly => 'Manage exams and peer review from the answer screen.';
 
   @override
   String get remoteHeldTitle => 'The next question is ready';
@@ -11737,7 +11852,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyGoRoster => 'Go to roster';
 
   @override
-  String get emptyRosterHint => 'Go to Roster to import a roster or add students.';
+  String get emptyRosterHint => 'Go to Students & grades, then Student roster, to import a roster or add students.';
 
   @override
   String get emptyEndedHint => 'This session has ended. Results can be viewed in the course once they are released.';
@@ -12773,10 +12888,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiDidFeedbackReset => 'Class feedback cleared';
 
   @override
-  String get aiDidPulse => '30-second quick feedback started';
+  String get aiDidPulse => '30-second understanding check started';
 
   @override
-  String get aiDidPulseEnd => 'Quick feedback ended early';
+  String get aiDidPulseEnd => 'Understanding check ended early';
 
   @override
   String get aiDidQa => 'Q&A wall';
@@ -13650,6 +13765,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actNewExam => 'New exam';
+
+  @override
+  String get bankQuestions => 'Questions';
+
+  @override
+  String get bankExams => 'Exams';
+
+  @override
+  String get bankNoExams => 'No exams yet';
+
+  @override
+  String get bankPickExam => 'Pick an exam on the left, or add one';
+
+  @override
+  String get liveProjectShort => 'Project';
+
+  @override
+  String get hubGroupStudents => 'Students';
+
+  @override
+  String get hubGroupResults => 'Grades & statistics';
 
   @override
   String get liveShowKey => 'Show answer key';

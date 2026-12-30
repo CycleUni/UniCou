@@ -1022,13 +1022,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabActivities => '題目';
 
   @override
-  String get tabActivitiesStaff => '題目與考卷';
+  String get tabActivitiesStaff => '題庫';
 
   @override
   String get tabAttendance => '點名';
-
-  @override
-  String get tabRoster => '名單';
 
   @override
   String get tabStats => '統計';
@@ -1040,7 +1037,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabHubStudent => '紀錄';
 
   @override
-  String get tabHubStaff => '管理';
+  String get groupTeach => '上課';
+
+  @override
+  String get groupWork => '評量';
+
+  @override
+  String get groupNews => '公告';
+
+  @override
+  String get groupStudents => '學生與成績';
+
+  @override
+  String get tabLiveStaff => '課堂互動';
 
   @override
   String get hubActivityResults => '作答結果';
@@ -1049,16 +1058,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hubMyAttendance => '我的出席紀錄';
 
   @override
-  String get hubQuestionBank => '題目與考卷';
+  String get hubRoster => '學生名單';
 
   @override
-  String get hubRoster => '名單';
-
-  @override
-  String get hubStats => '統計';
+  String get hubStats => '作答統計';
 
   @override
   String get hubSettings => '設定';
+
+  @override
+  String get hubRosterHint => '新增、匯入學生及管理助教';
+
+  @override
+  String get hubGroupsHint => '用於分組作答與同儕互評';
+
+  @override
+  String get hubAttendanceHint => '各學生出席、遲到與缺席次數';
+
+  @override
+  String get hubGradesHint => '權重設定與總分';
+
+  @override
+  String get hubStatsHint => '答題率、答對率與課後報告';
+
+  @override
+  String get hubAlertsHint => '達預警條件的學生';
+
+  @override
+  String get hubExports => '匯出';
+
+  @override
+  String get hubExportsHint => '下載 CSV 或 Excel';
 
   @override
   String get backToCourses => '回到我的課程';
@@ -1835,7 +1865,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get actOpenConsole => '即時控制台';
+  String get actOpenConsole => '作答畫面';
 
   @override
   String get actDuplicate => '複製';
@@ -1853,10 +1883,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actDeleteConfirm => '刪除後，此題與作答紀錄將不再列入統計。確定要刪除嗎？';
 
   @override
-  String get liveNothingPlaying => '目前沒有作答中的題目';
-
-  @override
-  String get liveReadyToPlay => '可開放作答的題目';
+  String get liveReadyToPlay => '已備妥的題目';
 
   @override
   String get liveDraftToPlay => '草稿題目';
@@ -1865,7 +1892,98 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSaveAndPlay => '儲存並開放作答';
 
   @override
-  String get liveNoReady => '尚無可開放作答的題目。請至「題目與考卷」（手機版在「管理」裡）新增題目。';
+  String get liveNoReady => '尚無已備妥的題目，請先新增';
+
+  @override
+  String get liveNoReadyArchived => '尚無已備妥的題目';
+
+  @override
+  String get classQaHint => '學生匿名提問與按讚，可投影';
+
+  @override
+  String get classQaOpen => '開啟';
+
+  @override
+  String get classFeedbackHint => '持續收集理解程度與教學速度';
+
+  @override
+  String get classFeedbackOpen => '開啟';
+
+  @override
+  String get classPulseHint => '單次調查，限時 30 秒';
+
+  @override
+  String get classPulseStart => '開始';
+
+  @override
+  String get classRemoteHint => '以手機控制教室電腦的投影畫面';
+
+  @override
+  String get classRemoteOpen => '開啟';
+
+  @override
+  String get classSlidesHint => '投影 PDF 講義，可於任一頁出題';
+
+  @override
+  String get classSlidesOpen => '選擇講義';
+
+  @override
+  String classCheckedIn(int n, int total) {
+    return '$n／$total';
+  }
+
+  @override
+  String classCheckedInSemantics(int n, int total) {
+    return '已簽到 $n 人，共 $total 人';
+  }
+
+  @override
+  String get classSeeResults => '查看結果';
+
+  @override
+  String get classOtherTools => '其他課堂工具';
+
+  @override
+  String get classToolsHear => '學生意見';
+
+  @override
+  String get classToolsScreen => '投影';
+
+  @override
+  String get toolOn => '開啟中';
+
+  @override
+  String feedbackLostCount(int n) {
+    return '不理解 $n 人';
+  }
+
+  @override
+  String feedbackTrendOf(String choice) {
+    return '$choice的比例變化';
+  }
+
+  @override
+  String feedbackTrendChange(int from, int to) {
+    return '$from% → $to%';
+  }
+
+  @override
+  String get feedbackTrendNow => '現在';
+
+  @override
+  String get qaTurnOn => '開啟提問牆';
+
+  @override
+  String get attRecordsLink => '點名紀錄';
+
+  @override
+  String get attViewCurrent => '進行中';
+
+  @override
+  String get attViewHistory => '過去紀錄';
+
+  @override
+  String get classReadyAll => '查看全部';
 
   @override
   String get liveStop => '停止作答';
@@ -2411,7 +2529,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwUnreleaseConfirm => '取消公布後，學生將無法查看分數與評語，此作業也暫不計入平時成績。確定要取消公布嗎？';
 
   @override
-  String get hwReleaseGradeHidden => '學生目前無法查看平時成績總分。如需開放，請至「統計」的平時成績，開啟「學生可查看」。';
+  String get hwReleaseGradeHidden => '學生目前無法查看平時成績總分。如需開放，請至「學生與成績」的「平時成績」，開啟「學生可查看」。';
 
   @override
   String get hwReleased => '成績已公布';
@@ -5135,7 +5253,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeActionView => '查看';
 
   @override
-  String get homeActionConsole => '開啟控制台';
+  String get homeActionConsole => '開啟作答畫面';
 
   @override
   String homeTimeLeft(String time) {
@@ -5399,7 +5517,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
 
   @override
-  String get pulseButton => '30 秒回饋';
+  String get pulseButton => '30 秒理解度調查';
 
   @override
   String pulseCollecting(int n) {
@@ -5702,7 +5820,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String feedbackResponders(int n) {
-    return '$n 人';
+    return '$n 人已回饋';
   }
 
   @override
@@ -5857,9 +5975,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String qaQuestions(int n) {
     return '$n 則提問';
   }
-
-  @override
-  String get qaView => '查看';
 
   @override
   String get qaTurnOff => '關閉提問牆';
@@ -9248,19 +9363,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepRoster => '匯入名單';
 
   @override
-  String get onboardingStepRosterHint => '在課程的「名單」匯入檔案，或貼上名單。';
+  String get onboardingStepRosterHint => '在課程的「學生與成績」開啟「學生名單」，匯入檔案或貼上名單。';
 
   @override
   String get onboardingStepClass => '開第一堂課';
 
   @override
-  String get onboardingStepClassHint => '在「點名」開始快速點名，或在「題目與考卷」新增題目並開放作答。';
+  String get onboardingStepClassHint => '於「上課」開始點名或快問快答，或先於「評量」新增題目。';
 
   @override
   String get onboardingStepExport => '匯出成績';
 
   @override
-  String get onboardingStepExportHint => '在「統計」建立匯出，下載 CSV 或 Excel。';
+  String get onboardingStepExportHint => '在「學生與成績」開啟「匯出」，下載 CSV 或 Excel。';
 
   @override
   String get onboardingGo => '前往';
@@ -9299,14 +9414,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqJoinQ => '學生如何加入課程？';
 
   @override
-  String get faqJoinA => '在課程中點選「邀請學生」，將加課碼提供給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。';
+  String get faqJoinA => '在課程中點選「邀請學生」，將加課碼提供給學生；或在「學生與成績」的「學生名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。';
 
   @override
   String get faqZuvioQ => '可以匯入 Zuvio 的資料嗎？';
 
   @override
   String get faqZuvioA =>
-      '可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「題目與考卷」的匯入功能一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「評量」的「題庫」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生是否需要安裝 App？';
@@ -9330,7 +9445,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqExportQ => '如何匯出成績？';
 
   @override
-  String get faqExportA => '在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。';
+  String get faqExportA => '在課程的「學生與成績」開啟「匯出」，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。';
 
   @override
   String get faqDeleteQ => '刪除課程後，資料是否會保留？';
@@ -9715,13 +9830,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteNext => '下一題';
 
   @override
-  String get remoteUpNext => '可開放作答的題目（點選後投影至螢幕，不會開放作答）';
+  String get remoteUpNext => '已備妥的題目（點選後投影至螢幕，不會開放作答）';
 
   @override
-  String get remoteNothing => '尚無可開放作答的題目。請先於「題目與考卷」新增題目，或於控制台建立快速題。';
+  String get remoteNothing => '尚無已備妥的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。';
 
   @override
-  String get remoteConsoleOnly => '考試與互評請於控制台操作。';
+  String get remoteConsoleOnly => '考試與互評請於作答畫面操作。';
 
   @override
   String get remoteHeldTitle => '下一題已就緒';
@@ -11348,7 +11463,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyGoRoster => '前往名單';
 
   @override
-  String get emptyRosterHint => '請至「名單」匯入名單或加入學生。';
+  String get emptyRosterHint => '請至「學生與成績」的「學生名單」匯入名單或加入學生。';
 
   @override
   String get emptyEndedHint => '本次作答已結束。結果公布後，可於課程中查看。';
@@ -12358,10 +12473,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiDidFeedbackReset => '清除課堂回饋';
 
   @override
-  String get aiDidPulse => '發起 30 秒回饋';
+  String get aiDidPulse => '發起 30 秒理解度調查';
 
   @override
-  String get aiDidPulseEnd => '提早結束回饋';
+  String get aiDidPulseEnd => '提早結束理解度調查';
 
   @override
   String get aiDidQa => '提問牆';
@@ -13180,6 +13295,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get actNewExam => '新增考卷';
+
+  @override
+  String get bankQuestions => '題目';
+
+  @override
+  String get bankExams => '考卷';
+
+  @override
+  String get bankNoExams => '尚無考卷';
+
+  @override
+  String get bankPickExam => '選擇左側考卷，或新增一份';
+
+  @override
+  String get liveProjectShort => '投影';
+
+  @override
+  String get hubGroupStudents => '學生';
+
+  @override
+  String get hubGroupResults => '成績與統計';
 
   @override
   String get liveShowKey => '顯示正確答案';

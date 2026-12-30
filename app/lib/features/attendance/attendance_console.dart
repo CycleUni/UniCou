@@ -36,8 +36,8 @@ import 'records_list.dart';
 import 'sheet_row.dart';
 import 'show_on_home_switch.dart';
 
-/// T-ATT-02–08 staff console: the live sheet (countdown, counts, live roster, close, code) or, when none
-/// is open, "start attendance" plus the history of sheets.
+/// T-ATT-02–08 staff console: the live sheet (countdown, counts, live roster, close, code) with the history of
+/// sheets one press away or, when none is open, "start attendance" plus that history.
 class AttendanceConsole extends ConsumerStatefulWidget {
   const AttendanceConsole({super.key, required this.courseId});
   final String courseId;
@@ -57,6 +57,9 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
   /// Wide windows: the sheet whose records show in the right pane.
   String? _selectedId;
   String? _selectedMode;
+
+  /// The open sheet for which the teacher looks at the past ones instead; the next sheet starts on what runs now.
+  String? _pastDuring;
 
   void _openSheet(AttendanceSheet s) {
     if (ListDetail.isSideBySide(context)) {
@@ -183,6 +186,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final current = live.openAttendance;
     // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
+    final past = current != null && _pastDuring == current.id;
     final twoPanes = ListDetail.isSideBySide(context);
     Widget tools({required bool start}) => ActionBar(
       primary: !start
@@ -208,24 +212,44 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
         ),
       ],
     );
+    // While a sheet is open, the head of either view; it scrolls with the rows.
+    final headOpen = current == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tools(start: false),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: USegmented<bool>(
+                  segments: [
+                    USegment(key: const ValueKey('attendance-view-current'), value: false, label: l10n.attViewCurrent),
+                    USegment(key: const ValueKey('attendance-view-history'), value: true, label: l10n.attViewHistory),
+                  ],
+                  selected: past,
+                  onChanged: (v) => setState(() => _pastDuring = v ? current.id : null),
+                ),
+              ),
+            ],
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
         ..._settlementRows(l10n, live),
-        if (current != null)
+        if (current != null && !past)
           Expanded(
-            child: _LiveSheetPanel(courseId: widget.courseId, sheet: current, offsetMs: live.offsetMs),
+            child: _LiveSheetPanel(courseId: widget.courseId, sheet: current, offsetMs: live.offsetMs, lead: headOpen!),
           )
-        else ...[
+        else
           Expanded(
             child: ListenableBuilder(
               listenable: _history,
               builder: (context, _) => ListDetail(
                 list: PagedListView<AttendanceSheet>(
                   controller: _history,
-                  head: tools(start: !archived),
-                  emptyHead: tools(start: false),
+                  head: headOpen ?? tools(start: !archived),
+                  emptyHead: headOpen ?? tools(start: false),
                   ruled: true,
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                   // D22: the first sheet starts from the empty state (an archived course offers none).
@@ -233,7 +257,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                     key: const ValueKey('attendance-empty'),
                     icon: AppIcons.userCheck,
                     message: l10n.attNoSheets,
-                    action: archived
+                    action: archived || current != null
                         ? null
                         : UButton(
                             key: const ValueKey('attendance-empty-start'),
@@ -268,17 +292,19 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
               ),
             ),
           ),
-        ],
       ],
     );
   }
 }
 
 class _LiveSheetPanel extends ConsumerStatefulWidget {
-  const _LiveSheetPanel({required this.courseId, required this.sheet, required this.offsetMs});
+  const _LiveSheetPanel({required this.courseId, required this.sheet, required this.offsetMs, required this.lead});
   final String courseId;
   final LiveAttendance sheet;
   final int offsetMs;
+
+  /// Above the sheet, scrolling with it.
+  final Widget lead;
 
   @override
   ConsumerState<_LiveSheetPanel> createState() => _LiveSheetPanelState();
@@ -361,88 +387,94 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
       courseId: widget.courseId,
       attendanceId: s.id,
       onCounts: (c) => setState(() => _restCounts = c),
-      head: UObjectCard(
-        key: const ValueKey('live-sheet'),
-        margin: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          widget.lead,
+          UObjectCard(
+            key: const ValueKey('live-sheet'),
+            margin: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title, style: theme.textTheme.titleLarge)),
-                PaperTag(attModeLabel(l10n, s.mode)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (s.isOpen)
-              Wrap(
-                spacing: 24,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title, style: theme.textTheme.titleLarge)),
+                    PaperTag(attModeLabel(l10n, s.mode)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (s.isOpen)
                   Wrap(
+                    spacing: 24,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text('${l10n.attClosesIn} ', style: theme.textTheme.bodyMedium),
-                      Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('${l10n.attClosesIn} ', style: theme.textTheme.bodyMedium),
+                          Countdown(endsAt: s.closesAt, offsetMs: widget.offsetMs, style: theme.textTheme.headlineMedium),
+                        ],
+                      ),
+                      Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
                     ],
-                  ),
-                  Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium),
-                ],
-              )
-            else
-              Text(l10n.attPhaseSettling, key: const ValueKey('settling'), style: theme.textTheme.bodyLarge),
-            const SizedBox(height: 12),
-            Wrap(
-              key: const ValueKey('live-counts'),
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                StatusCountTag(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(context, 'on_time')),
-                StatusCountTag(label: l10n.attLate, value: counts['late'], color: statusColor(context, 'late')),
-                StatusCountTag(label: l10n.attAbsent, value: counts['absent'], color: theme.colorScheme.outline),
-                StatusCountTag(label: l10n.attLeave, value: counts['leave'], color: theme.colorScheme.tertiary),
-                StatusCountTag(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor(context)),
+                  )
+                else
+                  Text(l10n.attPhaseSettling, key: const ValueKey('settling'), style: theme.textTheme.bodyLarge),
+                const SizedBox(height: 12),
+                Wrap(
+                  key: const ValueKey('live-counts'),
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    StatusCountTag(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(context, 'on_time')),
+                    StatusCountTag(label: l10n.attLate, value: counts['late'], color: statusColor(context, 'late')),
+                    StatusCountTag(label: l10n.attAbsent, value: counts['absent'], color: theme.colorScheme.outline),
+                    StatusCountTag(label: l10n.attLeave, value: counts['leave'], color: theme.colorScheme.tertiary),
+                    StatusCountTag(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor(context)),
+                  ],
+                ),
+                if (s.isOpen && _showOnHome != null)
+                  ShowOnHomeSwitch(value: _showOnHome!, onChanged: _savingShowOnHome ? null : _setShowOnHome),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (s.isOpen)
+                      UButton(
+                        key: const ValueKey('close-attendance'),
+                        onPressed: _close,
+                        icon: AppIcons.circleStop,
+                        label: Text(l10n.attClose),
+                      ),
+                    if (s.mode == 'gps')
+                      UButton.secondary(
+                        key: const ValueKey('live-gps-map'),
+                        onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
+                        icon: AppIcons.map,
+                        label: Text(l10n.gpsMap),
+                      ),
+                    if (s.isOpen && s.codeRequired)
+                      UButton.secondary(
+                        key: const ValueKey('show-code'),
+                        onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
+                        icon: AppIcons.hash,
+                        label: Text(l10n.attShowCode),
+                      ),
+                    if (s.isOpen && s.codeRequired && ref.watch(projectorWindowAvailableProvider))
+                      ProjectorWindowButton(
+                        key: const ValueKey('show-code-window'),
+                        location: '/courses/${widget.courseId}/attendance/${s.id}/code',
+                      ),
+                  ],
+                ),
+                ErrorBanner(error: _error),
               ],
             ),
-            if (s.isOpen && _showOnHome != null)
-              ShowOnHomeSwitch(value: _showOnHome!, onChanged: _savingShowOnHome ? null : _setShowOnHome),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (s.isOpen)
-                  UButton(
-                    key: const ValueKey('close-attendance'),
-                    onPressed: _close,
-                    icon: AppIcons.circleStop,
-                    label: Text(l10n.attClose),
-                  ),
-                if (s.mode == 'gps')
-                  UButton.secondary(
-                    key: const ValueKey('live-gps-map'),
-                    onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
-                    icon: AppIcons.map,
-                    label: Text(l10n.gpsMap),
-                  ),
-                if (s.isOpen && s.codeRequired)
-                  UButton.secondary(
-                    key: const ValueKey('show-code'),
-                    onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
-                    icon: AppIcons.hash,
-                    label: Text(l10n.attShowCode),
-                  ),
-                if (s.isOpen && s.codeRequired && ref.watch(projectorWindowAvailableProvider))
-                  ProjectorWindowButton(
-                    key: const ValueKey('show-code-window'),
-                    location: '/courses/${widget.courseId}/attendance/${s.id}/code',
-                  ),
-              ],
-            ),
-            ErrorBanner(error: _error),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

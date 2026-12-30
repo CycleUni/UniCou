@@ -212,6 +212,10 @@ void main() {
     expect(find.byKey(const ValueKey('summary-table')), findsOneWidget);
     expect(tester.getRect(find.text('準時')).right, lessThan(390));
     expect(tester.getRect(find.text('遲到')).right, lessThan(390));
+    // The totals do not say which day: the sheets do.
+    await tester.tap(find.byKey(const ValueKey('attendance-records')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('attendance-summary')), findsOneWidget);
   });
 
   testWidgets('summary empty state before any sheet has closed', (tester) async {

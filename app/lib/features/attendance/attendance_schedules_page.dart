@@ -340,7 +340,7 @@ class _ScheduleCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(padding: const EdgeInsets.only(top: 12, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
+          Padding(padding: const EdgeInsets.only(top: 12, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.userCheck)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

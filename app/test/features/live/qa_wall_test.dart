@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 Map<String, Object?> question(
   String id, {
@@ -131,15 +132,18 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
-    expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
-    // The switch keeps the page's margin of 16 (4 of it are its own): it is not under the scrollbar.
-    final strip = tester.getRect(find.byKey(const ValueKey('qa-strip')));
-    expect(tester.getRect(find.byKey(const ValueKey('qa-switch'))).right, strip.right - 12);
+    // Off: its row among the tools opens it, and the strip takes over.
+    expect(find.byKey(const ValueKey('qa-strip')), findsNothing);
     expect(find.byKey(const ValueKey('qa-view')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('qa-switch')));
+    await showTool(tester, 'tool-qa');
+    await tester.tap(find.byKey(const ValueKey('tool-qa')));
     await tester.pumpAndSettle();
+    // The page takes no presses for half a second after a tool was switched on.
+    await tester.pump(const Duration(milliseconds: 500));
     expect(calls, ['open=true']);
+    expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-qa')), findsNothing);
     api.live.last.push('qa.question', seq: 2, data: question('q1', text: '老師請問', staff: true));
     await tester.pumpAndSettle();
     expect(find.text('1 則提問'), findsOneWidget);
@@ -148,6 +152,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('老師請問'), findsOneWidget);
     expect(find.byKey(const ValueKey('qa-input')), findsNothing);
+    expect(find.byKey(const ValueKey('qa-projector')).hitTestable(), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('qa-mod-q1')));
     await tester.pumpAndSettle();
@@ -155,6 +160,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.last, 'patch {answered: true}');
     expect(find.text('已回答'), findsOneWidget);
+
+    // Closing it is in plain sight, and so is opening it again.
+    await tester.tap(find.text('關閉提問牆'));
+    await tester.pumpAndSettle();
+    expect(calls.last, 'open=false');
+    expect(find.text('開啟提問牆'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('qa-menu')));
     await tester.pumpAndSettle();

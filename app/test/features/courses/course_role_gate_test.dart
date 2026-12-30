@@ -29,7 +29,7 @@ Future<void> pump(WidgetTester tester, Widget page, Future<CourseDetail> Functio
 );
 
 void main() {
-  final staffKeys = ['hub-roster', 'hub-alerts', 'hub-settings'];
+  final staffKeys = ['hub-roster', 'hub-alerts', 'hub-exports'];
 
   testWidgets('hub: while the role loads no entries (neither staff nor student) are listed', (tester) async {
     final never = Completer<CourseDetail>();

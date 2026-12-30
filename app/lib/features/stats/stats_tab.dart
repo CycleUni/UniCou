@@ -35,21 +35,35 @@ const statsMinInterval = Duration(seconds: 30);
 /// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06), and the weighted
 /// course grade (T-GRD-08).
 class StatsTab extends ConsumerStatefulWidget {
-  const StatsTab({super.key, required this.courseId, this.heading = true});
+  const StatsTab({super.key, required this.courseId, this.heading = true, this.view});
   final String courseId;
 
   /// A student's "my statistics" title; off when the page around the tab already has it.
   final bool heading;
+
+  /// Staff: the view the address names (`/stats?view=grades`). Null: the statistics of answering.
+  final String? view;
+  static const gradesView = 'grades';
 
   @override
   ConsumerState<StatsTab> createState() => _StatsTabState();
 }
 
 class _StatsTabState extends ConsumerState<StatsTab> {
-  int _tab = 0;
+  static const _grades = 3;
+
+  late int _tab = widget.view == StatsTab.gradesView ? _grades : 0;
 
   /// Views opened so far: each one loads on first open and keeps its state after.
-  final Set<int> _opened = {0};
+  late final Set<int> _opened = {_tab};
+
+  @override
+  void didUpdateWidget(StatsTab old) {
+    super.didUpdateWidget(old);
+    // The address moved: to the grades, or away from them (another entry of the list, back).
+    final grades = widget.view == StatsTab.gradesView;
+    if (grades != (_tab == _grades)) _show(grades ? _grades : 0);
+  }
 
   GoRouterDelegate? _router;
   bool _onTop = true;
@@ -92,11 +106,22 @@ class _StatsTabState extends ConsumerState<StatsTab> {
   final _toolsKey = GlobalKey();
   double _toolsHeight = 0;
 
-  void _select(int i) => setState(() {
-    _toolsHeight = _toolsKey.currentContext?.size?.height ?? 0;
+  /// Measured after every frame that built them: the address may change the view while the tree is being built.
+  void _measureTools(Duration _) {
+    if (mounted) _toolsHeight = _toolsKey.currentContext?.size?.height ?? _toolsHeight;
+  }
+
+  void _show(int i) {
     _tab = i;
     _opened.add(i);
-  });
+  }
+
+  void _select(int i) {
+    final moves = (i == _grades) != (_tab == _grades);
+    setState(() => _show(i));
+    // The grades have an address of their own; the page's name follows it.
+    if (moves) context.go('${Routes.courseTab(widget.courseId, 'stats')}${i == _grades ? '?view=${StatsTab.gradesView}' : ''}');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +129,7 @@ class _StatsTabState extends ConsumerState<StatsTab> {
     final courseId = widget.courseId;
     final visible = TickerMode.valuesOf(context).enabled && _onTop;
     final role = ref.watch(courseProvider(courseId)).value?.role;
+    WidgetsBinding.instance.addPostFrameCallback(_measureTools);
     final tools = Column(
       key: _toolsKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,

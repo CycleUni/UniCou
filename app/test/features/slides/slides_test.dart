@@ -10,6 +10,7 @@ import 'package:unicou_app/shared/pdf/pdf_slides.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 const _on = AppConfig(slidesEnabled: true);
 const _wide = Size(1280, 900);
@@ -54,14 +55,16 @@ void main() {
   testWidgets('the live tab offers slides only when the server has them switched on', (tester) async {
     final api = await signedInApi(_routes());
     await bootApp(tester, api, location: '/courses/c1/live', size: _wide, settle: false);
-    expect(find.byKey(const ValueKey('live-remote')), findsOneWidget);
-    expect(find.byKey(const ValueKey('live-slides')), findsNothing);
+    await connectLive(tester, api);
+    expect(find.byKey(const ValueKey('open-live-remote')), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-live-slides')), findsNothing);
   });
 
   testWidgets('with the switch on, the entry is there', (tester) async {
     final api = await signedInApi(_routes());
     await bootApp(tester, api, location: '/courses/c1/live', size: _wide, config: _on, settle: false);
-    expect(find.byKey(const ValueKey('live-slides')), findsOneWidget);
+    await connectLive(tester, api);
+    await showTool(tester, 'live-slides');
   });
 
   testWidgets('upload needs the rights tick, then creates the deck and sends every page', (tester) async {

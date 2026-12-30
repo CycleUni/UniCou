@@ -61,6 +61,12 @@ void main() {
       expect(otherState.synced, isTrue);
       expect(otherState.qa.questions, isEmpty);
       expect(otherState.feedback.open, isFalse);
+
+      // The chart by minute of the class that is on ends with the very shares shown above it.
+      final on = mainState.feedback;
+      expect(on.responders, greaterThan(0));
+      expect(on.trend.last.counts, on.counts);
+      expect(on.trend.length, greaterThan(1));
       expect(otherState.pulse.results, isEmpty);
 
       // Zero-student course: attendance, question and draw all behave cleanly without crashing.

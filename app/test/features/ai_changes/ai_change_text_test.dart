@@ -29,7 +29,7 @@ void main() {
     for (final p in AiChangePage.course) {
       expect(aiPagesOfCourseTab(p.name, staff: true), {p});
     }
-    expect(aiPagesOfCourseTab('hub', staff: true), contains(AiChangePage.roster));
+    expect(aiPagesOfCourseTab('hub', staff: true), {AiChangePage.roster, AiChangePage.stats});
     expect(aiPagesOfCourseTab('live', staff: false), isEmpty);
   });
 

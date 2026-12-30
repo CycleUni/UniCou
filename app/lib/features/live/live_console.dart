@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
@@ -20,16 +19,13 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/math/math_text.dart';
-import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
-import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/skeleton.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -39,7 +35,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
 import '../clustering/reasons_panel.dart';
-import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
+import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_open.dart';
@@ -47,27 +43,28 @@ import '../exam/exam_windows.dart';
 import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
-import '../peer/peer_models.dart';
-import '../peer/peer_repository.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
 import '../question_types/ordering_results.dart';
 import '../question_types/update_needed.dart';
 import 'activity_actions.dart';
-import 'class_feedback.dart';
+import 'class_page.dart';
+import 'class_tools.dart';
 import 'draws.dart';
 import 'item_nav.dart';
+import 'just_stopped.dart';
 import 'other_texts.dart';
 import 'projector_cursor.dart';
-import 'projector_remote_page.dart' show RemoteEntry;
-import 'qa_wall.dart';
+import 'pulse.dart';
 import 'quick_key_picker.dart';
+import 'running_tools.dart';
+import 'stop_bar.dart';
 import 'vote_bars.dart';
 import 'word_cloud.dart';
 
 /// Staff "live" tab: the console of the activity being played ([activityId], else the first live one),
-/// or — when nothing is playing — the questions ready to play and "end class".
+/// or, when no question is on screen, the class page ([ClassPage]).
 class LiveConsole extends ConsumerStatefulWidget {
   const LiveConsole({super.key, required this.courseId, this.activityId});
   final String courseId;
@@ -81,8 +78,9 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
   /// The console stays on a question after it settles, until the teacher leaves it.
   String? _last;
 
-  /// The strips move between the fixed head and the scroll view with their state.
-  final _strips = GlobalKey();
+  /// What is running keeps its state when it moves in the page or the console changes.
+  final _head = GlobalKey();
+  final _foot = GlobalKey();
 
   String get courseId => widget.courseId;
 
@@ -99,34 +97,17 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     // Only an open question takes the console by default: one that is merely settling does not
     // pull the teacher back onto a settling screen — its row in the question list carries that state,
     // and the ready list here stays operable. `_last` keeps a console the teacher is already on.
-    final open = playing.where((a) => a.isOpen);
-    final id = _last = activityId ?? (open.isEmpty ? _last : open.first.id);
+    // Not the one this teacher just stopped, though: that leads back here, to what comes next.
+    final stopped = ref.watch(justStoppedProvider(courseId))?.id;
+    final open = playing.where((a) => a.isOpen && (a.id != stopped || isPlaying(live, a)));
+    final id = _last = activityId ?? (open.isNotEmpty ? open.first.id : (_last == stopped ? null : _last));
     final attendanceOpen = live.openAttendance?.isOpen ?? false;
-    final archived = ref.watch(courseArchivedProvider(courseId));
-    // The strips above the console. Start-attendance and the projector remote share one
-    // row (a Wrap, so narrow widths and large text wrap instead of overflowing);
-    // a running attendance sheet is a full-width banner and keeps its own row above the remote.
-    final stripRows = <Widget>[
+    // What is running, always in this order: attendance, the open question, the Q&A wall, feedback.
+    final headRows = <Widget>[
       LiveBanner(courseId: widget.courseId, state: live),
-      if (attendanceOpen) ...[
-        AttendanceShortcut(courseId: courseId),
-        RemoteEntry(courseId: courseId),
-      ] else if (!archived)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              AttendanceShortcut(courseId: courseId, bare: true),
-              RemoteEntry(courseId: courseId, bare: true),
-            ],
-          ),
-        ),
-      FeedbackStrip(courseId: courseId),
-      QaStrip(courseId: courseId),
-      if (activityId == null && playing.length > 1)
+      AttendanceRunningCard(courseId: courseId),
+      if (stopped != null && stopped != id) JustStoppedRow(courseId: courseId),
+      if (playing.length > 1)
         SizedBox(
           height: 56,
           child: ListView(
@@ -153,371 +134,42 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
           ),
         ),
     ];
-    final strips = [Column(key: _strips, crossAxisAlignment: CrossAxisAlignment.stretch, children: stripRows)];
-    // Two panes: the strips stay fixed above the columns, as before. One pane: everything below
-    // the course shell's banners is a single scroll view, so the strips scroll away with the
-    // console instead of pinning the top of the phone screen. The console stays in one place in the
-    // tree, so folding or resizing the window does not start it over.
+    final head = Column(key: _head, crossAxisAlignment: CrossAxisAlignment.stretch, children: headRows);
+    final foot = Column(
+      key: _foot,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PulseStrip(courseId: courseId),
+        RunningTools(courseId: courseId, unfold: WindowSize.fitsPanesUnderHead(context)),
+      ],
+    );
+    // Everything below the course shell's banners is one scroll view at every width: nothing is pinned above it, and no part
+    // scrolls on its own. In one column the wall and feedback come after the question, else above its columns. The console stays
+    // in one place in the tree, so folding or resizing the window does not start it over.
     final two = WindowSize.fitsPanesUnderHead(context);
-    final header = two ? const <Widget>[] : strips;
     // The screen stays on while something runs: a teacher watches the answers come in without touching it.
     return KeepAwakeWhile(
       on: attendanceOpen || live.activities.values.any((a) => a.isOpen),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (two) ...strips,
-          Expanded(
-            key: const ValueKey('live-console-body'),
-            child: id != null
-                ? ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done, scrollHeader: header)
-                : live.synced
-                ? _IdlePanel(courseId: courseId, scrollHeader: header)
-                : two
-                ? const ULoading()
-                : ListView(
-                    children: [
-                      ...strips,
-                      const SizedBox(height: 320, child: ULoading()),
-                    ],
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Nothing playing: ready questions with a play button, and "end class" (closes this class's
-/// questions, SDD §10.3.2).
-class _IdlePanel extends ConsumerStatefulWidget {
-  const _IdlePanel({required this.courseId, this.scrollHeader = const []});
-  final String courseId;
-
-  /// Strips above the panel that scroll with it on one-pane widths (empty on two panes, where
-  /// the caller keeps them fixed above the columns).
-  final List<Widget> scrollHeader;
-
-  @override
-  ConsumerState<_IdlePanel> createState() => _IdlePanelState();
-}
-
-class _IdlePanelState extends ConsumerState<_IdlePanel> {
-  late final PagedController<Activity> _ready = PagedController(
-    (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, status: 'ready', cursor: cursor),
-  );
-
-  /// Drafts are listed too, with a way out (D9): a draft used to be invisible here, so a teacher
-  /// who saved one as a draft found nothing to play in class.
-  late final PagedController<Activity> _drafts = PagedController(
-    (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, status: 'draft', cursor: cursor),
-  );
-  Object? _error;
-  String? _busy;
-
-  @override
-  void initState() {
-    super.initState();
-    _ready.loadMore();
-    _drafts.loadMore();
-  }
-
-  bool? _shown;
-
-  /// The tab stays alive behind the others: a question written on the questions tab is here when the teacher comes back.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final shown = TickerMode.valuesOf(context).enabled;
-    if (shown && _shown == false) {
-      _ready.refresh((a) => a.id);
-      _drafts.refresh((a) => a.id);
-    }
-    _shown = shown;
-  }
-
-  @override
-  void dispose() {
-    _ready.dispose();
-    _drafts.dispose();
-    super.dispose();
-  }
-
-  Future<void> _play(Activity a) async {
-    setState(() {
-      _busy = a.id;
-      _error = null;
-    });
-    try {
-      final opened = await openActivityAsking(context, ref, a);
-      if (opened != null && mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
-  /// Save a draft as ready, then play it (D9). The full copy is fetched first and only its status
-  /// changes: the stored items (or peer criteria) are left out of the update, so nothing the
-  /// teacher wrote is rewritten on the way. A draft the server refuses as ready (an unfinished
-  /// question) answers with its validation error, shown above the list.
-  Future<void> _saveAndPlay(Activity a) async {
-    setState(() {
-      _busy = a.id;
-      _error = null;
-    });
-    try {
-      final repo = ref.read(activitiesRepositoryProvider);
-      final full = await repo.get(a.id);
-      if (full.status == 'draft') {
-        if (full.isPeer) {
-          await ref
-              .read(peerRepositoryProvider)
-              .update(
-                full.id,
-                rev: full.rev,
-                draft: PeerDraft(
-                  peer: full.peer ?? const PeerSettings(),
-                  title: full.title,
-                  folderId: full.folderId,
-                  status: 'ready',
-                  anonymous: full.anonymous,
-                  allowRevise: full.allowRevise,
-                  durationSec: full.durationSec,
-                ),
-                withPeer: false,
-              );
-        } else {
-          await repo.update(
-            full.id,
-            rev: full.rev,
-            draft: ActivityDraft.of(full, status: 'ready'),
-            items: false,
-          );
-        }
-      }
-      if (!mounted) return;
-      final opened = await openActivityAsking(context, ref, full);
-      if (opened != null && mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
-  /// T-QST-07: pick the kind, one tap creates and opens it (fixed A–D options or a text answer).
-  Future<void> _quick() async {
-    final l10n = AppLocalizations.of(context);
-    final type = await showUSheet<String>(
-      context: context,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          URow(title: Text(l10n.liveQuickTitle), subtitle: Text(l10n.liveQuickHint)),
-          for (final t in const ['single', 'multi', 'text'])
-            URow(
-              key: ValueKey('quick-$t'),
-              leading: Icon(actTypeIcon(t)),
-              title: Text(t == 'text' ? actTypeLabel(l10n, t) : l10n.liveQuickChoice(actTypeLabel(l10n, t))),
-              onTap: () => Navigator.of(context).pop(t),
-            ),
-        ],
-      ),
-    );
-    if (type == null || !mounted) return;
-    // Choice: the key now (optional, it can also be set when revealing).
-    var correct = const <String>[];
-    if (type != 'text') {
-      final key = await showQuickKeyPicker(context, multi: type == 'multi', confirmLabel: l10n.liveQuickStart);
-      if (key == null || !mounted) return;
-      correct = key;
-    }
-    setState(() {
-      _busy = 'quick';
-      _error = null;
-    });
-    try {
-      final a = await ref
-          .read(activitiesRepositoryProvider)
-          .quick(widget.courseId, type: type, correct: correct, idempotencyKey: const Uuid().v7());
-      if (mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    // Archived: read-only, no quick question or draw (409 `courses.errArchived`).
-    final archived = ref.watch(courseArchivedProvider(widget.courseId));
-
-    Widget readyRow(Activity a) => URow(
-      key: ValueKey('ready-${a.id}'),
-      leading: Icon(actIcon(a)),
-      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(actKindLabel(l10n, a)),
-      trailing: UIconButton(
-        key: ValueKey('play-${a.id}'),
-        filled: true,
-        tooltip: l10n.actPlay,
-        onPressed: _busy == a.id ? null : () => _play(a),
-        icon: AppIcons.play,
-      ),
-    );
-    Widget draftRow(Activity a) => URow(
-      key: ValueKey('draft-${a.id}'),
-      leading: Icon(actIcon(a)),
-      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${actKindLabel(l10n, a)} · ${l10n.actStatusDraft}'),
-      trailing: UButton.secondary(
-        key: ValueKey('save-play-${a.id}'),
-        onPressed: _busy != a.id && !archived ? () => _saveAndPlay(a) : null,
-        busy: _busy == a.id,
-        icon: AppIcons.play,
-        label: Text(l10n.liveSaveAndPlay),
-      ),
-    );
-    // The tail of one paged section: a retry row after a failed page, else the loading row
-    // while more pages exist (reaching it pulls the next page, as PagedListView does).
-    Widget tail(PagedController<Activity> c, String errorKey) {
-      if (c.error != null) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: UObjectRow(
-            key: ValueKey(errorKey),
-            leading: const Icon(AppIcons.circleAlert),
-            title: Text(ErrorCodeMapper.describe(context, c.error!)),
-            trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: l10n.retry, onPressed: c.loadMore),
-          ),
-        );
-      }
-      if (c.done) return const SizedBox.shrink();
-      if (!c.loading) WidgetsBinding.instance.addPostFrameCallback((_) => c.loadMore());
-      return const ULoading(padding: EdgeInsets.all(16));
-    }
-
-    // One scroll view for the whole panel: the strips, the heading, the ready list and the
-    // drafts all scroll together; only the course shell's banners stay fixed above it.
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.metrics.extentAfter < 400) {
-          if (_ready.error == null) _ready.loadMore();
-          if (_drafts.error == null) _drafts.loadMore();
-        }
-        return false;
-      },
-      child: ListenableBuilder(
-        listenable: Listenable.merge([_ready, _drafts]),
-        builder: (context, _) => CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: KeyedSubtree(
+        key: const ValueKey('live-console-body'),
+        child: id != null
+            ? ActivityConsole(
+                key: ValueKey('console-$id'),
+                courseId: courseId,
+                activityId: id,
+                onDone: _done,
+                scrollHeader: [head, if (two) foot],
+                scrollFooter: [if (!two) foot],
+              )
+            : live.synced
+            ? ClassPage(courseId: courseId, header: [head])
+            : ListView(
                 children: [
-                  ...widget.scrollHeader,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.liveNothingPlaying,
-                            key: const ValueKey('nothing-playing'),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        if (!archived)
-                          UButton.quiet(
-                            key: const ValueKey('draw-open'),
-                            onPressed: () => showDrawDialog(context, ref, widget.courseId),
-                            icon: AppIcons.dices,
-                            label: Text(l10n.drawTitle),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (!archived)
-                    ActionBar(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      // D21: the one primary action while nothing is playing; ready questions keep their row play buttons.
-                      primary: UButton(
-                        key: const ValueKey('quick-question'),
-                        onPressed: _busy == 'quick' ? null : _quick,
-                        icon: AppIcons.zap,
-                        label: Text(l10n.liveQuickTitle),
-                      ),
-                    ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: ErrorBanner(error: _error),
-                    ),
-                  // M5-F05: playing a peer review needs course groups (`fields.peer`).
-                  if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        e,
-                        key: const ValueKey('play-peer-error'),
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Text(l10n.liveReadyToPlay, style: Theme.of(context).textTheme.labelLarge),
-                  ),
+                  head,
+                  foot,
+                  const SizedBox(height: 320, child: ULoading()),
                 ],
               ),
-            ),
-            if (_ready.isInitialLoad && _ready.error == null)
-              const SliverToBoxAdapter(child: SizedBox(height: 460, child: SkeletonList(count: 5, itemHeight: 80)))
-            else if (_ready.items.isEmpty && _ready.error != null)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 320,
-                  child: ErrorView(error: _ready.error!, describe: ErrorCodeMapper.describe, onRetry: _ready.reload),
-                ),
-              )
-            else if (_ready.items.isEmpty && _ready.done)
-              SliverToBoxAdapter(
-                child: EmptyView(key: const ValueKey('no-ready'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoReady),
-              )
-            else ...[
-              SliverList.builder(itemCount: _ready.items.length, itemBuilder: (context, i) => readyRow(_ready.items[i])),
-              SliverToBoxAdapter(child: tail(_ready, 'page-error')),
-            ],
-            // Drafts with their way out (D9); hidden while there are none.
-            if (_drafts.items.isEmpty && _drafts.error != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: URow(
-                    key: const ValueKey('drafts-error'),
-                    leading: const Icon(AppIcons.circleAlert),
-                    title: Text(ErrorCodeMapper.describe(context, _drafts.error!)),
-                    trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: l10n.retry, onPressed: _drafts.reload),
-                  ),
-                ),
-              )
-            else if (_drafts.items.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Text(l10n.liveDraftToPlay, style: Theme.of(context).textTheme.labelLarge),
-                ),
-              ),
-              SliverList.builder(itemCount: _drafts.items.length, itemBuilder: (context, i) => draftRow(_drafts.items[i])),
-              SliverToBoxAdapter(child: tail(_drafts, 'drafts-page-error')),
-            ],
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
-            SliverPadding(padding: EdgeInsets.zero.clearOfBottom(context)),
-          ],
-        ),
       ),
     );
   }
@@ -526,7 +178,14 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
 /// T-LIVE-01–08 console for one activity: countdown, stop, extend, reveal, allow revise, names on the
 /// projector, the vote chart and the answer list. Large windows show question | chart | answers.
 class ActivityConsole extends ConsumerStatefulWidget {
-  const ActivityConsole({super.key, required this.courseId, required this.activityId, this.onDone, this.scrollHeader = const []});
+  const ActivityConsole({
+    super.key,
+    required this.courseId,
+    required this.activityId,
+    this.onDone,
+    this.scrollHeader = const [],
+    this.scrollFooter = const [],
+  });
   final String courseId;
   final String activityId;
 
@@ -537,6 +196,9 @@ class ActivityConsole extends ConsumerStatefulWidget {
   /// the caller keeps them fixed above the columns).
   final List<Widget> scrollHeader;
 
+  /// Strips under its last section, likewise.
+  final List<Widget> scrollFooter;
+
   @override
   ConsumerState<ActivityConsole> createState() => _ActivityConsoleState();
 }
@@ -544,6 +206,7 @@ class ActivityConsole extends ConsumerStatefulWidget {
 class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   final _questionPanel = GlobalKey();
   final _answersPanel = GlobalKey();
+  final _stopButton = GlobalKey();
 
   Activity? _activity;
   ActivityStats? _stats;
@@ -830,9 +493,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     if (_busy.contains('stop')) return;
     if (a.isExam) {
       // Pre-check first (extension holders decide class-period vs everyone), marking after:
-      // then the shared non-blocking stop and straight back to the list, like a question. If
+      // then the shared non-blocking stop and straight back to the class page, like a question. If
       // only the class period ended, the settlement clears itself and the exam stays open for
-      // extensions; its row in the list says so.
+      // extensions: its console comes back.
       _update(() => _busy.add('stop'));
       bool? force;
       try {
@@ -865,7 +528,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
               closeCall: () => repo.close(aid, force: force!),
             ),
       );
-      router.go('/courses/$courseId/activities');
+      ref.read(justStoppedProvider(courseId).notifier).stopped(aid, a.title);
+      router.go('/courses/$courseId/live');
       return;
     }
     final l10n = AppLocalizations.of(context);
@@ -878,7 +542,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     );
     if (!ok || !mounted) return;
     // Non-blocking stop: mark the row settling and send the close, then go straight back to the
-    // question list — settlement finishes in the background and that row updates itself (or shows
+    // class page: settlement finishes in the background and the row there updates itself (or shows
     // settlement failed with a retry). The teacher never waits on a settling console.
     final toast = UToaster.of(context);
     final router = GoRouter.of(context);
@@ -886,10 +550,11 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final courseId = widget.courseId;
     final aid = _aid;
     final stopped = ref.read(liveProvider(courseId).notifier).stopActivity(aid, title: a.title);
-    router.go('/courses/$courseId/activities');
+    ref.read(justStoppedProvider(courseId).notifier).stopped(aid, a.title);
+    router.go('/courses/$courseId/live');
     unawaited(
       stopped.then((stoppedOk) {
-        if (!stoppedOk) return; // The list row already shows settlement failed with the error and a retry.
+        if (!stoppedOk) return; // The row already shows settlement failed with the error and a retry.
         toast.show(
           l10n.liveStopDone,
           actionLabel: l10n.liveStopUndo,
@@ -972,12 +637,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         children: [
           if (open) ...[
             if (!inSheet)
-              UButton.danger(
-                key: const ValueKey('live-stop'),
-                // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
-                onPressed: _busy.contains('stop') ? null : () => _stop(a),
-                icon: AppIcons.square,
-                label: Text(l10n.liveStop),
+              KeyedSubtree(
+                key: _stopButton,
+                child: UButton.danger(
+                  key: const ValueKey('live-stop'),
+                  // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
+                  onPressed: _busy.contains('stop') ? null : () => _stop(a),
+                  icon: AppIcons.square,
+                  label: Text(l10n.liveStop),
+                ),
               ),
             // Extending only makes sense with a countdown: on an untimed question it would start one instead.
             if (timed) ...[
@@ -1127,6 +795,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 ],
               ),
           ],
+          OtherToolsButton(courseId: widget.courseId, onPressed: leaving(() => showClassTools(context, widget.courseId))),
         ],
       ),
     ];
@@ -1487,11 +1156,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       final body = _loadError == null
           ? const ULoading()
           : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
-      if (widget.scrollHeader.isEmpty) return body;
       return ListView(
         children: [
           ...widget.scrollHeader,
           SizedBox(height: 320, child: body),
+          if (_loadError != null) _toolsAlone(),
+          ...widget.scrollFooter,
         ],
       );
     }
@@ -1500,12 +1170,20 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         children: [
           ...widget.scrollHeader,
           const Padding(padding: EdgeInsets.all(16), child: UpdateNeeded.activity()),
+          _toolsAlone(),
+          ...widget.scrollFooter,
         ],
       );
     }
     // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
     if (a.isPeer) {
-      return PeerConsole(courseId: widget.courseId, activity: a, onDone: widget.onDone, scrollHeader: widget.scrollHeader);
+      return PeerConsole(
+        courseId: widget.courseId,
+        activity: a,
+        onDone: widget.onDone,
+        scrollHeader: widget.scrollHeader,
+        scrollFooter: widget.scrollFooter,
+      );
     }
     final liveAct = liveState.activities[_aid];
     final phase = liveAct?.phase ?? a.status;
@@ -1701,9 +1379,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                       responses: shownResponses,
                       anonymous: _anonymous,
                       group: a.isGroup,
-                      inline: true,
                       showCorrect: showCorrect,
                     ),
+                    ...widget.scrollFooter,
                   ],
                 ),
               ),
@@ -1726,59 +1404,64 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ),
     );
     final large = size == WindowSize.large;
-    if (WindowSize.fitsPanesUnderHead(context)) {
-      return withKeys(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            top,
-            const RuleDivider(height: 1),
-            Expanded(
-              child: TwoPanes(
-                firstFlex: large ? 3 : 1,
-                secondFlex: large ? 2 : 1,
-                dividerKey: large ? const ValueKey('console-two-columns') : null,
-                first: SingleChildScrollView(padding: const EdgeInsets.all(16).clearOfBottom(context), child: question),
-                second: _ResponsesPanel(
-                  key: _answersPanel,
-                  items: items,
-                  responses: shownResponses,
-                  anonymous: _anonymous,
-                  group: a.isGroup,
-                  showCorrect: showCorrect,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final two = WindowSize.fitsPanesUnderHead(context);
+    final answers = _ResponsesPanel(
+      key: _answersPanel,
+      items: items,
+      responses: shownResponses,
+      anonymous: _anonymous,
+      group: a.isGroup,
+      showCorrect: showCorrect,
+    );
     return withKeys(
-      // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
-      SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ...widget.scrollHeader,
-            top,
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
-            const RuleDivider(height: 32),
-            _ResponsesPanel(
-              key: _answersPanel,
-              items: items,
-              responses: shownResponses,
-              anonymous: _anonymous,
-              group: a.isGroup,
-              inline: true,
-              showCorrect: showCorrect,
-            ),
-          ],
+      StopWithinReach(
+        stop: _stopButton,
+        bar: open
+            ? (context) => StopBar(
+                count: _answeredText(l10n, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount, group: a.isGroup),
+                onStop: _busy.contains('stop') ? null : () => _stop(a),
+              )
+            : null,
+        // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...widget.scrollHeader,
+              top,
+              if (two) ...[
+                const RuleDivider(height: 1),
+                TwoPanes(
+                  firstFlex: large ? 3 : 1,
+                  secondFlex: large ? 2 : 1,
+                  dividerKey: large ? const ValueKey('console-two-columns') : null,
+                  first: Padding(padding: const EdgeInsets.all(16), child: question),
+                  second: answers,
+                ),
+              ] else ...[
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: question),
+                const RuleDivider(height: 32),
+                answers,
+              ],
+              ...widget.scrollFooter,
+            ],
+          ),
         ),
       ),
     );
   }
+
+  /// The question itself cannot be shown: the class goes on without it.
+  Widget _toolsAlone() => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Align(child: OtherToolsButton(courseId: widget.courseId, draw: true)),
+  );
 }
+
+String _answeredText(AppLocalizations l10n, int answered, int? roster, {required bool group}) => group
+    ? (roster == null ? l10n.liveAnsweredGroups(answered) : l10n.liveAnsweredGroupsOf(answered, roster))
+    : (roster == null ? l10n.liveAnsweredCount(answered) : l10n.liveAnsweredOf(answered, roster));
 
 /// Compact phone status row: status tag, countdown and answered count first so the chart stays in the first screen.
 class _CompactStatusRow extends StatelessWidget {
@@ -2133,7 +1816,6 @@ class _ResponsesPanel extends StatefulWidget {
     required this.responses,
     required this.anonymous,
     this.group = false,
-    this.inline = false,
     this.showCorrect = true,
   });
   final List<ActivityItem> items;
@@ -2143,9 +1825,6 @@ class _ResponsesPanel extends StatefulWidget {
   /// Group activities name the group (T-QST-09).
   final bool group;
 
-  /// Part of an outer scroll view (compact) instead of scrolling itself.
-  final bool inline;
-
   /// Whether correctness check/cross icons are displayed.
   final bool showCorrect;
 
@@ -2154,7 +1833,7 @@ class _ResponsesPanel extends StatefulWidget {
 }
 
 class _ResponsesPanelState extends State<_ResponsesPanel> {
-  /// The inline list (part of an outer scroll view, so it cannot be lazy) shows the latest answers only until
+  /// The list (part of the page's scroll view, so it cannot be lazy) shows the latest answers only until
   /// "show all": a big class would otherwise rebuild hundreds of rows on every update.
   static const _inlineCap = 30;
   bool _all = false;
@@ -2163,7 +1842,6 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
   List<ResponseEntry> get responses => widget.responses;
   bool get anonymous => widget.anonymous;
   bool get group => widget.group;
-  bool get inline => widget.inline;
 
   Widget _tile(BuildContext context, ResponseEntry r) {
     final l10n = AppLocalizations.of(context);
@@ -2220,35 +1898,23 @@ class _ResponsesPanelState extends State<_ResponsesPanel> {
       padding: const EdgeInsets.all(24),
       child: Center(child: Text(l10n.liveNoResponses, key: const ValueKey('no-responses'))),
     );
-    if (inline) {
-      return Column(
-        key: const ValueKey('responses'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          if (responses.isEmpty) empty,
-          for (final r in _all ? responses : responses.take(_inlineCap)) _tile(context, r),
-          if (!_all && responses.length > _inlineCap)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: UButton.quiet(
-                key: const ValueKey('responses-show-all'),
-                onPressed: () => setState(() => _all = true),
-                label: Text(l10n.liveShowAllResponses(responses.length)),
-              ),
-            ),
-        ],
-      );
-    }
-    // The heading scrolls with the answers: under a tall head (large text, a half-open foldable) little height is left.
-    return ListView.builder(
+    return Column(
       key: const ValueKey('responses'),
-      itemCount: 1 + math.max(1, responses.length),
-      itemBuilder: (context, i) => i == 0
-          ? header
-          : responses.isEmpty
-          ? empty
-          : _tile(context, responses[i - 1]),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        if (responses.isEmpty) empty,
+        for (final r in _all ? responses : responses.take(_inlineCap)) _tile(context, r),
+        if (!_all && responses.length > _inlineCap)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: UButton.quiet(
+              key: const ValueKey('responses-show-all'),
+              onPressed: () => setState(() => _all = true),
+              label: Text(l10n.liveShowAllResponses(responses.length)),
+            ),
+          ),
+      ],
     );
   }
 }

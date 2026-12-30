@@ -187,6 +187,7 @@ void main() {
               ),
       });
       await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
+      await tapKey(tester, 'bank-exams');
       await tapKey(tester, 'activity-q1');
       await tapKey(tester, 'act-play');
       expect(keyed('exam-class-end-dialog'), findsOneWidget);
@@ -250,6 +251,7 @@ void main() {
             json({'activity_id': 'q1', 'status': 'scheduled', 'scheduled_open_at': _now + _hour, 'scheduled_close_at': null}),
       });
       await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
+      await tapKey(tester, 'bank-exams');
       await tapKey(tester, 'activity-q1');
       await tapKey(tester, 'act-schedule');
       expect(find.text('整場開放時間（到時全班結束）'), findsOneWidget);

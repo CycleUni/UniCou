@@ -7,10 +7,10 @@ import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
 void main() {
-  testWidgets('staff see every tab', (tester) async {
+  testWidgets('staff see every group', (tester) async {
     final staff = await signedInApi(courseRoutes());
     await bootApp(tester, staff, location: '/courses/c1', size: const Size(1280, 800), settle: false);
-    for (final t in ['即時', '題目與考卷', '點名', '作業', '名單', '統計', '設定']) {
+    for (final t in ['上課', '評量', '公告', '學生與成績', '設定']) {
       expect(find.text(t), findsWidgets);
     }
   });
@@ -21,7 +21,8 @@ void main() {
       me: meJson(role: 'student'),
     );
     await bootApp(tester, student, location: '/courses/c1', size: const Size(1280, 800), settle: false);
-    expect(find.text('名單'), findsNothing);
+    expect(find.text('學生名單'), findsNothing);
+    expect(find.text('學生與成績'), findsNothing);
     // Settings is the student's own page now: the course details and leaving it.
     expect(find.text('設定'), findsWidgets);
     expect(find.text('即時'), findsWidgets);
