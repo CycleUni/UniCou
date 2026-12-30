@@ -340,7 +340,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       if (!mounted) return;
       _paged.removeWhere((x) => x.userId == m.userId);
       // Its twin's mark and the invitation counts change with it, and so does a conflict's other side (SDD §22.69).
-      if (m.duplicates.isNotEmpty || !m.activated || m.isConflict) {
+      if (m.duplicates.isNotEmpty || !m.activated || m.isConflict || m.studentNoTaken != null) {
         unawaited(ref.read(courseBadgesProvider(widget.courseId).notifier).refresh());
         await _reload();
       }
@@ -417,7 +417,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                 onSelected: (run) => run(),
                 items: [
                   if (settle) ...studentNoMenuItems(l10n, (a) => _settleNo(m, a)),
-                  if (unset) studentNoSetMenuItem(l10n, (a) => _settleNo(m, a)),
+                  if (unset) ...studentNoSetMenuItems(l10n, m, (a) => _settleNo(m, a)),
                   if (renewable)
                     UMenuItem(
                       key: const ValueKey('renew-invite'),

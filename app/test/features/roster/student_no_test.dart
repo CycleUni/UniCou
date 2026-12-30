@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
-Map<String, dynamic> person(int n, String? state, {String? no = 'B1'}) => {
+Map<String, dynamic> person(int n, String? state, {String? no = 'B1', String? taken}) => {
   'user_id': 'u$n',
   'display_name': '學生$n',
   'email': 's$n@example.edu',
   'student_no': no,
   'student_no_state': state,
+  'student_no_taken': taken,
   'seat_no': n,
   'course_role': 'student',
   'joined_via': 'import',
@@ -25,10 +26,10 @@ Routes membersRoutes(List<Map<String, dynamic>> all, {List<Map<String, dynamic>>
     return json({
       'results': [
         for (final m in all)
-          if (state == null || m['student_no_state'] == state) m,
+          if (state == null || m['student_no_state'] == state || (state == 'conflict' && m['student_no_taken'] != null)) m,
       ],
       'next_cursor': null,
-      'student_no_conflicts': all.where((m) => m['student_no_state'] == 'conflict').length,
+      'student_no_conflicts': all.where((m) => m['student_no_state'] == 'conflict' || m['student_no_taken'] != null).length,
     });
   },
 };
@@ -306,6 +307,78 @@ void main() {
     expect(bodies.last, {'student_no': 'B9'});
     expect(find.textContaining('B9'), findsOneWidget);
     expect(find.byKey(const ValueKey('member-menu-u1')), findsNothing);
+  });
+
+  /// 學生1 holds B1; 學生2 joined with it and has no number.
+  List<Map<String, dynamic>> takenRoster() => [person(1, 'confirmed'), person(2, null, no: null, taken: 'B1')];
+
+  testWidgets('a number that was taken at joining is marked, counted and found; the holder is not marked', (tester) async {
+    final api = await signedInApi(membersRoutes(takenRoster()));
+    await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(1280, 900));
+    expect(find.byKey(const ValueKey('no-conflict-u2')), findsOneWidget);
+    expect(find.text('加入時填的學號 B1 已有人使用'), findsOneWidget);
+    expect(find.byKey(const ValueKey('no-conflict-u1')), findsNothing);
+    expect(find.text('1 位學生的學號衝突，請確認學號歸屬。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('student-no-conflicts-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('學生1'), findsNothing);
+    expect(find.text('學生2'), findsOneWidget);
+    // There is no number to confirm.
+    await openMenu(tester, 'member-menu-u2');
+    expect(find.byKey(const ValueKey('no-confirm')), findsNothing);
+    expect(find.byKey(const ValueKey('no-clear')), findsNothing);
+  });
+
+  testWidgets('設定學號 starts with the number that was taken; saving it ends the mark', (tester) async {
+    final all = takenRoster();
+    Map<String, dynamic>? sent;
+    final api = await signedInApi({
+      ...membersRoutes(all),
+      'PATCH /courses/c1/members/u2/student-no': (o) async {
+        sent = bodyOf(o);
+        all[1]
+          ..['student_no'] = sent!['student_no']
+          ..['student_no_state'] = 'confirmed'
+          ..['student_no_taken'] = null;
+        return json({'user_id': 'u2', 'student_no': sent!['student_no'], 'student_no_state': 'confirmed'});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(1280, 900));
+    await openMenu(tester, 'member-menu-u2');
+    await tester.tap(find.byKey(const ValueKey('no-set')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const ValueKey('change-student-no')), matching: find.text('B1')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('change-student-no-save')));
+    await tester.pumpAndSettle();
+    expect(sent, {'student_no': 'B1'});
+    expect(find.byKey(const ValueKey('no-taken-u2')), findsNothing);
+    expect(find.byKey(const ValueKey('student-no-conflicts')), findsNothing);
+  });
+
+  testWidgets('a taken number can be dismissed: asked first, then the student stays without a number', (tester) async {
+    final all = takenRoster();
+    Map<String, dynamic>? sent;
+    final api = await signedInApi({
+      ...membersRoutes(all),
+      'PATCH /courses/c1/members/u2/student-no': (o) async {
+        sent = bodyOf(o);
+        all[1]['student_no_taken'] = null;
+        return json({'user_id': 'u2', 'student_no': null, 'student_no_state': null});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(1280, 900));
+    await openMenu(tester, 'member-menu-u2');
+    await tester.tap(find.byKey(const ValueKey('no-dismiss')));
+    await tester.pumpAndSettle();
+    expect(sent, isNull);
+    expect(find.textContaining('維持沒有學號'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(sent, {'student_no': null});
+    expect(find.byKey(const ValueKey('no-taken-u2')), findsNothing);
+    expect(find.byKey(const ValueKey('student-no-conflicts')), findsNothing);
+    await openMenu(tester, 'member-menu-u2');
+    expect(find.byKey(const ValueKey('no-dismiss')), findsNothing);
   });
 
   testWidgets('no 設定學號 for staff rows or in an archived course', (tester) async {

@@ -8883,6 +8883,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get studentNoClear => 'Clear ID';
 
   @override
+  String studentNoTakenAtJoin(String no) {
+    return 'Joined with $no, an ID already in use';
+  }
+
+  @override
+  String get studentNoTakenDismiss => 'Dismiss the conflict';
+
+  @override
+  String studentNoTakenDismissMessage(String name, String no) {
+    return 'Leave \"$name\" without a student ID and stop showing that $no was already in use? You can still set an ID later.';
+  }
+
+  @override
   String studentNoConfirmMessage(String name, String no) {
     return 'Confirm that student ID $no belongs to \"$name\"? Anyone else with the same self-entered or conflicting ID loses it.';
   }
@@ -12703,6 +12716,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiFieldNumberState => 'Student ID state';
+
+  @override
+  String get aiFieldNumberTaken => 'Student ID already in use on joining';
 
   @override
   String get aiFieldStudents => 'Students';

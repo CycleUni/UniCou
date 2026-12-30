@@ -47,7 +47,8 @@ class MemberStatus extends StatelessWidget {
     final now = DateTime.now().millisecondsSinceEpoch;
     final expired = expires != null && expires <= now;
     final soon = expires != null && !expired && expires < now + Duration(days: warningDays).inMilliseconds;
-    if (m.activated && m.duplicates.isEmpty && m.mergeRefused == null && !m.auditing && !m.isClaimed && !m.isConflict) {
+    final taken = m.studentNoTaken;
+    if (m.activated && m.duplicates.isEmpty && m.mergeRefused == null && !m.auditing && !m.isClaimed && !m.isConflict && taken == null) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -58,7 +59,7 @@ class MemberStatus extends StatelessWidget {
         children: [
           if (m.auditing) PaperTag(l10n.memberAuditing, key: ValueKey('auditing-${m.userId}')),
           // A conflict reads in words and icon, not only in colour (SDD §22.69).
-          if (m.isConflict)
+          if (m.isConflict || taken != null)
             PaperTag(
               l10n.studentNoStateConflict,
               key: ValueKey('no-conflict-${m.userId}'),
@@ -67,6 +68,7 @@ class MemberStatus extends StatelessWidget {
             )
           else if (m.isClaimed)
             PaperTag(l10n.studentNoStateClaimed, key: ValueKey('no-claimed-${m.userId}'), variant: PaperTagVariant.muted),
+          if (taken != null) _Line(key: ValueKey('no-taken-${m.userId}'), icon: AppIcons.info, text: l10n.studentNoTakenAtJoin(taken)),
           if (!m.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
           // "Expiring soon" differs in words and icon, not only in colour.
           if (expires != null)

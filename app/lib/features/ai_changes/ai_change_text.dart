@@ -163,6 +163,7 @@ String aiFieldLabel(AppLocalizations l, String field) => switch (field) {
   'step' => l.aiFieldReviewStep,
   'student_history_enabled' => l.courseHistoryEnabled,
   'student_no_state' => l.aiFieldNumberState,
+  'student_no_taken' => l.aiFieldNumberTaken,
   'user' => l.aiFieldUser,
   'username' => l.aiFieldUsername,
   _ => l.aiFieldOther,

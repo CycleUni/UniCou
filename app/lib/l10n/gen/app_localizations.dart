@@ -15833,6 +15833,24 @@ abstract class AppLocalizations {
   /// **'清除學號'**
   String get studentNoClear;
 
+  /// No description provided for @studentNoTakenAtJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入時填的學號 {no} 已有人使用'**
+  String studentNoTakenAtJoin(String no);
+
+  /// No description provided for @studentNoTakenDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'略過這個衝突'**
+  String get studentNoTakenDismiss;
+
+  /// No description provided for @studentNoTakenDismissMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{name}」將維持沒有學號，名單不再提示學號 {no} 已有人使用。之後仍可設定學號。確定略過嗎？'**
+  String studentNoTakenDismissMessage(String name, String no);
+
   /// No description provided for @studentNoConfirmMessage.
   ///
   /// In zh, this message translates to:
@@ -22324,6 +22342,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'學號狀態'**
   String get aiFieldNumberState;
+
+  /// No description provided for @aiFieldNumberTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入時已有人使用的學號'**
+  String get aiFieldNumberTaken;
 
   /// No description provided for @aiFieldStudents.
   ///
