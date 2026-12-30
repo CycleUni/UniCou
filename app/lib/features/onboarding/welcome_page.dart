@@ -35,13 +35,19 @@ Future<void> showWelcome(BuildContext context, WidgetRef ref) async {
 
 enum _Step { about, notifications, role }
 
-enum _Role { student, teacher }
+enum WelcomeRole { student, teacher }
 
 /// Three steps: what UniCou is, notifications, student or teacher. Back goes one step back; it never leaves the page,
 /// which only finishing does.
 class WelcomePage extends ConsumerStatefulWidget {
-  const WelcomePage({super.key, required this.me});
-  final SignedIn me;
+  const WelcomePage({super.key, required SignedIn this.me}) : onStart = null;
+
+  /// Without an account, which is only the demo (lib/demo/demo_welcome.dart): no notifications step, and either role
+  /// starts at once.
+  const WelcomePage.demo({super.key, required void Function(WelcomeRole role) this.onStart}) : me = null;
+
+  final SignedIn? me;
+  final void Function(WelcomeRole role)? onStart;
 
   /// The column's width on wide windows.
   static const maxWidth = 480.0;
@@ -60,7 +66,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   PushPermission? _permission;
   bool _pushKnown = false;
 
-  _Role? _role;
+  WelcomeRole? _role;
   bool _ticked = false;
   bool _busy = false;
   Object? _error;
@@ -74,7 +80,11 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   @override
   void initState() {
     super.initState();
-    unawaited(_readPush());
+    if (widget.me == null) {
+      _pushKnown = true;
+    } else {
+      unawaited(_readPush());
+    }
   }
 
   Future<void> _readPush() async {
@@ -122,7 +132,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   /// "Not now", or on from a step the system has already answered: no prompt of the app's own after this page.
   void _later() {
-    ref.read(pushServiceProvider).declinePrompt(widget.me.userId);
+    ref.read(pushServiceProvider).declinePrompt(widget.me!.userId);
     _next();
   }
 
@@ -143,7 +153,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _error = null;
     });
     try {
-      final approved = await ref.read(sessionProvider).applyForTeacher(schoolId: widget.me.school?.id);
+      final approved = await ref.read(sessionProvider).applyForTeacher(schoolId: widget.me!.school?.id);
       toast.show(approved ? l10n.teacherApplyApproved : l10n.teacherApplySubmitted);
       if (mounted) _close();
     } on Object catch (e) {
@@ -294,8 +304,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   }
 
   List<Widget> _roles(AppLocalizations l10n) {
-    final teacher = _role == _Role.teacher;
-    void select(_Role role) => setState(() {
+    final onStart = widget.onStart;
+    // In the demo nobody becomes a teacher, so nothing is asked for.
+    final teacher = _role == WelcomeRole.teacher && onStart == null;
+    void select(WelcomeRole role) => setState(() {
       _role = role;
       _error = null;
     });
@@ -307,8 +319,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         icon: AppIcons.user,
         title: l10n.welcomeStudentTitle,
         body: l10n.welcomeStudentBody,
-        selected: _role == _Role.student,
-        onTap: _busy ? null : () => select(_Role.student),
+        selected: _role == WelcomeRole.student,
+        onTap: _busy ? null : () => select(WelcomeRole.student),
       ),
       const SizedBox(height: 12),
       _RoleCard(
@@ -316,8 +328,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         icon: AppIcons.graduationCap,
         title: l10n.welcomeIAmTeacher,
         body: l10n.welcomeTeacherBody,
-        selected: teacher,
-        onTap: _busy ? null : () => select(_Role.teacher),
+        selected: _role == WelcomeRole.teacher,
+        onTap: _busy ? null : () => select(WelcomeRole.teacher),
       ),
       if (teacher) ...[
         const SizedBox(height: 16),
@@ -333,7 +345,14 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
           onPressed: _ticked && !_busy ? _becomeTeacher : null,
         )
       else
-        _primary(key: 'welcome-finish', label: l10n.welcomeContinue, onPressed: _role == _Role.student ? _close : null),
+        _primary(
+          key: 'welcome-finish',
+          label: l10n.welcomeContinue,
+          onPressed: switch (_role) {
+            final role? => onStart == null ? _close : () => onStart(role),
+            null => null,
+          },
+        ),
     ];
   }
 }
