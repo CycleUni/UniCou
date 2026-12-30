@@ -172,29 +172,27 @@ class _ClassReportPageState extends ConsumerState<ClassReportPage> {
           return ListView(
             padding: const EdgeInsets.all(16).clearOfBottom(context),
             children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      USelect<String>(
-                        key: const ValueKey('report-session'),
-                        label: l10n.reportSession,
-                        value: sid,
-                        options: [for (final s in list) USelectOption(s.id, '${s.date} · ${l10n.reportActivities(s.activities)}')],
-                        onChanged: (v) => setState(() => _session = v),
-                      ),
-                      const SizedBox(height: 16),
-                      ref
-                          .watch(classReportProvider((widget.courseId, sid)))
-                          .when(
-                            loading: () => const ULoading(),
-                            error: (e, _) => Text(ErrorCodeMapper.describe(context, e)),
-                            data: (r) => _Report(key: ValueKey(sid), courseId: widget.courseId, report: r),
-                          ),
-                    ],
-                  ),
+              PageColumn.inset(
+                width: PageWidth.form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    USelect<String>(
+                      key: const ValueKey('report-session'),
+                      label: l10n.reportSession,
+                      value: sid,
+                      options: [for (final s in list) USelectOption(s.id, '${s.date} · ${l10n.reportActivities(s.activities)}')],
+                      onChanged: (v) => setState(() => _session = v),
+                    ),
+                    const SizedBox(height: 16),
+                    ref
+                        .watch(classReportProvider((widget.courseId, sid)))
+                        .when(
+                          loading: () => const ULoading(),
+                          error: (e, _) => Text(ErrorCodeMapper.describe(context, e)),
+                          data: (r) => _Report(key: ValueKey(sid), courseId: widget.courseId, report: r),
+                        ),
+                  ],
                 ),
               ),
             ],

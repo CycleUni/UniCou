@@ -101,58 +101,56 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
     return UPage(
       leading: UBackButton(onPressed: () => context.go(Routes.courses)),
       title: Text(l10n.courseJoin),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: claim != null
-                ? _ClaimInvitation(
-                    studentNo: _studentNo.text.trim(),
-                    emailDomain: claim.extra['email_domain'] as String? ?? '',
-                    onEdit: () => setState(() => _error = null),
-                    onSignOut: () => ref.read(sessionProvider).logout(),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(l10n.courseJoinIntro),
-                      const SizedBox(height: 16),
-                      UTextField(
-                        key: const ValueKey('join-code'),
-                        controller: _code,
-                        enabled: !_busy,
-                        autofocus: true,
-                        textAlign: TextAlign.center,
-                        textCapitalization: TextCapitalization.characters,
-                        style: Theme.of(context).textTheme.headlineSmall?.numerals.copyWith(letterSpacing: 6),
-                        maxLength: length,
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), _UpperCase()],
-                        onChanged: (_) => setState(() {}),
-                        onSubmitted: (_) => _code.text.length == length ? _join() : null,
-                        label: l10n.courseJoinCode,
-                        error: ErrorCodeMapper.fieldError(l10n, _error, 'code'),
-                      ),
-                      if (isStudent) ...[
-                        const SizedBox(height: 12),
-                        UTextField(
-                          key: const ValueKey('join-student-no'),
-                          controller: _studentNo,
-                          enabled: !_busy,
-                          autocorrect: false,
-                          onSubmitted: (_) => _code.text.length == length ? _join() : null,
-                          label: l10n.joinStudentNo,
-                          helper: l10n.joinStudentNoHelp,
-                          error: ErrorCodeMapper.fieldError(l10n, _error, 'student_no'),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      ErrorBanner(error: _error),
+      body: UFitScroll.middle(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: claim != null
+              ? _ClaimInvitation(
+                  studentNo: _studentNo.text.trim(),
+                  emailDomain: claim.extra['email_domain'] as String? ?? '',
+                  onEdit: () => setState(() => _error = null),
+                  onSignOut: () => ref.read(sessionProvider).logout(),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(l10n.courseJoinIntro),
+                    const SizedBox(height: 16),
+                    UTextField(
+                      key: const ValueKey('join-code'),
+                      controller: _code,
+                      enabled: !_busy,
+                      autofocus: true,
+                      textAlign: TextAlign.center,
+                      textCapitalization: TextCapitalization.characters,
+                      style: Theme.of(context).textTheme.headlineSmall?.numerals.copyWith(letterSpacing: 6),
+                      maxLength: length,
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), _UpperCase()],
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _code.text.length == length ? _join() : null,
+                      label: l10n.courseJoinCode,
+                      error: ErrorCodeMapper.fieldError(l10n, _error, 'code'),
+                    ),
+                    if (isStudent) ...[
                       const SizedBox(height: 12),
-                      SubmitButton(label: l10n.courseJoinAction, busy: _busy, onPressed: _code.text.length == length ? _join : null),
+                      UTextField(
+                        key: const ValueKey('join-student-no'),
+                        controller: _studentNo,
+                        enabled: !_busy,
+                        autocorrect: false,
+                        onSubmitted: (_) => _code.text.length == length ? _join() : null,
+                        label: l10n.joinStudentNo,
+                        helper: l10n.joinStudentNoHelp,
+                        error: ErrorCodeMapper.fieldError(l10n, _error, 'student_no'),
+                      ),
                     ],
-                  ),
-          ),
+                    const SizedBox(height: 8),
+                    ErrorBanner(error: _error),
+                    const SizedBox(height: 12),
+                    SubmitButton(label: l10n.courseJoinAction, busy: _busy, onPressed: _code.text.length == length ? _join : null),
+                  ],
+                ),
         ),
       ),
     );

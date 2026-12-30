@@ -10,6 +10,7 @@ import '../../core/theme/ui_metrics.dart';
 import '../paper/rule_divider.dart';
 import 'button.dart';
 import 'inset_ground.dart';
+import 'page_width.dart';
 import 'progress.dart';
 import 'tappable.dart';
 
@@ -868,13 +869,13 @@ extension UPagePadding on EdgeInsets {
 /// moves both, and a short window or large text never squeezes the one into a strip beside the other. What must always be on
 /// screen (a Save bar) stands outside. Loading, empty and error views go in a [UFillSliver].
 class UHeadBody extends StatelessWidget {
-  const UHeadBody({super.key, this.head, required this.slivers, this.maxWidth, this.controller, this.physics});
+  const UHeadBody({super.key, this.head, required this.slivers, this.width, this.controller, this.physics});
 
   final Widget? head;
   final List<Widget> slivers;
 
-  /// The widest the content gets, centred. The empty sides scroll it too.
-  final double? maxWidth;
+  /// How wide the content gets; null: all of it. The room beside it scrolls too.
+  final PageWidth? width;
   final ScrollController? controller;
   final ScrollPhysics? physics;
 
@@ -889,13 +890,10 @@ class UHeadBody extends StatelessWidget {
     ],
   );
 
-  Widget _column(Widget sliver) => switch (maxWidth) {
+  Widget _column(Widget sliver) => switch (width) {
     null => sliver,
     final width => SliverLayoutBuilder(
-      builder: (_, room) => SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: math.max(0, (room.crossAxisExtent - width) / 2)),
-        sliver: sliver,
-      ),
+      builder: (context, room) => SliverPadding(padding: width.margins(context, room.crossAxisExtent), sliver: sliver),
     ),
   };
 }
@@ -926,13 +924,38 @@ class UFillSliver extends StatelessWidget {
 /// Padding whose content scrolls where the place for it is too short (large text, an open keyboard). Inside a list it is
 /// plain padding: the list already scrolls, and a second scroll view would take its pull to refresh.
 class UFitScroll extends StatelessWidget {
-  const UFitScroll({super.key, required this.padding, required this.child});
+  const UFitScroll({super.key, required this.padding, required this.child}) : _at = null;
+
+  /// The child in the middle of the place, which scrolls as a whole: up to its edges, not only where the child is.
+  const UFitScroll.middle({super.key, required this.padding, required this.child}) : _at = Alignment.center;
+
+  /// The same at the top: a question starts where the eye does.
+  const UFitScroll.top({super.key, required this.padding, required this.child}) : _at = Alignment.topCenter;
 
   final EdgeInsets padding;
   final Widget child;
+  final Alignment? _at;
 
   @override
-  Widget build(BuildContext context) => Scrollable.maybeOf(context, axis: Axis.vertical) == null
-      ? SingleChildScrollView(primary: false, padding: padding.clearOfBottom(context), child: child)
-      : Padding(padding: padding, child: child);
+  Widget build(BuildContext context) {
+    final at = _at;
+    if (Scrollable.maybeOf(context, axis: Axis.vertical) != null) {
+      final inset = Padding(padding: padding, child: child);
+      return at == null ? inset : Align(alignment: at, child: inset);
+    }
+    final inset = padding.clearOfBottom(context);
+    if (at == null) return SingleChildScrollView(primary: false, padding: inset, child: child);
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        primary: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.hasBoundedHeight ? box.maxHeight : 0),
+          child: Align(
+            alignment: at,
+            child: Padding(padding: inset, child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }

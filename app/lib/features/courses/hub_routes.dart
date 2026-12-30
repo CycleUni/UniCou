@@ -20,10 +20,14 @@ List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
     builder: (context, state) => HubEntryPage(
       courseId: state.pathParameters['cid']!,
       title: AppLocalizations.of(context).gradeTab,
-      child: ListView(
-        key: const ValueKey('hub-grades'),
+      child: PageInsets(
+        width: PageWidth.form,
         padding: const EdgeInsets.all(16).clearOfBottom(context),
-        children: [MyGradeSection(courseId: state.pathParameters['cid']!)],
+        builder: (context, padding) => ListView(
+          key: const ValueKey('hub-grades'),
+          padding: padding,
+          children: [MyGradeSection(courseId: state.pathParameters['cid']!)],
+        ),
       ),
     ),
   ),

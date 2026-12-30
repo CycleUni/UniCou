@@ -48,18 +48,20 @@ Finder key(String k) => find.byKey(ValueKey(k));
 
 void main() {
   group('topics (S-FBK-03)', () {
-    for (final (size, width) in const [(Size(1920, 1080), 720.0), (Size(390, 844), 390.0)]) {
+    for (final (size, width) in const [(Size(1920, 1080), 992.0), (Size(1000, 844), 752.0), (Size(390, 844), 390.0)]) {
       testWidgets('at ${size.width.toInt()} the topic, its replies and the reply box share one column of $width', (tester) async {
         final api = await studentApi({
           'GET /discussions/d1': (o) async => json(topicJson('d1', replies: 1, replyList: [replyJson('r1', '學到了牛頓定律')])),
         });
         await bootApp(tester, api, location: '/courses/c1/discussions/d1', size: size);
-        final left = (size.width - width) / 2;
+        // At the margin of a desktop window, in the middle of a tablet.
+        final left = size.width >= 1200 ? 0.0 : (size.width - width) / 2;
+        final right = left + width;
         expect(tester.getTopLeft(key('disc-topic-title')).dx, left + 16);
         final reply = tester.getRect(key('disc-reply-r1'));
-        expect((reply.left, reply.right), (left + 16, size.width - left - 16));
+        expect((reply.left, reply.right), (left + 16, right - 16));
         expect(tester.getTopLeft(key('disc-reply-input')).dx, left + 16);
-        expect(tester.getRect(key('disc-reply-send')).right, closeTo(size.width - left - 8, 1));
+        expect(tester.getRect(key('disc-reply-send')).right, closeTo(right - 8, 1));
       });
     }
 
@@ -130,7 +132,7 @@ void main() {
       });
       await bootApp(tester, api, location: '/courses/c1/discussions');
       expect(key('disc-empty'), findsOneWidget);
-      await tester.tap(key('disc-new'));
+      await tester.tap(key('disc-empty-new'));
       await tester.pumpAndSettle();
       await tester.enterText(key('disc-title'), '期中回顧');
       await tester.enterText(key('disc-body'), '說說你的準備方式');

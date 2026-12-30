@@ -155,95 +155,93 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
     final ways = secMethodsOnThisDevice(seb: widget.seb, takeATest: widget.takeATest, device: widget.device);
     final seb = ways.seb;
     final tat = ways.takeATest;
-    return Center(
-      child: UFitScroll(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(AppIcons.shieldCheck, size: 48, color: theme.colorScheme.primary),
-              const SizedBox(height: 12),
-              Text(
-                seb ? l10n.sebGateTitle : (tat ? l10n.tatGateTitle : (widget.seb ? l10n.secGateTitle : l10n.secGateNeedWindowsTitle)),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge,
-              ),
+    return UFitScroll.middle(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(AppIcons.shieldCheck, size: 48, color: theme.colorScheme.primary),
+            const SizedBox(height: 12),
+            Text(
+              seb ? l10n.sebGateTitle : (tat ? l10n.tatGateTitle : (widget.seb ? l10n.secGateTitle : l10n.secGateNeedWindowsTitle)),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              seb ? l10n.sebGateBody : (tat ? l10n.tatGateBody : (widget.seb ? l10n.secGateNeedComputer : l10n.tatGateNeedWindows)),
+              key: ValueKey(seb || tat ? 'sec-gate-body' : 'sec-gate-need-computer'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
+            // D16: why an install is being asked for at all, and to sort it out before the exam —
+            // not only what to tap. Only where SEB itself is the way in.
+            if (seb) ...[
+              const SizedBox(height: 8),
+              Text(l10n.sebGateWhy, key: const ValueKey('seb-gate-why'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            ],
+            if (widget.reason == 'seb.network') ...[
               const SizedBox(height: 8),
               Text(
-                seb ? l10n.sebGateBody : (tat ? l10n.tatGateBody : (widget.seb ? l10n.secGateNeedComputer : l10n.tatGateNeedWindows)),
-                key: ValueKey(seb || tat ? 'sec-gate-body' : 'sec-gate-need-computer'),
+                l10n.sebGateOutsideNetwork,
+                key: const ValueKey('seb-gate-network'),
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
               ),
-              // D16: why an install is being asked for at all, and to sort it out before the exam —
-              // not only what to tap. Only where SEB itself is the way in.
-              if (seb) ...[
-                const SizedBox(height: 8),
-                Text(l10n.sebGateWhy, key: const ValueKey('seb-gate-why'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-              ],
-              if (widget.reason == 'seb.network') ...[
-                const SizedBox(height: 8),
-                Text(
-                  l10n.sebGateOutsideNetwork,
-                  key: const ValueKey('seb-gate-network'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-                ),
-              ],
-              const SizedBox(height: 20),
-              if (seb) ...[
-                UButton(
-                  key: const ValueKey('seb-open'),
-                  onPressed: _busy ? null : _open,
-                  busy: _busy,
-                  icon: AppIcons.shieldCheck,
-                  label: Text(l10n.sebOpenInSeb),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (tat) ...[
-                seb
-                    ? UButton.secondary(
-                        key: const ValueKey('tat-open'),
-                        onPressed: _busy ? null : _openTakeATest,
-                        icon: AppIcons.monitorSmartphone,
-                        label: Text(l10n.tatOpen),
-                      )
-                    : UButton(
-                        key: const ValueKey('tat-open'),
-                        onPressed: _busy ? null : _openTakeATest,
-                        busy: _busy,
-                        icon: AppIcons.monitorSmartphone,
-                        label: Text(l10n.tatOpen),
-                      ),
-                const SizedBox(height: 8),
-              ],
-              if (seb) ...[
-                UButton.secondary(
-                  key: const ValueKey('seb-download'),
-                  onPressed: _busy ? null : _download,
-                  icon: AppIcons.download,
-                  label: Text(l10n.sebGateDownload),
-                ),
-                const SizedBox(height: 8),
-                UButton.quiet(
-                  key: const ValueKey('seb-get'),
-                  onPressed: () => launchUrl(Uri.parse(_sebDownloadPage), mode: LaunchMode.externalApplication),
-                  label: Text(l10n.sebGetSeb),
-                ),
-              ],
-              UButton.quiet(
-                key: const ValueKey('seb-short-code-get'),
-                onPressed: _busy ? null : _shortCode,
-                label: Text(l10n.examShortCodeGet),
-              ),
-              UButton.quiet(key: const ValueKey('seb-recheck'), onPressed: widget.onRecheck, label: Text(l10n.sebGateRecheck)),
-              if (_error != null) ...[const SizedBox(height: 12), ErrorView(error: _error!, describe: ErrorCodeMapper.describe)],
             ],
-          ),
+            const SizedBox(height: 20),
+            if (seb) ...[
+              UButton(
+                key: const ValueKey('seb-open'),
+                onPressed: _busy ? null : _open,
+                busy: _busy,
+                icon: AppIcons.shieldCheck,
+                label: Text(l10n.sebOpenInSeb),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (tat) ...[
+              seb
+                  ? UButton.secondary(
+                      key: const ValueKey('tat-open'),
+                      onPressed: _busy ? null : _openTakeATest,
+                      icon: AppIcons.monitorSmartphone,
+                      label: Text(l10n.tatOpen),
+                    )
+                  : UButton(
+                      key: const ValueKey('tat-open'),
+                      onPressed: _busy ? null : _openTakeATest,
+                      busy: _busy,
+                      icon: AppIcons.monitorSmartphone,
+                      label: Text(l10n.tatOpen),
+                    ),
+              const SizedBox(height: 8),
+            ],
+            if (seb) ...[
+              UButton.secondary(
+                key: const ValueKey('seb-download'),
+                onPressed: _busy ? null : _download,
+                icon: AppIcons.download,
+                label: Text(l10n.sebGateDownload),
+              ),
+              const SizedBox(height: 8),
+              UButton.quiet(
+                key: const ValueKey('seb-get'),
+                onPressed: () => launchUrl(Uri.parse(_sebDownloadPage), mode: LaunchMode.externalApplication),
+                label: Text(l10n.sebGetSeb),
+              ),
+            ],
+            UButton.quiet(
+              key: const ValueKey('seb-short-code-get'),
+              onPressed: _busy ? null : _shortCode,
+              label: Text(l10n.examShortCodeGet),
+            ),
+            UButton.quiet(key: const ValueKey('seb-recheck'), onPressed: widget.onRecheck, label: Text(l10n.sebGateRecheck)),
+            if (_error != null) ...[const SizedBox(height: 12), ErrorView(error: _error!, describe: ErrorCodeMapper.describe)],
+          ],
         ),
       ),
     );

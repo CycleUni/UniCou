@@ -161,12 +161,12 @@ void main() {
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(bottom: 90)),
           child: UHeadBody(
-            maxWidth: 200,
+            width: PageWidth.reading,
             slivers: [SliverList.builder(itemCount: 40, itemBuilder: (_, i) => SizedBox(height: 50, child: Text('row $i')))],
           ),
         ),
       ),
-      size: const Size(320, 568),
+      size: const Size(1000, 568),
     );
     final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
     for (var i = 0; i < 3; i++) {
@@ -176,8 +176,8 @@ void main() {
     final last = tester.getRect(find.ancestor(of: find.text('row 39'), matching: find.byType(SizedBox)).first);
     expect(last.bottom, 568 - 90);
     // Centred, and the empty sides scroll as well.
-    expect((last.left, last.right), (60, 260));
-    expect(tester.getSize(find.byType(Scrollable)).width, 320);
+    expect((last.left, last.right), (124, 876));
+    expect(tester.getSize(find.byType(Scrollable)).width, 1000);
   });
 
   testWidgets('an empty view scrolls by itself only outside a list', (tester) async {

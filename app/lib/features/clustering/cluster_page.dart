@@ -11,7 +11,6 @@ import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -332,126 +331,125 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
     ];
     // Others' words go to students only once this question stopped taking answers.
     final answering = a.status == 'open' || a.status == 'closing';
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-        child: ListView(
-          padding: const EdgeInsets.all(16).clearOfBottom(context),
-          children: [
-            Text(_item!.prompt, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Text(
-              l10n.clusterSummary(board.total, board.groups.length, board.loose.length, (board.looseRatio * 100).round()),
-              key: const ValueKey('cluster-summary'),
-            ),
-            const SizedBox(height: 4),
-            UHelpText(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
-            if (board.skipped > 0) Text(l10n.clusterSkipped(board.skipped), style: theme.textTheme.bodyMedium),
-            const SizedBox(height: 24),
-            ErrorBanner(error: _refreshError),
-            ActionBar.of(
-              padding: EdgeInsets.zero,
-              moreKey: const ValueKey('cluster-more'),
-              actions: [
-                PageAction(
-                  key: const ValueKey('cluster-wall'),
-                  icon: AppIcons.presentation,
-                  onPressed: pinned.isEmpty
-                      ? null
-                      : () => showClusterWall(
-                          context,
-                          courseId: widget.courseId,
-                          title: _item!.prompt,
-                          entries: [for (final g in pinned) (text: board.representative(g).text, count: g.size)],
-                        ),
-                  label: l10n.clusterWall,
+    return PageInsets(
+      width: PageWidth.table,
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          Text(_item!.prompt, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text(
+            l10n.clusterSummary(board.total, board.groups.length, board.loose.length, (board.looseRatio * 100).round()),
+            key: const ValueKey('cluster-summary'),
+          ),
+          const SizedBox(height: 4),
+          UHelpText(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
+          if (board.skipped > 0) Text(l10n.clusterSkipped(board.skipped), style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 24),
+          ErrorBanner(error: _refreshError),
+          ActionBar.of(
+            padding: EdgeInsets.zero,
+            moreKey: const ValueKey('cluster-more'),
+            actions: [
+              PageAction(
+                key: const ValueKey('cluster-wall'),
+                icon: AppIcons.presentation,
+                onPressed: pinned.isEmpty
+                    ? null
+                    : () => showClusterWall(
+                        context,
+                        courseId: widget.courseId,
+                        title: _item!.prompt,
+                        entries: [for (final g in pinned) (text: board.representative(g).text, count: g.size)],
+                      ),
+                label: l10n.clusterWall,
+              ),
+              PageAction(
+                key: const ValueKey('cluster-poll'),
+                icon: AppIcons.zap,
+                onPressed: answering || board.groups.length < 2
+                    ? null
+                    : () => showClusterPoll(
+                        context,
+                        courseId: widget.courseId,
+                        anonymous: a.anonymous,
+                        options: [for (final g in (pinned.length >= 2 ? pinned : board.groups.take(4))) board.representative(g).text],
+                      ),
+                label: l10n.clusterPoll,
+              ),
+              PageAction(key: const ValueKey('cluster-regroup'), icon: AppIcons.shuffle, onPressed: _regroup, label: l10n.clusterRegroup),
+            ],
+          ),
+          if (answering) ...[const SizedBox(height: 8), Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodyMedium)],
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: UTextField(
+                  key: const ValueKey('cluster-keyword'),
+                  controller: _keyword,
+                  label: l10n.clusterKeywordLabel,
+                  maxLength: 20,
+                  showCounter: false,
+                  onSubmitted: (_) => _addKeyword(),
                 ),
-                PageAction(
-                  key: const ValueKey('cluster-poll'),
-                  icon: AppIcons.zap,
-                  onPressed: answering || board.groups.length < 2
-                      ? null
-                      : () => showClusterPoll(
-                          context,
-                          courseId: widget.courseId,
-                          anonymous: a.anonymous,
-                          options: [for (final g in (pinned.length >= 2 ? pinned : board.groups.take(4))) board.representative(g).text],
-                        ),
-                  label: l10n.clusterPoll,
-                ),
-                PageAction(key: const ValueKey('cluster-regroup'), icon: AppIcons.shuffle, onPressed: _regroup, label: l10n.clusterRegroup),
+              ),
+              UIconButton(
+                key: const ValueKey('cluster-keyword-add'),
+                icon: AppIcons.plus,
+                tooltip: l10n.clusterKeywordAdd,
+                onPressed: _addKeyword,
+              ),
+            ],
+          ),
+          if (board.keywords.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final k in board.keywords)
+                  UChip(
+                    key: ValueKey('cluster-keyword-$k'),
+                    label: k,
+                    onDeleted: () async {
+                      board.keywords = [...board.keywords]..remove(k);
+                      await _regroup();
+                      if (mounted) setState(() {});
+                    },
+                  ),
               ],
             ),
-            if (answering) ...[const SizedBox(height: 8), Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodyMedium)],
-            const SizedBox(height: 24),
+          const SizedBox(height: 24),
+          for (final g in board.groups) _groupCard(context, board, g),
+          if (board.loose.isNotEmpty) ...[
+            const SizedBox(height: 20),
             Row(
               children: [
                 Expanded(
-                  child: UTextField(
-                    key: const ValueKey('cluster-keyword'),
-                    controller: _keyword,
-                    label: l10n.clusterKeywordLabel,
-                    maxLength: 20,
-                    showCounter: false,
-                    onSubmitted: (_) => _addKeyword(),
+                  child: Text(
+                    l10n.clusterPool(board.loose.length, (board.looseRatio * 100).round()),
+                    key: const ValueKey('cluster-pool'),
+                    style: theme.textTheme.titleSmall,
                   ),
                 ),
-                UIconButton(
-                  key: const ValueKey('cluster-keyword-add'),
-                  icon: AppIcons.plus,
-                  tooltip: l10n.clusterKeywordAdd,
-                  onPressed: _addKeyword,
-                ),
+                if (board.groups.isNotEmpty)
+                  UButton.quiet(
+                    key: const ValueKey('cluster-assign'),
+                    onPressed: () {
+                      var moved = 0;
+                      _change(() => moved = board.assignLoose());
+                      showToast(context, l10n.clusterAssigned(moved));
+                    },
+                    label: Text(l10n.clusterAssign),
+                  ),
               ],
             ),
-            if (board.keywords.isNotEmpty)
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final k in board.keywords)
-                    UChip(
-                      key: ValueKey('cluster-keyword-$k'),
-                      label: k,
-                      onDeleted: () async {
-                        board.keywords = [...board.keywords]..remove(k);
-                        await _regroup();
-                        if (mounted) setState(() {});
-                      },
-                    ),
-                ],
-              ),
-            const SizedBox(height: 24),
-            for (final g in board.groups) _groupCard(context, board, g),
-            if (board.loose.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.clusterPool(board.loose.length, (board.looseRatio * 100).round()),
-                      key: const ValueKey('cluster-pool'),
-                      style: theme.textTheme.titleSmall,
-                    ),
-                  ),
-                  if (board.groups.isNotEmpty)
-                    UButton.quiet(
-                      key: const ValueKey('cluster-assign'),
-                      onPressed: () {
-                        var moved = 0;
-                        _change(() => moved = board.assignLoose());
-                        showToast(context, l10n.clusterAssigned(moved));
-                      },
-                      label: Text(l10n.clusterAssign),
-                    ),
-                ],
-              ),
-              for (var i = 0; i < board.loose.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
-                _answerRow(l10n, board, board.loose[i], null),
-              ],
+            for (var i = 0; i < board.loose.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              _answerRow(l10n, board, board.loose[i], null),
             ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -468,7 +466,6 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
         key: const ValueKey('cluster-empty'),
         icon: AppIcons.messageCircle,
         message: widget.reasons ? l10n.reasonEmpty : l10n.clusterEmpty,
-        action: _item == null ? null : UButton.secondary(onPressed: _loading ? null : _load, label: Text(l10n.clusterRefresh)),
       );
     } else {
       body = _body(context, board);

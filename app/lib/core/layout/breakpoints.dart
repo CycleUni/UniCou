@@ -46,4 +46,7 @@ enum WindowSize {
   /// class. The cap keeps the detail pane from narrowing at the 840 breakpoint, where the fixed list width
   /// would otherwise replace the proportional width used just below it.
   static const listDetailMaxListFraction = 0.4;
+
+  /// Where this share of the width is more than the list's own width, the list grows with the window.
+  static const listDetailWideFraction = 0.25;
 }

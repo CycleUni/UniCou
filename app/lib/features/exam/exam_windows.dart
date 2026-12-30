@@ -18,7 +18,6 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
 import '../activities/activity_page_nav.dart';
@@ -478,113 +477,112 @@ class ExamWindowsPanel extends ConsumerWidget {
     final compact = WindowSize.of(context).isCompact;
     final personal = exam.exam?.isPersonal ?? false;
     final rows = [...view.results]..sort((a, b) => (a.seatNo ?? 1 << 30).compareTo(b.seatNo ?? 1 << 30));
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-        child: ListView(
-          key: const ValueKey('exam-windows-panel'),
-          padding: const EdgeInsets.all(16).clearOfBottom(context),
-          children: [
-            Text(exam.title, style: theme.textTheme.titleMedium),
+    return PageInsets(
+      width: PageWidth.table,
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
+      builder: (context, padding) => ListView(
+        key: const ValueKey('exam-windows-panel'),
+        padding: padding,
+        children: [
+          Text(exam.title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(l10n.examWindowsHint, style: theme.textTheme.bodyMedium),
+          if (zone.differs(DateTime.now().millisecondsSinceEpoch)) ...[
             const SizedBox(height: 4),
-            Text(l10n.examWindowsHint, style: theme.textTheme.bodyMedium),
-            if (zone.differs(DateTime.now().millisecondsSinceEpoch)) ...[
-              const SizedBox(height: 4),
-              Text(l10n.zoneNote(zone.city(l10n)), key: const ValueKey('course-zone-note'), style: theme.textTheme.bodyMedium),
-            ],
-            if (view.makeupOpen) ...[
-              const SizedBox(height: 8),
-              PaperTag(
-                personal ? l10n.examTeachMakeupOpenHint : l10n.examWindowMakeupOpenHint,
-                key: const ValueKey('exam-windows-makeup-open'),
-                variant: PaperTagVariant.brick,
+            Text(l10n.zoneNote(zone.city(l10n)), key: const ValueKey('course-zone-note'), style: theme.textTheme.bodyMedium),
+          ],
+          if (view.makeupOpen) ...[
+            const SizedBox(height: 8),
+            PaperTag(
+              personal ? l10n.examTeachMakeupOpenHint : l10n.examWindowMakeupOpenHint,
+              key: const ValueKey('exam-windows-makeup-open'),
+              variant: PaperTagVariant.brick,
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              UButton(
+                key: const ValueKey('exam-windows-add'),
+                onPressed: () => _edit(context, ref, exam, view),
+                icon: AppIcons.plus,
+                label: Text(l10n.examWindowsAdd),
               ),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                UButton(
-                  key: const ValueKey('exam-windows-add'),
-                  onPressed: () => _edit(context, ref, exam, view),
-                  icon: AppIcons.plus,
-                  label: Text(l10n.examWindowsAdd),
+              if (view.pendingCount > 0)
+                UChip(
+                  key: const ValueKey('exam-windows-pending'),
+                  label: l10n.examConsolePending(view.pendingCount),
+                  icon: AppIcons.hourglass,
                 ),
-                if (view.pendingCount > 0)
-                  UChip(
-                    key: const ValueKey('exam-windows-pending'),
-                    label: l10n.examConsolePending(view.pendingCount),
-                    icon: AppIcons.hourglass,
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(l10n.examWindowsEmpty, key: const ValueKey('exam-windows-empty'), textAlign: TextAlign.center),
+            )
+          else if (compact)
+            for (final w in rows)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectCard(
+                  key: ValueKey('exam-window-${w.userId}'),
+                  onTap: () => _edit(context, ref, exam, view, window: w),
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(w.name, style: theme.textTheme.titleSmall),
+                            Text(examWindowSummary(l10n, w, zone)),
+                            Text(
+                              '${examWindowReasonLabel(l10n, w.reason)} · ${examWindowNowLabel(l10n, w, zone, personal: personal)}',
+                              key: ValueKey('exam-window-${w.userId}-state'),
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                      _deleteButton(context, ref, w),
+                    ],
+                  ),
+                ),
+              )
+          else
+            UTable(
+              key: const ValueKey('exam-windows-table'),
+              columns: [
+                UColumn(label: l10n.examSeat, numeric: true, width: UColumn.seatWidth),
+                UColumn(label: l10n.examStudent, width: UColumn.studentWidth),
+                UColumn(label: l10n.examWindowsTitle),
+                UColumn(label: l10n.examWindowReason),
+                UColumn(label: l10n.examMonitorColState),
+                const UColumn(label: ''),
+              ],
+              rows: [
+                for (final w in rows)
+                  URowData(
+                    key: ValueKey('exam-window-${w.userId}'),
+                    onTap: () => _edit(context, ref, exam, view, window: w),
+                    highlight: w.state == 'extended' || w.state == 'makeup',
+                    cells: [
+                      Text(w.seatNo?.toString() ?? '–'),
+                      Text([w.displayName, ?w.studentNo].join(' ')),
+                      Text(examWindowSummary(l10n, w, zone)),
+                      Text(examWindowReasonLabel(l10n, w.reason)),
+                      Text(examWindowNowLabel(l10n, w, zone, personal: personal), key: ValueKey('exam-window-${w.userId}-state')),
+                      _deleteButton(context, ref, w),
+                    ],
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (rows.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Text(l10n.examWindowsEmpty, key: const ValueKey('exam-windows-empty'), textAlign: TextAlign.center),
-              )
-            else if (compact)
-              for (final w in rows)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: UObjectCard(
-                    key: ValueKey('exam-window-${w.userId}'),
-                    onTap: () => _edit(context, ref, exam, view, window: w),
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(w.name, style: theme.textTheme.titleSmall),
-                              Text(examWindowSummary(l10n, w, zone)),
-                              Text(
-                                '${examWindowReasonLabel(l10n, w.reason)} · ${examWindowNowLabel(l10n, w, zone, personal: personal)}',
-                                key: ValueKey('exam-window-${w.userId}-state'),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                        _deleteButton(context, ref, w),
-                      ],
-                    ),
-                  ),
-                )
-            else
-              UTable(
-                key: const ValueKey('exam-windows-table'),
-                columns: [
-                  UColumn(label: l10n.examSeat, numeric: true),
-                  UColumn(label: l10n.examStudent),
-                  UColumn(label: l10n.examWindowsTitle),
-                  UColumn(label: l10n.examWindowReason),
-                  UColumn(label: l10n.examMonitorColState),
-                  const UColumn(label: ''),
-                ],
-                rows: [
-                  for (final w in rows)
-                    URowData(
-                      key: ValueKey('exam-window-${w.userId}'),
-                      onTap: () => _edit(context, ref, exam, view, window: w),
-                      highlight: w.state == 'extended' || w.state == 'makeup',
-                      cells: [
-                        Text(w.seatNo?.toString() ?? '–'),
-                        Text([w.displayName, ?w.studentNo].join(' ')),
-                        Text(examWindowSummary(l10n, w, zone)),
-                        Text(examWindowReasonLabel(l10n, w.reason)),
-                        Text(examWindowNowLabel(l10n, w, zone, personal: personal), key: ValueKey('exam-window-${w.userId}-state')),
-                        _deleteButton(context, ref, w),
-                      ],
-                    ),
-                ],
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

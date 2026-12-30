@@ -237,74 +237,73 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
       ),
       title: Text(widget.title),
       actions: [UButton.quiet(key: const ValueKey('period-editor-save'), onPressed: _busy ? null : _save, label: Text(l10n.save))],
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            key: const ValueKey('period-editor'),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32).clearOfBottom(context),
-            children: [
-              if (_busy) const UProgressBar(),
-              if (widget.note != null) ...[Text(widget.note!, style: theme.textTheme.bodyMedium), const SizedBox(height: 8)],
-              Text(l10n.periodEditorHint(config.periodLabelMax), style: theme.textTheme.bodyMedium),
-              if (widget.templates.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final t in widget.templates)
-                      UChip(
-                        key: ValueKey('period-template-${t.id}'),
-                        icon: AppIcons.copy,
-                        label: t.label,
-                        showCheck: false,
-                        onSelected: _busy ? null : (_) => _useTemplate(t),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 12),
-              for (var i = 0; i < _rows.length; i++)
-                _PeriodRow(
-                  key: _rows[i].key,
-                  index: i,
-                  row: _rows[i],
-                  count: _rows.length,
-                  enabled: !_busy,
-                  fields: fields,
-                  errorStyle: errorStyle,
-                  onLabel: () => _edit(() {}),
-                  onPickStart: () => _pickTime(i, start: true),
-                  onPickEnd: () => _pickTime(i, start: false),
-                  onMove: (by) => _move(i, by),
-                  onRemove: () => _remove(i),
-                ),
-              if (top != null || extra != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    [if (top != null) ErrorCodeMapper.field(l10n, top), ?extra].join('\n'),
-                    key: const ValueKey('period-editor-error'),
-                    style: errorStyle,
-                  ),
-                ),
-              Row(
+      body: PageInsets(
+        width: PageWidth.form,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32).clearOfBottom(context),
+        builder: (context, padding) => ListView(
+          key: const ValueKey('period-editor'),
+          padding: padding,
+          children: [
+            if (_busy) const UProgressBar(),
+            if (widget.note != null) ...[Text(widget.note!, style: theme.textTheme.bodyMedium), const SizedBox(height: 8)],
+            Text(l10n.periodEditorHint(config.periodLabelMax), style: theme.textTheme.bodyMedium),
+            if (widget.templates.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
                 children: [
-                  UButton.quiet(
-                    key: const ValueKey('period-add'),
-                    icon: AppIcons.plus,
-                    label: Text(l10n.periodAdd),
-                    onPressed: _busy || _rows.length >= config.periodsMax ? null : _add,
-                  ),
-                  if (_rows.length >= config.periodsMax)
-                    Text(l10n.periodsMax(config.periodsMax), key: const ValueKey('periods-max'), style: theme.textTheme.bodyMedium),
+                  for (final t in widget.templates)
+                    UChip(
+                      key: ValueKey('period-template-${t.id}'),
+                      icon: AppIcons.copy,
+                      label: t.label,
+                      showCheck: false,
+                      onSelected: _busy ? null : (_) => _useTemplate(t),
+                    ),
                 ],
               ),
-              const SizedBox(height: 8),
-              ErrorBanner(error: _error),
             ],
-          ),
+            const SizedBox(height: 12),
+            for (var i = 0; i < _rows.length; i++)
+              _PeriodRow(
+                key: _rows[i].key,
+                index: i,
+                row: _rows[i],
+                count: _rows.length,
+                enabled: !_busy,
+                fields: fields,
+                errorStyle: errorStyle,
+                onLabel: () => _edit(() {}),
+                onPickStart: () => _pickTime(i, start: true),
+                onPickEnd: () => _pickTime(i, start: false),
+                onMove: (by) => _move(i, by),
+                onRemove: () => _remove(i),
+              ),
+            if (top != null || extra != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  [if (top != null) ErrorCodeMapper.field(l10n, top), ?extra].join('\n'),
+                  key: const ValueKey('period-editor-error'),
+                  style: errorStyle,
+                ),
+              ),
+            Row(
+              children: [
+                UButton.quiet(
+                  key: const ValueKey('period-add'),
+                  icon: AppIcons.plus,
+                  label: Text(l10n.periodAdd),
+                  onPressed: _busy || _rows.length >= config.periodsMax ? null : _add,
+                ),
+                if (_rows.length >= config.periodsMax)
+                  Text(l10n.periodsMax(config.periodsMax), key: const ValueKey('periods-max'), style: theme.textTheme.bodyMedium),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ErrorBanner(error: _error),
+          ],
         ),
       ),
     );

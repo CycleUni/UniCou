@@ -12,7 +12,6 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'alert_models.dart';
 import 'alert_settings_dialog.dart';
@@ -114,7 +113,7 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
       ],
       onRefresh: () => ref.refresh(alertListProvider(widget.courseId).future),
       body: UHeadBody(
-        maxWidth: PageColumn.list,
+        width: PageWidth.list,
         head: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

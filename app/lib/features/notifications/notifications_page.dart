@@ -164,7 +164,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       ],
       onRefresh: () => _cacheNotifier.refresh(_read, _courseId),
       body: PagedListView<AppNotification>.external(
-        maxWidth: 760,
+        width: PageWidth.list,
         key: const ValueKey('notifications-list'),
         head: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

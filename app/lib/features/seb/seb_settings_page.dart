@@ -15,7 +15,6 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/disabled_reason.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../activities/activity_page_nav.dart';
 import '../roster/roster_repository.dart';
 import 'seb_repository.dart';
@@ -1059,60 +1058,59 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             ? ErrorView(error: _error!, describe: ErrorCodeMapper.describe, onRetry: _load)
             : s == null
             ? const ULoading()
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-                  child: ListView(
-                    padding: const EdgeInsets.all(16).clearOfBottom(context),
-                    children: [
+            : PageInsets(
+                width: PageWidth.form,
+                padding: const EdgeInsets.all(16).clearOfBottom(context),
+                builder: (context, padding) => ListView(
+                  padding: padding,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
+                    ),
+                    if (_previous != null && !_dirty)
+                      _section(context, l10n.sebApplyPrevious, [
+                        Text(l10n.sebApplyPreviousHint, style: theme.textTheme.bodyMedium),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: UButton.secondary(
+                            key: const ValueKey('seb-apply-previous'),
+                            onPressed: _busy ? null : _applyPrevious,
+                            label: Text(l10n.sebApplyPrevious),
+                          ),
+                        ),
+                        if (_busy) DisabledReason(key: const ValueKey('seb-apply-disabled-reason'), reason: l10n.disabledReasonBusy),
+                      ]),
+                    _levelSection(context, l10n, theme, s),
+                    if (_level != _Level.off) _monitorSection(context, l10n, theme, s),
+                    // D33: verification, features and the optional extras fold away as advanced settings;
+                    // the level and the save action stay in view.
+                    if (_method != _Method.none)
+                      Padding(
+                        key: const ValueKey('seb-advanced-section'),
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: UExpander(
+                          key: const ValueKey('seb-advanced'),
+                          title: Text(l10n.sebAdvanced, style: theme.textTheme.titleMedium),
+                          subtitle: Text(l10n.sebAdvancedHint, style: theme.textTheme.bodyMedium),
+                          children: [
+                            const SizedBox(height: 12),
+                            if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
+                            if (_method.usesTat) _tatSection(context, l10n, theme, s),
+                            _extraSection(context, l10n, theme, s),
+                          ],
+                        ),
+                      ),
+                    _actionButtons(context, l10n, theme, s),
+                    if (s.mode != SebMode.off)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
+                        child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodyMedium),
                       ),
-                      if (_previous != null && !_dirty)
-                        _section(context, l10n.sebApplyPrevious, [
-                          Text(l10n.sebApplyPreviousHint, style: theme.textTheme.bodyMedium),
-                          const SizedBox(height: 12),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: UButton.secondary(
-                              key: const ValueKey('seb-apply-previous'),
-                              onPressed: _busy ? null : _applyPrevious,
-                              label: Text(l10n.sebApplyPrevious),
-                            ),
-                          ),
-                          if (_busy) DisabledReason(key: const ValueKey('seb-apply-disabled-reason'), reason: l10n.disabledReasonBusy),
-                        ]),
-                      _levelSection(context, l10n, theme, s),
-                      if (_level != _Level.off) _monitorSection(context, l10n, theme, s),
-                      // D33: verification, features and the optional extras fold away as advanced settings;
-                      // the level and the save action stay in view.
-                      if (_method != _Method.none)
-                        Padding(
-                          key: const ValueKey('seb-advanced-section'),
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: UExpander(
-                            key: const ValueKey('seb-advanced'),
-                            title: Text(l10n.sebAdvanced, style: theme.textTheme.titleMedium),
-                            subtitle: Text(l10n.sebAdvancedHint, style: theme.textTheme.bodyMedium),
-                            children: [
-                              const SizedBox(height: 12),
-                              if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
-                              if (_method.usesTat) _tatSection(context, l10n, theme, s),
-                              _extraSection(context, l10n, theme, s),
-                            ],
-                          ),
-                        ),
-                      _actionButtons(context, l10n, theme, s),
-                      if (s.mode != SebMode.off)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodyMedium),
-                        ),
-                      _exemptSection(context, l10n, theme, s),
-                      _eventsSection(context, l10n, theme, s),
-                    ],
-                  ),
+                    _exemptSection(context, l10n, theme, s),
+                    _eventsSection(context, l10n, theme, s),
+                  ],
                 ),
               ),
       ),

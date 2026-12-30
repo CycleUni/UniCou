@@ -52,35 +52,33 @@ class TeacherFaqPage extends ConsumerWidget {
         key: const ValueKey('teacher-faq'),
         padding: const EdgeInsets.only(bottom: 32).clearOfBottom(context),
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Always here for teachers: the course list's guide can be closed (SDD §22.44).
-                  if (canCreate)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(l.sampleCreateHint, style: theme.textTheme.bodyMedium),
-                          const SizedBox(height: 8),
-                          const CreateSampleCourseButton(),
-                        ],
-                      ),
+          PageColumn.inset(
+            width: PageWidth.reading,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Always here for teachers: the course list's guide can be closed (SDD §22.44).
+                if (canCreate)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l.sampleCreateHint, style: theme.textTheme.bodyMedium),
+                        const SizedBox(height: 8),
+                        const CreateSampleCourseButton(),
+                      ],
                     ),
-                  const SizedBox(height: 16),
-                  for (final (q, a) in questions) entry(q, Text(a, style: theme.textTheme.bodyMedium)),
-                  entry(
-                    l.faqContactTitle,
-                    email.isEmpty
-                        ? Text(l.faqContactNone, key: const ValueKey('faq-no-contact'))
-                        : USelectableText(email, key: const ValueKey('faq-contact')),
                   ),
-                ],
-              ),
+                const SizedBox(height: 16),
+                for (final (q, a) in questions) entry(q, Text(a, style: theme.textTheme.bodyMedium)),
+                entry(
+                  l.faqContactTitle,
+                  email.isEmpty
+                      ? Text(l.faqContactNone, key: const ValueKey('faq-no-contact'))
+                      : USelectableText(email, key: const ValueKey('faq-contact')),
+                ),
+              ],
             ),
           ),
         ],

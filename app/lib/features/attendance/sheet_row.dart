@@ -32,6 +32,8 @@ class AttendanceSheetRow extends ConsumerWidget {
     final zone = ref.watch(courseZoneProvider(courseId));
     final l10n = AppLocalizations.of(context);
     final s = sheet;
+    // A sheet without a name of its own is called by this time.
+    final at = zone.text(l10n, s.openedAt ?? s.createdAt);
     return UListRow(
       key: ValueKey('sheet-${s.id}'),
       selected: selected,
@@ -47,8 +49,8 @@ class AttendanceSheetRow extends ConsumerWidget {
         [
           if (s.status == 'scheduled' && s.scheduledOpenAt != null)
             l10n.attScheduledFor(zone.text(l10n, s.scheduledOpenAt!))
-          else
-            zone.text(l10n, s.openedAt ?? s.createdAt),
+          else if (at != s.title)
+            at,
           attModeLabel(l10n, s.mode),
           attPhaseLabel(l10n, s.status),
         ].join(' · '),

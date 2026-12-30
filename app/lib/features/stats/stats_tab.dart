@@ -228,8 +228,8 @@ class _ClosedOnlyNote extends StatelessWidget {
 }
 
 List<StatsColumn<S>> _studentColumns<S extends StudentStat>(AppLocalizations l10n) => [
-  StatsColumn<S>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—'),
-  StatsColumn<S>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false),
+  StatsColumn<S>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—', width: UColumn.seatWidth),
+  StatsColumn<S>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false, width: UColumn.studentWidth),
 ];
 
 List<StatsColumn<S>> _answerColumns<S extends StudentStat>(AppLocalizations l10n) => [

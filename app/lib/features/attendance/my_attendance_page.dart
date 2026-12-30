@@ -12,7 +12,6 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
-import '../../shared/widgets/page_column.dart';
 import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../stats/stats_models.dart' show formatRate;
 import 'attendance_labels.dart';
@@ -62,10 +61,12 @@ class MyAttendancePage extends ConsumerWidget {
                     message: l10n.myAttendanceEmpty,
                   ),
                 )
-              : PageColumn(
-                  child: ListView(
+              : PageInsets(
+                  width: PageWidth.list,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16).clearOfBottom(context),
+                  builder: (context, padding) => ListView(
                     key: const ValueKey('my-attendance'),
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16).clearOfBottom(context),
+                    padding: padding,
                     children: [
                       _Totals(data: d),
                       for (var i = 0; i < d.rows.length; i++)

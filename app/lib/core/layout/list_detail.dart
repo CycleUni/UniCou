@@ -26,6 +26,7 @@ class ListDetail extends StatelessWidget {
     this.onCloseDetail,
     this.detailHoldsBack,
     this.compactShowsDetail = true,
+    this.nothingToPick = false,
   });
 
   final Widget list;
@@ -34,7 +35,7 @@ class ListDetail extends StatelessWidget {
   final Widget? detail;
   final Widget? placeholder;
 
-  /// The list's preferred width. It is capped at [WindowSize.listDetailMaxListFraction] of the available
+  /// The list's preferred width; it grows with a very wide window. It is capped at [WindowSize.listDetailMaxListFraction] of the available
   /// width at every size class, so crossing into `expanded` at 840 never narrows the detail pane, but it gets [WindowSize.listDetailMinList] first.
   final double listWidth;
 
@@ -49,6 +50,10 @@ class ListDetail extends StatelessWidget {
   /// False: compact shows the list and keeps [detail] out of sight (a default the person did not open).
   final bool compactShowsDetail;
 
+  /// The list is empty for good (not only filtered): with no detail open its empty view has the whole page, and no second
+  /// illustration beside it asks to pick what is not there.
+  final bool nothingToPick;
+
   /// Whether callers show the selection beside the list (true) or push a page for it (false). Decided by the window
   /// (SDD §16.5), not by the space left after the navigation rail, so that a page can ask before it is laid out. A hinge or a
   /// half-open fold parts any window from `medium` up.
@@ -58,13 +63,16 @@ class ListDetail extends StatelessWidget {
         (!WindowSize.ofWidth(window.width).isCompact && FoldSplit.vertical(MediaQuery.displayFeaturesOf(context), window) != null);
   }
 
-  double _listWidth(double width) =>
-      math.min(math.max(width * WindowSize.listDetailMaxListFraction, WindowSize.listDetailMinList), math.min(listWidth, width / 2));
+  double _listWidth(double width) => math.min(
+    math.max(width * WindowSize.listDetailMaxListFraction, WindowSize.listDetailMinList),
+    // A very wide window gives the list some of its room too: a third more at most.
+    math.min((width * WindowSize.listDetailWideFraction).clamp(listWidth, listWidth * 4 / 3), width / 2),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final two = isSideBySide(context);
     final detail = this.detail;
+    final two = isSideBySide(context) && !(nothingToPick && detail == null);
     final showsDetail = two || (detail != null && compactShowsDetail);
     final showsList = two || !showsDetail;
     final back = two || !showsDetail ? null : onCloseDetail;

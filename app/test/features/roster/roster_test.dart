@@ -101,7 +101,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
     expect(find.byKey(const ValueKey('roster-empty')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('add-member')));
+    await tester.tap(find.byKey(const ValueKey('roster-empty-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('member-email')), 'new@example.edu');
     await tester.enterText(find.byKey(const ValueKey('member-student-no')), 'B9');

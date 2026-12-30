@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
@@ -14,12 +15,20 @@ import 'tappable.dart';
 /// A column of a [UTable]. [numeric] right-aligns it; [onSort] makes the heading a sort toggle
 /// (called with the column index and the new direction).
 class UColumn {
-  const UColumn({required this.label, this.numeric = false, this.onSort, this.tooltip});
+  const UColumn({required this.label, this.numeric = false, this.onSort, this.tooltip, this.width});
+
+  /// Seat number and student open many tables: at these widths they stand in the same place in each of them, so that going from one
+  /// tab to the next moves nothing.
+  static const seatWidth = 104.0;
+  static const studentWidth = 264.0;
 
   final String label;
   final bool numeric;
   final void Function(int column, bool ascending)? onSort;
   final String? tooltip;
+
+  /// On a desktop window the column is this wide (wider only for a longer text) and the others share the rest. Null: an equal share.
+  final double? width;
 }
 
 /// A row of a [UTable].
@@ -55,19 +64,24 @@ class UTable extends StatelessWidget {
   final double columnSpacing;
   final double horizontalMargin;
 
+  /// How far the hover ground of a sortable heading reaches beyond its label.
+  static const _ground = 4.0;
+
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
     final lw = context.ui.lineWidth;
     final text = Theme.of(context).textTheme;
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    final fixed = WindowSize.of(context) == WindowSize.large && columns.any((c) => c.width != null);
     EdgeInsets pad(int i) => EdgeInsetsDirectional.only(
       start: i == 0 ? horizontalMargin : columnSpacing / 2,
       end: i == columns.length - 1 ? horizontalMargin : columnSpacing / 2,
     ).resolve(Directionality.of(context));
-    Widget cell(int i, Widget child, {double? minHeight}) => ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight ?? context.ui.minTarget),
+    Widget cell(int i, Widget child, {double outset = 0}) => ConstrainedBox(
+      constraints: BoxConstraints(minHeight: context.ui.minTarget),
       child: Padding(
-        padding: pad(i),
+        padding: pad(i) - (columns[i].numeric == ltr ? EdgeInsets.only(right: outset) : EdgeInsets.only(left: outset)),
         child: Align(
           alignment: columns[i].numeric ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
           widthFactor: 1,
@@ -101,18 +115,27 @@ class UTable extends StatelessWidget {
                     color: pressed ? uPressedGround(c.accentSoft, c.ink) : (active ? c.accentSoft : Colors.transparent),
                     borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
-                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2), child: face),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _ground, vertical: 2),
+                    child: face,
+                  ),
                 );
                 return s.contains(WidgetState.focused) ? UFocusRing(child: ground) : ground;
               },
             );
-      return cell(i, body);
+      // The label stands exactly over the cells: only the ground under the pointer goes further out.
+      return cell(i, body, outset: col.onSort == null ? 0 : _ground);
     }
 
     return UObjectCard(
       child: _Sideways(
         child: Table(
-          defaultColumnWidth: const IntrinsicColumnWidth(),
+          defaultColumnWidth: IntrinsicColumnWidth(flex: fixed ? 1 : null),
+          columnWidths: {
+            if (fixed)
+              for (final (i, col) in columns.indexed)
+                if (col.width case final w?) i: MaxColumnWidth(FixedColumnWidth(w), const IntrinsicColumnWidth()),
+          },
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
             TableRow(

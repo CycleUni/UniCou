@@ -292,6 +292,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         : null;
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
     final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
+    final shownCourses = archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a));
+    bool nothing(List<CourseSummary> list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty);
+    // The empty view has the same two buttons.
+    final empty = shownCourses.hasValue && nothing(shownCourses.requireValue);
     return UPage(
       documentTitle: l10n.timetableTitle,
       // The term is picked here: it keeps its place at the left while the week scrolls.
@@ -315,7 +319,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             onPressed: () => setState(() => _dayView = !_dayView),
           ),
         // Hand-added classes have no term: they are part of the current week only.
-        if (_friend == null && live)
+        if (_friend == null && live && !empty)
           compact
               // Phone: icon only, so the title keeps its room.
               ? UIconButton(
@@ -330,7 +334,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                   icon: AppIcons.plus,
                   label: Text(l10n.ttPersonalAdd),
                 ),
-        if (_friend == null && live)
+        if (_friend == null && live && !empty)
           UIconButton(
             key: const ValueKey('timetable-history-open'),
             tooltip: l10n.ttHistoryTitle,
@@ -370,11 +374,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         }
                       },
                       child: AsyncView<List<CourseSummary>>(
-                        value: archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a)),
+                        value: shownCourses,
                         loading: const SkeletonList(),
                         onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
                         describeError: ErrorCodeMapper.describe,
-                        isEmpty: (list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
+                        isEmpty: nothing,
                         // D22: one's own timetable can always gain a hand-added class from the empty state;
                         // students also get the next step for course times.
                         empty: live

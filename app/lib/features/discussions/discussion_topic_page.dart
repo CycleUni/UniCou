@@ -22,9 +22,6 @@ import 'discussion_widgets.dart';
 import 'discussions_repository.dart';
 import 'topic_form_dialog.dart';
 
-/// Widest the topic, its replies and the reply box get: one readable column on a wide window.
-const _maxWidth = 720.0;
-
 enum _TopicAction { edit, toggleReplies, delete }
 
 /// `/courses/{cid}/discussions/{did}`: the topic, its replies oldest first, and the comment box at the bottom (S-FBK-03).
@@ -190,9 +187,7 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                           onBlock: staff || r.mine || r.authorId == null || r.authorIsStaff ? null : () => _blockAuthor(r),
                         ),
                     ])
-                      Center(
-                        child: SizedBox(width: _maxWidth, child: part),
-                      ),
+                      PageColumn(width: PageWidth.form, child: part),
                   ],
                 ),
               ),
@@ -206,10 +201,9 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                 hint: l10n.discReplyHint,
                 maxLength: discReplyMax,
                 onSend: _reply,
-                maxWidth: _maxWidth,
               )
             else
-              DiscussionNotice(l10n.discClosedHint, maxWidth: _maxWidth),
+              DiscussionNotice(l10n.discClosedHint),
           ],
         ),
       ),

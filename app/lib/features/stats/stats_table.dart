@@ -11,11 +11,14 @@ import 'stats_controller.dart';
 
 /// One sortable column: [sortKey] values of one column must be of one type (num or String).
 class StatsColumn<T> {
-  const StatsColumn(this.label, this.sortKey, this.cell, {this.numeric = true});
+  const StatsColumn(this.label, this.sortKey, this.cell, {this.numeric = true, this.width});
   final String label;
   final Comparable<Object> Function(T) sortKey;
   final String Function(T) cell;
   final bool numeric;
+
+  /// See [UColumn.width].
+  final double? width;
 }
 
 /// Sort key for a nullable rate: rows without a denominator sort below 0%.
@@ -61,7 +64,7 @@ class _SortableStatsTableState<T> extends State<SortableStatsTable<T>> {
       sortAscending: _ascending,
       columnSpacing: compact ? 16 : 32,
       horizontalMargin: compact ? 8 : 24,
-      columns: [for (final c in widget.columns) UColumn(label: c.label, numeric: c.numeric, onSort: sort)],
+      columns: [for (final c in widget.columns) UColumn(label: c.label, numeric: c.numeric, onSort: sort, width: c.width)],
       rows: [
         for (final r in _sorted())
           URowData(

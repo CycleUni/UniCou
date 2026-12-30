@@ -61,6 +61,33 @@ void main() {
     expect(tester.getRect(find.byKey(_list)).width, 360);
   });
 
+  testWidgets('a very wide window gives the list some more room, up to a third', (tester) async {
+    for (final (window, list) in [(1280.0, 360.0), (1520.0, 360.0), (1920.0, 460.0), (2560.0, 480.0)]) {
+      await _pump(tester, window);
+      expect(tester.getRect(find.byKey(_list)), Rect.fromLTRB(80, 0, 80 + list, 900), reason: '$window');
+      expect(tester.getRect(find.byKey(_detail)).right, window);
+    }
+  });
+
+  testWidgets('with nothing to pick the list has the whole page and no placeholder stands beside it; a detail still opens', (tester) async {
+    for (final (none, detail) in [(true, false), (false, false), (true, true)]) {
+      await pumpApp(
+        tester,
+        ListDetail(
+          list: const SizedBox.expand(key: _list),
+          detail: detail ? const SizedBox.expand(key: _detail) : null,
+          placeholder: const Text('pick one'),
+          nothingToPick: none,
+        ),
+        size: const Size(1920, 900),
+      );
+      final alone = none && !detail;
+      expect(tester.getSize(find.byKey(_list)).width, alone ? 1920 : 480);
+      expect(find.text('pick one'), alone || detail ? findsNothing : findsOneWidget);
+      expect(find.byKey(_detail), detail ? findsOneWidget : findsNothing);
+    }
+  });
+
   testWidgets('a half-opened fold or a hinge splits the panes where the screen does', (tester) async {
     await _pump(tester, 800, feature: _vertical(400, 400, DisplayFeatureType.fold, DisplayFeatureState.postureHalfOpened));
     await tester.pumpAndSettle();

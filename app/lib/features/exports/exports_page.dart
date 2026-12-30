@@ -17,7 +17,6 @@ import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../../shared/widgets/updates_stopped.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import 'export_layout_dialog.dart';
@@ -244,7 +243,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
     return UPage(
       title: Text(l10n.exportTitle),
       body: PagedListView<ExportJob>(
-        maxWidth: PageColumn.list,
+        width: PageWidth.list,
         controller: _history,
         ruled: true,
         padding: EdgeInsets.zero,
@@ -331,18 +330,8 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
               ),
           ],
         ),
-        // D22: the first export is created from the empty state, with the kind/format chosen above.
-        empty: EmptyView(
-          key: const ValueKey('exports-empty'),
-          icon: AppIcons.history,
-          message: l10n.exportEmpty,
-          action: UButton(
-            key: const ValueKey('exports-empty-create'),
-            onPressed: _creating ? null : () => _create(),
-            icon: AppIcons.download,
-            label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
-          ),
-        ),
+        // The button stays with the kind and format it goes by, right above.
+        empty: EmptyView(key: const ValueKey('exports-empty'), icon: AppIcons.history, message: l10n.exportEmpty),
         itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
       ),
     );

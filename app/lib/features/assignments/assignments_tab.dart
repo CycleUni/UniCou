@@ -69,6 +69,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     final now = DateTime.now();
     final news = ref.watch(assignmentsIncomingProvider(_cid).select((i) => i.count));
 
+    final none = list.value?.isEmpty ?? false;
     final listPane = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -78,7 +79,8 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
           child: URefresh(
             onRefresh: () => ref.refresh(assignmentsProvider(_cid).future),
             child: UHeadBody(
-              head: staff && !archived
+              // The empty view has the button then.
+              head: staff && !archived && !none
                   ? ActionBar(
                       primary: UButton(
                         key: const ValueKey('hw-new'),
@@ -180,6 +182,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
               list: listPane,
               detail: detail,
               onCloseDetail: () => setState(() => _selectedId = null),
+              nothingToPick: none,
               placeholder: EmptyView(icon: AppIcons.clipboardList, message: l10n.hwPickOne),
             ),
     );

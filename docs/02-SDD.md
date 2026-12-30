@@ -2417,7 +2417,7 @@ app/
 | compact | < 600 dp | 手機 | 底部導覽列（浮在頁面上的膠囊，離左右邊 16 dp，iOS 上往下沉進底部安全區、避開橫條；內容從它後面捲過，捲到底時最後一項停在它上方；Android 的系統導覽列透明，按鈕深淺跟著 App 的主題；課程內分頁為標題下的分頁列，高 48 dp，選中分頁自動捲入畫面） | 單欄；清單 → 推入詳情頁 |
 | medium | 600～839 dp | 直向平板、小視窗 | NavigationRail | 單欄加寬；表單兩欄；680 dp 起 list-detail 雙欄（清單佔 40%，至少 280 dp、至多一半） |
 | expanded | 840～1199 dp | 橫向平板、展開的摺疊機、筆電 | NavigationRail（960 dp 起展開標籤；網頁版 840 dp 起） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
-| large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」 |
+| large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」；頁面用滿導覽右邊的全部寬度（22.110） |
 
 - list-detail（`core/layout/list_detail.dart`）從 680 dp 起雙欄（更窄時兩欄都太擠，照 compact 用一欄；半開的摺疊機與轉軸從 medium 起就分欄）；頁面以 `ListDetail.isSideBySide` 判斷點選時要推入詳情頁還是顯示在右欄。摺疊機半開（`DisplayFeature` fold、`postureHalfOpened`）或雙螢幕的轉軸（hinge）由上到下穿過畫面時，分欄線對齊摺痕，轉軸遮住的區域不放內容；平放的摺疊機、橫向摺痕、或任一欄會小於 200 dp 時照一般寬度。
 - 最上層目的地：首頁、課程、題目、課表（各一個 `StatefulShellRoute` 分支）。帳號不在其中，由每個最上層頁面右上角的頭像開啟（22.74）。
@@ -6340,7 +6340,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **考卷的檢討、監控、統計頁**：上層改為分段切換，下層才是該組的頁面。
 - 作業、公告、匯出、答案分群、個人題目集套用同一套規則。
 
-**版面**（`app/lib/shared/widgets/page_column.dart` 的 `PageColumn`）：寬視窗上每頁只有一欄，導覽、按鈕與內容共用左右邊緣；列表與紀錄 840、同一份考卷的各頁與表格 960、表單 752。手機維持整個螢幕寬。統計數字用 `StatTiles` 排成等寬格子。
+**版面**：寬視窗的頁面寬度見 22.110。手機維持整個螢幕寬。統計數字用 `StatTiles` 排成等寬格子。
 
 **窄畫面的按鈕文字不折行**（`app/lib/shared/ui/fit_row.dart` 的 `UFitRow`；`USegmented` 與 `ActionBar` 都用它）：並排的按鈕平分寬度放得下就平分，放不下就依文字長度分配，整列仍太長時左右滑動，分段切換會自動捲到選中的那一格。版面測試（`test/layout/`）在一般字級檢查每一頁：按鈕與分段的文字折成兩行就失敗，英文單字被截成兩行、同一畫面出現兩個返回鍵也失敗。課程分頁底下的每一頁（含題目詳細頁）都整頁蓋在課程框架上，只有一列標題與一個返回鍵；`test/demo/demo_app_test.dart` 打開每一頁檢查。
 
@@ -6428,3 +6428,23 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - 推播或通知中心開啟 `/me/profile` 時重新讀取帳號，身分改變立即反映在畫面上。
 
 **測試**：`app/test/features/onboarding/welcome_page_test.dart`、`app/test/features/auth/teacher_application_test.dart`、`app/test/core/push/push_service_test.dart`。
+
+### 22.110 寬螢幕的版面與捲動（2026-12-30；不需 migration）
+
+只改 App。1200 dp 以下的版面不變。與前面各節描述的寬度、按鈕位置不同時，以本節為準。
+
+**寬度**（`app/lib/shared/ui/page_width.dart`）
+
+- 頁面占滿導覽右邊的全部空間，不再有整體上限（原本 1440）。底色、標題列、分隔線與捲動區都到兩側邊緣；標題、分頁、按鈕與內容從同一個左邊距開始。
+- 寬度限制只加在捲動區**裡面**（`PageInsets`、`PageColumn`、`UHeadBody.width`），種類只有 `PageWidth` 幾種：列表、紀錄與表格用滿；表單與詳情最寬 992（內容 960）並靠左；帳號設定亦同；只有文章（教師常見問題）與單一任務（登入、簽到、進入考試、投影遙控、一次一題）置中。
+- 課程清單是卡片格，每張至少 420，依寬度決定一列幾張；首頁兩欄用滿寬度。list-detail 的清單在 360 之後取可用寬度的四分之一，最寬 480。`USegmented` 在桌面視窗最寬 720，靠左。
+- 同頁切換的表格，座號與學生欄固定寬度（`UColumn.seatWidth`、`studentWidth`），切換分頁時不移動；欄名與儲存格對齊同一邊。
+
+**捲動**
+
+- 主要捲動區到視窗右緣，用滑鼠的平台在可捲動時一直顯示捲軸，可以拖曳（`UScrollBehavior`）。
+- 滾輪在頁面任何位置都有作用：兩側空白、標題列、按鈕列與導覽（`UPageWheel`，每個 `UPage` 都有）。指標下還能捲動的區域優先；兩欄時捲動指標所在的那一欄，該欄沒有可捲動的內容時捲動另一欄。對話框、面板與選單不會帶動後面的頁面。
+
+**同一個動作只出現一次**：清單是空的時候，「新增」這類按鈕只在空白畫面中央，工具列不再重複（`PagedListView.emptyHead`）；工具列的搜尋、篩選與其他按鈕保留。匯出頁相反，按鈕留在所選種類與格式旁。list-detail 的清單是空的時候只顯示一欄，不再請人選擇（`ListDetail.nothingToPick`）。
+
+**測試**：`app/test/demo/wide_pages_test.dart` 以 1920 寬打開示範模式的每一頁（投影畫面除外），檢查捲動區到右緣，並在左、右、標題列與導覽上轉滾輪；`app/test/shared/ui/page_wheel_test.dart`、`app/test/features/one_action_test.dart`。

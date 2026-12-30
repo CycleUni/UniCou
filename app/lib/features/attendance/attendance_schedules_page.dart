@@ -19,7 +19,6 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -249,13 +248,14 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     return UPage(
       title: Text(l10n.attSchedules),
       actions: [
-        if (!archived)
+        // With none yet the empty view has the button.
+        if (!archived && !(schedules.value?.isEmpty ?? false))
           UButton.quiet(key: const ValueKey('new-schedule'), onPressed: _create, icon: AppIcons.plus, label: Text(l10n.attScheduleNew)),
       ],
       body: URefresh(
         onRefresh: () => Future.wait([ref.refresh(attendanceSchedulesProvider(widget.courseId).future), _upcoming.reload()]),
         child: UHeadBody(
-          maxWidth: PageColumn.list,
+          width: PageWidth.list,
           head: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

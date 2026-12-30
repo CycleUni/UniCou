@@ -22,6 +22,8 @@ export 'menu.dart';
 export 'notice.dart';
 export 'notice_dock.dart';
 export 'page.dart';
+export 'page_wheel.dart';
+export 'page_width.dart';
 export 'pickers.dart';
 export 'progress.dart';
 export 'save_shortcut.dart';

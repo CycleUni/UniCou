@@ -59,31 +59,29 @@ class EmptyView extends StatelessWidget {
     final c = context.appColors;
     final showSlip = kind == EmptyKind.empty || kind == EmptyKind.ended || kind == EmptyKind.notFound;
     final graphic = showSlip ? _RollBookSlip(icon: _icon, iconColor: _iconColor(c)) : Icon(_icon, size: 48, color: _iconColor(c));
-    return Center(
-      child: UFitScroll(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(child: graphic),
-              const SizedBox(height: 16),
-              Semantics(
-                header: true,
-                child: Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+    return UFitScroll.middle(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(child: graphic),
+            const SizedBox(height: 16),
+            Semantics(
+              header: true,
+              child: Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                hint!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
               ),
-              if (hint != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  hint!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
-                ),
-              ],
-              if (action != null) ...[const SizedBox(height: 16), action!],
             ],
-          ),
+            if (action != null) ...[const SizedBox(height: 16), action!],
+          ],
         ),
       ),
     );

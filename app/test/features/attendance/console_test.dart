@@ -309,7 +309,7 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
     await connectLive(tester, api);
-    await tester.tap(find.byKey(const ValueKey('start-attendance')));
+    await tester.tap(find.byKey(const ValueKey('attendance-empty-start')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-attendance')));
     await tester.pumpAndSettle();

@@ -165,7 +165,7 @@ class _HomeContent extends StatelessWidget {
     // One frame at every size, without a key: a fold or a rotation keeps the scroll position and the sections.
     final two = WindowSize.of(context).showsTwoPanes && right.isNotEmpty;
     return HomeFrame(
-      maxWidth: two ? homeMaxWidth : null,
+      two: two,
       children: [
         ...top,
         if (right.isEmpty)

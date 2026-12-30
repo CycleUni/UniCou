@@ -12,6 +12,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
 import '../../core/layout/fold_split.dart';
 import '../../core/platform/device_id.dart';
 import '../../core/platform/location.dart';
@@ -83,9 +84,10 @@ class CheckInPage extends ConsumerWidget {
         OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
       ],
     );
-    // White paper page: the course shows as text, not as a color wash.
+    // White paper page: the course shows as text, not as a color wash. Beside the desktop navigation it is on the ground of the head
+    // and every other page, not a white sheet between them.
     return ColoredBox(
-      color: context.appColors.card,
+      color: _onPaper(context) ? context.appColors.paper : context.appColors.card,
       child: SafeArea(
         top: false,
         child: OneSideOfFold(
@@ -659,6 +661,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   }
 }
 
+bool _onPaper(BuildContext context) => WindowSize.of(context) == WindowSize.large;
+
 /// Rounded paper surface the page's blocks sit on.
 class _Panel extends StatelessWidget {
   const _Panel({required this.child});
@@ -669,7 +673,7 @@ class _Panel extends StatelessWidget {
     final c = context.appColors;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.paper,
+        color: _onPaper(context) ? c.card : c.paper,
         border: Border.all(color: c.line),
         borderRadius: BorderRadius.circular(AppRadius.dialog),
       ),

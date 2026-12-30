@@ -190,57 +190,56 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
         // maybePop, not pop: the guard above holds the leave until discarding is confirmed.
         leading: UBackButton(onPressed: () => _step == _Step.done ? context.pop(true) : Navigator.of(context).maybePop()),
         title: Text(l10n.rosterImport),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: switch (_step) {
-              _Step.pick => FileDropArea(
-                extensions: ref.watch(rosterFileExtensionsProvider),
-                onFile: _busy || _source != _Source.file
-                    ? null
-                    : (file, name) => _load(() async => PickedRoster(name, await file.readAsBytes())),
-                child: _pickStep(l10n),
-              ),
-              _Step.preview when _preview!.isMatch => RosterMatchView(
-                key: ValueKey(_preview!.importId),
-                preview: _preview!,
-                fileName: _fileName,
-                busy: _busy,
-                error: _error,
-                onRestart: _restart,
-                onConfirm: _confirmNumbers,
-                kept: _kept,
-                onKeep: _keep,
-              ),
-              _Step.preview => _previewStep(l10n, _preview!),
-              _Step.done when _matched != null => _matchDoneStep(l10n, _matched!),
-              _Step.done => _doneStep(l10n, _result!),
-            },
+        body: switch (_step) {
+          _Step.pick => FileDropArea(
+            extensions: ref.watch(rosterFileExtensionsProvider),
+            onFile: _busy || _source != _Source.file
+                ? null
+                : (file, name) => _load(() async => PickedRoster(name, await file.readAsBytes())),
+            child: _pickStep(l10n),
           ),
-        ),
+          _Step.preview when _preview!.isMatch => RosterMatchView(
+            key: ValueKey(_preview!.importId),
+            preview: _preview!,
+            fileName: _fileName,
+            busy: _busy,
+            error: _error,
+            onRestart: _restart,
+            onConfirm: _confirmNumbers,
+            kept: _kept,
+            onKeep: _keep,
+          ),
+          _Step.preview => _previewStep(l10n, _preview!),
+          _Step.done when _matched != null => _matchDoneStep(l10n, _matched!),
+          _Step.done => _doneStep(l10n, _result!),
+        },
       ),
     );
   }
 
-  Widget _pickStep(AppLocalizations l10n) => ListView(
+  Widget _pickStep(AppLocalizations l10n) => PageInsets(
+    width: PageWidth.form,
     padding: const EdgeInsets.all(24).clearOfBottom(context),
-    children: [
-      if (ref.watch(savedRosterProvider(widget.courseId)).value case final saved?) _savedCard(l10n, saved),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: USegmented<_Source>(
-          key: const ValueKey('import-source'),
-          segments: [
-            USegment(value: _Source.file, icon: AppIcons.fileUp, label: l10n.importModeFile),
-            USegment(value: _Source.paste, icon: AppIcons.clipboardPaste, label: l10n.importModePaste),
-          ],
-          selected: _source,
-          onChanged: _busy ? null : (v) => setState(() => _source = v),
+    builder: (context, padding) => ListView(
+      padding: padding,
+      children: [
+        if (ref.watch(savedRosterProvider(widget.courseId)).value case final saved?) _savedCard(l10n, saved),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: USegmented<_Source>(
+            key: const ValueKey('import-source'),
+            segments: [
+              USegment(value: _Source.file, icon: AppIcons.fileUp, label: l10n.importModeFile),
+              USegment(value: _Source.paste, icon: AppIcons.clipboardPaste, label: l10n.importModePaste),
+            ],
+            selected: _source,
+            onChanged: _busy ? null : (v) => setState(() => _source = v),
+          ),
         ),
-      ),
-      const SizedBox(height: 16),
-      if (_source == _Source.paste) ..._pasteInput(l10n) else ..._fileInput(l10n),
-    ],
+        const SizedBox(height: 16),
+        if (_source == _Source.paste) ..._pasteInput(l10n) else ..._fileInput(l10n),
+      ],
+    ),
   );
 
   Widget _savedCard(AppLocalizations l10n, SavedRoster saved) => UCard(
@@ -599,37 +598,49 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     _ => status,
   };
 
-  Widget _matchDoneStep(AppLocalizations l10n, MatchResult r) => ListView(
+  Widget _matchDoneStep(AppLocalizations l10n, MatchResult r) => PageInsets(
+    width: PageWidth.reading,
     padding: const EdgeInsets.all(24).clearOfBottom(context),
-    children: [
-      const Icon(AppIcons.circleCheck, size: 48),
-      const SizedBox(height: 12),
-      Text(l10n.matchDone(r.confirmed), key: const ValueKey('match-done'), textAlign: TextAlign.center),
-      if (r.changed > 0) Text(l10n.matchChanged(r.changed), key: const ValueKey('match-changed'), textAlign: TextAlign.center),
-      if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
-      const SizedBox(height: 16),
-      Align(
-        child: UButton(onPressed: () => context.pop(true), label: Text(l10n.importBackToRoster)),
-      ),
-    ],
+    builder: (context, padding) => ListView(
+      padding: padding,
+      children: [
+        const Icon(AppIcons.circleCheck, size: 48),
+        const SizedBox(height: 12),
+        Text(l10n.matchDone(r.confirmed), key: const ValueKey('match-done'), textAlign: TextAlign.center),
+        if (r.changed > 0) Text(l10n.matchChanged(r.changed), key: const ValueKey('match-changed'), textAlign: TextAlign.center),
+        if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        Align(
+          child: UButton(onPressed: () => context.pop(true), label: Text(l10n.importBackToRoster)),
+        ),
+      ],
+    ),
   );
 
-  Widget _doneStep(AppLocalizations l10n, ImportResult r) => ListView(
+  Widget _doneStep(AppLocalizations l10n, ImportResult r) => PageInsets(
+    width: PageWidth.reading,
     padding: const EdgeInsets.all(24).clearOfBottom(context),
-    children: [
-      const Icon(AppIcons.circleCheck, size: 48),
-      const SizedBox(height: 12),
-      Text(l10n.importDone(r.added, r.createdAccounts), key: const ValueKey('import-done'), textAlign: TextAlign.center),
-      if (r.pendingInvitations > 0)
-        Text(l10n.importPendingInvitations(r.pendingInvitations), key: const ValueKey('import-invitations'), textAlign: TextAlign.center),
-      if ((_preview?.claimConflicts ?? 0) > 0)
-        Text(l10n.importConflictsDone(_preview!.claimConflicts), key: const ValueKey('import-conflicts-done'), textAlign: TextAlign.center),
-      if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
-      if (r.promoted > 0) Text(l10n.importPromoted(r.promoted), key: const ValueKey('import-promoted'), textAlign: TextAlign.center),
-      const SizedBox(height: 16),
-      Align(
-        child: UButton(onPressed: () => context.pop(true), label: Text(l10n.importBackToRoster)),
-      ),
-    ],
+    builder: (context, padding) => ListView(
+      padding: padding,
+      children: [
+        const Icon(AppIcons.circleCheck, size: 48),
+        const SizedBox(height: 12),
+        Text(l10n.importDone(r.added, r.createdAccounts), key: const ValueKey('import-done'), textAlign: TextAlign.center),
+        if (r.pendingInvitations > 0)
+          Text(l10n.importPendingInvitations(r.pendingInvitations), key: const ValueKey('import-invitations'), textAlign: TextAlign.center),
+        if ((_preview?.claimConflicts ?? 0) > 0)
+          Text(
+            l10n.importConflictsDone(_preview!.claimConflicts),
+            key: const ValueKey('import-conflicts-done'),
+            textAlign: TextAlign.center,
+          ),
+        if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
+        if (r.promoted > 0) Text(l10n.importPromoted(r.promoted), key: const ValueKey('import-promoted'), textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        Align(
+          child: UButton(onPressed: () => context.pop(true), label: Text(l10n.importBackToRoster)),
+        ),
+      ],
+    ),
   );
 }

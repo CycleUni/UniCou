@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -147,14 +146,6 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
                     ),
                   ),
                 ),
-                // D52: export entry on the grades page itself (the exports page under stats).
-                UButton.secondary(
-                  key: const ValueKey('grade-export'),
-                  onPressed: () => context.push('/courses/${widget.courseId}/stats/exports'),
-                  icon: AppIcons.download,
-                  label: Text(l10n.exportTitle),
-                ),
-                const SizedBox(width: 8),
                 UButton.secondary(
                   key: const ValueKey('grade-settings'),
                   onPressed: _editScheme,
@@ -180,8 +171,8 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
           rowKey: (r) => ValueKey('grade-${r.userId}'),
           rows: c.items,
           columns: [
-            StatsColumn<GradeRow>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—'),
-            StatsColumn<GradeRow>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false),
+            StatsColumn<GradeRow>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—', width: UColumn.seatWidth),
+            StatsColumn<GradeRow>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false, width: UColumn.studentWidth),
             for (final k in _components.where((k) => k.available))
               StatsColumn<GradeRow>(gradeComponentLabel(l10n, k.key), (r) => rateKey(r.scores[k.key]), (r) => formatRate(r.scores[k.key])),
             StatsColumn<GradeRow>(l10n.gradeTab, (r) => r.total ?? -1, (r) => formatScore(r.total)),

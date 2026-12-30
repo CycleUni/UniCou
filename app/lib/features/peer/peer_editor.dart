@@ -365,120 +365,118 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
                 ?widget.head,
                 Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 720),
-                      child: Column(
-                        key: ValueKey('peer-form-$_formGen'),
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!_peerEditable)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodyMedium),
+                  child: PageColumn.inset(
+                    width: PageWidth.form,
+                    child: Column(
+                      key: ValueKey('peer-form-$_formGen'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!_peerEditable)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodyMedium),
+                          ),
+                        if (widget.header != null) ...[widget.header!, const SizedBox(height: 16)],
+                        Text(l10n.peerMode, style: theme.textTheme.labelLarge),
+                        const SizedBox(height: 8),
+                        USegmented<String>(
+                          key: const ValueKey('peer-mode'),
+                          expand: true,
+                          segments: [
+                            USegment(value: 'inter', icon: AppIcons.presentation, label: l10n.peerModeInter),
+                            USegment(value: 'intra', icon: AppIcons.users, label: l10n.peerModeIntra),
+                          ],
+                          selected: _mode,
+                          onChanged: peerEditable ? (v) => setState(() => _mode = v) : null,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_mode == 'intra' ? l10n.peerModeIntraHint : l10n.peerModeInterHint} ${l10n.peerNeedsGroups}',
+                          key: const ValueKey('peer-mode-hint'),
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(l10n.peerCriteria, style: theme.textTheme.labelLarge),
+                        const SizedBox(height: 8),
+                        if (listError != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              listError,
+                              key: const ValueKey('peer-criteria-error'),
+                              style: TextStyle(color: theme.colorScheme.error),
                             ),
-                          if (widget.header != null) ...[widget.header!, const SizedBox(height: 16)],
-                          Text(l10n.peerMode, style: theme.textTheme.labelLarge),
-                          const SizedBox(height: 8),
-                          USegmented<String>(
-                            key: const ValueKey('peer-mode'),
-                            expand: true,
-                            segments: [
-                              USegment(value: 'inter', icon: AppIcons.presentation, label: l10n.peerModeInter),
-                              USegment(value: 'intra', icon: AppIcons.users, label: l10n.peerModeIntra),
-                            ],
-                            selected: _mode,
-                            onChanged: peerEditable ? (v) => setState(() => _mode = v) : null,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${_mode == 'intra' ? l10n.peerModeIntraHint : l10n.peerModeInterHint} ${l10n.peerNeedsGroups}',
-                            key: const ValueKey('peer-mode-hint'),
-                            style: theme.textTheme.bodyMedium,
+                        for (var i = 0; i < _criteria.length; i++) _criterionCard(context, i, peerEditable),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: UButton.secondary(
+                            key: const ValueKey('peer-criterion-add'),
+                            onPressed: peerEditable && _criteria.length < peerCriteriaMax
+                                ? () => setState(() => _criteria.add(_CriterionEdit()))
+                                : null,
+                            icon: AppIcons.plus,
+                            label: Text(l10n.peerAddCriterion),
                           ),
-                          const SizedBox(height: 16),
-                          Text(l10n.peerCriteria, style: theme.textTheme.labelLarge),
-                          const SizedBox(height: 8),
-                          if (listError != null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                listError,
-                                key: const ValueKey('peer-criteria-error'),
-                                style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                        const SizedBox(height: 24),
+                        USwitchRow(
+                          key: const ValueKey('act-anonymous'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.actAnonymous),
+                          subtitle: Text(l10n.peerAnonymousHint),
+                          value: _anonymous,
+                          onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
+                        ),
+                        USwitchRow(
+                          key: const ValueKey('act-allow-revise'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.actAllowRevise),
+                          value: _allowRevise,
+                          onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
+                        ),
+                        const SizedBox(height: 8),
+                        DurationField(
+                          id: 'act-duration',
+                          label: l10n.actDuration,
+                          valueSec: _durationSec,
+                          errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
+                          onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
+                        ),
+                        const SizedBox(height: 16),
+                        UTextField(
+                          key: const ValueKey('act-title'),
+                          controller: _title,
+                          enabled: !_busy,
+                          maxLength: 200,
+                          label: l10n.actTitle,
+                        ),
+                        USelect<String?>(
+                          key: const ValueKey('act-folder'),
+                          value: folders.any((f) => f.id == _folderId) ? _folderId : null,
+                          label: l10n.actFolder,
+                          error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
+                          options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
+                          onChanged: _busy ? null : (v) => setState(() => _folderId = v),
+                        ),
+                        const SizedBox(height: 8),
+                        ErrorBanner(error: _error),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
+                              UButton.secondary(
+                                key: const ValueKey('act-save-draft'),
+                                onPressed: _busy ? null : () => _save('draft'),
+                                label: Text(l10n.actSaveDraft),
                               ),
-                            ),
-                          for (var i = 0; i < _criteria.length; i++) _criterionCard(context, i, peerEditable),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: UButton.secondary(
-                              key: const ValueKey('peer-criterion-add'),
-                              onPressed: peerEditable && _criteria.length < peerCriteriaMax
-                                  ? () => setState(() => _criteria.add(_CriterionEdit()))
-                                  : null,
-                              icon: AppIcons.plus,
-                              label: Text(l10n.peerAddCriterion),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          USwitchRow(
-                            key: const ValueKey('act-anonymous'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.actAnonymous),
-                            subtitle: Text(l10n.peerAnonymousHint),
-                            value: _anonymous,
-                            onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
-                          ),
-                          USwitchRow(
-                            key: const ValueKey('act-allow-revise'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.actAllowRevise),
-                            value: _allowRevise,
-                            onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
-                          ),
-                          const SizedBox(height: 8),
-                          DurationField(
-                            id: 'act-duration',
-                            label: l10n.actDuration,
-                            valueSec: _durationSec,
-                            errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
-                            onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
-                          ),
-                          const SizedBox(height: 16),
-                          UTextField(
-                            key: const ValueKey('act-title'),
-                            controller: _title,
-                            enabled: !_busy,
-                            maxLength: 200,
-                            label: l10n.actTitle,
-                          ),
-                          USelect<String?>(
-                            key: const ValueKey('act-folder'),
-                            value: folders.any((f) => f.id == _folderId) ? _folderId : null,
-                            label: l10n.actFolder,
-                            error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
-                            options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
-                            onChanged: _busy ? null : (v) => setState(() => _folderId = v),
-                          ),
-                          const SizedBox(height: 8),
-                          ErrorBanner(error: _error),
-                          const SizedBox(height: 16),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-                                UButton.secondary(
-                                  key: const ValueKey('act-save-draft'),
-                                  onPressed: _busy ? null : () => _save('draft'),
-                                  label: Text(l10n.actSaveDraft),
-                                ),
-                              SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
-                            ],
-                          ),
-                        ],
-                      ),
+                            SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),

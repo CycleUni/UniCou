@@ -22,7 +22,6 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -830,110 +829,103 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-                  child: CustomScrollView(
-                    key: const ValueKey('grading-list'),
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                        sliver: SliverList.list(
-                          children: [
-                            USegmented<String>(
-                              key: const ValueKey('grading-mode'),
-                              expand: true,
-                              segments: [
-                                USegment(value: 'item', icon: AppIcons.list, label: l10n.gradingByItem),
-                                USegment(value: 'student', icon: AppIcons.user, label: l10n.gradingByStudent),
-                              ],
-                              selected: _mode,
-                              onChanged: _saving ? null : (v) => _switch(() => _mode = v),
-                            ),
-                            const SizedBox(height: 16),
-                            if (byItem) _byItem(context) else _byStudent(context),
-                            const SizedBox(height: 24),
-                            if (_loadingRows)
-                              const Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Center(child: USpinner()),
-                              )
-                            else if (_rowsError != null)
-                              ErrorView(error: _rowsError!, describe: ErrorCodeMapper.describe, onRetry: _loadRows)
-                            else if (rows.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Center(child: Text(l10n.gradingNoAnswers, key: const ValueKey('grading-no-answers'))),
-                              )
-                            else if (_inGroups)
-                              ClusterGrading(
-                                key: ValueKey('cluster-grading-$_itemId'),
-                                boardKey: '$_aid/$_itemId/grading',
-                                rows: rows,
-                                points: _itemOf(_itemId!)!.points,
-                                scores: _scores,
-                                typed: _typed,
-                                enabled: !_saving,
-                                row: (r) => _row(context, r, byItem: true),
-                                onDraft: () {
-                                  setState(_serverErrors.clear);
-                                  _recount();
-                                },
-                              ),
+              child: UHeadBody(
+                width: PageWidth.form,
+                key: const ValueKey('grading-list'),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    sliver: SliverList.list(
+                      children: [
+                        USegmented<String>(
+                          key: const ValueKey('grading-mode'),
+                          expand: true,
+                          segments: [
+                            USegment(value: 'item', icon: AppIcons.list, label: l10n.gradingByItem),
+                            USegment(value: 'student', icon: AppIcons.user, label: l10n.gradingByStudent),
                           ],
+                          selected: _mode,
+                          onChanged: _saving ? null : (v) => _switch(() => _mode = v),
                         ),
-                      ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        sliver: SliverList.builder(
-                          key: _list,
-                          itemCount: listed && !_inGroups ? rows.length : 0,
-                          itemBuilder: (context, i) => _row(context, rows[i], byItem: byItem, last: rows[i].responseId == last),
-                        ),
-                      ),
-                    ],
+                        const SizedBox(height: 16),
+                        if (byItem) _byItem(context) else _byStudent(context),
+                        const SizedBox(height: 24),
+                        if (_loadingRows)
+                          const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(child: USpinner()),
+                          )
+                        else if (_rowsError != null)
+                          ErrorView(error: _rowsError!, describe: ErrorCodeMapper.describe, onRetry: _loadRows)
+                        else if (rows.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Center(child: Text(l10n.gradingNoAnswers, key: const ValueKey('grading-no-answers'))),
+                          )
+                        else if (_inGroups)
+                          ClusterGrading(
+                            key: ValueKey('cluster-grading-$_itemId'),
+                            boardKey: '$_aid/$_itemId/grading',
+                            rows: rows,
+                            points: _itemOf(_itemId!)!.points,
+                            scores: _scores,
+                            typed: _typed,
+                            enabled: !_saving,
+                            row: (r) => _row(context, r, byItem: true),
+                            onDraft: () {
+                              setState(_serverErrors.clear);
+                              _recount();
+                            },
+                          ),
+                      ],
+                    ),
                   ),
-                ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    sliver: SliverList.builder(
+                      key: _list,
+                      itemCount: listed && !_inGroups ? rows.length : 0,
+                      itemBuilder: (context, i) => _row(context, rows[i], byItem: byItem, last: rows[i].responseId == last),
+                    ),
+                  ),
+                ],
               ),
             ),
             const RuleDivider(height: 1),
-            Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_notice != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(_notice!, key: const ValueKey('grading-notice')),
-                        ),
-                      if (_liveNote != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Semantics(liveRegion: true, child: Text(_liveNote!, key: const ValueKey('grading-live-note'))),
-                        ),
-                      ErrorBanner(error: _error),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Focus(
-                          focusNode: _saveFocus,
-                          child: ValueListenableBuilder<int>(
-                            valueListenable: _unsaved,
-                            builder: (context, unsaved, _) => SubmitButton(
-                              key: const ValueKey('grading-save'),
-                              label: unsaved == 0 ? l10n.save : l10n.gradingSaveN(unsaved),
-                              busy: _saving,
-                              onPressed: unsaved == 0 ? null : _save,
-                            ),
+            PageColumn(
+              width: PageWidth.form,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_notice != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(_notice!, key: const ValueKey('grading-notice')),
+                      ),
+                    if (_liveNote != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Semantics(liveRegion: true, child: Text(_liveNote!, key: const ValueKey('grading-live-note'))),
+                      ),
+                    ErrorBanner(error: _error),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Focus(
+                        focusNode: _saveFocus,
+                        child: ValueListenableBuilder<int>(
+                          valueListenable: _unsaved,
+                          builder: (context, unsaved, _) => SubmitButton(
+                            key: const ValueKey('grading-save'),
+                            label: unsaved == 0 ? l10n.save : l10n.gradingSaveN(unsaved),
+                            busy: _saving,
+                            onPressed: unsaved == 0 ? null : _save,
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -14,7 +14,6 @@ import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/page_column.dart';
 import 'groups_repository.dart';
 
 String _memberLabel(GroupMember m) => m.seatNo == null ? m.displayName : '${m.seatNo} ${m.displayName}';
@@ -155,15 +154,18 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
           ?widget.head,
           if (view != null)
             PageColumn(
-              maxWidth: PageColumn.wide,
+              width: PageWidth.table,
               child: ActionBar(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                primary: UButton(
-                  key: const ValueKey('add-group'),
-                  onPressed: _busy ? null : _add,
-                  icon: AppIcons.userPlus,
-                  label: Text(l10n.groupAdd),
-                ),
+                // With no group yet the empty view has the button.
+                primary: view.groups.isEmpty
+                    ? null
+                    : UButton(
+                        key: const ValueKey('add-group'),
+                        onPressed: _busy ? null : _add,
+                        icon: AppIcons.userPlus,
+                        label: Text(l10n.groupAdd),
+                      ),
                 secondary: [
                   UButton.secondary(
                     key: const ValueKey('auto-group'),
@@ -183,7 +185,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
           describeError: ErrorCodeMapper.describe,
           data: (v) => SliverToBoxAdapter(
             child: PageColumn(
-              maxWidth: PageColumn.wide,
+              width: PageWidth.table,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
                 child: Column(

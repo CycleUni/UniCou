@@ -23,7 +23,7 @@ import 'attendance_repository.dart';
 /// Every record of one sheet (≤ roster size, so all pages are loaded) with staff overrides
 /// (T-ATT-02/05/08). While the sheet is live, `attendance.updated` changes patch rows in place.
 class RecordsList extends ConsumerStatefulWidget {
-  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.head, this.maxWidth = 720});
+  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.head});
 
   final String courseId;
   final String attendanceId;
@@ -33,9 +33,6 @@ class RecordsList extends ConsumerStatefulWidget {
 
   /// The sheet's own card; it scrolls with the rows.
   final Widget? head;
-
-  /// Widest a row gets, centred: on a wide window a name and its status stay close enough to read as one line.
-  final double maxWidth;
 
   @override
   ConsumerState<RecordsList> createState() => RecordsListState();
@@ -196,18 +193,16 @@ class RecordsListState extends ConsumerState<RecordsList> {
               PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
             ],
           );
-          return Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: widget.maxWidth),
-              child: UListRow(
-                key: ValueKey('record-${r.userId}'),
-                first: i == 0,
-                leading: SeatNo(r.seatNo),
-                title: _name(r),
-                subtitle: subtitle,
-                trailing: trailing,
-                onTap: () => _override(r),
-              ),
+          return PageColumn.inset(
+            width: PageWidth.list,
+            child: UListRow(
+              key: ValueKey('record-${r.userId}'),
+              first: i == 0,
+              leading: SeatNo(r.seatNo),
+              title: _name(r),
+              subtitle: subtitle,
+              trailing: trailing,
+              onTap: () => _override(r),
             ),
           );
         },

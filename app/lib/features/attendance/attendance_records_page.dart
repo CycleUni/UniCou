@@ -79,12 +79,7 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
               child: ErrorBanner(error: _error),
             ),
           Expanded(
-            child: RecordsList(
-              courseId: widget.courseId,
-              attendanceId: widget.attendanceId,
-              // Beside the history the pane is the width.
-              maxWidth: widget.embedded ? double.infinity : 720,
-            ),
+            child: RecordsList(courseId: widget.courseId, attendanceId: widget.attendanceId),
           ),
         ],
       ),

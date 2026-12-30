@@ -9,7 +9,6 @@ import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -105,135 +104,134 @@ class _ReviewBody extends StatelessWidget {
     final roster = group ? (r.groupCount ?? 0) : r.rosterCount;
     final maxBucket = r.scoreDistribution.fold<int>(0, (m, d) => d.count > m ? d.count : m);
     final groupNames = {for (final g in r.groups ?? const <ReviewGroup>[]) g.id: g.name};
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-        child: ListView(
-          padding: const EdgeInsets.all(16).clearOfBottom(context),
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+    return PageInsets(
+      width: PageWidth.table,
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              PaperTag(actKindLabel(l10n, a)),
+              if (a.anonymous) PaperTag(l10n.actAnonymousShort),
+              if (r.currentRunNo > 1)
+                SizedBox(
+                  width: 180,
+                  child: USelect<int>(
+                    key: const ValueKey('review-run'),
+                    value: r.runNo,
+                    dense: true,
+                    options: [for (var n = r.currentRunNo; n >= 1; n--) USelectOption(n, l10n.liveRunNo(n))],
+                    onChanged: (n) {
+                      if (n != r.runNo) onRun(n);
+                    },
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text(
+            group ? l10n.liveAnsweredGroupsOf(r.respondentCount, roster) : l10n.liveAnsweredOf(r.respondentCount, roster),
+            key: const ValueKey('review-respondents'),
+            style: theme.textTheme.titleLarge,
+          ),
+          if (onAnalysis != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.secondary(
+                key: const ValueKey('review-item-analysis'),
+                onPressed: onAnalysis,
+                icon: AppIcons.searchCheck,
+                label: Text(l10n.itemAnalysisTitle),
+              ),
+            ),
+          ],
+          if (r.keyedItemCount > 0) ...[
+            const SizedBox(height: 24),
+            Text(l10n.reviewScoreDistribution, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Column(
+              key: const ValueKey('score-distribution'),
               children: [
-                PaperTag(actKindLabel(l10n, a)),
-                if (a.anonymous) PaperTag(l10n.actAnonymousShort),
-                if (r.currentRunNo > 1)
-                  SizedBox(
-                    width: 180,
-                    child: USelect<int>(
-                      key: const ValueKey('review-run'),
-                      value: r.runNo,
-                      dense: true,
-                      options: [for (var n = r.currentRunNo; n >= 1; n--) USelectOption(n, l10n.liveRunNo(n))],
-                      onChanged: (n) {
-                        if (n != r.runNo) onRun(n);
-                      },
+                for (final d in r.scoreDistribution)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 96, child: Text(l10n.reviewCorrectItems(d.correct, r.keyedItemCount))),
+                        Expanded(child: UProgressBar(value: maxBucket == 0 ? 0 : d.count / maxBucket, height: 14)),
+                        SizedBox(
+                          width: 64,
+                          child: Text(
+                            group ? l10n.reviewGroups(d.count) : l10n.reviewPeople(d.count),
+                            key: ValueKey('score-${d.correct}'),
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 24),
-            Text(
-              group ? l10n.liveAnsweredGroupsOf(r.respondentCount, roster) : l10n.liveAnsweredOf(r.respondentCount, roster),
-              key: const ValueKey('review-respondents'),
-              style: theme.textTheme.titleLarge,
-            ),
-            if (onAnalysis != null) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: UButton.secondary(
-                  key: const ValueKey('review-item-analysis'),
-                  onPressed: onAnalysis,
-                  icon: AppIcons.searchCheck,
-                  label: Text(l10n.itemAnalysisTitle),
-                ),
-              ),
-            ],
-            if (r.keyedItemCount > 0) ...[
-              const SizedBox(height: 24),
-              Text(l10n.reviewScoreDistribution, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Column(
-                key: const ValueKey('score-distribution'),
-                children: [
-                  for (final d in r.scoreDistribution)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          SizedBox(width: 96, child: Text(l10n.reviewCorrectItems(d.correct, r.keyedItemCount))),
-                          Expanded(child: UProgressBar(value: maxBucket == 0 ? 0 : d.count / maxBucket, height: 14)),
-                          SizedBox(
-                            width: 64,
-                            child: Text(
-                              group ? l10n.reviewGroups(d.count) : l10n.reviewPeople(d.count),
-                              key: ValueKey('score-${d.correct}'),
-                              textAlign: TextAlign.end,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 24),
-            for (var i = 0; i < a.items.length; i++) ...[
-              ?PartHeading.above(a.items, i),
-              _ReviewItem(
-                key: ValueKey('review-item-$i'),
-                index: a.isSet ? i : null,
-                item: a.items[i],
-                stats: r.stats?.item(a.items[i].id),
-                // T-QST-13: the answer list holds the current run only.
-                activityId: r.runNo == r.currentRunNo ? a.id : null,
-              ),
-            ],
-            const SizedBox(height: 24),
-            if (r.students == null)
-              Text(l10n.reviewAnonymous, key: const ValueKey('review-anonymous'))
-            else if (group && r.groups != null) ...[
-              Text(l10n.reviewByGroup, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 12),
-              for (final (i, g) in r.groups!.indexed)
-                UListRow(
-                  key: ValueKey('review-group-${g.id}'),
-                  first: i == 0,
-                  dense: true,
-                  leading: Icon(g.answered ? AppIcons.circleCheck : AppIcons.circle),
-                  title: Text(g.name),
-                  subtitle: Text(
-                    [
-                      for (final s in r.students!)
-                        if (s.groupId == g.id) s.displayName,
-                    ].join(', '),
-                  ),
-                  trailing: Text(_score(l10n, g.answered, g.answeredItems, g.correctItems, r)),
-                ),
-            ] else ...[
-              Text(l10n.reviewByStudent, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 12),
-              for (final (i, s) in r.students!.indexed)
-                UListRow(
-                  key: ValueKey('review-student-${s.userId}'),
-                  first: i == 0,
-                  dense: true,
-                  leading: Icon(s.answered ? AppIcons.circleCheck : AppIcons.circle),
-                  title: Text(s.displayName),
-                  subtitle: Text(
-                    [
-                      if (s.seatNo != null) l10n.drawSeat(s.seatNo!),
-                      if (s.studentNo != null) s.studentNo!,
-                      if (s.groupId != null && groupNames[s.groupId] != null) groupNames[s.groupId]!,
-                    ].join(' · '),
-                  ),
-                  trailing: Text(_score(l10n, s.answered, s.answeredItems, s.correctItems, r)),
-                ),
-            ],
           ],
-        ),
+          const SizedBox(height: 24),
+          for (var i = 0; i < a.items.length; i++) ...[
+            ?PartHeading.above(a.items, i),
+            _ReviewItem(
+              key: ValueKey('review-item-$i'),
+              index: a.isSet ? i : null,
+              item: a.items[i],
+              stats: r.stats?.item(a.items[i].id),
+              // T-QST-13: the answer list holds the current run only.
+              activityId: r.runNo == r.currentRunNo ? a.id : null,
+            ),
+          ],
+          const SizedBox(height: 24),
+          if (r.students == null)
+            Text(l10n.reviewAnonymous, key: const ValueKey('review-anonymous'))
+          else if (group && r.groups != null) ...[
+            Text(l10n.reviewByGroup, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            for (final (i, g) in r.groups!.indexed)
+              UListRow(
+                key: ValueKey('review-group-${g.id}'),
+                first: i == 0,
+                dense: true,
+                leading: Icon(g.answered ? AppIcons.circleCheck : AppIcons.circle),
+                title: Text(g.name),
+                subtitle: Text(
+                  [
+                    for (final s in r.students!)
+                      if (s.groupId == g.id) s.displayName,
+                  ].join(', '),
+                ),
+                trailing: Text(_score(l10n, g.answered, g.answeredItems, g.correctItems, r)),
+              ),
+          ] else ...[
+            Text(l10n.reviewByStudent, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            for (final (i, s) in r.students!.indexed)
+              UListRow(
+                key: ValueKey('review-student-${s.userId}'),
+                first: i == 0,
+                dense: true,
+                leading: Icon(s.answered ? AppIcons.circleCheck : AppIcons.circle),
+                title: Text(s.displayName),
+                subtitle: Text(
+                  [
+                    if (s.seatNo != null) l10n.drawSeat(s.seatNo!),
+                    if (s.studentNo != null) s.studentNo!,
+                    if (s.groupId != null && groupNames[s.groupId] != null) groupNames[s.groupId]!,
+                  ].join(' · '),
+                ),
+                trailing: Text(_score(l10n, s.answered, s.answeredItems, s.correctItems, r)),
+              ),
+          ],
+        ],
       ),
     );
   }

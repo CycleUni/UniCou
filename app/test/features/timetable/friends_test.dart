@@ -50,7 +50,7 @@ void main() {
       extra: [clockProvider.overrideWithValue(() => mondayMorning)],
     );
     expect(find.byKey(const ValueKey('friends-bar')), findsOneWidget);
-    expect(find.byKey(const ValueKey('timetable-add-personal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timetable-empty-add')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('friend-chip-$friendId')));
     await tester.pumpAndSettle();
@@ -124,7 +124,7 @@ void main() {
       expect(removed, hasLength(1));
       expect(key('friend-chip-$friendId'), findsNothing);
       expect(key('friend-menu'), findsNothing);
-      expect(key('timetable-add-personal'), findsOneWidget);
+      expect(key('timetable-empty-add'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

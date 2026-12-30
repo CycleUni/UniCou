@@ -189,89 +189,88 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     return UPage(
       leading: UBackButton(onPressed: () => context.pop(_step == _Step.done)),
       title: Text(l10n.qimpTitle),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: switch (_step) {
-            _Step.pick => FileDropArea(
-              extensions: questionFileExtensions,
-              onFile: _busy ? null : (file, name) => _load(() async => [PickedSheet(name, await file.readAsBytes())]),
-              child: _pickStep(l10n),
-            ),
-            _Step.preview => _previewStep(l10n, _preview!),
-            _Step.done => _doneStep(l10n, _result!),
-          },
+      body: switch (_step) {
+        _Step.pick => FileDropArea(
+          extensions: questionFileExtensions,
+          onFile: _busy ? null : (file, name) => _load(() async => [PickedSheet(name, await file.readAsBytes())]),
+          child: _pickStep(l10n),
         ),
-      ),
+        _Step.preview => _previewStep(l10n, _preview!),
+        _Step.done => _doneStep(l10n, _result!),
+      },
     );
   }
 
   Widget _pickStep(AppLocalizations l10n) {
     final theme = Theme.of(context);
-    return ListView(
+    return PageInsets(
+      width: PageWidth.form,
       padding: const EdgeInsets.all(24).clearOfBottom(context),
-      children: [
-        UHelpText(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
-        const SizedBox(height: 12),
-        Text(
-          _own
-              ? l10n.qsetImportLimits(questionImportMaxRows, ref.watch(appConfigProvider.select((c) => c.questionSetItemsMax)))
-              : l10n.qimpLimits(questionImportMaxRows),
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 12),
-        UHelpText(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 12),
-        UHelpText(
-          _own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint,
-          key: const ValueKey('qimp-qti-hint'),
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            UButton.secondary(
-              key: const ValueKey('qimp-template-xlsx'),
-              onPressed: _busy ? null : () => _template('xlsx'),
-              icon: AppIcons.download,
-              label: Text(l10n.qimpTemplateXlsx),
-            ),
-            UButton.quiet(
-              key: const ValueKey('qimp-template-csv'),
-              onPressed: _busy ? null : () => _template('csv'),
-              icon: AppIcons.download,
-              label: Text(l10n.qimpTemplateCsv),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (_pickProblem != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                _pickProblem!,
-                key: const ValueKey('qimp-pick-problem'),
-                style: TextStyle(color: theme.colorScheme.error),
+      builder: (context, padding) => ListView(
+        padding: padding,
+        children: [
+          UHelpText(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
+          const SizedBox(height: 12),
+          Text(
+            _own
+                ? l10n.qsetImportLimits(questionImportMaxRows, ref.watch(appConfigProvider.select((c) => c.questionSetItemsMax)))
+                : l10n.qimpLimits(questionImportMaxRows),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          UHelpText(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          UHelpText(
+            _own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint,
+            key: const ValueKey('qimp-qti-hint'),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              UButton.secondary(
+                key: const ValueKey('qimp-template-xlsx'),
+                onPressed: _busy ? null : () => _template('xlsx'),
+                icon: AppIcons.download,
+                label: Text(l10n.qimpTemplateXlsx),
+              ),
+              UButton.quiet(
+                key: const ValueKey('qimp-template-csv'),
+                onPressed: _busy ? null : () => _template('csv'),
+                icon: AppIcons.download,
+                label: Text(l10n.qimpTemplateCsv),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (_pickProblem != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _pickProblem!,
+                  key: const ValueKey('qimp-pick-problem'),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
               ),
             ),
+          ErrorBanner(error: _error),
+          const SizedBox(height: 16),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _busy
+                ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.qimpParsing)])
+                : UButton(key: const ValueKey('qimp-pick'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.qimpPick)),
           ),
-        ErrorBanner(error: _error),
-        const SizedBox(height: 16),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: _busy
-              ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.qimpParsing)])
-              : UButton(key: const ValueKey('qimp-pick'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.qimpPick)),
-        ),
-        const FileDropHint(textAlign: TextAlign.start),
-        // Below the button, so that it stays on screen on a phone.
-        const SizedBox(height: 16),
-        UHelpText(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
-      ],
+          const FileDropHint(textAlign: TextAlign.start),
+          // Below the button, so that it stays on screen on a phone.
+          const SizedBox(height: 16),
+          UHelpText(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
+        ],
+      ),
     );
   }
 
@@ -550,37 +549,41 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     );
   }
 
-  Widget _doneStep(AppLocalizations l10n, QuestionImportResult r) => ListView(
+  Widget _doneStep(AppLocalizations l10n, QuestionImportResult r) => PageInsets(
+    width: PageWidth.reading,
     padding: const EdgeInsets.all(24).clearOfBottom(context),
-    children: [
-      const Icon(AppIcons.circleCheck, size: 48),
-      const SizedBox(height: 12),
-      Text(l10n.qimpDone(r.created), key: const ValueKey('qimp-done'), textAlign: TextAlign.center),
-      if (r.foldersCreated > 0) Text(l10n.qimpDoneFolders(r.foldersCreated), textAlign: TextAlign.center),
-      if (r.skipped > 0) Text(l10n.qimpDoneSkipped(r.skipped), key: const ValueKey('qimp-done-skipped'), textAlign: TextAlign.center),
-      const SizedBox(height: 16),
-      Align(
-        child: _own
-            ? Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  UButton(
-                    key: const ValueKey('qimp-open-set'),
-                    onPressed: () => context.go(Routes.questionSet(_setId!)),
-                    label: Text(l10n.qsetOpen),
-                  ),
-                  if (ref.watch(staffCoursesProvider).isNotEmpty)
-                    UButton.secondary(
-                      key: const ValueKey('qimp-add-to-course'),
-                      onPressed: () => context.go(Routes.questionSet(_setId!, select: true)),
-                      label: Text(l10n.qsetAddToCourse),
+    builder: (context, padding) => ListView(
+      padding: padding,
+      children: [
+        const Icon(AppIcons.circleCheck, size: 48),
+        const SizedBox(height: 12),
+        Text(l10n.qimpDone(r.created), key: const ValueKey('qimp-done'), textAlign: TextAlign.center),
+        if (r.foldersCreated > 0) Text(l10n.qimpDoneFolders(r.foldersCreated), textAlign: TextAlign.center),
+        if (r.skipped > 0) Text(l10n.qimpDoneSkipped(r.skipped), key: const ValueKey('qimp-done-skipped'), textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        Align(
+          child: _own
+              ? Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    UButton(
+                      key: const ValueKey('qimp-open-set'),
+                      onPressed: () => context.go(Routes.questionSet(_setId!)),
+                      label: Text(l10n.qsetOpen),
                     ),
-                ],
-              )
-            : UButton(key: const ValueKey('qimp-back'), onPressed: () => context.pop(true), label: Text(l10n.qimpBack)),
-      ),
-    ],
+                    if (ref.watch(staffCoursesProvider).isNotEmpty)
+                      UButton.secondary(
+                        key: const ValueKey('qimp-add-to-course'),
+                        onPressed: () => context.go(Routes.questionSet(_setId!, select: true)),
+                        label: Text(l10n.qsetAddToCourse),
+                      ),
+                  ],
+                )
+              : UButton(key: const ValueKey('qimp-back'), onPressed: () => context.pop(true), label: Text(l10n.qimpBack)),
+        ),
+      ],
+    ),
   );
 }

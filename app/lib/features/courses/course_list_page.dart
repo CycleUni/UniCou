@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -185,7 +186,6 @@ class _CourseListPageState extends ConsumerState<CourseListPage> {
           isEmpty: (list) => list.isEmpty,
           empty: _withGuide(
             canCreate,
-            () => _create(context, ref),
             EmptyView(
               key: const ValueKey('courses-empty'),
               icon: AppIcons.graduationCap,
@@ -243,14 +243,15 @@ class _CourseListPageState extends ConsumerState<CourseListPage> {
 }
 
 /// A teacher with no course yet also sees the first-course guide (SDD §22.44) under the empty state.
-Widget _withGuide(bool teacher, VoidCallback onCreateCourse, Widget empty) => teacher
+/// Its first step has no button of its own there: creating a course is the empty state's.
+Widget _withGuide(bool teacher, Widget empty) => teacher
     ? Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           empty,
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: OnboardingCard(courses: const [], onCreateCourse: onCreateCourse),
+            child: const OnboardingCard(courses: []),
           ),
         ],
       )
@@ -277,27 +278,43 @@ class CourseRuledList extends ConsumerWidget {
 
   static const maxWidth = 880.0;
 
+  /// On a desktop window the cards stand beside each other, as many as fit at this width.
+  static const _cardMinWidth = 420.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final compact = WindowSize.of(context) == WindowSize.compact;
+    final large = WindowSize.of(context) == WindowSize.large;
     // A role tag on every line says nothing when they are all the same (a teacher's own courses).
     final mixed = courses.map((c) => c.role).toSet().length > 1;
     // Being a student goes unsaid, unless the account also teaches.
     final markStudent = mixed && ref.watch(marksStudentRoleProvider);
     return LayoutBuilder(
       builder: (context, box) {
-        final side = compact ? 0.0 : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
+        final side = switch (large) {
+          true => AppSpacing.lg,
+          false => compact ? 0.0 : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity),
+        };
+        final perRow = large ? math.max(1, (box.maxWidth - side * 2 + AppSpacing.md) ~/ (_cardMinWidth + AppSpacing.md)) : 1;
+        bool startsTerm(int i) => archived && (i == 0 || _term(courses[i]) != _term(courses[i - 1]));
+        // Where each row starts: a term starts a new one.
+        final starts = <int>[];
+        for (var i = 0; i < courses.length; i++) {
+          if (starts.isEmpty || startsTerm(i) || i - starts.last == perRow) starts.add(i);
+        }
+        Widget card(int i) => CourseRow(
+          key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
+          course: courses[i],
+          showRole: mixed && (courses[i].role.isStaff || markStudent),
+        );
         return ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, AppSpacing.md + MediaQuery.paddingOf(context).bottom),
-          itemCount: courses.length,
-          itemBuilder: (context, i) {
-            final newTerm = archived && (i == 0 || _term(courses[i]) != _term(courses[i - 1]));
-            final row = CourseRow(
-              key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
-              course: courses[i],
-              showRole: mixed && (courses[i].role.isStaff || markStudent),
-            );
+          itemCount: starts.length,
+          itemBuilder: (context, at) {
+            final i = starts[at];
+            final end = at + 1 < starts.length ? starts[at + 1] : courses.length;
+            final newTerm = startsTerm(i);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -310,10 +327,19 @@ class CourseRuledList extends ConsumerWidget {
                 if (newTerm) _TermHeading(term: _term(courses[i]), compact: compact),
                 if (compact) ...[
                   if (i == 0 || newTerm) const RuleDivider(),
-                  row,
+                  card(i),
                   const RuleDivider(),
                 ] else ...[
-                  row,
+                  if (perRow == 1)
+                    card(i)
+                  else
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: AppSpacing.md,
+                        children: [for (var k = i; k < i + perRow; k++) Expanded(child: k < end ? card(k) : const SizedBox.shrink())],
+                      ),
+                    ),
                   // Objects separate by the 12 px list rhythm; no ruled line between courses.
                   const SizedBox(height: AppSpacing.md),
                 ],

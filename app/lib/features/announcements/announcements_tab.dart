@@ -205,6 +205,19 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     listenAiUndone(ref, widget.courseId, const {'announcement'}, _paged.reload);
     final news = _incoming.length + (_stale ? 1 : 0);
 
+    Widget tools({required bool create}) => ActionBar(
+      primary: create ? UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew)) : null,
+      secondary: [
+        if (unread > 0)
+          UButton.quiet(
+            key: const ValueKey('ann-read-all'),
+            onPressed: _markingAll ? null : _markAllRead,
+            icon: AppIcons.checkCheck,
+            label: Text(l10n.annMarkAllRead(unread)),
+          ),
+      ],
+    );
+
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -214,20 +227,8 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
             onRefresh: _paged.reload,
             child: PagedListView<Announcement>(
               controller: _paged,
-              head: ActionBar(
-                primary: staff && !archived
-                    ? UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew))
-                    : null,
-                secondary: [
-                  if (unread > 0)
-                    UButton.quiet(
-                      key: const ValueKey('ann-read-all'),
-                      onPressed: _markingAll ? null : _markAllRead,
-                      icon: AppIcons.checkCheck,
-                      label: Text(l10n.annMarkAllRead(unread)),
-                    ),
-                ],
-              ),
+              head: tools(create: staff && !archived),
+              emptyHead: tools(create: false),
               ruled: true,
               // Ruled rows inside the 16 px page margin.
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
@@ -280,6 +281,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
         builder: (context, _) => ListDetail(
           list: list,
           detail: detail,
+          nothingToPick: _paged.isEmpty,
           onCloseDetail: () => setState(() => _selectedId = null),
           placeholder: EmptyView(icon: AppIcons.megaphone, message: l10n.annPickOne),
         ),

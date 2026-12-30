@@ -24,7 +24,6 @@ import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
@@ -370,7 +369,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       },
     );
     // Looking for a question first (search, then the two filters), then what can be done: the same order as the roster.
-    final toolbar = LayoutBuilder(
+    Widget toolbar({required bool create}) => LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -396,13 +395,13 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                 children: [
                   Expanded(child: searchField),
                   const SizedBox(width: 12),
-                  if (wide && !archived) ...[newExamButton, const SizedBox(width: 8), newButton, const SizedBox(width: 4)],
+                  if (wide && create) ...[newExamButton, const SizedBox(width: 8), newButton, const SizedBox(width: 4)],
                   more,
                 ],
               ),
               const SizedBox(height: 8),
               filters,
-              if (!wide && !archived) ...[
+              if (!wide && create) ...[
                 const SizedBox(height: 8),
                 UFitRow.stack(children: [newExamButton, newButton]),
               ],
@@ -413,7 +412,9 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     );
     final list = PagedListView<Activity>(
       controller: _list,
-      head: toolbar,
+      head: toolbar(create: !archived),
+      // An empty bank offers them itself; a filter without a match does not.
+      emptyHead: filtering ? null : toolbar(create: false),
       ruled: true,
       // Ruled rows inside the 16 px page margin.
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
@@ -522,34 +523,38 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
       },
     );
     final sel = _selected;
-    return ListDetail(
-      list: list,
-      placeholder: EmptyView(icon: AppIcons.notebookPen, message: l10n.actPickOne),
-      onCloseDetail: () async {
-        if (await _mayLeaveEditor()) _closeEditor();
-      },
-      detailHoldsBack: () => _editorDirty,
-      detail: sel == null
-          ? null
-          : ActivityDetailPanel(
-              key: ValueKey('detail-$sel'),
-              courseId: widget.courseId,
-              activityId: sel == _newId || sel == _newExamId ? null : sel,
-              initialKind: sel == _newExamId ? 'exam' : 'question',
-              onSaved: _onSaved,
-              // The editor goes on to the next new question; the list shows the one just made.
-              onSavedNext: (_) => _list.reload(),
-              onDirtyChanged: (d) => _editorDirty = d,
-              onCancel: _closeEditor,
-              onDeleted: () {
-                setState(() => _selected = null);
-                _list.reload();
-              },
-              onDuplicated: (a) {
-                setState(() => _selected = a.id);
-                _list.reload();
-              },
-            ),
+    return ListenableBuilder(
+      listenable: _list,
+      builder: (context, _) => ListDetail(
+        list: list,
+        placeholder: EmptyView(icon: AppIcons.notebookPen, message: l10n.actPickOne),
+        onCloseDetail: () async {
+          if (await _mayLeaveEditor()) _closeEditor();
+        },
+        detailHoldsBack: () => _editorDirty,
+        nothingToPick: !filtering && _list.isEmpty,
+        detail: sel == null
+            ? null
+            : ActivityDetailPanel(
+                key: ValueKey('detail-$sel'),
+                courseId: widget.courseId,
+                activityId: sel == _newId || sel == _newExamId ? null : sel,
+                initialKind: sel == _newExamId ? 'exam' : 'question',
+                onSaved: _onSaved,
+                // The editor goes on to the next new question; the list shows the one just made.
+                onSavedNext: (_) => _list.reload(),
+                onDirtyChanged: (d) => _editorDirty = d,
+                onCancel: _closeEditor,
+                onDeleted: () {
+                  setState(() => _selected = null);
+                  _list.reload();
+                },
+                onDuplicated: (a) {
+                  setState(() => _selected = a.id);
+                  _list.reload();
+                },
+              ),
+      ),
     );
   }
 }
@@ -895,7 +900,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     return ActivityEditor(
       key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-$_form'),
       head: PageColumn(
-        maxWidth: PageColumn.form,
+        width: PageWidth.form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

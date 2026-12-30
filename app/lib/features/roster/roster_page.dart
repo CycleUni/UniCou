@@ -508,7 +508,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   /// Role switch, search and actions. Phones: each on its own line, the actions sharing one row (a wrap left them
   /// ragged); wide windows: one wrapping row.
-  Widget _toolbar(AppLocalizations l10n, bool wide, bool students, bool isOwner, bool archived) {
+  Widget _toolbar(AppLocalizations l10n, bool wide, bool students, bool isOwner, bool archived, {bool withAdd = true}) {
     final segment = USegmented<String>(
       expand: !wide,
       segments: [
@@ -568,7 +568,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         children: [
           segment,
           search,
-          if (students) ...[add, more],
+          if (students) ...[if (withAdd) add, more],
           if (!students && isOwner) manageTas,
         ],
       );
@@ -584,7 +584,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
             padding: const EdgeInsets.only(top: 8),
             child: Row(
               children: [
-                Expanded(child: SizedBox(height: 48, child: add)),
+                Expanded(child: withAdd ? SizedBox(height: 48, child: add) : const SizedBox.shrink()),
                 const SizedBox(width: 8),
                 more,
               ],
@@ -619,10 +619,18 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final students = _role == 'student';
     listenCourseChanged(ref, widget.courseId, 'roster', _live.poke, active: () => mounted, ledger: _ledger);
     listenAiUndone(ref, widget.courseId, const {'member', 'staff', 'roster', 'group'}, _reload);
-    final tools = Padding(
+    Widget toolbar({bool withAdd = true}) => Padding(
       key: _toolsKey,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: _toolbar(l10n, wide, students, isOwner, archived),
+      child: _toolbar(l10n, wide, students, isOwner, archived, withAdd: withAdd),
+    );
+    final tools = toolbar();
+    Widget head(Widget tools) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tools,
+        ..._notices(l10n, students: students, archived: archived),
+      ],
     );
     return UPage(
       // Not while the seats are put in order.
@@ -682,19 +690,23 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                                 ? Wrap(
                                     spacing: 8,
                                     children: [
-                                      UButton(onPressed: _import, label: Text(l10n.rosterImport)),
-                                      UButton.secondary(onPressed: _add, label: Text(l10n.memberAdd)),
+                                      UButton(
+                                        key: const ValueKey('roster-empty-import'),
+                                        onPressed: _import,
+                                        label: Text(l10n.rosterImport),
+                                      ),
+                                      UButton.secondary(
+                                        key: const ValueKey('roster-empty-add'),
+                                        onPressed: _add,
+                                        label: Text(l10n.memberAdd),
+                                      ),
                                     ],
                                   )
                                 : null,
                           ),
-                    head: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        tools,
-                        ..._notices(l10n, students: students, archived: archived),
-                      ],
-                    ),
+                    head: head(tools),
+                    // The empty view adds the first ones; a search without a match does not.
+                    emptyHead: students && _search.text.trim().isEmpty ? head(toolbar(withAdd: false)) : null,
                     itemBuilder: (context, m) => _memberRow(l10n, m, archived: archived),
                   ),
           ),

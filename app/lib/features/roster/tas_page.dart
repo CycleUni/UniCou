@@ -102,54 +102,52 @@ class TasPage extends ConsumerWidget {
           ),
       ],
       onRefresh: () => ref.refresh(staffProvider(courseId).future),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: AsyncView<List<StaffMember>>(
-            value: staff,
-            describeError: ErrorCodeMapper.describe,
-            onRetry: () => ref.invalidate(staffProvider(courseId)),
-            data: (list) => ListView(
-              padding: const EdgeInsets.only(bottom: 88).clearOfBottom(context),
-              children: [
-                Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
-                for (final (i, m) in list.indexed)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: UListRow(
-                      key: ValueKey('ta-${m.userId}'),
-                      first: i == 0,
-                      leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
-                      title: Text(m.displayName),
-                      subtitle: Text(m.email),
-                      trailing: Wrap(
-                        alignment: WrapAlignment.end,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          PaperTag(
-                            switch (m.level) {
-                              StaffLevel.primary => l10n.staffLevelPrimary,
-                              StaffLevel.teacher => l10n.staffLevelTeacher,
-                              StaffLevel.ta => l10n.staffLevelTa,
-                            },
-                            key: ValueKey('staff-level-${m.userId}'),
-                            variant: m.level == StaffLevel.primary ? PaperTagVariant.brick : PaperTagVariant.muted,
+      body: AsyncView<List<StaffMember>>(
+        value: staff,
+        describeError: ErrorCodeMapper.describe,
+        onRetry: () => ref.invalidate(staffProvider(courseId)),
+        data: (list) => PageInsets(
+          width: PageWidth.list,
+          padding: const EdgeInsets.only(bottom: 88).clearOfBottom(context),
+          builder: (context, padding) => ListView(
+            padding: padding,
+            children: [
+              Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
+              for (final (i, m) in list.indexed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: UListRow(
+                    key: ValueKey('ta-${m.userId}'),
+                    first: i == 0,
+                    leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
+                    title: Text(m.displayName),
+                    subtitle: Text(m.email),
+                    trailing: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        PaperTag(
+                          switch (m.level) {
+                            StaffLevel.primary => l10n.staffLevelPrimary,
+                            StaffLevel.teacher => l10n.staffLevelTeacher,
+                            StaffLevel.ta => l10n.staffLevelTa,
+                          },
+                          key: ValueKey('staff-level-${m.userId}'),
+                          variant: m.level == StaffLevel.primary ? PaperTagVariant.brick : PaperTagVariant.muted,
+                        ),
+                        // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
+                        if (iAmTeacher && (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
+                          UIconButton(
+                            key: ValueKey('remove-ta-${m.userId}'),
+                            tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
+                            icon: m.userId == myId ? AppIcons.logOut : AppIcons.userMinus,
+                            onPressed: () => _remove(context, ref, m, self: m.userId == myId),
                           ),
-                          // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
-                          if (iAmTeacher &&
-                              (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
-                            UIconButton(
-                              key: ValueKey('remove-ta-${m.userId}'),
-                              tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
-                              icon: m.userId == myId ? AppIcons.logOut : AppIcons.userMinus,
-                              onPressed: () => _remove(context, ref, m, self: m.userId == myId),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),

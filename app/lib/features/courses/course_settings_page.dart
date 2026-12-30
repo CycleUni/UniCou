@@ -51,16 +51,20 @@ class CourseSettingsPage extends ConsumerWidget {
       data: (c) {
         // A student has no settings to change: the course's details and the way out.
         if (c.role == CourseRole.student) {
-          return ListView(
-            key: const ValueKey('student-settings'),
+          return PageInsets(
+            width: PageWidth.detail,
             padding: const EdgeInsets.all(16).clearOfBottom(context),
-            children: [
-              _CourseInfoCard(course: c, editable: false),
-              const SizedBox(height: 16),
-              LeaveCourseCard(course: c),
-              const SizedBox(height: 16),
-              const DataBadge(),
-            ],
+            builder: (context, padding) => ListView(
+              key: const ValueKey('student-settings'),
+              padding: padding,
+              children: [
+                _CourseInfoCard(course: c, editable: false),
+                const SizedBox(height: 16),
+                LeaveCourseCard(course: c),
+                const SizedBox(height: 16),
+                const DataBadge(),
+              ],
+            ),
           );
         }
         // Archived: read-only, so restoring comes first (full width above both columns).

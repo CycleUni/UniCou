@@ -35,6 +35,9 @@ class PagedController<T> extends ChangeNotifier {
   int _generation = 0;
 
   bool get done => _started && _cursor == null && !_replaceNext;
+
+  /// There is nothing at all: the empty view shows.
+  bool get isEmpty => done && items.isEmpty && !loading && error == null;
   bool get isInitialLoad => !_started || (items.isEmpty && loading);
 
   /// A reload is fetching its first page while the previous rows stay on screen.
@@ -232,7 +235,8 @@ class PagedListView<T> extends StatelessWidget {
     required this.empty,
     this.filter,
     this.head,
-    this.maxWidth,
+    this.emptyHead,
+    this.width,
     this.padding = const EdgeInsets.only(bottom: 88),
     this.ruled = false,
     this.scroll,
@@ -260,7 +264,8 @@ class PagedListView<T> extends StatelessWidget {
     required this.itemBuilder,
     required this.empty,
     this.head,
-    this.maxWidth,
+    this.emptyHead,
+    this.width,
     this.padding = const EdgeInsets.only(bottom: 88),
     this.ruled = false,
   }) : controller = null,
@@ -307,8 +312,11 @@ class PagedListView<T> extends StatelessWidget {
   /// The page's tools above the rows. They scroll with them ([UHeadBody]), and stay with the skeleton, empty and error views.
   final Widget? head;
 
-  /// See [UHeadBody.maxWidth].
-  final double? maxWidth;
+  /// [head] while [empty] shows: without the button that view offers, so that no action is on the screen twice. Null: the same head.
+  final Widget? emptyHead;
+
+  /// See [UHeadBody.width].
+  final PageWidth? width;
   final EdgeInsets padding;
 
   /// The rows are [UListRow]s: the list draws the line above the first one, and loads as hairline rows.
@@ -381,6 +389,7 @@ class PagedListView<T> extends StatelessWidget {
         : rows.isEmpty && done
         ? empty
         : null;
+    final head = identical(state, empty) ? emptyHead ?? this.head : this.head;
     if (state != null && head == null) return state;
     final tail = !done || error != null;
     // Lists whose rows carry their own 16px margin have padding zero here.
@@ -397,7 +406,7 @@ class PagedListView<T> extends StatelessWidget {
         // page: keep it draggable and let the overscroll reach the listener above.
         physics: autoLoadTail ? null : const AlwaysScrollableScrollPhysics(),
         head: head,
-        maxWidth: maxWidth,
+        width: width,
         slivers: [
           if (state != null)
             UFillSliver(child: state)

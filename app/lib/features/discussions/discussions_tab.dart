@@ -239,6 +239,7 @@ class _TopicListState extends ConsumerState<_TopicList> {
                       secondary: [CourseReportsButton(courseId: widget.courseId)],
                     )
                   : null,
+              emptyHead: staff && !archived ? ActionBar(secondary: [CourseReportsButton(courseId: widget.courseId)]) : null,
               ruled: true,
               // Ruled rows inside the 16 px page margin.
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),

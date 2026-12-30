@@ -158,33 +158,32 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
     final look = _look;
     return UPage(
       title: Text(l10n.gbTitle),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: ListView(
-            padding: const EdgeInsets.all(16).clearOfBottom(context),
-            children: [
-              UHelpText(l10n.gbIntro),
-              const SizedBox(height: 12),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: UButton.secondary(
-                  key: const ValueKey('gb-pick'),
-                  onPressed: _busy ? null : _pick,
-                  icon: AppIcons.fileUp,
-                  label: Text(_file?.name ?? l10n.gbPick),
-                ),
+      body: PageInsets(
+        width: PageWidth.table,
+        padding: const EdgeInsets.all(16).clearOfBottom(context),
+        builder: (context, padding) => ListView(
+          padding: padding,
+          children: [
+            UHelpText(l10n.gbIntro),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.secondary(
+                key: const ValueKey('gb-pick'),
+                onPressed: _busy ? null : _pick,
+                icon: AppIcons.fileUp,
+                label: Text(_file?.name ?? l10n.gbPick),
               ),
-              if (look != null) ..._mappingInputs(l10n, look),
-              if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
-              if (_busy)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: USpinner()),
-                ),
-              if (_report != null) ..._reportView(l10n, _report!),
-            ],
-          ),
+            ),
+            if (look != null) ..._mappingInputs(l10n, look),
+            if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: USpinner()),
+              ),
+            if (_report != null) ..._reportView(l10n, _report!),
+          ],
         ),
       ),
     );

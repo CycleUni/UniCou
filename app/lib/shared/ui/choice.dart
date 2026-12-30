@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
@@ -42,14 +43,29 @@ class USegmented<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T>? onChanged;
 
+  /// On a desktop window a full row is no wider than this: the choices stay together at its start.
+  static const maxFill = 720.0;
+
   /// Null (default): fill when the parent stretches the row to a tight width, shrink-wrap
-  /// otherwise. True: always fill the available width. False: always shrink-wrap, even in a
+  /// otherwise. True: always fill the available width (up to [maxFill] on a desktop window). False: always shrink-wrap, even in a
   /// stretched parent.
   final bool? expand;
   final bool showIcons;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => WindowSize.of(context) == WindowSize.large
+      ? LayoutBuilder(
+          builder: (context, box) => box.maxWidth > maxFill && (expand ?? box.hasTightWidth)
+              ? Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: SizedBox(width: maxFill, child: _row()),
+                )
+              : _row(),
+        )
+      : _row();
+
+  Widget _row() => LayoutBuilder(
     builder: (context, constraints) {
       // A tight width means the parent stretched us (form column, dialog): fill it equally,
       // unless the caller explicitly asked to shrink-wrap.

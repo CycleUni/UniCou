@@ -10,7 +10,6 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/page_column.dart';
 import '../activities/activity_page_nav.dart';
 
 /// `GET /activities/{aid}/answer-patterns` (SDD §22.55): papers of a finished exam worth a second look.
@@ -83,28 +82,27 @@ class AnswerPatternsPage extends ConsumerWidget {
           ? const ULoading()
           : value.hasError
           ? ErrorView(error: value.error!, describe: ErrorCodeMapper.describe, onRetry: reload)
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: PageColumn.wide),
-                child: ListView(
-                  padding: const EdgeInsets.all(16).clearOfBottom(context),
-                  children: [
-                    UObjectCard(
-                      key: const ValueKey('patterns-notice'),
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(AppIcons.info, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(l10n.patternsNotice)),
-                        ],
-                      ),
+          : PageInsets(
+              width: PageWidth.table,
+              padding: const EdgeInsets.all(16).clearOfBottom(context),
+              builder: (context, padding) => ListView(
+                padding: padding,
+                children: [
+                  UObjectCard(
+                    key: const ValueKey('patterns-notice'),
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(AppIcons.info, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(l10n.patternsNotice)),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    ..._results(context, l10n, theme, value.requireValue),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 12),
+                  ..._results(context, l10n, theme, value.requireValue),
+                ],
               ),
             ),
     );

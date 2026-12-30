@@ -187,7 +187,7 @@ void main() {
     final api = await signedInApi({...courseRoutes(), ...announcementRoutes()});
     await bootApp(tester, api, location: '/courses/c1/announcements');
     expect(find.byKey(const ValueKey('archived-banner')), findsNothing);
-    expect(find.byKey(const ValueKey('ann-new')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ann-empty-new')), findsOneWidget);
   });
 
   testWidgets('a TA cannot archive the course', (tester) async {

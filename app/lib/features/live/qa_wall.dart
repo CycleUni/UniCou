@@ -15,7 +15,6 @@ import '../../shared/projector/projector_shell.dart';
 import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import '../../shared/widgets/page_column.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
 import '../safety/safety_repository.dart';
@@ -352,7 +351,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
               // The composer keeps clear of the bottom itself.
               removeBottom: asking,
               child: UHeadBody(
-                maxWidth: PageColumn.list,
+                width: PageWidth.list,
                 head: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

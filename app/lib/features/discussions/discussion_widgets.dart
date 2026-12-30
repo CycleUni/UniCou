@@ -16,7 +16,7 @@ class DiscussionComposer extends StatefulWidget {
     required this.onSend,
     this.fieldKey,
     this.sendKey,
-    this.maxWidth = double.infinity,
+    this.width = PageWidth.form,
   });
 
   final String hint;
@@ -26,7 +26,7 @@ class DiscussionComposer extends StatefulWidget {
   final Key? sendKey;
 
   /// Widest the field and its button get, centred on the band.
-  final double maxWidth;
+  final PageWidth width;
 
   @override
   State<DiscussionComposer> createState() => _DiscussionComposerState();
@@ -71,7 +71,7 @@ class _DiscussionComposerState extends State<DiscussionComposer> {
       child: SafeArea(
         top: false,
         child: _Column(
-          maxWidth: widget.maxWidth,
+          width: widget.width,
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -105,28 +105,25 @@ class _DiscussionComposerState extends State<DiscussionComposer> {
 }
 
 class _Column extends StatelessWidget {
-  const _Column({required this.maxWidth, required this.padding, required this.child});
-  final double maxWidth;
+  const _Column({required this.width, required this.padding, required this.child});
+  final PageWidth width;
   final EdgeInsets padding;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Center(
-    heightFactor: 1,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: Padding(padding: padding, child: child),
-    ),
+  Widget build(BuildContext context) => PageColumn(
+    width: width,
+    child: Padding(padding: padding, child: child),
   );
 }
 
 /// A one-line notice in place of the composer (replies closed, messages off).
 class DiscussionNotice extends StatelessWidget {
-  const DiscussionNotice(this.message, {super.key, this.maxWidth = double.infinity});
+  const DiscussionNotice(this.message, {super.key, this.width = PageWidth.form});
   final String message;
 
-  /// See [DiscussionComposer.maxWidth].
-  final double maxWidth;
+  /// See [DiscussionComposer.width].
+  final PageWidth width;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +137,7 @@ class DiscussionNotice extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: _Column(
-          maxWidth: maxWidth,
+          width: width,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
