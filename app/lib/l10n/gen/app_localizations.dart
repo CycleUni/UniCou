@@ -2129,6 +2129,12 @@ abstract class AppLocalizations {
   /// **'課堂互動'**
   String get tabLiveStaff;
 
+  /// No description provided for @courseMenuMoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程選單重新整理了：點名在「上課」，名單與統計在「學生與成績」。'**
+  String get courseMenuMoved;
+
   /// No description provided for @hubActivityResults.
   ///
   /// In zh, this message translates to:

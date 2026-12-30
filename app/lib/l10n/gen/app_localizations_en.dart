@@ -1067,6 +1067,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabLiveStaff => 'Live class';
 
   @override
+  String get courseMenuMoved =>
+      'The course menu has moved: Attendance is under In class; the roster and statistics are under Students & grades.';
+
+  @override
   String get hubActivityResults => 'Answer results';
 
   @override

@@ -1052,6 +1052,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabLiveStaff => '課堂互動';
 
   @override
+  String get courseMenuMoved => '課程選單重新整理了：點名在「上課」，名單與統計在「學生與成績」。';
+
+  @override
   String get hubActivityResults => '作答結果';
 
   @override
