@@ -13,7 +13,6 @@ import { assignmentRevealReplies } from '../../db/reveal';
 import {
   announcementReads,
   assignmentSubmissions,
-  attendanceRecords,
   courseMembers,
   createDb,
   calendarFeeds,
@@ -169,7 +168,10 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     raw(sql`SELECT COUNT(*) FROM (SELECT id FROM responses WHERE user_id = ${userId} AND ${guard} ORDER BY id FOR UPDATE) l`),
     raw(sql`SELECT COUNT(*) FROM (SELECT id FROM submissions WHERE user_id = ${userId} AND ${guard} ORDER BY id FOR UPDATE) l`),
     // Course-side records of an account that never signed in (staff-made marks, group seats, enrollments).
-    db.delete(attendanceRecords).where(and(eq(attendanceRecords.userId, userId), guard)),
+    // A closed sheet's record_count is its records with rev >= 1; one still live is counted when it settles.
+    raw(sql`WITH gone AS (DELETE FROM attendance_records WHERE user_id = ${userId} AND ${guard} RETURNING attendance_id, rev)
+            UPDATE attendance_sessions SET record_count = record_count - 1
+             WHERE status = 'closed' AND id IN (SELECT attendance_id FROM gone WHERE rev >= 1)`),
     // Answers before their papers (foreign key).
     db.delete(responses).where(and(eq(responses.userId, userId), guard)),
     db.delete(submissions).where(and(eq(submissions.userId, userId), guard)),
