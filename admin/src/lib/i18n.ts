@@ -33,14 +33,15 @@ export function savePref(p: LanguagePref): void {
   }
 }
 
-/** Browser languages → supported language: the first Chinese or English entry wins; anything else gets zh-TW (as the App). */
+/**
+ * Browser languages → supported language (as the web App, resolveBrowserLocale): Chinese when the list or the browser's own
+ * menus (what Intl formats in by default) name Chinese anywhere, since Chrome on a Chinese computer or phone often puts
+ * English first or lists only English; otherwise English when listed, else zh-TW.
+ */
 export function deviceLang(): Lang {
-  for (const l of navigator.languages?.length ? navigator.languages : [navigator.language]) {
-    const code = (l ?? '').toLowerCase().split('-')[0];
-    if (code === 'zh') return 'zh-TW';
-    if (code === 'en') return 'en';
-  }
-  return 'zh-TW';
+  const listed = navigator.languages?.length ? navigator.languages : [navigator.language];
+  const codes = [...listed, Intl.DateTimeFormat().resolvedOptions().locale].map((l) => (l ?? '').toLowerCase().split('-')[0]);
+  return !codes.includes('zh') && codes.includes('en') ? 'en' : 'zh-TW';
 }
 
 export const langOf = (p: LanguagePref): Lang => (p === 'en' ? 'en' : p === 'zhTw' ? 'zh-TW' : deviceLang());
