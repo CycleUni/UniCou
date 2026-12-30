@@ -72,6 +72,23 @@ class LiveDesk {
             _feedback[DemoWorld.cid]!.votes[voters.current['user_id'] as String] = (choice: e.key, at: w.now());
           }
         }
+        // The minutes that led up to it, or the chart by minute stays empty under these shares: more and more have answered,
+        // and fewer are lost.
+        final minute = w.now() ~/ DemoWorld._min * DemoWorld._min;
+        final was = _feedback[DemoWorld.cid]!;
+        was.openedAt = minute - 12 * DemoWorld._min;
+        was.trend.clear();
+        for (var ago = 12; ago > 0; ago--) {
+          final ok = (counts['ok'] as int? ?? 0) * (14 - ago) ~/ 14;
+          was.trend.add({
+            'at': minute - ago * DemoWorld._min,
+            'counts': {...counts, 'ok': ok, 'lost': (counts['lost'] as int? ?? 0) + ago ~/ 3},
+          });
+        }
+        was.trend.add({
+          'at': minute,
+          'counts': {...counts},
+        });
       }
       final p = _asMap(live['pulse']);
       if (p != null) {

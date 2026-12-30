@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/realtime/live_state.dart';
 import 'package:unicou_app/features/live/class_feedback.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -90,6 +91,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('feedback-expand')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feedback-row-lost')), findsOneWidget);
+    // Nothing to compare yet: no empty strip between the shares and their buttons.
+    expect(find.byKey(const ValueKey('feedback-trend')), findsNothing);
 
     api.live.last.push(
       'feedback.update',
@@ -106,6 +109,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('不理解 3 人'), findsOneWidget);
+    expect(find.text('每分鐘變化'), findsOneWidget);
     expect(find.text('4 人已回饋'), findsOneWidget);
     expect(find.text('3 人 · 75%'), findsOneWidget);
 
@@ -126,6 +130,26 @@ void main() {
     expect(find.byKey(const ValueKey('feedback-strip')), findsNothing);
     await showTool(tester, 'tool-feedback');
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('the chart by minute needs answers in two minutes', () {
+    const min = 60000;
+    LiveFeedback f(List<(int, int)> points) => LiveFeedback.fromJson({
+      'open': true,
+      'opened_at': 0,
+      'trend': [
+        for (final (at, ok) in points)
+          {
+            'at': at * min,
+            'counts': {'ok': ok},
+          },
+      ],
+    });
+    expect(FeedbackTrend.compares(f([]), 5 * min), isFalse);
+    expect(FeedbackTrend.compares(f([(5, 3)]), 5 * min), isFalse);
+    // The answers of a minute stay in force until the next change.
+    expect(FeedbackTrend.compares(f([(4, 3)]), 5 * min), isTrue);
+    expect(FeedbackTrend.compares(f([(1, 0), (3, 0)]), 5 * min), isFalse);
   });
 
   testWidgets('projector: big shares, no names', (tester) async {

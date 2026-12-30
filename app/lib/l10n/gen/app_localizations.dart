@@ -3821,6 +3821,12 @@ abstract class AppLocalizations {
   /// **'不理解 {n} 人'**
   String feedbackLostCount(int n);
 
+  /// No description provided for @feedbackByMinute.
+  ///
+  /// In zh, this message translates to:
+  /// **'每分鐘變化'**
+  String get feedbackByMinute;
+
   /// No description provided for @qaTurnOn.
   ///
   /// In zh, this message translates to:

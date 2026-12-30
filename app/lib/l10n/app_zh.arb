@@ -907,6 +907,7 @@
       }
     }
   },
+  "feedbackByMinute": "每分鐘變化",
   "qaTurnOn": "開啟提問牆",
   "attRecordsLink": "點名紀錄",
   "attViewCurrent": "進行中",

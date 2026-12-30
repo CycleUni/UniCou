@@ -249,6 +249,10 @@ class FeedbackTrend extends StatelessWidget {
     return out;
   }
 
+  /// Whether there are answers in at least two minutes.
+  static bool compares(LiveFeedback f, int serverNow) =>
+      columns(f, serverNow, 60).where((c) => c.values.any((n) => n > 0)).take(2).length == 2;
+
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
@@ -476,9 +480,14 @@ class _FeedbackPanelState extends ConsumerState<FeedbackPanel> {
         ),
         const SizedBox(height: 4),
         FeedbackRows(feedback: f),
+        // Without two minutes to compare it is an empty strip, which parts the shares from their own buttons.
+        if (FeedbackTrend.compares(f, live.serverNow())) ...[
+          const SizedBox(height: 8),
+          Text(l10n.feedbackByMinute, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.muted)),
+          const SizedBox(height: 4),
+          FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: 36),
+        ],
         const SizedBox(height: 8),
-        FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: 36),
-        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 8,

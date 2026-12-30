@@ -687,6 +687,7 @@
   "classToolsScreen": "Projector",
   "toolOn": "On",
   "feedbackLostCount": "{n} not clear",
+  "feedbackByMinute": "By minute",
   "qaTurnOn": "Open Q&A wall",
   "attRecordsLink": "Attendance records",
   "attViewCurrent": "Now",

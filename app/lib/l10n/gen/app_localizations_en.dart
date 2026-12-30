@@ -1999,6 +1999,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get feedbackByMinute => 'By minute';
+
+  @override
   String get qaTurnOn => 'Open Q&A wall';
 
   @override

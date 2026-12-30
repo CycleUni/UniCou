@@ -1958,6 +1958,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get feedbackByMinute => '每分鐘變化';
+
+  @override
   String get qaTurnOn => '開啟提問牆';
 
   @override
