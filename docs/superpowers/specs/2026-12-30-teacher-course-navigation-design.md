@@ -60,8 +60,8 @@ merged page per group were rejected: they change paths or merge scroll state and
 
 > Revised the same day (SDD §22.111 describes what is built). With every tool described at all times the page still read as
 > a list of features. Now: 快問快答 as the largest button with 開始點名 and 抽籤 beside it (below it on a phone), then the prepared questions; the other tools stand
-> behind one entry and are described there. Tools that are on take one line each and keep 投影 in reach. Cost: switching
-> 提問牆 or 課堂回饋 on or off takes one more press. The text below is the first version.
+> behind one entry and are described there. 提問牆 and 課堂回饋, when on, show a name and one number;
+> everything else about them is one press on. Cost: switching them on or off, and projecting them, takes one more press. The text below is the first version.
 
 One page with sections in a fixed order. A section with nothing to show is left out.
 

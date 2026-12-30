@@ -898,6 +898,15 @@
   "classOtherTools": "其他課堂工具",
   "classToolsHear": "學生意見",
   "classToolsScreen": "投影",
+  "toolOn": "開啟中",
+  "feedbackLostCount": "不理解 {n} 人",
+  "@feedbackLostCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qaTurnOn": "開啟提問牆",
   "attRecordsLink": "點名紀錄",
   "attViewCurrent": "進行中",
@@ -3653,7 +3662,7 @@
   "feedbackSlow": "太慢",
   "feedbackReset": "清除並重新統計",
   "feedbackTurnOff": "關閉回饋",
-  "feedbackResponders": "{n} 人",
+  "feedbackResponders": "{n} 人已回饋",
   "@feedbackResponders": {
     "placeholders": {
       "n": {

@@ -19,7 +19,6 @@ import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
 import '../safety/safety_repository.dart';
 import '../safety/safety_widgets.dart';
-import 'running_tool_line.dart';
 
 /// Longest question (POLICY.LIVE_QA_MAX_CHARS on the server).
 const qaMaxChars = 200;
@@ -160,40 +159,8 @@ Future<void> openQa(BuildContext context, WidgetRef ref, String courseId) async 
   }
 }
 
-/// On, or off with questions left: it has its line on the page, so the tools do not list it as well.
+/// On, or off with questions left: the page shows it as such, so the tools do not offer it as well.
 bool qaShown(LiveQa qa) => qa.open || qa.questions.isNotEmpty;
-
-/// T-INT-05 in the live console: the count, the projector, and the wall behind the line, where it is switched off.
-class QaStrip extends ConsumerWidget {
-  const QaStrip({super.key, required this.courseId});
-  final String courseId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final qa = ref.watch(liveProvider(courseId).select((s) => s.qa));
-    if (!qaShown(qa)) return const SizedBox.shrink();
-    final count = l10n.qaQuestions(qa.questions.values.where((q) => !q.hidden).length);
-    return RunningToolLine(
-      key: const ValueKey('qa-strip'),
-      icon: AppIcons.messageCircleQuestion,
-      name: l10n.qaTitle,
-      status: qa.open ? count : '${l10n.actStatusClosed} · $count',
-      statusKey: const ValueKey('qa-count'),
-      openKey: const ValueKey('qa-view'),
-      onOpen: () => context.push('/courses/$courseId/live/qa'),
-      actions: [
-        ProjectorButton(key: const ValueKey('qa-projector'), location: '/courses/$courseId/live/qa-projector'),
-        if (ref.watch(projectorWindowAvailableProvider))
-          ProjectorWindowButton(
-            key: const ValueKey('qa-projector-window'),
-            location: '/courses/$courseId/live/qa-projector',
-            iconOnly: true,
-          ),
-      ],
-    );
-  }
-}
 
 // ── the wall ─────────────────────────────────────────
 
@@ -347,17 +314,32 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
                         ],
                       ),
                     ),
-                    if (staff && !archived)
+                    if (staff)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: UButton.secondary(
-                            key: const ValueKey('qa-switch'),
-                            onPressed: () => _staffAction(qa.open ? 'off' : 'on'),
-                            icon: qa.open ? AppIcons.x : AppIcons.messageCircleQuestion,
-                            label: Text(qa.open ? l10n.qaTurnOff : l10n.qaTurnOn),
-                          ),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            UButton.secondary(
+                              key: const ValueKey('qa-projector'),
+                              onPressed: () => context.push('/courses/$cid/live/qa-projector'),
+                              icon: AppIcons.presentation,
+                              label: Text(l10n.liveProjectShort),
+                            ),
+                            if (!archived)
+                              UButton.secondary(
+                                key: const ValueKey('qa-switch'),
+                                onPressed: () => _staffAction(qa.open ? 'off' : 'on'),
+                                icon: qa.open ? AppIcons.circleStop : AppIcons.messageCircleQuestion,
+                                label: Text(qa.open ? l10n.qaTurnOff : l10n.qaTurnOn),
+                              ),
+                            if (ref.watch(projectorWindowAvailableProvider))
+                              ProjectorWindowButton(
+                                key: const ValueKey('qa-projector-window'),
+                                location: '/courses/$cid/live/qa-projector',
+                              ),
+                          ],
                         ),
                       ),
                     if (!qa.open)

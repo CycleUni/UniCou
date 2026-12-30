@@ -18,6 +18,7 @@ import 'pulse.dart';
 import 'qa_wall.dart';
 import 'quick_question.dart';
 import 'ready_questions.dart';
+import 'running_tools.dart';
 
 /// What a teacher does again and again in class, one press away. Nothing on an archived course.
 class ClassStart extends ConsumerStatefulWidget {
@@ -304,7 +305,10 @@ class ClassToolsEntry extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
+    final archived = ref.watch(courseArchivedProvider(courseId));
+    final running = ref.watch(liveProvider(courseId).select((s) => qaShown(s.qa) || s.feedback.open));
+    // An archived course starts nothing; what is left on it can still be read.
+    if (archived && !(names && running)) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final tools = _otherTools(context, ref, courseId);
     void open([String? only]) => showUSheet<void>(
@@ -312,6 +316,12 @@ class ClassToolsEntry extends ConsumerWidget {
       builder: (_) => _ClassToolsSheet(courseId: courseId, only: only, others: true, onTurnedOn: onTurnedOn),
     );
     if (names) {
+      Widget? row(String key) {
+        final t = archived ? null : tools.where((t) => t.key == key).firstOrNull;
+        if (t == null) return null;
+        return URow(key: ValueKey('open-$key'), leading: Icon(t.icon), title: Text(t.name), onTap: () => open(key));
+      }
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -320,7 +330,10 @@ class ClassToolsEntry extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
             action: SizedBox(height: context.ui.minTarget),
           ),
-          for (final t in tools) URow(key: ValueKey('open-${t.key}'), leading: Icon(t.icon), title: Text(t.name), onTap: () => open(t.key)),
+          RunningTools(courseId: courseId, column: true, wallOff: row('tool-qa'), feedbackOff: row('tool-feedback')),
+          if (!archived)
+            for (final t in tools)
+              if (t.key != 'tool-qa' && t.key != 'tool-feedback') ?row(t.key),
         ],
       );
     }

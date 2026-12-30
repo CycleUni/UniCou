@@ -144,8 +144,6 @@ void main() {
     expect(calls, ['open=true']);
     expect(find.byKey(const ValueKey('qa-strip')), findsOneWidget);
     expect(find.byKey(const ValueKey('tool-qa')), findsNothing);
-    // Projecting it stays one press away.
-    expect(find.byKey(const ValueKey('qa-projector')).hitTestable(), findsOneWidget);
     api.live.last.push('qa.question', seq: 2, data: question('q1', text: '老師請問', staff: true));
     await tester.pumpAndSettle();
     expect(find.text('1 則提問'), findsOneWidget);
@@ -154,6 +152,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('老師請問'), findsOneWidget);
     expect(find.byKey(const ValueKey('qa-input')), findsNothing);
+    expect(find.byKey(const ValueKey('qa-projector')).hitTestable(), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('qa-mod-q1')));
     await tester.pumpAndSettle();

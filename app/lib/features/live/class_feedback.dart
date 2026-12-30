@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -17,8 +18,6 @@ import '../../shared/projector/projector_window_button.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
-import 'pulse.dart';
-import 'running_tool_line.dart';
 
 /// Class feedback (T-FBK-03, S-FBK-02, D-17; SDD §22.18): `PUT /courses/{cid}/live-feedback[/mine]`, reset.
 class FeedbackRepository {
@@ -411,21 +410,21 @@ Future<void> openFeedback(BuildContext context, WidgetRef ref, String courseId) 
   }
 }
 
-/// T-FBK-03 in the live console, while feedback is on: the shares, the trend, reset and the projector. The 30-second pulse
-/// (SDD §22.57) has its countdown and its result here too, with feedback on or off. Both start on the class page.
-class FeedbackStrip extends ConsumerStatefulWidget {
-  const FeedbackStrip({super.key, required this.courseId});
+/// What the teacher sees of the feedback and does with it: the shares, the trend, projecting, closing and starting over.
+class FeedbackPanel extends ConsumerStatefulWidget {
+  const FeedbackPanel({super.key, required this.courseId, this.onLeave});
   final String courseId;
 
+  /// Before going to the projector page.
+  final VoidCallback? onLeave;
+
   @override
-  ConsumerState<FeedbackStrip> createState() => _FeedbackStripState();
+  ConsumerState<FeedbackPanel> createState() => _FeedbackPanelState();
 }
 
-class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
+class _FeedbackPanelState extends ConsumerState<FeedbackPanel> {
   bool _busy = false;
 
-  /// One line until the teacher asks for the shares.
-  bool _expanded = false;
   Timer? _tick;
 
   @override
@@ -463,94 +462,56 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
     final live = ref.watch(liveProvider(widget.courseId));
     final f = live.feedback;
-    final archived = ref.watch(courseArchivedProvider(widget.courseId));
-    final result = live.pulse.results.lastOrNull;
-    final pulse = live.pulse.endsAt != null || (result != null && result.round != ref.watch(pulseHiddenProvider(widget.courseId)));
-    if (!f.open && (!pulse || archived)) return const SizedBox.shrink();
     final cid = widget.courseId;
-    final below = [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
-        child: PulsePanel(courseId: cid),
-      ),
-      if (f.open && _expanded)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              FeedbackRows(feedback: f),
-              const SizedBox(height: 8),
-              FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: 36),
-              if (!archived) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    UButton.secondary(
-                      key: const ValueKey('feedback-off'),
-                      onPressed: _busy ? null : () => _run((r) => r.setOpen(cid, open: false), f.copyWith(open: false)),
-                      icon: AppIcons.x,
-                      label: Text(l10n.feedbackTurnOff),
-                    ),
-                    UButton.quiet(
-                      key: const ValueKey('feedback-reset'),
-                      onPressed: _busy ? null : _reset,
-                      icon: AppIcons.rotateCcw,
-                      label: Text(l10n.feedbackReset),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
+    final location = '/courses/$cid/live/feedback';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.feedbackResponders(f.responders),
+          key: const ValueKey('feedback-responders'),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.muted),
         ),
-    ];
-    if (!f.open) {
-      return DecoratedBox(
-        key: const ValueKey('feedback-strip'),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        const SizedBox(height: 4),
+        FeedbackRows(feedback: f),
+        const SizedBox(height: 8),
+        FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: 36),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Row(
-                children: [
-                  Icon(AppIcons.timer, size: AppIconSize.md, color: c.inkSoft),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(l10n.pulseButton, style: Theme.of(context).textTheme.titleSmall)),
-                ],
-              ),
+            UButton.secondary(
+              key: const ValueKey('feedback-projector'),
+              onPressed: () {
+                final router = GoRouter.of(context);
+                widget.onLeave?.call();
+                router.push(location);
+              },
+              icon: AppIcons.presentation,
+              label: Text(l10n.liveProjectShort),
             ),
-            ...below,
+            if (!ref.watch(courseArchivedProvider(cid))) ...[
+              UButton.secondary(
+                key: const ValueKey('feedback-off'),
+                onPressed: _busy ? null : () => _run((r) => r.setOpen(cid, open: false), f.copyWith(open: false)),
+                icon: AppIcons.circleStop,
+                label: Text(l10n.feedbackTurnOff),
+              ),
+              UButton.quiet(
+                key: const ValueKey('feedback-reset'),
+                onPressed: _busy ? null : _reset,
+                icon: AppIcons.rotateCcw,
+                label: Text(l10n.feedbackReset),
+              ),
+            ],
+            if (ref.watch(projectorWindowAvailableProvider))
+              ProjectorWindowButton(key: const ValueKey('feedback-projector-window'), location: location),
           ],
         ),
-      );
-    }
-    return RunningToolLine(
-      key: const ValueKey('feedback-strip'),
-      icon: AppIcons.messageCircleHeart,
-      name: l10n.feedbackTitle,
-      status: l10n.feedbackResponders(f.responders),
-      statusKey: const ValueKey('feedback-responders'),
-      openKey: const ValueKey('feedback-expand'),
-      onOpen: () => setState(() => _expanded = !_expanded),
-      expanded: _expanded,
-      actions: [
-        ProjectorButton(key: const ValueKey('feedback-projector'), location: '/courses/$cid/live/feedback'),
-        if (ref.watch(projectorWindowAvailableProvider))
-          ProjectorWindowButton(key: const ValueKey('feedback-projector-window'), location: '/courses/$cid/live/feedback', iconOnly: true),
       ],
-      below: below,
     );
   }
 
@@ -567,6 +528,48 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
     if (!ok || !mounted) return;
     final f = ref.read(liveProvider(widget.courseId)).feedback;
     await _run((r) => r.reset(widget.courseId), f.copyWith(clearCounts: true));
+  }
+}
+
+/// [FeedbackPanel] over the class page of a narrow window. It goes when feedback is switched off, here or on another device.
+Future<void> showFeedbackSheet(BuildContext context, String courseId) => showUSheet<void>(
+  context: context,
+  builder: (_) => _FeedbackSheet(courseId: courseId),
+);
+
+class _FeedbackSheet extends ConsumerWidget {
+  const _FeedbackSheet({required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final route = ModalRoute.of(context);
+    void close() {
+      if (route == null || !route.isActive) return;
+      // The question about starting over can stand above it.
+      route.isCurrent ? Navigator.of(context).pop() : Navigator.of(context).removeRoute(route);
+    }
+
+    ref.listen(liveProvider(courseId).select((s) => s.feedback.open), (_, open) {
+      if (!open) close();
+    });
+    return SingleChildScrollView(
+      key: const ValueKey('feedback-sheet'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(AppLocalizations.of(context).feedbackTitle, style: Theme.of(context).textTheme.titleMedium)),
+              UCloseButton(onPressed: close),
+            ],
+          ),
+          FeedbackPanel(courseId: courseId, onLeave: close),
+        ],
+      ),
+    );
   }
 }
 

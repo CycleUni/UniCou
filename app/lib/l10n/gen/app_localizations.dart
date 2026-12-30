@@ -3809,6 +3809,18 @@ abstract class AppLocalizations {
   /// **'投影'**
   String get classToolsScreen;
 
+  /// No description provided for @toolOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟中'**
+  String get toolOn;
+
+  /// No description provided for @feedbackLostCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'不理解 {n} 人'**
+  String feedbackLostCount(int n);
+
   /// No description provided for @qaTurnOn.
   ///
   /// In zh, this message translates to:
@@ -10670,7 +10682,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedbackResponders.
   ///
   /// In zh, this message translates to:
-  /// **'{n} 人'**
+  /// **'{n} 人已回饋'**
   String feedbackResponders(int n);
 
   /// No description provided for @feedbackShare.

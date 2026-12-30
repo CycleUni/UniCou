@@ -1950,6 +1950,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get classToolsScreen => '投影';
 
   @override
+  String get toolOn => '開啟中';
+
+  @override
+  String feedbackLostCount(int n) {
+    return '不理解 $n 人';
+  }
+
+  @override
   String get qaTurnOn => '開啟提問牆';
 
   @override
@@ -5799,7 +5807,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String feedbackResponders(int n) {
-    return '$n 人';
+    return '$n 人已回饋';
   }
 
   @override

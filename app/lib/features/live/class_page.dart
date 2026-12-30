@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../shared/ui/ui.dart';
 import 'class_tools.dart';
+import 'pulse.dart';
 import 'ready_questions.dart';
+import 'running_tools.dart';
 
 /// The teacher's class page while no question is on screen (SDD §22.111), always in this order: what is running ([header]),
 /// what a class starts with, the prepared questions, and the way to the other tools.
@@ -63,6 +65,8 @@ class _ClassPageState extends State<ClassPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ...widget.header,
+                  PulseStrip(courseId: widget.courseId),
+                  if (!beside) RunningTools(courseId: widget.courseId),
                   ClassStart(courseId: widget.courseId),
                   if (beside)
                     Row(

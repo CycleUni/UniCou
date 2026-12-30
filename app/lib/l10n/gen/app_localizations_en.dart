@@ -1991,6 +1991,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get classToolsScreen => 'Projector';
 
   @override
+  String get toolOn => 'On';
+
+  @override
+  String feedbackLostCount(int n) {
+    return '$n not clear';
+  }
+
+  @override
   String get qaTurnOn => 'Open Q&A wall';
 
   @override

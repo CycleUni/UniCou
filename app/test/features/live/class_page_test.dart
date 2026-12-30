@@ -99,6 +99,83 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('phone: what is on shares one line, and feedback opens over the page', (tester) async {
+    final api = await classApi();
+    await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(tester, api);
+    api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
+    await tester.pumpAndSettle();
+    // Alone it has the whole line.
+    expect(tester.getSize(k('feedback-expand')).width, phone.width - 32);
+    api.live.last.push('qa.state', seq: 3, data: {'open': true});
+    await tester.pumpAndSettle();
+    expect(top(tester, 'qa-view'), top(tester, 'feedback-expand'));
+    expect(top(tester, 'qa-view'), lessThan(top(tester, 'quick-question')));
+    // Projecting is one press on, for both.
+    expect(k('feedback-projector'), findsNothing);
+    final before = top(tester, 'quick-question');
+    await tapKey(tester, 'feedback-expand');
+    expect(k('feedback-sheet'), findsOneWidget);
+    expect(k('feedback-projector'), findsOneWidget);
+    expect(top(tester, 'quick-question'), before);
+    // Switched off on another device: nothing is left to show.
+    api.live.last.push('feedback.state', seq: 4, data: {'open': false, 'opened_at': null, 'round': 1});
+    await tester.pumpAndSettle();
+    expect(k('feedback-sheet'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('phone: projecting feedback leaves no sheet behind', (tester) async {
+    final api = await classApi();
+    final c = await bootApp(tester, api, location: '/courses/c1/live', size: phone, settle: false);
+    await connectLive(tester, api);
+    api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'feedback-expand');
+    await tapKey(tester, 'feedback-projector');
+    expect(topPath(c), '/courses/c1/live/feedback');
+    expect(k('feedback-sheet'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('computer: a tool that is on keeps its place in the column and says so; feedback unfolds there', (tester) async {
+    final api = await classApi();
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api);
+    final (wall, feedback) = (top(tester, 'open-tool-qa'), top(tester, 'open-tool-feedback'));
+    final quick = top(tester, 'quick-question');
+    api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
+    await tester.pumpAndSettle();
+    expect(top(tester, 'open-tool-qa'), wall);
+    expect(top(tester, 'feedback-expand'), feedback);
+    expect(k('open-tool-feedback'), findsNothing);
+    expect(find.text('開啟中 · 0 人已回饋'), findsOneWidget);
+    // Nothing is added above the buttons.
+    expect(top(tester, 'quick-question'), quick);
+    await tapKey(tester, 'feedback-expand');
+    expect(k('feedback-sheet'), findsNothing);
+    expect(k('feedback-row-lost'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('computer, archived course: what is left on can still be read, nothing starts', (tester) async {
+    final api = await classApi(
+      extra: {
+        'GET /courses/c1': (o) async => json({...courseDetail(), 'archived_at': 1760000000000}),
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api);
+    api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'feedback-expand');
+    expect(k('feedback-projector'), findsOneWidget);
+    expect(k('feedback-off'), findsNothing);
+    expect(k('open-tool-qa'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('slides are listed where the server has them switched on', (tester) async {
     final api = await classApi();
     await bootApp(tester, api, location: '/courses/c1/live', size: phone, config: const AppConfig(slidesEnabled: true), settle: false);
@@ -313,8 +390,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(top(tester, 'attendance-running'), lessThan(top(tester, 'vote-bars')));
     expect(top(tester, 'vote-bars'), lessThan(top(tester, 'qa-strip')));
-    expect(top(tester, 'qa-strip'), lessThan(top(tester, 'feedback-strip')));
-    // The feedback strip is one line until it is asked for more.
+    expect(top(tester, 'qa-strip'), top(tester, 'feedback-strip'));
+    // The shares show when they are asked for.
     expect(k('feedback-row-lost'), findsNothing);
     await tapKey(tester, 'feedback-expand');
     expect(k('feedback-row-lost'), findsOneWidget);

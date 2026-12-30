@@ -49,7 +49,6 @@ import '../question_types/numeric_answer.dart';
 import '../question_types/ordering_results.dart';
 import '../question_types/update_needed.dart';
 import 'activity_actions.dart';
-import 'class_feedback.dart';
 import 'class_page.dart';
 import 'class_tools.dart';
 import 'draws.dart';
@@ -57,8 +56,9 @@ import 'item_nav.dart';
 import 'just_stopped.dart';
 import 'other_texts.dart';
 import 'projector_cursor.dart';
-import 'qa_wall.dart';
+import 'pulse.dart';
 import 'quick_key_picker.dart';
+import 'running_tools.dart';
 import 'stop_bar.dart';
 import 'vote_bars.dart';
 import 'word_cloud.dart';
@@ -139,8 +139,8 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
       key: _foot,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        QaStrip(courseId: courseId),
-        FeedbackStrip(courseId: courseId),
+        PulseStrip(courseId: courseId),
+        RunningTools(courseId: courseId, unfold: WindowSize.fitsPanesUnderHead(context)),
       ],
     );
     // Everything below the course shell's banners is one scroll view at every width: nothing is pinned above it, and no part
@@ -162,7 +162,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
                 scrollFooter: [if (!two) foot],
               )
             : live.synced
-            ? ClassPage(courseId: courseId, header: [head, foot])
+            ? ClassPage(courseId: courseId, header: [head])
             : ListView(
                 children: [
                   head,

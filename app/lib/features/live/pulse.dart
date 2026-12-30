@@ -12,6 +12,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider;
 
 /// The 30-second pulse (SDD §22.57), next to the class feedback: `…/live-feedback/pulse[/end|/mine]`.
 class PulseRepository {
@@ -197,6 +198,45 @@ Future<void> startPulse(BuildContext context, WidgetRef ref, String courseId) as
   } on Object catch (e) {
     live.recordPulse(prev);
     toast.show(ErrorCodeMapper.text(l10n, e));
+  }
+}
+
+/// The survey while it runs, then its result until it is put away: a line of its own, for it does not wait.
+class PulseStrip extends ConsumerWidget {
+  const PulseStrip({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(liveProvider(courseId).select((s) => s.pulse));
+    final result = p.results.lastOrNull;
+    final shown = p.endsAt != null || (result != null && result.round != ref.watch(pulseHiddenProvider(courseId)));
+    if (!shown || ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
+    final c = context.appColors;
+    return DecoratedBox(
+      key: const ValueKey('pulse-strip'),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 4, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(AppIcons.timer, size: AppIconSize.sm, color: c.inkSoft),
+                const SizedBox(width: 8),
+                Expanded(child: Text(AppLocalizations.of(context).pulseButton, style: Theme.of(context).textTheme.titleSmall)),
+              ],
+            ),
+            PulsePanel(courseId: courseId),
+          ],
+        ),
+      ),
+    );
   }
 }
 

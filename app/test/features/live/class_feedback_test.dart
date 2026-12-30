@@ -105,7 +105,8 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    expect(find.text('4 人'), findsOneWidget);
+    expect(find.text('不理解 3 人'), findsOneWidget);
+    expect(find.text('4 人已回饋'), findsOneWidget);
     expect(find.text('3 人 · 75%'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const ValueKey('feedback-off')));
@@ -116,7 +117,8 @@ void main() {
     expect(find.text('重新統計將清除目前所有學生的回饋，且無法復原。確定要重新統計嗎？'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
-    expect(find.text('0 人'), findsOneWidget);
+    // On its line and above the shares.
+    expect(find.text('0 人已回饋'), findsNWidgets(2));
 
     await tester.tap(find.text('關閉回饋'));
     await tester.pumpAndSettle();
@@ -158,7 +160,7 @@ void main() {
     final share = find.descendant(of: row, matching: find.textContaining('%'));
     final label = find.descendant(of: row, matching: find.text('太快'));
     expect(tester.getSize(share).height, tester.getSize(label).height);
-    expect(find.text('2 人'), findsOneWidget);
+    expect(find.text('2 人已回饋'), findsOneWidget);
     expect(find.text('1 人 · 50%'), findsNWidgets(2));
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});
     await tester.pumpWidget(const SizedBox());

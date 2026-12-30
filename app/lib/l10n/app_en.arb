@@ -685,6 +685,8 @@
   "classOtherTools": "Other class tools",
   "classToolsHear": "Student input",
   "classToolsScreen": "Projector",
+  "toolOn": "On",
+  "feedbackLostCount": "{n} not clear",
   "qaTurnOn": "Open Q&A wall",
   "attRecordsLink": "Attendance records",
   "attViewCurrent": "Now",
