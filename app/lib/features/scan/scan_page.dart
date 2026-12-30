@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/selection_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -35,10 +36,12 @@ class ScanButton extends ConsumerWidget {
   }
 
   Future<void> _scan(BuildContext context, WidgetRef ref) async {
-    final target = await Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push<ScanTarget>(PageRouteBuilder(pageBuilder: (_, _, _) => const ScanPage()));
+    final target = await Navigator.of(context, rootNavigator: true).push<ScanTarget>(
+      PageRouteBuilder(
+        pageBuilder: (_, animation, secondaryAnimation) =>
+            RouteSelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: const ScanPage()),
+      ),
+    );
     if (target == null || !context.mounted) return;
     switch (target) {
       case ScannedPage(:final location):

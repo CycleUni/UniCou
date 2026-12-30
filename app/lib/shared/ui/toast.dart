@@ -16,6 +16,7 @@ import 'button.dart';
 import 'keep_clear.dart';
 import 'notice.dart';
 import 'notice_dock.dart';
+import 'selection.dart';
 
 /// How a toast is graded (D23): the colours and icon of its card ([UNotice]). [error] stays longer and is never replaced by a
 /// success or info toast.
@@ -385,6 +386,41 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
     // Only the margin to the edge: the navigation bar of a phone and buttons of the page itself, where there are any, are in [_clear].
     final clearance = corner ? 24.0 : 16.0;
     final bottom = keyboard > 0 ? math.max(keyboard, padding.bottom) + 8 : padding.bottom + clearance;
+    final card = ConstrainedBox(
+      constraints: corner ? const BoxConstraints(maxWidth: UNoticeDock.cornerWidth) : const BoxConstraints(minWidth: 560, maxWidth: 560),
+      child: IntrinsicWidth(
+        child: SingleChildScrollView(
+          child: UNotice(
+            liveRegion: true,
+            kind: switch (widget.kind) {
+              UToastKind.info => UNoticeKind.info,
+              UToastKind.success => UNoticeKind.success,
+              UToastKind.error => UNoticeKind.danger,
+            },
+            message: Text(widget.message),
+            detail: widget.detail == null ? null : Text(widget.detail!),
+            actions: [
+              if (widget.copyText != null && widget.copyLabel != null)
+                UButton.quiet(
+                  compact: true,
+                  icon: _copied ? AppIcons.check : AppIcons.copy,
+                  onPressed: _copy,
+                  label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
+                ),
+              if (widget.actionLabel != null)
+                UButton.quiet(
+                  compact: true,
+                  onPressed: () {
+                    widget.onAction?.call();
+                    _close().ignore();
+                  },
+                  label: Text(widget.actionLabel!),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
     return Positioned.fill(
       child: SafeArea(
         top: false,
@@ -401,42 +437,9 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
             opacity: _in,
             child: SafeSlideTransition(
               position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(_in),
-              child: ConstrainedBox(
-                constraints: corner
-                    ? const BoxConstraints(maxWidth: UNoticeDock.cornerWidth)
-                    : const BoxConstraints(minWidth: 560, maxWidth: 560),
-                child: IntrinsicWidth(
-                  child: SingleChildScrollView(
-                    child: UNotice(
-                      liveRegion: true,
-                      kind: switch (widget.kind) {
-                        UToastKind.info => UNoticeKind.info,
-                        UToastKind.success => UNoticeKind.success,
-                        UToastKind.error => UNoticeKind.danger,
-                      },
-                      message: Text(widget.message),
-                      detail: widget.detail == null ? null : Text(widget.detail!),
-                      actions: [
-                        if (widget.copyText != null && widget.copyLabel != null)
-                          UButton.quiet(
-                            compact: true,
-                            icon: _copied ? AppIcons.check : AppIcons.copy,
-                            onPressed: _copy,
-                            label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
-                          ),
-                        if (widget.actionLabel != null)
-                          UButton.quiet(
-                            compact: true,
-                            onPressed: () {
-                              widget.onAction?.call();
-                              _close().ignore();
-                            },
-                            label: Text(widget.actionLabel!),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                child: Overlay.maybeOf(context) != null ? UPageSelection(child: card) : card,
               ),
             ),
           ),

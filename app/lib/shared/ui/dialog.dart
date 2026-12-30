@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -76,7 +77,11 @@ Future<T?> showUDialog<T>({
       // The dark appearance's ink is light: it would brighten the page instead of dimming it.
       barrierColor: Theme.of(context).brightness == Brightness.dark ? Colors.black.withValues(alpha: 0.6) : c.ink.withValues(alpha: 0.45),
       transitionDuration: _motion(context, 160),
-      pageBuilder: (_, _, _) => captured.wrap(_Surface(child: Builder(builder: builder))),
+      pageBuilder: (_, anim, secondary) => RouteSelectionGate(
+        animation: anim,
+        secondaryAnimation: secondary,
+        child: captured.wrap(_Surface(child: Builder(builder: builder))),
+      ),
       transitionBuilder: (ctx, anim, _, child) {
         final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
         return FadeTransition(
@@ -300,9 +305,13 @@ Future<T?> showUSheet<T>({
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: c.ink.withValues(alpha: 0.4),
       transitionDuration: _motion(context, 220),
-      pageBuilder: (_, _, _) => captured.wrap(
-        _Surface(
-          child: _Sheet(child: Builder(builder: builder)),
+      pageBuilder: (_, anim, secondary) => RouteSelectionGate(
+        animation: anim,
+        secondaryAnimation: secondary,
+        child: captured.wrap(
+          _Surface(
+            child: _Sheet(child: Builder(builder: builder)),
+          ),
         ),
       ),
       transitionBuilder: (ctx, anim, _, child) => SafeSlideTransition(
@@ -342,6 +351,13 @@ class _SheetState extends State<_Sheet> {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 640, maxHeight: room.maxHeight * 0.9),
             child: GestureDetector(
+              // Restrict swipe-down dismissal to touch/stylus/trackpad so mouse drag selects text.
+              supportedDevices: const {
+                PointerDeviceKind.touch,
+                PointerDeviceKind.stylus,
+                PointerDeviceKind.invertedStylus,
+                PointerDeviceKind.trackpad,
+              },
               // Swipe the sheet down to close it: a fast flick, or a deliberate drag past 96 dp
               // (D54; the sheet itself does not follow the finger, so scrollable content keeps
               // its own gesture until the drag is clearly a dismissal).

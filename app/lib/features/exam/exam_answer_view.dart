@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/selection_gate.dart';
 import '../../core/network/retry_policy.dart' show withJitter;
 import '../../core/platform/desktop_shell.dart';
 import '../../core/platform/device_id.dart';
@@ -1329,7 +1330,12 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       },
       child: _question(context, index, item, heading: heading, canEdit: canEdit, showScore: showScore, showKey: showKey),
     );
-    return Visibility(key: ValueKey('exam-slot-${item.id}'), visible: shown, maintainState: true, child: child);
+    return Visibility(
+      key: ValueKey('exam-slot-${item.id}'),
+      visible: shown,
+      maintainState: true,
+      child: SelectionGate(enabled: shown, offstage: !shown, child: child),
+    );
   }
 
   /// Ruled off from the one before like on a printed paper, not a card. [showScore]: what I got for it. [showKey]: the

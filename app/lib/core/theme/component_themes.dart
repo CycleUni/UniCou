@@ -7,29 +7,6 @@ import 'app_colors.dart';
 import 'tokens.dart';
 import 'ui_metrics.dart';
 
-/// Keeps a page's selectables parked until its route transition settles, via a constant
-/// [SelectionGate] so `SelectionRegistrarScope` never swaps during navigation animations.
-class _SelectionGate extends StatelessWidget {
-  const _SelectionGate({required this.animation, required this.secondaryAnimation, required this.child});
-
-  final Animation<double> animation;
-  final Animation<double> secondaryAnimation;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: animation,
-    builder: (context, child) => AnimatedBuilder(
-      animation: secondaryAnimation,
-      builder: (context, _) {
-        final settled = animation.status == AnimationStatus.completed && secondaryAnimation.status == AnimationStatus.dismissed;
-        return SelectionGate(enabled: settled, offstage: secondaryAnimation.status == AnimationStatus.completed, child: child!);
-      },
-    ),
-    child: child,
-  );
-}
-
 /// The native Cupertino transition, with the same selection gate as the paper slide.
 class _CupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
   const _CupertinoPageTransitionsBuilder();
@@ -51,7 +28,7 @@ class _CupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
       // A page inside the course frame has no ground of its own: the page it slides over would show through.
       ColoredBox(
         color: Theme.of(context).scaffoldBackgroundColor,
-        child: _SelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child),
+        child: RouteSelectionGate(animation: entering, secondaryAnimation: secondaryAnimation, child: child),
       ),
     );
   }
@@ -76,7 +53,7 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
   ) {
     if (FirstPage.entersInPlace(route, animation)) animation = kAlwaysCompleteAnimation;
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
-      return _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
+      return RouteSelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
     }
     final curved = CurvedAnimation(parent: animation, curve: AppMotion.curve, reverseCurve: Curves.easeInCubic);
     final fade = CurvedAnimation(
@@ -90,7 +67,7 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
         opacity: fade,
         child: SafeSlideTransition(
           position: curved.drive(_in),
-          child: _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
+          child: RouteSelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
         ),
       ),
     );

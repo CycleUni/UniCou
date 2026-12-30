@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/layout/selection_gate.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -206,7 +207,11 @@ class _ExamFullscreenCoverState extends State<ExamFullscreenCover> {
             child: Stack(
               alignment: Alignment.topCenter,
               children: [
-                Visibility(visible: !covered, maintainState: true, child: widget.child),
+                Visibility(
+                  visible: !covered,
+                  maintainState: true,
+                  child: SelectionGate(enabled: !covered, offstage: covered, child: widget.child),
+                ),
                 if (covered)
                   Center(
                     key: const ValueKey('exam-fullscreen-cover'),
