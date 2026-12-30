@@ -269,8 +269,10 @@ export const rosterTools: Tool[] = [
     },
     async run({ course_id, user_id, auditing, student_no }, api) {
       const at = `/courses/${course_id}/members/${user_id}`;
-      if (student_no !== undefined) await api.patch(`${at}/student-no`, { student_no });
-      if (auditing !== undefined) await api.patch(at, { auditing });
+      const writes: Promise<unknown>[] = [];
+      if (student_no !== undefined) writes.push(api.patch(`${at}/student-no`, { student_no }));
+      if (auditing !== undefined) writes.push(api.patch(at, { auditing }));
+      if (writes.length > 0) await together(...writes);
       return member(await student(api, course_id, user_id));
     },
   }),

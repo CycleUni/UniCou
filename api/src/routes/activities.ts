@@ -81,12 +81,16 @@ import { readQuestionFile, sendTemplate } from './questionFile';
 import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
 import { keepImages } from '../services/activities/imageRetention';
 import { exportQti } from '../services/activities/qti/export';
-import { examEntry } from '../services/exams/entry';
+import { examEntry, examEntryRead } from '../services/exams/entry';
 
 const signedInHandIn = signedInWith((db, _userId, c) => handInRead(db, c.req.param('aid') ?? ''));
 const signedInViewed = signedInWith((db, userId, c) => viewedRead(db, c.req.param('aid') ?? '', userId));
 const signedInMine = signedInWith((db, userId, c) => myResponseRead(db, c.req.param('aid') ?? '', userId));
 const signedInToOpen = signedInWith((db, _userId, c) => activityToOpenRead(db, c.req.param('aid') ?? ''));
+const signedInExamEntry = signedInWith((db, userId, c) => {
+  const id = aidParam.safeParse(c.req.param()).data;
+  return id && examEntryRead(db, id.aid, userId);
+});
 // The key as `optionalIdempotencyKey` takes it; a malformed one is refused there, before what this read is used.
 const signedInQuick = signedInWith((db, userId, c) =>
   quickRead(db, c.req.param('cid') ?? '', userId, c.req.header(IDEMPOTENCY_HEADER)?.toLowerCase() || undefined),
@@ -551,10 +555,11 @@ export const activityRoutes = new Hono<AppEnv>()
     },
   )
   // The page before an exam: reading it never starts the paper (GET /:aid does).
-  .get('/:aid/exam-entry', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
+  .get('/:aid/exam-entry', signedInExamEntry.guard, validate('param', aidParam), byActivity(['student']), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const { courseId, studentHistory } = getCourse(c);
-    return c.json(await examEntry(c.env, c.req.valid('param').aid, { courseId, studentHistory, userId: getAuth(c).userId }));
+    const { userId, locale } = getAuth(c);
+    return c.json(await examEntry(c.env, c.req.valid('param').aid, { courseId, studentHistory, userId, locale }, signedInExamEntry.of(c)));
   })
   .get('/:aid/my-response', signedInMine.guard, validate('param', aidParam), byActivity(['student']), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');

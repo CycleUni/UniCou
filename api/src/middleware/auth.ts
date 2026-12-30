@@ -19,7 +19,8 @@ import { JwtError, verifyJwt } from '../lib/jwt';
 import type { UiLocale } from '../lib/localeText';
 import { POLICY } from '../lib/policy';
 import { mcpEnabled, mcpOfClaim, mcpPathOf, mcpQueryAllowed, mcpScopeAllows, type McpAccess } from '../mcp/scope';
-import { COOKIE_ACCESS, cookieValues } from '../lib/session';
+import { cookieValues } from '../lib/cookies';
+import { COOKIE_ACCESS } from '../lib/session';
 import { nowSeconds } from '../lib/time';
 import { type AdminScope, type GlobalRole, loadAuthSession } from '../services/accounts/users';
 import { recordActivity } from '../services/admin/activity';
@@ -119,7 +120,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
   const session = await loadAuthSession(
     c.env,
     claims.sub,
-    claims.fam,
+    claims.mcp !== undefined ? null : claims.fam,
     firstReadOf(c.req.method, c.req.path),
     own && ((db, userId) => own(db, userId, c, claims.fam)),
   );

@@ -17,7 +17,7 @@ import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
-import { localized } from '../../lib/localeText';
+import { localized, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -66,12 +66,12 @@ export interface GradebookChange {
 
 const unreadable = () => new AppError('grades.errGradebookUnreadable');
 
-function open(base64: string): Workbook {
+function open(base64: string, readOnly = false): Workbook {
   try {
     const bin = atob(base64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return openWorkbook(bytes);
+    return openWorkbook(bytes, { readOnly });
   } catch (e) {
     if (e instanceof XlsxReadError) throw unreadable();
     throw e;
@@ -90,7 +90,7 @@ const ID_HEADING = /學號|学号|student\s*_?\s*(id|no|number)/i;
 
 /** What the teacher needs to choose the mapping: the sheets, the first rows, and a guess at the student-number column. */
 export function inspectGradebook(input: { file: string; sheet?: string | undefined }) {
-  const wb = open(input.file);
+  const wb = open(input.file, true);
   const sheet = sheetOf(wb, input.sheet);
   const rows = rowsOf(wb, sheet);
   const top = Array.from({ length: Math.min(rows.length, PREVIEW_ROWS) }, (_, i) => rows[i] ?? []);
@@ -143,14 +143,13 @@ function examsRead(db: Database, courseId: string) {
   return read([exams], ([rows]) => rows);
 }
 
-/** The scores a column can be filled with. `kind` tells the client how to label them; titles follow the operator's locale. */
-export async function gradebookSources(env: Env, courseId: string, actorId: string) {
-  const db = createDb(env.UNICOU_DB);
-  const locale = await localeOf(env, actorId);
-  const { scheme, exams, hw } = await runRead(
-    db,
-    readTogether({ scheme: schemeRead(db, courseId), exams: examsRead(db, courseId), hw: homeworkRead(db, courseId) }),
-  );
+/** Reads for GET /courses/:cid/gradebook/sources; rides the sign-in check. */
+export const gradebookSourcesRead = (db: Database, courseId: string) =>
+  readTogether({ scheme: schemeRead(db, courseId), exams: examsRead(db, courseId), hw: homeworkRead(db, courseId) });
+
+export type GradebookSourcesLoaded = ReturnType<ReturnType<typeof gradebookSourcesRead>['of']>;
+
+export function gradebookSourcesFrom({ scheme, exams, hw }: GradebookSourcesLoaded, locale: UiLocale) {
   return {
     sources: [
       { key: 'total', kind: 'total' as const, title: localized(locale, '平時成績', 'Course grade') },
@@ -165,6 +164,13 @@ export async function gradebookSources(env: Env, courseId: string, actorId: stri
         .map((a) => ({ key: `homework:${a.id}`, kind: 'homework' as const, title: a.title })),
     ],
   };
+}
+
+/** The scores a column can be filled with. `kind` tells the client how to label them; titles follow the operator's locale. */
+export async function gradebookSources(env: Env, courseId: string, actorId: string) {
+  const db = createDb(env.UNICOU_DB);
+  const locale = await localeOf(env, actorId);
+  return gradebookSourcesFrom(await runRead(db, gradebookSourcesRead(db, courseId)), locale);
 }
 
 /** Student numbers as spreadsheets write them: spaces, a leading apostrophe, a numeric cell's ".0", letter case. */
@@ -281,9 +287,9 @@ async function valuesFor(env: Env, courseId: string, sources: readonly string[],
   };
 }
 
-async function build(env: Env, courseId: string, input: { file: string; mapping: GradebookMapping }) {
+async function build(env: Env, courseId: string, input: { file: string; mapping: GradebookMapping }, readOnly = false) {
   const { mapping } = input;
-  const wb = open(input.file);
+  const wb = open(input.file, readOnly);
   const sheet = sheetOf(wb, mapping.sheet);
   const rows = rowsOf(wb, sheet);
   const formulas = formulaCells(wb, sheet);
@@ -389,7 +395,7 @@ async function build(env: Env, courseId: string, input: { file: string; mapping:
 }
 
 export async function preflightGradebook(env: Env, courseId: string, input: { file: string; mapping: GradebookMapping }) {
-  return (await build(env, courseId, input)).report;
+  return (await build(env, courseId, input, true)).report;
 }
 
 export async function fillGradebook(
@@ -399,7 +405,7 @@ export async function fillGradebook(
   input: { file: string; mapping: GradebookMapping; digest: string },
   meta: RequestMeta,
 ): Promise<Uint8Array> {
-  const { wb, sheet, writes, report } = await build(env, courseId, input);
+  const { wb, sheet, writes, report } = await build(env, courseId, input, false);
   if (report.digest !== input.digest) throw new AppError('grades.errReportStale');
   const out = writeNumbers(wb, sheet, writes);
   await auditInsert(createDb(env.UNICOU_DB), {

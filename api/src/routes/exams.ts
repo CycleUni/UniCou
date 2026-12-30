@@ -143,7 +143,18 @@ export const examActivityRoutes = new Hono<AppEnv>()
     validate('json', examDraftBody, { limit: 'examDraft' }),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await saveExamDraft(c.env, getCourse(c).courseId, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json')));
+      const own = c.get('own');
+      const preloaded = own ? ((own() as { id?: string } | null) ?? null) : null;
+      return c.json(
+        await saveExamDraft(
+          c.env,
+          getCourse(c).courseId,
+          c.req.valid('param').aid,
+          getAuth(c).userId,
+          c.req.valid('json'),
+          preloaded?.id === c.req.valid('param').aid ? (preloaded as Parameters<typeof saveExamDraft>[5]) : undefined,
+        ),
+      );
     },
   )
   .get('/:aid/draft', requireAuth(), validate('param', aidParam), asStudent, platformRateLimit('exam-draft-read', '10/min'), async (c) => {
@@ -214,6 +225,7 @@ const accessOfTarget: MiddlewareHandler<AppEnv> = async (c, next) => {
       access,
       attendance: null,
       seb: undefined,
+      sebExempt: undefined,
     });
   await next();
 };

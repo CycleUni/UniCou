@@ -146,7 +146,7 @@ export async function listAdminReports(
  * GET /admin/reports/{rid}: one report with who made it and everything reported. For a question set also `snapshot`, its text when
  * it was reported, and `items`, its questions now (null once deleted).
  */
-export async function getAdminReport(env: Env, reportId: string, actorId: string, meta: RequestMeta) {
+export async function getAdminReport(env: Env, reportId: string, actorId: string, meta: RequestMeta, skipAudit = false) {
   const [row] = await createDb(env.UNICOU_DB)
     .select({
       ...cols,
@@ -171,15 +171,17 @@ export async function getAdminReport(env: Env, reportId: string, actorId: string
     .where(eq(cr.id, reportId))
     .limit(1);
   if (row === undefined) throw new AppError('common.errNotFound');
-  await audit(env, {
-    actorId,
-    courseId: row.course_id,
-    action: 'admin.report_view',
-    targetType: 'report',
-    targetId: reportId,
-    details: { kind: row.kind },
-    ...meta,
-  });
+  if (!skipAudit) {
+    await audit(env, {
+      actorId,
+      courseId: row.course_id,
+      action: 'admin.report_view',
+      targetType: 'report',
+      targetId: reportId,
+      details: { kind: row.kind },
+      ...meta,
+    });
+  }
   return {
     ...toReport(row),
     reporter: { id: row.reporter_id, display_name: row.reporter_name },

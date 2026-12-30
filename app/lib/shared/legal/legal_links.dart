@@ -8,7 +8,9 @@ import '../ui/ui.dart';
 import 'open_document_native.dart' if (dart.library.js_interop) 'open_document_web.dart' as platform;
 
 /// The two documents users accept: the URLs from `GET /config` when the server sets them, else the help centre's
-/// pages of the same name (empty when the build has no help centre either).
+/// pages of the same name (empty when the build has no help centre either). The server gives the help centre's own
+/// pages by their public address, without the embed mode, theme and language that [helpCentreUrl] adds; those two
+/// addresses open like the About page.
 enum LegalDocument {
   privacy,
   terms;
@@ -23,12 +25,12 @@ enum LegalDocument {
       privacy => config.privacyUrl,
       terms => config.termsUrl,
     };
-    return configured.isNotEmpty ? configured : helpCentreUrl(context, name);
+    return configured.isEmpty || configured == '${Env.aboutBase}/$name' ? helpCentreUrl(context, name) : configured;
   }
 }
 
-/// Opens a document: a new browser tab on the web, an in-app web view on iOS / Android; an empty [url] says the
-/// document cannot be opened. Overridden in tests.
+/// Opens a document in an app page (an iframe on the web, a web view on iOS / Android) or, where it cannot be shown
+/// there, in the browser; an empty [url] says the document cannot be opened. Overridden in tests.
 final openLegalDocumentProvider = Provider<void Function(BuildContext context, String url, String title)>(
   (ref) => (context, url, title) {
     if (url.isEmpty) {

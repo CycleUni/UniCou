@@ -150,7 +150,7 @@ import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
 import { enqueueLiveEnd } from '../../services/notify/liveActivities';
-import { noteHandIn } from '../../services/exams/monitorData';
+import { noteHandIns } from '../../services/exams/monitorData';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
@@ -3443,8 +3443,11 @@ export class CourseLive extends DurableObject<Env> {
     log('info', { msg: 'live.exam_papers_collected', unit: u.unit_id, collected: collected.length, stats_armed: statsArmed });
     // Time added later must not read as time without a sign of life.
     if (c.exam?.monitor === true)
-      await Promise.all(
-        collected.map(({ userId, at }) => noteHandIn({ ...this.env, UNICOU_DB: this.d1 }, u.unit_id, u.run_no, userId, at)),
+      await noteHandIns(
+        { ...this.env, UNICOU_DB: this.d1 },
+        u.unit_id,
+        u.run_no,
+        collected.map(({ userId, at }) => ({ userId, at })),
       );
   }
 
@@ -4081,8 +4084,29 @@ export class CourseLive extends DurableObject<Env> {
     });
     if (zeros.length === 0) return;
     try {
-      const rows = await Promise.all(zeros.map((o) => ADAPTERS[o.kind].d1Status(db, o.unit_id)));
-      this.roundTrips += zeros.length;
+      const [only] = zeros;
+      const rows =
+        zeros.length === 1 && only !== undefined
+          ? [await ADAPTERS[only.kind].d1Status(db, only.unit_id)]
+          : (
+              await this.batch(
+                db,
+                zeros.map((o) =>
+                  o.kind === 'activity'
+                    ? db
+                        .select({ status: activities.status, flushed_at: activities.flushedAt })
+                        .from(activities)
+                        .where(eq(activities.id, o.unit_id))
+                        .limit(1)
+                    : db
+                        .select({ status: attendanceSessions.status, flushed_at: attendanceSessions.flushedAt })
+                        .from(attendanceSessions)
+                        .where(eq(attendanceSessions.id, o.unit_id))
+                        .limit(1),
+                ),
+              )
+            ).map((r) => (r as { status: string; flushed_at: number | null }[])[0] ?? null);
+      this.roundTrips += 1;
       zeros.forEach((o, i) => {
         const row = rows[i] ?? null;
         if (row === null || statusRank(row.status) >= statusRank(o.target)) this.store.deleteOutbox(o.id);

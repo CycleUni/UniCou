@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import 'keep_clear.dart';
 import 'overlay_depth.dart';
 
 Duration _motion(BuildContext context, int ms) => MediaQuery.disableAnimationsOf(context) ? Duration.zero : Duration(milliseconds: ms);
@@ -350,22 +351,25 @@ class _SheetState extends State<_Sheet> {
                 if ((d.primaryVelocity ?? 0) > 400 || _dragged > 96) Navigator.of(context).maybePop();
                 _dragged = 0;
               },
-              child: CustomPaint(
-                painter: _TornPaper(fill: c.raised, edge: c.lineStrong, width: w),
-                child: Padding(
-                  padding: const EdgeInsets.only(top: _TornPaper.depth + 10),
-                  // The sheet sits at the bottom, far from the status bar: drop the top inset, or a SafeArea in the
-                  // content would push it down by the status bar's height. The bottom inset is kept (home bar).
-                  // Read the insets inside the SafeArea (a Builder), which has already taken the bottom one: reading
-                  // them from this widget's context would hand the home-bar inset back and pad the bottom twice.
-                  child: SafeArea(
-                    top: false,
-                    child: Builder(
-                      builder: (inner) => MediaQuery.removePadding(
-                        context: inner,
-                        removeTop: true,
-                        // D54: the sheet is its own route for screen readers, like UDialog.
-                        child: Semantics(scopesRoute: true, namesRoute: true, explicitChildNodes: true, child: widget.child),
+              // A toast floats above the sheet, not on its last choice.
+              child: UKeepClear(
+                child: CustomPaint(
+                  painter: _TornPaper(fill: c.raised, edge: c.lineStrong, width: w),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: _TornPaper.depth + 10),
+                    // The sheet sits at the bottom, far from the status bar: drop the top inset, or a SafeArea in the
+                    // content would push it down by the status bar's height. The bottom inset is kept (home bar).
+                    // Read the insets inside the SafeArea (a Builder), which has already taken the bottom one: reading
+                    // them from this widget's context would hand the home-bar inset back and pad the bottom twice.
+                    child: SafeArea(
+                      top: false,
+                      child: Builder(
+                        builder: (inner) => MediaQuery.removePadding(
+                          context: inner,
+                          removeTop: true,
+                          // D54: the sheet is its own route for screen readers, like UDialog.
+                          child: Semantics(scopesRoute: true, namesRoute: true, explicitChildNodes: true, child: widget.child),
+                        ),
                       ),
                     ),
                   ),

@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-/** 0036_student_no_case.sql over a table that already holds one number in two letter cases (SDD §22.69). */
+/** 0038_student_no_case.sql over a table that already holds one number in two letter cases (SDD §22.69). */
 import { expect, it } from 'vitest';
-import migration from '../../src/db/migrations/0036_student_no_case.sql?raw';
+import migration from '../../src/db/migrations/0038_student_no_case.sql?raw';
 import { d1, withClient } from '../pg';
 import { addMember, createCourse, createUser } from '../helpers/fixtures';
 
 it('puts such pairs in conflict, touches nothing else, and the index builds', async () => {
   const teacher = await createUser({ role: 'teacher' });
   const [cid, elsewhere] = [await createCourse(teacher), await createCourse(teacher)];
-  // As before 0036: the index tells the two cases apart.
+  // As before 0038: the index tells the two cases apart.
   const where = `WHERE status = 'active' AND student_no IS NOT NULL AND student_no_state IS DISTINCT FROM 'conflict'`;
   await withClient((sql) =>
     sql.unsafe(

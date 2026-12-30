@@ -94,6 +94,11 @@ describe('the whole flow', () => {
     expect(result.content[0]?.text).toContain(kind === 'admin' ? '"student":3' : '"c1"');
   });
 
+  it('in a browser that was signed out of UniCou, CycleUni is asked for a new sign-in', async () => {
+    const consent = await openConsent(['student'], { headers: { Cookie: 'a=1; uc_signed_out=1798000000000' } });
+    expect(Object.fromEntries(location(consent.start).searchParams)).toMatchObject({ prompt: 'login', fresh: '1' });
+  });
+
   it('gives the API the code and our verifier, then only what was approved', async () => {
     const consent = await openConsent([...TEACHER], { scope: 'teacher:read teacher:draft admin:audit offline_access' });
     const to = location(consent.start);

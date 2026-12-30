@@ -84,6 +84,8 @@ export interface StartInput {
    * and is redeemed by POST /auth/reauth (`account_center`): nothing is written here for whoever signed in there.
    */
   reauth?: boolean | undefined;
+  /** Whoever is still signed in at CycleUni must not answer: this browser was signed out (lib/signedOut.ts). */
+  fresh?: boolean | undefined;
 }
 
 export async function startSchoolSignIn(
@@ -91,8 +93,10 @@ export async function startSchoolSignIn(
   origin: string,
   input: StartInput,
 ): Promise<{ location: string; binding: string | null }> {
+  // An app cannot tell its last sign-out to the system's browser, where it signs in: always ask there.
+  const fresh = input.fresh === true || (input.client === 'native' && input.reauth !== true);
   const provider = uniauthEnabled(env)
-    ? await accountCenterProvider(env, input.schoolId, input.method)
+    ? await accountCenterProvider(env, input.schoolId, fresh, input.method)
     : await schoolProvider(env, input.schoolId);
   if (input.client === 'native' && !/^[A-Za-z0-9_-]{43}$/.test(input.codeChallenge ?? '')) {
     throw new AppError('common.errValidation', { extra: { fields: { code_challenge: 'common.validation.invalid_value' } } });
@@ -146,13 +150,14 @@ async function schoolProvider(env: Env, schoolId: string | null): Promise<Provid
 }
 
 /** CycleUni's sign-in page: told to go straight to this school, or without one offering every method. */
-async function accountCenterProvider(env: Env, schoolId: string | null, method?: string): Promise<Provider> {
+async function accountCenterProvider(env: Env, schoolId: string | null, fresh: boolean, method?: string): Promise<Provider> {
+  const demand = { prompt: 'login', ...(fresh ? { fresh: '1' } : {}) };
   if (schoolId === null) {
     const center = env.ACCOUNT_CENTER_URL?.trim().replace(/\/+$/, '') ?? '';
     if (center === '') throw new AppError('auth.errSchoolSsoUnavailable');
     return {
       endpoint: `${center}/authorize`,
-      params: () => ({ client_id: 'unicou', prompt: 'login', ...(method !== undefined ? { method } : {}) }),
+      params: () => ({ client_id: 'unicou', ...demand, ...(method !== undefined ? { method } : {}) }),
     };
   }
   const [school] = await createDb(env.UNICOU_DB)
@@ -166,7 +171,7 @@ async function accountCenterProvider(env: Env, schoolId: string | null, method?:
   return {
     endpoint: `${center}/authorize`,
     // prompt=login: someone else's session in this browser must not be the one that answers.
-    params: () => ({ client_id: 'unicou', school: uniauthId, prompt: 'login' }),
+    params: () => ({ client_id: 'unicou', school: uniauthId, ...demand }),
   };
 }
 
@@ -178,6 +183,8 @@ export interface CallbackInput {
   error?: string | undefined;
   /** Web: the binding cookie set by start. */
   binding?: string | undefined;
+  /** Web: when this browser signed out (lib/signedOut.ts). */
+  signedOutAt?: number | undefined;
 }
 
 export type CallbackResult =
@@ -240,7 +247,7 @@ async function completeFlow(
   }
   if (input.error !== undefined || input.code === undefined || input.code === '') throw new AppError('auth.errSchoolSsoFailed');
   if (flow.codeVerifier === '') return { client: 'native', code: input.code, redirect: nativeRedirect(flow) };
-  if (uniauthEnabled(env)) return completeViaUniauth(env, flow, input.code, origin + CALLBACK_PATH, meta);
+  if (uniauthEnabled(env)) return completeViaUniauth(env, flow, { ...input, code: input.code }, origin + CALLBACK_PATH, meta);
 
   const { config, clientSecret } = await loadEnabledSso(env, flow.schoolId);
   const tokens = await redeemCode(config, clientSecret, {
@@ -290,13 +297,13 @@ async function createHandoff(
 async function completeViaUniauth(
   env: Env,
   flow: typeof ssoFlows.$inferSelect,
-  code: string,
+  input: CallbackInput & { code: string },
   redirectUri: string,
   meta: RequestMeta,
 ): Promise<CallbackResult> {
-  const proof = { code, codeVerifier: flow.codeVerifier, redirectUri };
+  const proof = { code: input.code, codeVerifier: flow.codeVerifier, redirectUri };
   if (flow.client === 'web') {
-    const signIn = await uniauthCodeSignIn(env, { ...proof, client: 'web' }, meta);
+    const signIn = await uniauthCodeSignIn(env, { ...proof, client: 'web', signedOutAt: input.signedOutAt }, meta);
     return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
   }
   const { res, user, created } = await redeemUniauthCode(env, proof);

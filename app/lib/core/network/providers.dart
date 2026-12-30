@@ -21,6 +21,15 @@ final tokenStoreProvider = Provider<TokenStore>(
   (ref) => createTokenStore(isWeb: ref.watch(platformCapabilitiesProvider).isWeb, page: Uri.base),
 );
 
+/// Whether this browser was signed out of UniCou and nobody has signed in since: the API's `uc_signed_out` cookie, so it holds in
+/// every tab and after a reload. CycleUni may still be signed in, and must not answer for the next person. Never in the apps.
+final signedOutHereProvider = Provider<bool Function()>(
+  (ref) =>
+      () => signedOutIn(readCookieHints()),
+);
+
+bool signedOutIn(String cookies) => cookies.split(';').any((c) => c.trim().startsWith('uc_signed_out='));
+
 /// Fires when a refresh proves the session is gone; the router listens and goes to /login.
 final sessionEndedProvider = NotifierProvider<SessionEnded, int>(SessionEnded.new);
 

@@ -23,6 +23,7 @@ import { numberKey, numbersHeldTwice } from '../../lib/studentNo';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { writeTogether } from '../../lib/writeTogether';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
@@ -34,6 +35,7 @@ import { type Settled, settleConflictsStmt } from '../roster/studentNo';
 import { type DiffEntry, insertRosterDiff, isRosterFrozen } from '../roster/enrolment';
 import { addTa } from '../roster/tas';
 import { addTeacher } from '../roster/teachers';
+import { settleSelfTeacher } from '../accounts/selfTeachers';
 import { closePendingApplication } from '../accounts/teacherApplications';
 
 export const SYNC_MAX_COURSES = 20;
@@ -98,9 +100,15 @@ async function ensureStaffAccount(env: Env, email: string, name: string, role: '
     user = await findUserByEmail(env, email);
   } else if (role === 'teacher' && (user.role === 'student' || user.role === 'ta')) {
     // The school says this person teaches: a teacher without review (SDD §22.33), any pending application closed.
-    await db.update(users).set({ role: 'teacher', updatedAt: now() }).where(eq(users.id, user.id));
+    await writeTogether(db, [
+      settleSelfTeacher(db, user.id),
+      db.update(users).set({ role: 'teacher', updatedAt: now() }).where(eq(users.id, user.id)),
+    ]);
     await closePendingApplication(env, user.id, { outcome: 'approved', via: 'roster', actorId: null });
     user = await findUserByEmail(env, email);
+  } else if (role === 'teacher' && user.role === 'teacher') {
+    // Perhaps one who made themselves a teacher: the school has confirmed them now (SDD §22.108).
+    await settleSelfTeacher(db, user.id);
   }
   if (user === null) throw new AppError('common.errInternal');
   if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);

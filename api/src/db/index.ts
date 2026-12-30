@@ -49,6 +49,7 @@ const UNKNOWN = 705;
 function typed(client: { typed: postgres.Sql['typed'] }, params: readonly unknown[]): never[] {
   return params.map((v) => {
     if (v === null) return client.typed(null, UNKNOWN);
+    if (v instanceof Date) return client.typed(v.toISOString(), UNKNOWN);
     const plain = typeof v === 'string' || typeof v === 'number' || typeof v === 'bigint' || typeof v === 'boolean';
     return plain ? client.typed(String(v), UNKNOWN) : v;
   }) as never[];
@@ -211,11 +212,16 @@ export function withDb<T>(ctx: { waitUntil(p: Promise<unknown>): void } | undefi
     try {
       return await fn();
     } finally {
-      const closing = Promise.all([...open.values()].map((db) => db.$client.end({ timeout: 5 })));
+      const closing = Promise.allSettled([...open.values()].map((db) => db.$client.end({ timeout: 5 })));
       if (ctx) ctx.waitUntil(closing);
       else await closing;
     }
   });
+}
+
+/** Reuse an enclosing `withDb` scope (e.g. internal `app.fetch` from the MCP gateway), or open a fresh one. */
+export function reuseDb<T>(ctx: { waitUntil(p: Promise<unknown>): void } | undefined, fn: () => Promise<T>): Promise<T> {
+  return scope.getStore() !== undefined ? fn() : withDb(ctx, fn);
 }
 
 export * from './schema';

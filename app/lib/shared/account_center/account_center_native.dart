@@ -3,7 +3,7 @@ import 'account_center.dart';
 /// The app signs in with Apple / Google natively; only the web leaves for the CycleUni page.
 bool get accountCenterRedirectSupported => false;
 
-Future<void> goToAccountCenter(String center, {String? method}) async {}
+Future<void> goToAccountCenter(String center, {String? method, required AccountCenterDemand demand}) async {}
 
 void captureAccountCenterReturn() {}
 

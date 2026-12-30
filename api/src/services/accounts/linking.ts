@@ -70,6 +70,7 @@ import { bumpStatsRev } from '../roster/members';
 import { lockRosters, type Settled, settleConflictsStmt, tellSettled } from '../roster/studentNo';
 import { planSharedMerge, rekeyCourseRows, type SharedMerge } from './mergeShared';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
+import { mergeSelfTeachers } from './selfTeachers';
 import { findUserById } from './users';
 import { lockAccounts } from './lock';
 
@@ -124,9 +125,12 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
   // Its courses and role would come back through the surviving account.
   if (src.is_banned === 1 || src.is_active === 0) throw new AppError('auth.errMergeSuspended');
 
-  const memberCourses = async (uid: string) =>
-    (await db.select({ c: courseMembers.courseId }).from(courseMembers).where(eq(courseMembers.userId, uid))).map((r) => r.c);
-  const [mineCourses, theirCourses] = await Promise.all([memberCourses(me), memberCourses(other)]);
+  const bothCourses = await db
+    .select({ u: courseMembers.userId, c: courseMembers.courseId })
+    .from(courseMembers)
+    .where(inArray(courseMembers.userId, [me, other]));
+  const mineCourses = bothCourses.filter((r) => r.u === me).map((r) => r.c);
+  const theirCourses = bothCourses.filter((r) => r.u === other).map((r) => r.c);
   const shared = theirCourses.filter((c) => mineCourses.includes(c));
   // Courses both are in (SDD §22.40): refuses a staff / student mix, else says which records to drop.
   const sharedMerge = await planSharedMerge(env, me, other);
@@ -247,6 +251,8 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
       ON CONFLICT (user_id) DO UPDATE SET
         auto_teacher_blocked_at = COALESCE(user_school_identities.auto_teacher_blocked_at, excluded.auto_teacher_blocked_at)`,
     sql`DELETE FROM user_school_identities WHERE user_id = ${other}`,
+    // Whether the person still has to prove that they teach (SDD §22.108), read from both roles as they were.
+    ...mergeSelfTeachers(me, other),
     ...(becomesTeacher
       ? [
           db

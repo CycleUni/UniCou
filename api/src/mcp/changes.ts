@@ -3,8 +3,8 @@
  * page it belongs to, and taken back from there. Taking back is an ordinary request made as whoever presses the button, so permissions,
  * validation and the audit log are the ones of doing it by hand.
  */
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
-import { courseMembers, createDb, users } from '../db';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { courseMembers, createDb, withDb } from '../db';
 import { aiChangeDismissals as dismissals, aiChanges } from '../db/aiChanges';
 import type { Env } from '../env';
 import { captureError } from '../lib/sentry';
@@ -13,10 +13,11 @@ import { uuidv7 } from '../lib/ids';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
 import { type CourseResource, loadVisibleCourseAccess } from '../services/courses/membership';
+import { fresh, isRow, same } from './changesList';
 import { callApi, type Caller, readApi } from './internal';
 import { type Change, type ChangeCheck, type McpCall, type McpTarget, type McpWrite, only, type Row } from './rules/types';
 
-const isRow = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
+export { type AiChangeJson, listAiChanges } from './changesList';
 
 /** `value` without these keys, at any depth. */
 function without(value: unknown, keys: readonly string[]): unknown {
@@ -26,8 +27,8 @@ function without(value: unknown, keys: readonly string[]): unknown {
 }
 
 /** The whole row as it is now; null when it is not there. */
-async function readRow(by: Caller, check: ChangeCheck): Promise<Row | null> {
-  const body = await readApi(by, check.path);
+async function readRow(by: Caller, check: ChangeCheck, internalRecord = false): Promise<Row | null> {
+  const body = await readApi(by, check.path, internalRecord);
   if (body === null || check.list === undefined) return body;
   const list = body[check.list];
   const found: unknown = Array.isArray(list) ? list.find((r) => isRow(r) && r[check.key ?? 'id'] === check.id) : undefined;
@@ -36,10 +37,6 @@ async function readRow(by: Caller, check: ChangeCheck): Promise<Row | null> {
 
 const fieldsOf = (row: Row | null, check: ChangeCheck, fields: readonly string[]): Row | null =>
   row === null ? null : Object.fromEntries(Object.entries(only(row, fields)).map(([k, v]) => [k, without(v, check.ignore ?? [])]));
-
-/** The thing as it is now; null when it is not there. */
-const readThing = async (by: Caller, check: ChangeCheck, fields: readonly string[]): Promise<Row | null> =>
-  fieldsOf(await readRow(by, check), check, fields);
 
 interface Named {
   ids: readonly string[];
@@ -70,11 +67,6 @@ async function courseOfPath(by: Caller, path: string, ids: readonly string[]): P
   return (await loadVisibleCourseAccess(by.env, id, by.userId, resource as CourseResource))?.courseId ?? null;
 }
 
-/** The same value whatever order its keys are in: a `jsonb` column does not keep it. */
-const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
-const canonical = (v: unknown): string =>
-  JSON.stringify(v ?? null, (_k, x: unknown) => (isRow(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
-
 /** Changes written down before question sets had pictures (SDD §22.95) lack the field; a read now answers null. */
 const withoutNoPicture = (v: unknown): unknown => {
   if (Array.isArray(v)) return v.map(withoutNoPicture);
@@ -82,7 +74,8 @@ const withoutNoPicture = (v: unknown): unknown => {
   return Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (k === 'media_file_id' && x === null ? [] : [[k, withoutNoPicture(x)]])));
 };
 
-const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v ?? null)).byteLength;
+const encoder = new TextEncoder();
+const byteLength = (v: unknown) => encoder.encode(JSON.stringify(v ?? null)).byteLength;
 
 /**
  * Makes the call and writes down what it changed. The record is made after the fact and never fails the call: what was done is done,
@@ -101,18 +94,37 @@ export async function recorded(
   const reader: Caller = { ...by, session: { auth_time: by.session.auth_time, fam: by.session.fam, tv: by.session.tv } };
   const { read } = write;
   const fields = typeof write.fields === 'function' ? write.fields(sent) : write.fields;
+  const needsBefore = read !== undefined && write.action !== 'create';
+  const needsCourseBefore = needsBefore && read.path.includes('{course}');
   const finding = write.course === undefined ? courseOfPath(reader, path, ids) : Promise.resolve(null);
-  const readBefore = async () => {
-    if (read === undefined || write.action === 'create') return null;
-    const named = { ids, made: '', course: read.path.includes('{course}') ? await finding : null };
-    return readThing(reader, checkFor(read, named), fields);
+  const readBefore = async (): Promise<{ raw: Row | null; fields: Row | null }> => {
+    if (!needsBefore) return { raw: null, fields: null };
+    const check = checkFor(read, { ids, made: '', course: needsCourseBefore ? await finding : null });
+    const raw = await readRow(reader, check, true);
+    return { raw, fields: fieldsOf(raw, check, fields) };
   };
-  const [before, course] = await Promise.all([readBefore(), finding]);
+  // Always finish reading the pre-write state before calling make() so the snapshot cannot race with the mutation.
+  const beforeResult = needsBefore ? await readBefore() : { raw: null, fields: null };
   const res = await make();
   if (!res.ok || res.status === 202) return res;
   try {
-    const parsed: unknown = res.status === 204 ? {} : await res.clone().json();
-    await record(reader, write, fields, path, { ids, before, sent, answer: isRow(parsed) ? parsed : {} }, course);
+    const [course, parsed] = await Promise.all([finding, res.status === 204 ? Promise.resolve({}) : res.clone().json<unknown>()]);
+    const task = withDb(undefined, async () => {
+      try {
+        await record(
+          reader,
+          write,
+          fields,
+          path,
+          { ids, before: beforeResult.fields, sent, answer: isRow(parsed) ? parsed : {} },
+          course,
+          beforeResult.raw,
+        );
+      } catch (e) {
+        captureError(e, { route: 'mcp:record' });
+      }
+    });
+    by.ctx.waitUntil(task);
   } catch (e) {
     captureError(e, { route: 'mcp:record' });
   }
@@ -126,22 +138,32 @@ async function record(
   path: string,
   c: Pick<Change, 'ids' | 'before' | 'sent' | 'answer'>,
   course: string | null,
+  rawBefore: Row | null,
 ): Promise<void> {
   const madeId = write.made === undefined ? c.answer.id : write.made(c.answer);
   if (write.made !== undefined && madeId === null) return;
   const made = typeof madeId === 'string' ? madeId : '';
   const check = write.read === undefined ? null : checkFor(write.read, { ids: c.ids, made, course });
+  const rawAfter = write.action === 'delete' || check === null ? null : await readRow(by, check, true);
   const read =
     write.action === 'delete'
       ? null
       : check !== null
-        ? await readThing(by, check, fields)
+        ? fieldsOf(rawAfter, check, fields)
         : only(write.action === 'create' ? { ...c.sent, ...c.answer } : c.sent, fields);
   // Nothing is different: nothing to tell.
   if (write.action === 'edit' && c.before !== null && same(c.before, read)) return;
   const after = write.told === undefined ? read : { ...read, ...write.told(c) };
   const before = write.was === undefined ? c.before : { ...c.before, ...write.was(c) };
-  const change: Change = { ...c, before, course, after, read: async (path) => (await readApi(by, path)) ?? {} };
+  const change: Change = {
+    ...c,
+    before,
+    course,
+    after,
+    rawBefore,
+    rawAfter,
+    read: async (readPath) => (await readApi(by, readPath, true)) ?? {},
+  };
   const undo = (await write.undo?.(change)) ?? null;
   const shown = after ?? before ?? {};
   const title = (await write.title?.(shown, change)) ?? (typeof shown.title === 'string' ? shown.title : '');
@@ -163,73 +185,6 @@ async function record(
       check: tooBig ? null : check,
       createdAt: new Date(now()),
     });
-}
-
-export interface AiChangeJson {
-  id: string;
-  target: McpTarget;
-  target_id: string | null;
-  /** What target_id is a row of: the attendance sheet or the assignment, when target_id is a student's. */
-  parent_id: string | null;
-  action: 'create' | 'edit' | 'delete';
-  title: string;
-  by: { id: string; display_name: string };
-  /** Only what differs. `before` is absent when it is not known. */
-  fields: { field: string; before?: unknown; after?: unknown }[];
-  can_undo: boolean;
-  undone_at: number | null;
-  created_at: number;
-  /** The person asking has closed the notice this is in. */
-  dismissed: boolean;
-}
-
-const fresh = () => gt(aiChanges.createdAt, new Date(now() - POLICY.AI_CHANGE_RETENTION));
-
-function differing(before: Row | null, after: Row | null): AiChangeJson['fields'] {
-  return [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])]
-    .filter((f) => !same(before?.[f], after?.[f]))
-    .map((field) => ({ field, ...(before === null ? {} : { before: before[field] }), ...(after === null ? {} : { after: after[field] }) }));
-}
-
-/** GET /ai-changes: of a course (its staff see everybody's, a student their own), or the person's own things. */
-export async function listAiChanges(
-  env: Env,
-  userId: string,
-  course: { id: string; staff: boolean } | null,
-): Promise<{ results: AiChangeJson[] }> {
-  const rows = await createDb(env.UNICOU_DB)
-    .select({ change: aiChanges, name: users.displayName, until: dismissals.dismissedUntil })
-    .from(aiChanges)
-    .innerJoin(users, eq(users.id, aiChanges.actorId))
-    .leftJoin(
-      dismissals,
-      and(eq(dismissals.userId, userId), eq(dismissals.courseId, course?.id ?? ''), eq(dismissals.target, aiChanges.target)),
-    )
-    .where(
-      and(
-        course === null ? isNull(aiChanges.courseId) : eq(aiChanges.courseId, course.id),
-        course?.staff === true ? undefined : eq(aiChanges.actorId, userId),
-        fresh(),
-      ),
-    )
-    .orderBy(desc(aiChanges.createdAt), desc(aiChanges.id))
-    .limit(POLICY.AI_CHANGE_LIST_MAX);
-  return {
-    results: rows.map(({ change: r, name, until }) => ({
-      id: r.id,
-      target: r.target,
-      target_id: r.targetId,
-      parent_id: r.parentId,
-      action: r.action,
-      title: r.title,
-      by: { id: r.actorId, display_name: name },
-      fields: differing(r.before, r.after),
-      can_undo: r.undo !== null && r.undoneAt === null,
-      undone_at: r.undoneAt?.getTime() ?? null,
-      created_at: r.createdAt.getTime(),
-      dismissed: until !== null && r.createdAt <= until,
-    })),
-  };
 }
 
 /** PUT /ai-changes/dismissals: closes the notice of one kind of thing, up to the newest change the person was shown. */

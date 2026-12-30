@@ -11,7 +11,7 @@ import 'same_site_link.dart';
 /// web view (Windows).
 void openDocument(BuildContext context, String url, String title) {
   if (!PlatformCapabilities.current().webView) {
-    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    launchUrl(browserUrl(Uri.parse(url)), mode: LaunchMode.externalApplication);
     return;
   }
   _push(context, url, title);

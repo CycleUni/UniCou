@@ -50,8 +50,10 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0033_question_set_history.sql',
   '0034_submission_links.sql',
   '0035_review_item_index.sql',
-  '0036_student_no_case.sql',
-  '0037_student_no_origin.sql',
+  '0036_perf_indexes.sql',
+  '0037_self_teachers.sql',
+  '0038_student_no_case.sql',
+  '0039_student_no_origin.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

@@ -54,7 +54,7 @@ import {
   setMemberStudentNo,
 } from '../services/roster/roster';
 import { freezeRoster, freezeStateRead, listRosterDiffs, rosterDiffsRead, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
-import { memberOf, restoreMember, seatOrder } from '../services/roster/restore';
+import { memberOfFrom, memberOfRead, restoreMember, seatOrderRead } from '../services/roster/restore';
 import { deleteSavedRoster, savedRosterRead, saveRoster } from '../services/roster/savedRoster';
 import { requestMeta } from './helpers';
 
@@ -90,6 +90,14 @@ const signedInDiffs = signedInWith((db, _userId, c) => rosterDiffsRead(db, c.req
 const signedInFreeze = signedInWith((db, _userId, c) => freezeStateRead(db, c.req.param('cid') ?? ''));
 const signedInSaved = signedInWith((db, _userId, c) => savedRosterRead(db, c.req.param('cid') ?? ''));
 const signedInGroups = signedInWith((db, userId, c) => groupsRead(db, c.req.param('cid') ?? '', userId));
+const signedInOrder = signedInWith((db, _userId, c) => {
+  const id = params.cid.safeParse(c.req.param()).data;
+  return id && seatOrderRead(db, id.cid);
+});
+const signedInMember = signedInWith((db, _userId, c) => {
+  const id = params.cidUid.safeParse(c.req.param()).data;
+  return id && memberOfRead(db, id.cid, id.uid);
+});
 
 export const memberRoutes = new Hono<AppEnv>()
   .get(
@@ -104,13 +112,13 @@ export const memberRoutes = new Hono<AppEnv>()
     },
   )
 
-  .get('/:cid/members/order', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/members/order', signedInOrder.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await seatOrder(c.env, getCourse(c).courseId));
+    return c.json(signedInOrder.of(c));
   })
-  .get('/:cid/members/:uid', requireAuth(), validate('param', params.cidUid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/members/:uid', signedInMember.guard, validate('param', params.cidUid), requireCourseRole(STAFF), (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await memberOf(c.env, getCourse(c).courseId, c.req.valid('param').uid));
+    return c.json(memberOfFrom(signedInMember.of(c)));
   })
 
   .post(

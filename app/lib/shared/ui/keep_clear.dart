@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Buttons that a toast must not lie on: a form's submit button, a page's bottom bar. The toast floats above the ones that are
-/// where it would be (see [UToast]).
+/// Buttons that a toast must not lie on: a form's submit button, a page's bottom bar, the navigation bar of a phone,
+/// a sheet. The toast floats above the ones that are where it would be (see [UToast]).
 class UKeepClear extends StatefulWidget {
   const UKeepClear({super.key, required this.child});
 

@@ -38,6 +38,7 @@ export const AUDIT_ACTIONS: Record<string, Msg> = {
   'teacher_application.reject': '退回教師資格申請',
   'teacher_application.close': '關閉教師資格申請',
   'teacher.self_service': '自動啟用教師身分',
+  'teacher.self_expired': '未開課，教師身分改回學生',
   'teacher.auto_approve': '自動核准教師資格',
 
   'site_notice.publish': '發布全站公告',

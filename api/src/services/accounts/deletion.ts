@@ -30,6 +30,7 @@ import {
   refreshTokens,
   rosterDiffs,
   schoolRosterSyncs,
+  selfTeachers,
   sessionSecondFactors,
   ssoHandoffs,
   userSchoolIdentities,
@@ -128,6 +129,7 @@ export const ERASED_USER_TABLES: readonly string[] = [
   'question_sets',
   'refresh_tokens',
   'review_states',
+  'self_teachers',
   'session_second_factors',
   'sso_handoffs',
   'study_exams',
@@ -255,6 +257,7 @@ export async function deleteAccount(
     db.delete(earlyWarningReviews).where(eq(earlyWarningReviews.userId, userId)),
     // Student number and affiliation from a school sign-in (SDD §22.42).
     db.delete(userSchoolIdentities).where(eq(userSchoolIdentities.userId, userId)),
+    db.delete(selfTeachers).where(eq(selfTeachers.userId, userId)),
     db
       .update(users)
       .set({

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/core/network/providers.dart';
 import 'package:unicou_app/shared/account_center/account_center.dart';
 import 'package:unicou_app/shared/school_sso/school_sso.dart';
 
@@ -88,6 +89,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(exchanged, 1);
     expect(find.byKey(const ValueKey('account-center-button')).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('after a sign-out in this browser the last account is not offered', (tester) async {
+    await bootApp(
+      tester,
+      apiAnswering(signedIn),
+      location: '/login',
+      config: _config,
+      extra: [override, signedOutHereProvider.overrideWithValue(() => true)],
+    );
+    expect(asked, isEmpty);
+    expect(find.byKey(const ValueKey('account-center-button')).hitTestable(), findsOneWidget);
+  });
+
+  group('leaving for the sign-in page of CycleUni', () {
+    Future<List<AccountCenterDemand>> press(WidgetTester tester, {required bool signedOut}) async {
+      final trips = <AccountCenterDemand>[];
+      await bootApp(
+        tester,
+        apiAnswering(signedIn),
+        location: '/login',
+        config: _config,
+        extra: [
+          browserSignInProvider.overrideWithValue(null), // as on the web
+          accountCenterRedirectProvider.overrideWithValue(true),
+          signedOutHereProvider.overrideWithValue(() => signedOut),
+          accountCenterTripProvider.overrideWithValue((center, {method, required demand}) async => trips.add(demand)),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('account-center-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      return trips;
+    }
+
+    testWidgets('a first visit or a session that ran out: whoever is signed in there may answer', (tester) async {
+      expect(await press(tester, signedOut: false), [AccountCenterDemand.any]);
+    });
+
+    testWidgets('after a sign-out: a new sign-in, whoever is signed in there', (tester) async {
+      expect(await press(tester, signedOut: true), [AccountCenterDemand.afresh]);
+      expect(AccountCenterDemand.afresh.query, {'prompt': 'login', 'fresh': '1'});
+    });
+  });
+
+  test('the mark is read from among the other cookies', () {
+    expect(signedOutIn('a=1; uc_signed_out=1798000000000'), isTrue);
+    expect(signedOutIn('uc_session=1; xuc_signed_out=1'), isFalse);
+    expect(signedOutIn(''), isFalse);
   });
 
   testWidgets('without shared accounts, or a browser that has no chooser, nothing is asked', (tester) async {
