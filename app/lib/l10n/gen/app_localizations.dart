@@ -2072,7 +2072,7 @@ abstract class AppLocalizations {
   /// No description provided for @tabActivitiesStaff.
   ///
   /// In zh, this message translates to:
-  /// **'題目與考卷'**
+  /// **'題庫'**
   String get tabActivitiesStaff;
 
   /// No description provided for @tabAttendance.
@@ -2108,13 +2108,13 @@ abstract class AppLocalizations {
   /// No description provided for @groupWork.
   ///
   /// In zh, this message translates to:
-  /// **'作業與考試'**
+  /// **'評量'**
   String get groupWork;
 
   /// No description provided for @groupNews.
   ///
   /// In zh, this message translates to:
-  /// **'公告與討論'**
+  /// **'公告'**
   String get groupNews;
 
   /// No description provided for @groupStudents.
@@ -17120,7 +17120,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingStepClassHint.
   ///
   /// In zh, this message translates to:
-  /// **'在「上課」開始點名或快問快答，也可以先在「作業與考試」備好題目。'**
+  /// **'在「上課」開始點名或快問快答，也可以先在「評量」備好題目。'**
   String get onboardingStepClassHint;
 
   /// No description provided for @onboardingStepExport.
@@ -17222,7 +17222,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqZuvioA.
   ///
   /// In zh, this message translates to:
-  /// **'可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「作業與考試」的「題目與考卷」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
+  /// **'可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「評量」的「題庫」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
   String get faqZuvioA;
 
   /// No description provided for @faqAppQ.
@@ -17960,7 +17960,7 @@ abstract class AppLocalizations {
   /// No description provided for @remoteNothing.
   ///
   /// In zh, this message translates to:
-  /// **'尚無已備好的題目。請先於「作業與考試」的「題目與考卷」新增題目，或於「課堂互動」使用快問快答。'**
+  /// **'尚無已備好的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。'**
   String get remoteNothing;
 
   /// No description provided for @remoteConsoleOnly.

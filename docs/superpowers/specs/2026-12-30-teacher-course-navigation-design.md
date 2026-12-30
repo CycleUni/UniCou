@@ -38,8 +38,8 @@ merged page per group were rejected: they change paths or merge scroll state and
 | Group | Second level | Opens on |
 | --- | --- | --- |
 | 上課 | 課堂互動 (`live`), 點名 (`attendance`) | 課堂互動 |
-| 作業與考試 | 作業 (`assignments`), 題目與考卷 (`activities`) | 作業 |
-| 公告與討論 | 公告 (`announcements`), 討論 (`discussions`) | 公告 |
+| 評量 | 作業 (`assignments`), 題庫 (`activities`) | 作業 |
+| 公告 | 公告 (`announcements`), 討論 (`discussions`) | 公告 |
 | 學生與成績 | a list of pages (staff `hub`) | the list |
 | 設定 | none (`settings`) | settings |
 
@@ -53,7 +53,7 @@ merged page per group were rejected: they change paths or merge scroll state and
   5. 作答統計 (`stats`): 答題率、答對率與課後報告
   6. 學習預警 (`stats/alerts`): 需要關懷的學生
   7. 匯出 (`stats/exports`): 下載 CSV 或 Excel
-- The staff `hub` therefore loses 題目與考卷 and 設定, which have their own groups. A student's hub is unchanged.
+- The staff `hub` therefore loses 題庫 and 設定, which have their own groups. A student's hub is unchanged.
 - 邀請學生 stays in the course header on every page.
 
 ## The class page (上課 › 課堂互動)
@@ -92,12 +92,12 @@ The first two rows are the Start buttons of section 2. 投影片提問 shows onl
 ## Names
 
 Kept, because current teachers and the documents use them: 點名, 快問快答, 抽籤, 提問牆, 課堂回饋, 作業, 公告, 討論,
-題目與考卷. Changed for staff: 即時 → 課堂互動 (students keep 即時), 即時控制台 → 作答畫面,
+題庫. Changed for staff: 即時 → 課堂互動 (students keep 即時), 即時控制台 → 作答畫面,
 可開放作答的題目 → 已備好的題目. English is written with each.
 
 ## Badges
 
-- 公告與討論: the sum on the group, each count on its strip entry. Opening the group must not mark discussions as read.
+- 公告: the sum on the group, each count on its strip entry. Opening the group must not mark discussions as read.
 - 上課: a dot while attendance or a question is open and the teacher is on another group.
 - 學生與成績: expiring invitations, repeated on 學生名單.
 

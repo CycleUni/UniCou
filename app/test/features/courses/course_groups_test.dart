@@ -13,7 +13,7 @@ import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../../layout/layout_matrix.dart' show loadLayoutFonts;
 
-const _groups = ['上課', '作業與考試', '公告與討論', '學生與成績', '設定'];
+const _groups = ['上課', '評量', '公告', '學生與成績', '設定'];
 const _widths = [Size(390, 844), Size(800, 900), Size(1280, 900)];
 
 Future<ProviderContainer> _boot(WidgetTester tester, String location, {String role = 'owner', Size size = const Size(390, 844)}) async {
@@ -72,13 +72,13 @@ void main() {
 
     testWidgets('$at: every tab selects its group and its strip entry', (tester) async {
       const teach = ['課堂互動', '點名'];
-      const work = ['作業', '題目與考卷'];
+      const work = ['作業', '題庫'];
       const news = ['公告', '討論'];
       const expected = {
         'live': (0, teach, '課堂互動'),
         'attendance': (0, teach, '點名'),
         'assignments': (1, work, '作業'),
-        'activities': (1, work, '題目與考卷'),
+        'activities': (1, work, '題庫'),
         // A students' tab, still reachable by its address.
         'exams': (1, work, null),
         'announcements': (2, news, '公告'),
@@ -100,21 +100,15 @@ void main() {
 
     testWidgets('$at: pressing a group opens its first page, whatever was open in it', (tester) async {
       final c = await _boot(tester, '/courses/c1/attendance', size: size);
-      for (final (group, tab) in [
-        ('上課', 'live'),
-        ('公告與討論', 'announcements'),
-        ('作業與考試', 'assignments'),
-        ('學生與成績', 'hub'),
-        ('設定', 'settings'),
-      ]) {
+      for (final (group, tab) in [('上課', 'live'), ('公告', 'announcements'), ('評量', 'assignments'), ('學生與成績', 'hub'), ('設定', 'settings')]) {
         await _tap(tester, _group(group));
         expect(_path(c), '/courses/c1/$tab', reason: group);
       }
-      await _tap(tester, _group('作業與考試'));
-      await _tap(tester, find.byKey(const ValueKey('strip-題目與考卷')));
+      await _tap(tester, _group('評量'));
+      await _tap(tester, find.byKey(const ValueKey('strip-題庫')));
       expect(_path(c), '/courses/c1/activities');
       await _tap(tester, _group('設定'));
-      await _tap(tester, _group('作業與考試'));
+      await _tap(tester, _group('評量'));
       expect(_path(c), '/courses/c1/assignments');
     });
 
@@ -205,7 +199,7 @@ void main() {
     for (final (width, scale) in [(768.0, 1.0), (768.0, 2.0), (1000.0, 1.0), (1000.0, 1.3), (1280.0, 1.3)]) {
       testWidgets('${width.round()} px, text x$scale: no group name is cut, in whole words', (tester) async {
         await english(tester, '/courses/c1/settings', Size(width, 1000), scale);
-        for (final name in ['In class', 'Assignments & exams', 'News & discussion', 'Students & grades', 'Settings']) {
+        for (final name in ['In class', 'Assessment', 'News', 'Students & grades', 'Settings']) {
           final p = tester.renderObject<RenderParagraph>(
             find.descendant(
               of: find.descendant(of: _group(name), matching: find.text(name)),
@@ -224,7 +218,7 @@ void main() {
 
     testWidgets('320 px, large text: the open page is in sight on the strip', (tester) async {
       await english(tester, '/courses/c1/activities', const Size(320, 700), 2);
-      final r = tester.getRect(find.byKey(const ValueKey('strip-Questions & exams')));
+      final r = tester.getRect(find.byKey(const ValueKey('strip-Question bank')));
       expect(r.right, lessThanOrEqualTo(320));
     });
   });

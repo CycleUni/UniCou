@@ -224,11 +224,11 @@ void main() {
     await open(tester, api, at: '/courses/c1/assignments', size: const Size(1280, 900));
     expect(api.calls('GET', '/ai-changes').single.queryParameters, {'course_id': 'c1'});
     expect(find.textContaining('1 項 · 陳助教最後修改於'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('sidebar-公告與討論')));
+    await tester.tap(find.byKey(const ValueKey('sidebar-公告')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ann-empty')), findsOneWidget);
     expect(find.byKey(_notice), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('sidebar-作業與考試')));
+    await tester.tap(find.byKey(const ValueKey('sidebar-評量')));
     await tester.pumpAndSettle();
     expect(find.byKey(_notice), findsOneWidget);
     expect(api.calls('GET', '/ai-changes'), hasLength(1));

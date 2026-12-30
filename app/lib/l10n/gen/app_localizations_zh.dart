@@ -1022,7 +1022,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabActivities => '題目';
 
   @override
-  String get tabActivitiesStaff => '題目與考卷';
+  String get tabActivitiesStaff => '題庫';
 
   @override
   String get tabAttendance => '點名';
@@ -1040,10 +1040,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get groupTeach => '上課';
 
   @override
-  String get groupWork => '作業與考試';
+  String get groupWork => '評量';
 
   @override
-  String get groupNews => '公告與討論';
+  String get groupNews => '公告';
 
   @override
   String get groupStudents => '學生與成績';
@@ -9351,7 +9351,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingStepClass => '開第一堂課';
 
   @override
-  String get onboardingStepClassHint => '在「上課」開始點名或快問快答，也可以先在「作業與考試」備好題目。';
+  String get onboardingStepClassHint => '在「上課」開始點名或快問快答，也可以先在「評量」備好題目。';
 
   @override
   String get onboardingStepExport => '匯出成績';
@@ -9403,7 +9403,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      '可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「作業與考試」的「題目與考卷」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
+      '可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「評量」的「題庫」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。';
 
   @override
   String get faqAppQ => '學生是否需要安裝 App？';
@@ -9815,7 +9815,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteUpNext => '已備好的題目（點選後投影至螢幕，不會開放作答）';
 
   @override
-  String get remoteNothing => '尚無已備好的題目。請先於「作業與考試」的「題目與考卷」新增題目，或於「課堂互動」使用快問快答。';
+  String get remoteNothing => '尚無已備好的題目。請先於「評量」的「題庫」新增題目，或於「課堂互動」使用快問快答。';
 
   @override
   String get remoteConsoleOnly => '考試與互評請於作答畫面操作。';

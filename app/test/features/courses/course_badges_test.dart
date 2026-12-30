@@ -89,21 +89,25 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/settings', settle: false);
     await pumpFrames(tester);
-    int? count(String label) {
-      final f = find.byKey(ValueKey('nav-badge-$label'));
+    int? count(Finder at, String label) {
+      final f = find.descendant(of: at, matching: find.byKey(ValueKey('nav-badge-$label')));
       return f.evaluate().isEmpty ? null : tester.widget<UBadge>(f).count;
     }
 
-    expect(count('公告與討論'), 5);
-    await tester.tap(find.byKey(const ValueKey('nav-公告與討論')));
+    // The group and its first page share a name.
+    int? group() => count(find.byKey(const ValueKey('nav-公告')), '公告');
+    int? entry(String label) => count(find.byKey(ValueKey('strip-$label')), label);
+
+    expect(group(), 5);
+    await tester.tap(find.byKey(const ValueKey('nav-公告')));
     await pumpFrames(tester);
-    expect([count('公告與討論'), count('公告'), count('討論')], [5, 2, 3]);
+    expect([group(), entry('公告'), entry('討論')], [5, 2, 3]);
     expect(api.calls('PUT', '/courses/c1/discussions/seen'), isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('strip-討論')));
     await pumpFrames(tester);
     expect(api.calls('PUT', '/courses/c1/discussions/seen'), hasLength(1));
-    expect([count('公告與討論'), count('公告'), count('討論')], [2, 2, null]);
+    expect([group(), entry('公告'), entry('討論')], [2, 2, null]);
   });
 
   testWidgets('staff: in class has a dot while attendance or a question is open and the teacher is elsewhere', (tester) async {

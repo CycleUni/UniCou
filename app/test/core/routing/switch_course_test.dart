@@ -77,7 +77,7 @@ void main() {
     await settle();
     router.go('$b/live');
     await settle();
-    await tester.tap(find.byKey(const ValueKey('sidebar-作業與考試')));
+    await tester.tap(find.byKey(const ValueKey('sidebar-評量')));
     await settle();
     expect(path(), '$b/assignments');
     expect(tester.widget<AssignmentsTab>(find.byType(AssignmentsTab)).courseId, other);

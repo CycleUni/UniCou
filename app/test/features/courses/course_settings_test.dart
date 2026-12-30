@@ -10,7 +10,7 @@ void main() {
   testWidgets('staff see every group', (tester) async {
     final staff = await signedInApi(courseRoutes());
     await bootApp(tester, staff, location: '/courses/c1', size: const Size(1280, 800), settle: false);
-    for (final t in ['上課', '作業與考試', '公告與討論', '學生與成績', '設定']) {
+    for (final t in ['上課', '評量', '公告', '學生與成績', '設定']) {
       expect(find.text(t), findsWidgets);
     }
   });

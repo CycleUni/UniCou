@@ -14,17 +14,17 @@
 
 - Every existing URL works and selects the right group and entry; `test/core/routing/route_paths_test.dart` passes unchanged.
 - No change to students' screens, the top-level bar, the API or the database.
-- Group order: 上課, 作業與考試, 公告與討論, 學生與成績, 設定. Opens on: `live`, `assignments`, `announcements`, `hub`, `settings`. Pressing a group always opens that page.
-- Staff name of `live`: 課堂互動; students keep 即時. Kept: 點名, 作業, 公告, 討論, 題目與考卷.
-- English: In class (Live class, Attendance); Assignments & exams (Assignments, Questions & exams); News & discussion (Announcements, Discussion); Students & grades; Settings.
+- Group order: 上課, 評量, 公告, 學生與成績, 設定. Opens on: `live`, `assignments`, `announcements`, `hub`, `settings`. Pressing a group always opens that page.
+- Staff name of `live`: 課堂互動; students keep 即時. Kept: 點名, 作業, 公告, 討論, 題庫.
+- English: In class (Live class, Attendance); Assessment (Assignments, Question bank); News (Announcements, Discussion); Students & grades; Settings.
 - The strip looks different from the segmented controls inside pages.
 - 邀請學生 stays in the course header on every page.
-- Opening 公告與討論 must not mark discussions as read.
+- Opening 公告 must not mark discussions as read.
 - UI strings live in `app_zh.arb` and `app_en.arb`; no Chinese in Dart code. No new raw Material widgets (`test/architecture`).
 
 ## Review Focus
 
-- A teacher follows a link to `/exams` (a students' tab): the group 作業與考試 is selected, nothing crashes, no strip entry is marked.
+- A teacher follows a link to `/exams` (a students' tab): the group 評量 is selected, nothing crashes, no strip entry is marked.
 - A teacher opens 平時成績 from the list, goes back and opens 作答統計: the summary shows, not the grades again; reloading `?view=grades` shows the grades.
 - Going from one course to another keeps no group, strip or view of the first.
 - English at 360 px and text at 200 %: the strip and the list neither overflow nor cut a name.
@@ -45,9 +45,9 @@
 - l10n: `groupTeach`, `groupWork`, `groupNews`, `groupStudents`, `tabLiveStaff`
 
 - [ ] **Step 1: Write the failing tests** (`course_groups_test.dart`), for 390, 800 and 1280 px wide:
-  - `staff see five groups in order` — labels are `['上課','作業與考試','公告與討論','學生與成績','設定']`
-  - `every tab selects its group and its strip entry` — table: live→0/課堂互動, attendance→0/點名, assignments→1/作業, activities→1/題目與考卷, exams→1/none, announcements→2/公告, discussions→2/討論, hub, roster, stats→3/no strip, settings→4/no strip
-  - `pressing a group opens its first page, whatever was open in it` — on `/attendance`, press 上課 → `/courses/c1/live`; from `/discussions`, 作業與考試 → `/assignments`
+  - `staff see five groups in order` — labels are `['上課','評量','公告','學生與成績','設定']`
+  - `every tab selects its group and its strip entry` — table: live→0/課堂互動, attendance→0/點名, assignments→1/作業, activities→1/題庫, exams→1/none, announcements→2/公告, discussions→2/討論, hub, roster, stats→3/no strip, settings→4/no strip
+  - `pressing a group opens its first page, whatever was open in it` — on `/attendance`, press 上課 → `/courses/c1/live`; from `/discussions`, 評量 → `/assignments`
   - `the strip switches the page` — on `/live`, 點名 → `/attendance`
   - `back from the roster and the statistics returns to the list at every width`; from every other tab it returns to `/courses`
   - `a student's frame is as before` — labels at 390 and 1280 as in `course_hub_test.dart`, no `SectionStrip`
@@ -118,7 +118,7 @@
 - Modify: both `.arb` files (`remoteUpNext`, `remoteNothing`, `onboardingStepRosterHint`, `onboardingStepClassHint`, `onboardingStepExportHint`, `faqJoinA`, `faqZuvioA`, `faqExportA`, `hwReleaseGradeHidden`, `emptyRosterHint`), `docs/02-SDD.md` (§16.4, §16.5, naming, new §22.112)
 - Test: whichever tests quote these strings
 
-- [ ] **Step 1:** Name the place as the menu does: 「學生與成績」的「學生名單」 / 「匯出」 / 「平時成績」, 「作業與考試」的「題目與考卷」, 「上課」的「點名」; 可開放作答的題目 → 已備好的題目
+- [ ] **Step 1:** Name the place as the menu does: 「學生與成績」的「學生名單」 / 「匯出」 / 「平時成績」, 「評量」的「題庫」, 「上課」的「點名」; 可開放作答的題目 → 已備好的題目
 - [ ] **Step 2: Run** `dart run tool/check_l10n.dart` and `flutter test --no-pub test/features/onboarding test/features/live test/features/roster test/features/assignments` — Expected: PASS
 - [ ] **Step 3:** SDD in Chinese (its language): the table of groups, the back rule, badges, the notice and the `view=grades` address
 - [ ] **Step 4: Commit** `docs: the course groups in copy and in the SDD`

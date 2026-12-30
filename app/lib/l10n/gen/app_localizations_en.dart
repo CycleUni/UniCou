@@ -1037,7 +1037,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabActivities => 'Questions';
 
   @override
-  String get tabActivitiesStaff => 'Questions & exams';
+  String get tabActivitiesStaff => 'Question bank';
 
   @override
   String get tabAttendance => 'Attendance';
@@ -1055,10 +1055,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupTeach => 'In class';
 
   @override
-  String get groupWork => 'Assignments & exams';
+  String get groupWork => 'Assessment';
 
   @override
-  String get groupNews => 'News & discussion';
+  String get groupNews => 'News';
 
   @override
   String get groupStudents => 'Students & grades';
@@ -9655,8 +9655,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStepClass => 'Run your first class';
 
   @override
-  String get onboardingStepClassHint =>
-      'Take attendance or ask a quick question in In class, or prepare questions first in Assignments & exams.';
+  String get onboardingStepClassHint => 'Take attendance or ask a quick question in In class, or prepare questions first in Assessment.';
 
   @override
   String get onboardingStepExport => 'Export grades';
@@ -9709,7 +9708,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqZuvioA =>
-      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then open Questions & exams under Assignments & exams and select all the files at once in the import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
+      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then open the Question bank under Assessment and select all the files at once in the import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
 
   @override
   String get faqAppQ => 'Do students have to install an app?';
@@ -10134,7 +10133,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteNothing =>
-      'No prepared questions yet. Add one in Assignments & exams, under Questions & exams, or ask a quick question from the Live class page.';
+      'No prepared questions yet. Add one in the Question bank under Assessment, or ask a quick question from the Live class page.';
 
   @override
   String get remoteConsoleOnly => 'Manage exams and peer review from the answer screen.';
