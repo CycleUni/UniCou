@@ -162,7 +162,7 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
             children: [
               UHelpText(l10n.gbIntro),
               const SizedBox(height: 12),

@@ -326,6 +326,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
     final archived = ref.watch(courseArchivedProvider(cid));
     final qa = ref.watch(liveProvider(cid).select((s) => s.qa));
     final list = _order.apply(qa, _sort);
+    final asking = !staff && qa.open && !archived;
     return UPage(
       title: Text(l10n.qaTitle),
       actions: [
@@ -345,91 +346,104 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageColumn(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(
-                children: [
-                  // Chips wrap and the count ellipsizes: narrow screens at large text sizes
-                  // squeeze instead of overflowing the row.
-                  Expanded(
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        for (final s in QaSort.values) ...[
-                          UChip(
-                            key: ValueKey('qa-sort-${s.name}'),
-                            label: s == QaSort.top ? l10n.qaSortTop : l10n.qaSortNewest,
-                            selected: _sort == s,
-                            showCheck: false,
-                            // Choosing a sort (including the current one) takes the order again; votes alone never move a row.
-                            onSelected: (_) => setState(() {
-                              _sort = s;
-                              _order.reset();
-                            }),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              // The composer keeps clear of the bottom itself.
+              removeBottom: asking,
+              child: UHeadBody(
+                maxWidth: PageColumn.list,
+                head: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Row(
+                        children: [
+                          // Chips wrap and the count ellipsizes: narrow screens at large text sizes
+                          // squeeze instead of overflowing the row.
+                          Expanded(
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final s in QaSort.values) ...[
+                                  UChip(
+                                    key: ValueKey('qa-sort-${s.name}'),
+                                    label: s == QaSort.top ? l10n.qaSortTop : l10n.qaSortNewest,
+                                    selected: _sort == s,
+                                    showCheck: false,
+                                    // Choosing a sort (including the current one) takes the order again; votes alone never move a row.
+                                    onSelected: (_) => setState(() {
+                                      _sort = s;
+                                      _order.reset();
+                                    }),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          // Takes its share whole, or the count would end short of the column's edge.
+                          Expanded(
+                            child: Text(
+                              l10n.qaQuestions(list.length),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                            ),
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Takes its share whole, or the count would end short of the column's edge.
-                  Expanded(
-                    child: Text(
-                      l10n.qaQuestions(list.length),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                    ),
-                  ),
+                    if (!qa.open)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Text(
+                          l10n.qaClosedNote,
+                          key: const ValueKey('qa-closed'),
+                          style: theme.textTheme.bodyMedium?.copyWith(color: c.brick),
+                        ),
+                      ),
+                  ],
+                ),
+                slivers: [
+                  list.isEmpty
+                      ? UFillSliver(
+                          child: Center(child: Text(l10n.qaEmpty, key: const ValueKey('qa-empty'))),
+                        )
+                      : SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          sliver: SliverList.separated(
+                            itemCount: list.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (context, i) {
+                              final q = list[i];
+                              return QaQuestionTile(
+                                key: ValueKey('qa-${q.id}'),
+                                question: q,
+                                staff: staff,
+                                canAct: qa.open && !archived,
+                                canModerate: !archived,
+                                busy: _busy.contains(q.id),
+                                onVote: () => _on(q, () => _repo.vote(cid, q.id, up: !q.voted)),
+                                onWithdraw: () => _on(q, () async {
+                                  await _repo.withdraw(cid, q.id);
+                                  return null;
+                                }),
+                                onModerate: (answered, pinned, hidden) =>
+                                    _on(q, () => _repo.moderate(cid, q.id, answered: answered, pinned: pinned, hidden: hidden)),
+                                onReport: () => showReportDialog(context, kind: ReportKind.question, targetId: q.id, courseId: cid),
+                              );
+                            },
+                          ),
+                        ),
                 ],
               ),
             ),
           ),
-          if (!qa.open)
-            PageColumn(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  l10n.qaClosedNote,
-                  key: const ValueKey('qa-closed'),
-                  style: theme.textTheme.bodyMedium?.copyWith(color: c.brick),
-                ),
-              ),
-            ),
-          Expanded(
-            child: list.isEmpty
-                ? Center(child: Text(l10n.qaEmpty, key: const ValueKey('qa-empty')))
-                : PageColumn(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, i) {
-                        final q = list[i];
-                        return QaQuestionTile(
-                          key: ValueKey('qa-${q.id}'),
-                          question: q,
-                          staff: staff,
-                          canAct: qa.open && !archived,
-                          canModerate: !archived,
-                          busy: _busy.contains(q.id),
-                          onVote: () => _on(q, () => _repo.vote(cid, q.id, up: !q.voted)),
-                          onWithdraw: () => _on(q, () async {
-                            await _repo.withdraw(cid, q.id);
-                            return null;
-                          }),
-                          onModerate: (answered, pinned, hidden) =>
-                              _on(q, () => _repo.moderate(cid, q.id, answered: answered, pinned: pinned, hidden: hidden)),
-                          onReport: () => showReportDialog(context, kind: ReportKind.question, targetId: q.id, courseId: cid),
-                        );
-                      },
-                    ),
-                  ),
-          ),
-          if (!staff && qa.open && !archived) _composer(l10n, c, theme),
+          if (asking) _composer(l10n, c, theme),
         ],
       ),
     );

@@ -467,7 +467,8 @@ class _TimelineRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     detail,
-                    maxLines: 1,
+                    // Two columns on a small window: the room goes on to a second line.
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(color: muted),
                   ),

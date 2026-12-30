@@ -25,16 +25,68 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('across the bottom of a phone, in the right-hand corner of a wider window, never over the page', (tester) async {
+  testWidgets('across the bottom of a phone, in the right-hand corner of a wider window, over a page of full height', (tester) async {
     for (final size in const [Size(390, 844), Size(1280, 900)]) {
       await show(tester, size);
       final card = tester.getRect(find.byKey(_card));
       final page = tester.getRect(find.byKey(_page));
-      expect(card.top, greaterThanOrEqualTo(page.bottom), reason: '$size');
+      expect(page, Offset.zero & size, reason: '$size');
       expect(card.bottom, inInclusiveRange(size.height - 24, size.height), reason: '$size');
       expect(card.right, closeTo(size.width - (size.width < 600 ? 16 : 24), 1), reason: '$size');
-      expect(card.width, size.width < 600 ? closeTo(358, 1) : lessThanOrEqualTo(UNoticeDock.cornerWidth), reason: '$size');
+      expect(card.width, size.width < 600 ? closeTo(358, 1) : lessThan(200), reason: '$size');
     }
+  });
+
+  testWidgets('a toast and a card in the corner end on the same line, no wider than their words need', (tester) async {
+    await show(tester, const Size(900, 700));
+    final card = tester.getRect(find.byKey(_card));
+    final overlay = tester.element(find.byKey(_page));
+    UToaster.of(overlay).show('Saved');
+    await tester.pumpAndSettle();
+    final toast = tester.getRect(find.descendant(of: find.byType(UToast), matching: find.byType(UNotice)));
+    expect(toast.right, closeTo(card.right, 1));
+    expect(toast.width, lessThan(200));
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+  });
+
+  testWidgets('the page is told how much of its bottom the card covers, and no more once it is gone', (tester) async {
+    late double covered;
+    final page = Builder(
+      builder: (context) {
+        covered = MediaQuery.paddingOf(context).bottom;
+        return const SizedBox.expand(key: _page);
+      },
+    );
+    for (final size in const [Size(390, 844), Size(1280, 900)]) {
+      await show(tester, size, page: page);
+      expect(size.height - covered, lessThan(tester.getRect(find.byKey(_card)).top), reason: '$size');
+      expect(covered, lessThan(140), reason: '$size');
+      await show(tester, size, notice: false, page: page);
+      expect(covered, 0, reason: '$size');
+    }
+  });
+
+  testWidgets('nothing is painted beside the card, and the page takes the clicks there', (tester) async {
+    var taps = 0;
+    await show(
+      tester,
+      const Size(1280, 900),
+      page: GestureDetector(key: _page, behavior: HitTestBehavior.opaque, onTap: () => taps++, child: const SizedBox.expand()),
+    );
+    final card = tester.getRect(find.byKey(_card));
+    await tester.tapAt(Offset(100, card.center.dy));
+    await tester.tapAt(Offset(card.left - 8, card.center.dy));
+    await tester.tapAt(Offset(card.center.dx, 896));
+    expect(taps, 3);
+    await tester.tapAt(card.center);
+    expect(taps, 3);
+    expect(
+      find.ancestor(
+        of: find.byKey(_card),
+        matching: find.descendant(of: find.byType(UNoticeDock), matching: find.byType(ColoredBox)),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('the page keeps its state as the notice comes and goes, and gets the room back', (tester) async {

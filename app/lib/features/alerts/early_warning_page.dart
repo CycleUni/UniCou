@@ -113,7 +113,7 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
             final confirmed = of('confirmed').length;
             return ListView(
               key: const ValueKey('ew-list'),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16).clearOfBottom(context),
               children: [
                 Text(l10n.ewIntro, style: muted),
                 const SizedBox(height: 4),

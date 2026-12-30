@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/paper/rule_divider.dart';
@@ -5,8 +7,8 @@ import '../../shared/ui/page.dart';
 import 'breakpoints.dart';
 import 'fold_split.dart';
 
-/// List + detail (SDD §16.5). From `medium` up both panes show side by side; below that the detail replaces the list
-/// when something is selected (callers push a route on compact, see [isSideBySide]).
+/// List + detail (SDD §16.5). In a window with room for both ([isSideBySide]) the panes show side by side; below that the
+/// detail replaces the list when something is selected (callers push a route there).
 ///
 /// On a foldable held half open, or a dual-screen device with a hinge, the split follows the fold: the list on one
 /// side, the detail on the other, nothing under the hinge.
@@ -33,7 +35,7 @@ class ListDetail extends StatelessWidget {
   final Widget? placeholder;
 
   /// The list's preferred width. It is capped at [WindowSize.listDetailMaxListFraction] of the available
-  /// width at every size class, so crossing into `expanded` at 840 never narrows the detail pane.
+  /// width at every size class, so crossing into `expanded` at 840 never narrows the detail pane, but it gets [WindowSize.listDetailMinList] first.
   final double listWidth;
 
   /// Back to the list on a compact window, from a detail that was opened beside it: the head's back button and the
@@ -48,12 +50,20 @@ class ListDetail extends StatelessWidget {
   final bool compactShowsDetail;
 
   /// Whether callers show the selection beside the list (true) or push a page for it (false). Decided by the window
-  /// size class (SDD §16.5), not by the space left after the navigation rail.
-  static bool isSideBySide(BuildContext context) => WindowSize.of(context).showsListDetail;
+  /// (SDD §16.5), not by the space left after the navigation rail, so that a page can ask before it is laid out. A hinge or a
+  /// half-open fold parts any window from `medium` up.
+  static bool isSideBySide(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    return window.width >= WindowSize.listDetailMinWidth ||
+        (!WindowSize.ofWidth(window.width).isCompact && FoldSplit.vertical(MediaQuery.displayFeaturesOf(context), window) != null);
+  }
+
+  double _listWidth(double width) =>
+      math.min(math.max(width * WindowSize.listDetailMaxListFraction, WindowSize.listDetailMinList), math.min(listWidth, width / 2));
 
   @override
   Widget build(BuildContext context) {
-    final two = WindowSize.of(context).showsListDetail;
+    final two = isSideBySide(context);
     final detail = this.detail;
     final showsDetail = two || (detail != null && compactShowsDetail);
     final showsList = two || !showsDetail;
@@ -69,7 +79,7 @@ class ListDetail extends StatelessWidget {
         builder: (context, width, cut) {
           // The proportional cap applies at `expanded` too: a fixed 360 list at 840 would leave the detail
           // narrower than it was at 839, where the list took 40 % of the space.
-          final list = cut?.first ?? (two ? (width * WindowSize.listDetailMaxListFraction).clamp(0.0, listWidth) : width);
+          final list = cut?.first ?? (two ? _listWidth(width) : width);
           return Stack(
             fit: StackFit.expand,
             children: [

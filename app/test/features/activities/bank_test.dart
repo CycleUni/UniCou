@@ -1,7 +1,9 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
 import 'package:unicou_app/features/activities/media_image.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -296,5 +298,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('item-add')), findsNothing);
     expect(find.text('點選圓圈標記正確答案（可不設正確答案）'), findsOneWidget);
+  });
+
+  for (final (size, scale) in const [(Size(778, 500), 1.0), (Size(840, 800), 1.0), (Size(390, 500), 1.0), (Size(390, 844), 2.0)]) {
+    testWidgets('$size, text x$scale: the tools and the questions are one scroll, no button is cut off', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final api = await staffApi(
+        {},
+        list: [for (var i = 1; i <= 20; i++) activityRow(id: 'q$i', title: '題目 $i')],
+      );
+      await bootApp(tester, api, location: '/courses/c1/activities', size: size);
+      final search = find.byKey(const ValueKey('bank-search'));
+      final list = find.ancestor(of: search, matching: find.byType(CustomScrollView));
+      expect(find.descendant(of: list, matching: find.byKey(const ValueKey('activity-q1'))), findsOneWidget);
+      final pane = tester.getRect(list);
+      for (final label in ['新增考卷', '新增題目']) {
+        final button = tester.getRect(find.descendant(of: list, matching: find.widgetWithText(UButton, label)));
+        expect(button.right, lessThanOrEqualTo(pane.right), reason: label);
+      }
+      final row = find.byKey(const ValueKey('activity-q1'));
+      final before = tester.getTopLeft(row).dy - tester.getTopLeft(search).dy;
+      final at = tester.getTopLeft(search).dy;
+      // The wheel over the tools.
+      await tester.sendEventToBinding(PointerScrollEvent(position: tester.getCenter(search), scrollDelta: const Offset(0, 60)));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(search).dy, lessThan(at));
+      expect(tester.getTopLeft(row).dy - tester.getTopLeft(search).dy, before);
+    });
+  }
+
+  testWidgets('the search box keeps the focus while nothing matches and when it is cleared', (tester) async {
+    final api = await staffApi({});
+    await bootApp(tester, api, location: '/courses/c1/activities', size: large);
+    final search = find.byKey(const ValueKey('bank-search'));
+    final field = find.descendant(of: search, matching: find.byType(EditableText));
+    await tester.tap(search);
+    for (final (text, shown) in [('nobody', findsNothing), ('', findsOneWidget)]) {
+      await tester.enterText(search, text);
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('activity-q1')), shown);
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    }
   });
 }

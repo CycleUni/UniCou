@@ -404,129 +404,122 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               filters,
               if (!wide && !archived) ...[
                 const SizedBox(height: 8),
-                UFitRow(children: [newExamButton, newButton]),
+                UFitRow.stack(children: [newExamButton, newButton]),
               ],
             ],
           ),
         );
       },
     );
-    // The toolbar scrolls where a short window (large text, the AI notice above) has no room for all of it.
-    final list = UHeadBody(
+    final list = PagedListView<Activity>(
+      controller: _list,
       head: toolbar,
-      body: PagedListView<Activity>(
-        controller: _list,
-        ruled: true,
-        // Ruled rows inside the 16 px page margin.
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-        filter: _search.text.trim().isEmpty ? null : _matches,
-        empty: EmptyView(
-          key: const ValueKey('activities-empty'),
-          icon: filtering ? AppIcons.searchX : AppIcons.fileQuestionMark,
-          kind: filtering ? EmptyKind.notFound : EmptyKind.empty,
-          message: filtering ? l10n.actSearchEmpty : l10n.actEmpty,
-          // D22: no match offers clearing the filters; a truly empty bank offers creating the first
-          // question or chapter folder. An archived course offers neither.
-          action: filtering
-              ? UButton.secondary(
-                  key: const ValueKey('activities-clear-filters'),
-                  onPressed: () {
-                    _search.clear();
-                    setState(() {
-                      _kind = null;
-                      _folder = null;
-                    });
-                    _list.setFetcher(_fetch);
-                  },
-                  label: Text(l10n.emptyClearFilters),
-                )
-              : archived
-              ? null
-              : Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    UButton(
-                      key: const ValueKey('activities-empty-new'),
-                      onPressed: () => _open(_newId),
-                      icon: AppIcons.plus,
-                      label: Text(l10n.actNew),
-                    ),
-                    UButton.secondary(
-                      key: const ValueKey('activities-empty-new-exam'),
-                      onPressed: () => _open(_newExamId),
-                      icon: AppIcons.fileCheck,
-                      label: Text(l10n.actNewExam),
-                    ),
-                    UButton.secondary(
-                      key: const ValueKey('activities-empty-folder'),
-                      onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
-                      icon: AppIcons.folderPlus,
-                      label: Text(l10n.folderAdd),
-                    ),
-                  ],
-                ),
-        ),
-        itemBuilder: (context, a) {
-          final settlement = settlements[EntitySettlement.settlementKey('activity', a.id)];
-          final failed = settlement?.failed == true || a.status == 'flush_failed';
-          final pending = !failed && (settlement != null || a.status == 'closing' || a.status == 'flushing');
-          final justSettled = settled[a.id];
-          final settledCount = (justSettled?.stats?['answered_count'] as num?)?.toInt() ?? justSettled?.answeredCount;
-          final count = settledCount ?? a.submissionCount ?? a.responseCount;
-          final status = failed
-              ? l10n.actStatusSettleFailed
-              : pending
-              ? l10n.actStatusSettling
-              : justSettled != null && a.status != 'closed'
-              ? l10n.actStatusClosed
-              : actStatusLabel(l10n, a.status);
-          final error = settlement?.error;
-          final tryOut = failed || pending ? null : ref.watch(tryExamProvider)(a.id);
-          return UListRow(
-            key: ValueKey('activity-${a.id}'),
-            selected: a.id == _selected,
-            leading: Icon(actIcon(a)),
-            title: AiMarked(
-              courseId: widget.courseId,
-              target: 'activity',
-              id: a.id,
-              child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            ),
-            subtitle: Text(
-              [
-                actKindLabel(l10n, a),
-                status,
-                if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
-                if (a.isScheduled && a.scheduledOpenAt != null) zone.text(l10n, a.scheduledOpenAt!),
-                if (a.anonymous) l10n.actAnonymousShort,
-              ].join(' · '),
-            ),
-            // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
-            // the row's one action. Other rows are unaffected either way.
-            pendingLabel: pending ? l10n.actStatusSettling : null,
-            trailing: failed
-                ? UButton.secondary(
-                    key: ValueKey('retry-settle-${a.id}'),
-                    onPressed: () => _retrySettlement(a.id),
-                    icon: AppIcons.refreshCw,
-                    label: Text(l10n.retry),
-                  )
-                : count != null
-                // Both do not fit the end of a row on a phone or in the list pane: the count wins.
-                ? Text(l10n.actResponseCount(count))
-                : tryOut == null
-                ? null
-                // Narrower than the list pane allows the end of a row, so the title keeps room: the label wraps.
-                : ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
-                    child: UButton.secondary(key: ValueKey('try-exam-${a.id}'), onPressed: tryOut, label: Text(l10n.examTryAsStudent)),
+      ruled: true,
+      // Ruled rows inside the 16 px page margin.
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+      filter: _search.text.trim().isEmpty ? null : _matches,
+      empty: EmptyView(
+        key: const ValueKey('activities-empty'),
+        icon: filtering ? AppIcons.searchX : AppIcons.fileQuestionMark,
+        kind: filtering ? EmptyKind.notFound : EmptyKind.empty,
+        message: filtering ? l10n.actSearchEmpty : l10n.actEmpty,
+        // D22: no match offers clearing the filters; a truly empty bank offers creating the first
+        // question or chapter folder. An archived course offers neither.
+        action: filtering
+            ? UButton.secondary(
+                key: const ValueKey('activities-clear-filters'),
+                onPressed: () {
+                  _search.clear();
+                  setState(() {
+                    _kind = null;
+                    _folder = null;
+                  });
+                  _list.setFetcher(_fetch);
+                },
+                label: Text(l10n.emptyClearFilters),
+              )
+            : archived
+            ? null
+            : Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  UButton(
+                    key: const ValueKey('activities-empty-new'),
+                    onPressed: () => _open(_newId),
+                    icon: AppIcons.plus,
+                    label: Text(l10n.actNew),
                   ),
-            onTap: pending || failed ? null : () => _open(a.id),
-          );
-        },
+                  UButton.secondary(
+                    key: const ValueKey('activities-empty-new-exam'),
+                    onPressed: () => _open(_newExamId),
+                    icon: AppIcons.fileCheck,
+                    label: Text(l10n.actNewExam),
+                  ),
+                  UButton.secondary(
+                    key: const ValueKey('activities-empty-folder'),
+                    onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
+                    icon: AppIcons.folderPlus,
+                    label: Text(l10n.folderAdd),
+                  ),
+                ],
+              ),
       ),
+      itemBuilder: (context, a) {
+        final settlement = settlements[EntitySettlement.settlementKey('activity', a.id)];
+        final failed = settlement?.failed == true || a.status == 'flush_failed';
+        final pending = !failed && (settlement != null || a.status == 'closing' || a.status == 'flushing');
+        final justSettled = settled[a.id];
+        final settledCount = (justSettled?.stats?['answered_count'] as num?)?.toInt() ?? justSettled?.answeredCount;
+        final count = settledCount ?? a.submissionCount ?? a.responseCount;
+        final status = failed
+            ? l10n.actStatusSettleFailed
+            : pending
+            ? l10n.actStatusSettling
+            : justSettled != null && a.status != 'closed'
+            ? l10n.actStatusClosed
+            : actStatusLabel(l10n, a.status);
+        final error = settlement?.error;
+        final tryOut = failed || pending ? null : ref.watch(tryExamProvider)(a.id);
+        return UListRow(
+          key: ValueKey('activity-${a.id}'),
+          selected: a.id == _selected,
+          leading: Icon(actIcon(a)),
+          title: AiMarked(
+            courseId: widget.courseId,
+            target: 'activity',
+            id: a.id,
+            child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
+          subtitle: Text(
+            [
+              actKindLabel(l10n, a),
+              status,
+              if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
+              if (a.isScheduled && a.scheduledOpenAt != null) zone.text(l10n, a.scheduledOpenAt!),
+              if (a.anonymous) l10n.actAnonymousShort,
+            ].join(' · '),
+          ),
+          // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
+          // the row's one action. Other rows are unaffected either way.
+          pendingLabel: pending ? l10n.actStatusSettling : null,
+          trailing: failed
+              ? UButton.secondary(
+                  key: ValueKey('retry-settle-${a.id}'),
+                  onPressed: () => _retrySettlement(a.id),
+                  icon: AppIcons.refreshCw,
+                  label: Text(l10n.retry),
+                )
+              : count != null
+              // Both do not fit the end of a row on a phone or in the list pane: the count wins.
+              ? Text(l10n.actResponseCount(count))
+              : tryOut == null
+              ? null
+              : UButton.secondary(key: ValueKey('try-exam-${a.id}'), onPressed: tryOut, label: Text(l10n.examTryAsStudent)),
+          onTap: pending || failed ? null : () => _open(a.id),
+        );
+      },
     );
     final sel = _selected;
     return ListDetail(
@@ -899,7 +892,8 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
       _reportedStatus = a.status;
       WidgetsBinding.instance.addPostFrameCallback((_) => report(a));
     }
-    return UHeadBody(
+    return ActivityEditor(
+      key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-$_form'),
       head: PageColumn(
         maxWidth: PageColumn.form,
         child: Column(
@@ -953,22 +947,19 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
           ],
         ),
       ),
-      body: ActivityEditor(
-        key: ValueKey('editor-${a?.id ?? 'new-${widget.initialKind}'}-$_form'),
-        courseId: widget.courseId,
-        initialKind: widget.initialKind,
-        activity: a,
-        onCancel: widget.onCancel,
-        onDirtyChanged: (dirty) {
-          _dirty = dirty;
-          widget.onDirtyChanged?.call(dirty);
-        },
-        onSavedNext: widget.onSavedNext,
-        onSaved: (saved) {
-          setState(() => _activity = saved);
-          widget.onSaved(saved);
-        },
-      ),
+      courseId: widget.courseId,
+      initialKind: widget.initialKind,
+      activity: a,
+      onCancel: widget.onCancel,
+      onDirtyChanged: (dirty) {
+        _dirty = dirty;
+        widget.onDirtyChanged?.call(dirty);
+      },
+      onSavedNext: widget.onSavedNext,
+      onSaved: (saved) {
+        setState(() => _activity = saved);
+        widget.onSaved(saved);
+      },
     );
   }
 }

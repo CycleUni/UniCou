@@ -231,7 +231,8 @@ class PagedListView<T> extends StatelessWidget {
     required this.itemBuilder,
     required this.empty,
     this.filter,
-    this.header,
+    this.head,
+    this.maxWidth,
     this.padding = const EdgeInsets.only(bottom: 88),
     this.ruled = false,
     this.scroll,
@@ -258,7 +259,8 @@ class PagedListView<T> extends StatelessWidget {
     this.hasRowsInHand = false,
     required this.itemBuilder,
     required this.empty,
-    this.header,
+    this.head,
+    this.maxWidth,
     this.padding = const EdgeInsets.only(bottom: 88),
     this.ruled = false,
   }) : controller = null,
@@ -302,8 +304,11 @@ class PagedListView<T> extends StatelessWidget {
   /// Client-side filter over loaded rows.
   final bool Function(T)? filter;
 
-  /// Scrolls with the rows, above the first one (not shown with the empty or error views).
-  final Widget? header;
+  /// The page's tools above the rows. They scroll with them ([UHeadBody]), and stay with the skeleton, empty and error views.
+  final Widget? head;
+
+  /// See [UHeadBody.maxWidth].
+  final double? maxWidth;
   final EdgeInsets padding;
 
   /// The rows are [UListRow]s: the list draws the line above the first one, and loads as hairline rows.
@@ -369,62 +374,75 @@ class PagedListView<T> extends StatelessWidget {
     bool hasRowsInHand = false,
   }) {
     // 80 matches a title+subtitle UObjectRow, so rows do not jump taller when data lands.
-    if (initialLoading && error == null) return SkeletonList(count: 5, itemHeight: 80, ruled: ruled);
-    if (rows.isEmpty && !hasRowsInHand && error != null) {
-      return ErrorView(error: error, onRetry: retry, describe: ErrorCodeMapper.describe);
-    }
-    if (rows.isEmpty && done) return empty;
+    final state = initialLoading && error == null
+        ? SkeletonList(count: 5, itemHeight: 80, ruled: ruled)
+        : rows.isEmpty && !hasRowsInHand && error != null
+        ? ErrorView(error: error, onRetry: retry, describe: ErrorCodeMapper.describe)
+        : rows.isEmpty && done
+        ? empty
+        : null;
+    if (state != null && head == null) return state;
     final tail = !done || error != null;
     // Lists whose rows carry their own 16px margin have padding zero here.
     final inset = padding.left == 0 ? 16.0 : 0.0;
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
-        if (n.metrics.extentAfter < 400 && error == null) loadMore();
+        // Not a strip that scrolls sideways in the head or in a row.
+        if (state == null && n.depth == 0 && n.metrics.extentAfter < 400 && error == null) loadMore();
         return false;
       },
-      child: ListView.builder(
+      child: UHeadBody(
         controller: scroll,
         // A short locally filtered view cannot scroll, so it could never ask for the next
         // page: keep it draggable and let the overscroll reach the listener above.
         physics: autoLoadTail ? null : const AlwaysScrollableScrollPhysics(),
-        padding: padding,
-        itemCount: rows.length + (tail ? 1 : 0) + (header == null ? 0 : 1),
-        itemBuilder: (context, index) {
-          if (header != null && index == 0) return header!;
-          final i = header == null ? index : index - 1;
-          if (i < rows.length) {
-            final row = itemBuilder(context, rows[i]);
-            if (!ruled || i > 0) return row;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                RuleDivider(indent: inset, endIndent: inset),
-                row,
-              ],
-            );
-          }
-          if (error != null) {
-            // The card takes the rows' own margin, so that it is not flush with the screen edge, and keeps clear of the last line.
-            return Padding(
-              padding: EdgeInsets.fromLTRB(inset, ruled ? 12 : 0, inset, 12),
-              child: UObjectRow(
-                key: const ValueKey('page-error'),
-                leading: const Icon(AppIcons.circleAlert),
-                title: Text(ErrorCodeMapper.describe(context, error)),
-                trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: AppLocalizations.of(context).retry, onPressed: tailRetry),
+        head: head,
+        maxWidth: maxWidth,
+        slivers: [
+          if (state != null)
+            UFillSliver(child: state)
+          else
+            SliverPadding(
+              padding: padding,
+              sliver: SliverList.builder(
+                itemCount: rows.length + (tail ? 1 : 0),
+                itemBuilder: (context, i) {
+                  if (i < rows.length) {
+                    final row = itemBuilder(context, rows[i]);
+                    if (!ruled || i > 0) return row;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RuleDivider(indent: inset, endIndent: inset),
+                        row,
+                      ],
+                    );
+                  }
+                  if (error != null) {
+                    // The card takes the rows' own margin, so that it is not flush with the screen edge, and keeps clear of the last line.
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(inset, ruled ? 12 : 0, inset, 12),
+                      child: UObjectRow(
+                        key: const ValueKey('page-error'),
+                        leading: const Icon(AppIcons.circleAlert),
+                        title: Text(ErrorCodeMapper.describe(context, error)),
+                        trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: AppLocalizations.of(context).retry, onPressed: tailRetry),
+                      ),
+                    );
+                  }
+                  if (!loading && !autoLoadTail) {
+                    // More may exist beyond the local rows, but pulling it is the reader's scroll,
+                    // not this tail's visibility (see [autoLoadTail]).
+                    return const SizedBox(height: 16);
+                  }
+                  // Reaching the end of a short first page also pulls the next one.
+                  if (autoLoadTail) WidgetsBinding.instance.addPostFrameCallback((_) => loadMore());
+                  return const ULoading(padding: EdgeInsets.all(16));
+                },
               ),
-            );
-          }
-          if (!loading && !autoLoadTail) {
-            // More may exist beyond the local rows, but pulling it is the reader's scroll,
-            // not this tail's visibility (see [autoLoadTail]).
-            return const SizedBox(height: 16);
-          }
-          // Reaching the end of a short first page also pulls the next one.
-          if (autoLoadTail) WidgetsBinding.instance.addPostFrameCallback((_) => loadMore());
-          return const ULoading(padding: EdgeInsets.all(16));
-        },
+            ),
+        ],
       ),
     );
   }

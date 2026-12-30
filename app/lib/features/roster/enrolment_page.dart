@@ -151,7 +151,7 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),
                 child: ListView(
-                  padding: const EdgeInsets.only(bottom: 32),
+                  padding: const EdgeInsets.only(bottom: 32).clearOfBottom(context),
                   children: [
                     if (_error != null)
                       Padding(

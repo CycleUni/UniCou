@@ -65,7 +65,7 @@ class MyAttendancePage extends ConsumerWidget {
               : PageColumn(
                   child: ListView(
                     key: const ValueKey('my-attendance'),
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16).clearOfBottom(context),
                     children: [
                       _Totals(data: d),
                       for (var i = 0; i < d.rows.length; i++)

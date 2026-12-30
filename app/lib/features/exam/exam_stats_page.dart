@@ -190,7 +190,7 @@ class _StatsBody extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             Text(
               l10n.examSubmittedOf(s.submittedCount, s.rosterCount),

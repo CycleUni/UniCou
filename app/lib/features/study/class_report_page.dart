@@ -170,7 +170,7 @@ class _ClassReportPageState extends ConsumerState<ClassReportPage> {
           }
           final sid = _session ?? list.first.id;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
             children: [
               Center(
                 child: ConstrainedBox(

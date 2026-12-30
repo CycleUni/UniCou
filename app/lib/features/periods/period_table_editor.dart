@@ -242,7 +242,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
             key: const ValueKey('period-editor'),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32).clearOfBottom(context),
             children: [
               if (_busy) const UProgressBar(),
               if (widget.note != null) ...[Text(widget.note!, style: theme.textTheme.bodyMedium), const SizedBox(height: 8)],

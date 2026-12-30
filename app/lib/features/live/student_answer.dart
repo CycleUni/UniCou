@@ -77,6 +77,13 @@ class StudentLivePage extends ConsumerStatefulWidget {
 
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -121,43 +128,57 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     final history = ref.watch(courseProvider(widget.courseId)).value?.studentHistoryEnabled ?? false;
     final kept = done != null && history && !done.needsRest && done.kind != 'peer';
     current ??= others.containsKey(_last) || kept ? _last : (others.isEmpty ? null : others.keys.first);
+    // The next question starts at the top.
+    if (current != _last && _scroll.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
-    return UHeadBody(
-      head: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LiveBanner(courseId: widget.courseId, state: live),
-          if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
-          OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-          TodayExams(courseId: widget.courseId, openOnly: live.activities[current]?.isOpen ?? false),
-        ],
-      ),
-      body: Column(
+    return SafeArea(
+      top: false,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: current == null
-                ? (!live.synced
-                      ? const ULoading()
-                      : exams.isEmpty
-                      ? EmptyView(
-                          key: const ValueKey('no-open-activity'),
-                          icon: AppIcons.fileQuestionMark,
-                          kind: EmptyKind.ended,
-                          message: l10n.liveNoneOpen,
+            child: UHeadBody(
+              controller: _scroll,
+              head: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LiveBanner(courseId: widget.courseId, state: live),
+                  if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+                  OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+                  TodayExams(courseId: widget.courseId, openOnly: live.activities[current]?.isOpen ?? false),
+                ],
+              ),
+              slivers: [
+                UFillSliver(
+                  child: current == null
+                      ? (!live.synced
+                            ? const ULoading()
+                            : exams.isEmpty
+                            ? EmptyView(
+                                key: const ValueKey('no-open-activity'),
+                                icon: AppIcons.fileQuestionMark,
+                                kind: EmptyKind.ended,
+                                message: l10n.liveNoneOpen,
+                              )
+                            : const SizedBox.shrink())
+                      : _peer.contains(current)
+                      ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+                      : live.activities[current]?.sebLocked ?? false
+                      // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
+                      ? SebGate(
+                          key: ValueKey('seb-$current'),
+                          activityId: current,
+                          child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
                         )
-                      : const SizedBox.shrink())
-                : _peer.contains(current)
-                ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
-                : live.activities[current]?.sebLocked ?? false
-                // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
-                ? SebGate(
-                    key: ValueKey('seb-$current'),
-                    activityId: current,
-                    child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-                  )
-                : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                      : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                ),
+              ],
+            ),
           ),
           StudentPulseCard(courseId: widget.courseId),
           StudentQaBar(courseId: widget.courseId),
@@ -333,7 +354,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   late final DraftController _drafts;
 
   /// The receipt and the outbox notice sit at the top; a send from the bottom scrolls back to them (D2).
-  final _scroll = ScrollController();
+  final _question = GlobalKey();
   late final String _draftUser;
 
   String get _aid => widget.activityId;
@@ -363,7 +384,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   @override
   void dispose() {
-    _scroll.dispose();
     _drafts.dispose(); // before the inputs go: a pending change is read and written now
     for (final i in _inputs.values) {
       i.dispose();
@@ -549,9 +569,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// Written down, then sent with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
   /// When the server cannot be reached it goes on in the background (SDD §22.47).
   void _scrollToReceipt() {
-    if (!_scroll.hasClients) return;
+    final question = _question.currentContext;
+    if (question == null) return;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    unawaited(_scroll.animateTo(0, duration: reduce ? Duration.zero : const Duration(milliseconds: 250), curve: Curves.easeOut));
+    unawaited(
+      Scrollable.of(question).position
+          .animateTo(0, duration: reduce ? Duration.zero : const Duration(milliseconds: 250), curve: Curves.easeOut),
+    );
   }
 
   Future<void> _send(
@@ -961,7 +985,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
     final kind = live?.kind ?? rest?.kind;
     if (kind != null && !knownActivityKinds.contains(kind)) {
-      return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
+      return const UFitScroll(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
     }
     if (live == null && rest == null) {
       return _restFailed
@@ -1042,10 +1066,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     // Top-aligned: a one-question page starts where the eye does instead of floating mid-screen.
     return Align(
       alignment: Alignment.topCenter,
-      child: SingleChildScrollView(
-        controller: _scroll,
+      child: UFitScroll(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
+          key: _question,
           constraints: const BoxConstraints(maxWidth: 560),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -2333,7 +2333,7 @@
   "pickSourceArchived": "Archived",
   "pickNoSources": "No course to pick from: you need another course of the same school where you teach or assist",
   "pickAllFolders": "All chapters",
-  "pickSearch": "Search titles or tags",
+  "pickSearch": "Search title or tag",
   "pickItemCount": "{n, plural, =1{1 item} other{{n} items}}",
   "pickHasPictures": "Has pictures (copied into this course)",
   "pickAdd": "Add {n}",

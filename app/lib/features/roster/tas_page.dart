@@ -110,7 +110,7 @@ class TasPage extends ConsumerWidget {
             describeError: ErrorCodeMapper.describe,
             onRetry: () => ref.invalidate(staffProvider(courseId)),
             data: (list) => ListView(
-              padding: const EdgeInsets.only(bottom: 88),
+              padding: const EdgeInsets.only(bottom: 88).clearOfBottom(context),
               children: [
                 Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
                 for (final (i, m) in list.indexed)

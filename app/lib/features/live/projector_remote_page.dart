@@ -351,124 +351,127 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       ),
     );
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(
-                key: ValueKey(_screens > 0 ? 'remote-screen-on' : 'remote-screen-off'),
-                children: [
-                  Icon(_screens > 0 ? AppIcons.presentation : AppIcons.wifiOff, size: 20, color: _screens > 0 ? c.success : c.caution),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_screens > 0 ? l10n.remoteScreenOn : l10n.remoteScreenOff)),
-                ],
+    return SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Row(
+                  key: ValueKey(_screens > 0 ? 'remote-screen-on' : 'remote-screen-off'),
+                  children: [
+                    Icon(_screens > 0 ? AppIcons.presentation : AppIcons.wifiOff, size: 20, color: _screens > 0 ? c.success : c.caution),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_screens > 0 ? l10n.remoteScreenOn : l10n.remoteScreenOff)),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                children: [
-                  if (a == null && _aid != null && _activityError == null)
-                    const ULoading()
-                  else if (a != null) ...[
-                    Text(
-                      [actStatusLabel(l10n, phase!), if (revealed) l10n.remoteRevealed].join(' · '),
-                      key: const ValueKey('remote-phase'),
-                      style: theme.textTheme.titleMedium?.copyWith(color: phase == 'open' ? c.success : c.muted),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      prompt ?? a.title,
-                      key: const ValueKey('remote-prompt'),
-                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      roster == null ? l10n.liveAnsweredCount(answered) : l10n.liveAnsweredOf(answered, roster),
-                      key: const ValueKey('remote-answered'),
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    if (items > 1) ...[
-                      const SizedBox(height: 12),
-                      ItemNavigator(
-                        key: const ValueKey('remote-item-nav'),
-                        count: items,
-                        index: index,
-                        onChanged: (i) {
-                          if (i != null) _run(name: 'move', () => _move(a.id, i));
-                        },
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  children: [
+                    if (a == null && _aid != null && _activityError == null)
+                      const ULoading()
+                    else if (a != null) ...[
+                      Text(
+                        [actStatusLabel(l10n, phase!), if (revealed) l10n.remoteRevealed].join(' · '),
+                        key: const ValueKey('remote-phase'),
+                        style: theme.textTheme.titleMedium?.copyWith(color: phase == 'open' ? c.success : c.muted),
                       ),
-                    ],
-                    if (!runs) ...[const SizedBox(height: 12), Text(l10n.remoteConsoleOnly)],
-                  ] else if (_aid == null && queue.isEmpty)
-                    Text(l10n.remoteNothing, key: const ValueKey('remote-nothing')),
-                  ErrorBanner(
-                    error: _activityError,
-                    onRetry: () {
-                      setState(() => _activityError = null);
-                      _loadActivity();
-                    },
-                  ),
-                  ErrorBanner(error: _error),
-                  if (_poll.stopped)
-                    UpdatesStopped(
+                      const SizedBox(height: 4),
+                      Text(
+                        prompt ?? a.title,
+                        key: const ValueKey('remote-prompt'),
+                        style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        roster == null ? l10n.liveAnsweredCount(answered) : l10n.liveAnsweredOf(answered, roster),
+                        key: const ValueKey('remote-answered'),
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      if (items > 1) ...[
+                        const SizedBox(height: 12),
+                        ItemNavigator(
+                          key: const ValueKey('remote-item-nav'),
+                          count: items,
+                          index: index,
+                          onChanged: (i) {
+                            if (i != null) _run(name: 'move', () => _move(a.id, i));
+                          },
+                        ),
+                      ],
+                      if (!runs) ...[const SizedBox(height: 12), Text(l10n.remoteConsoleOnly)],
+                    ] else if (_aid == null && queue.isEmpty)
+                      Text(l10n.remoteNothing, key: const ValueKey('remote-nothing')),
+                    ErrorBanner(
+                      error: _activityError,
                       onRetry: () {
-                        _poll.retry();
-                        setState(() {});
+                        setState(() => _activityError = null);
+                        _loadActivity();
                       },
                     ),
-                  if (queue.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    Text(l10n.remoteUpNext, style: theme.textTheme.labelLarge?.copyWith(color: c.muted)),
-                    for (final q in queue)
-                      URow(
-                        key: ValueKey('remote-ready-${q.id}'),
-                        leading: Icon(actIcon(q)),
-                        title: Text(q.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        onTap: _busy.contains('move') ? null : () => _run(name: 'move', () => _move(q.id, 0)),
+                    ErrorBanner(error: _error),
+                    if (_poll.stopped)
+                      UpdatesStopped(
+                        onRetry: () {
+                          _poll.retry();
+                          setState(() {});
+                        },
                       ),
+                    if (queue.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      Text(l10n.remoteUpNext, style: theme.textTheme.labelLarge?.copyWith(color: c.muted)),
+                      for (final q in queue)
+                        URow(
+                          key: ValueKey('remote-ready-${q.id}'),
+                          leading: Icon(actIcon(q)),
+                          title: Text(q.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          onTap: _busy.contains('move') ? null : () => _run(name: 'move', () => _move(q.id, 0)),
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            // Pinned at the bottom, under the thumb.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      button(
-                        'open',
-                        AppIcons.play,
-                        phase == 'closed' ? l10n.remoteReopen : l10n.remoteOpen,
-                        canOpen ? () => _open(a.id) : null,
-                      ),
-                      const SizedBox(width: 12),
-                      button('stop', AppIcons.square, l10n.liveStop, canStop ? () => _stop(a.id) : null),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      button('reveal', AppIcons.eye, l10n.remoteReveal, canReveal ? () => _reveal(a) : null),
-                      const SizedBox(width: 12),
-                      button(
-                        'next',
-                        AppIcons.chevronRight,
-                        l10n.remoteNext,
-                        canNext ? () => _run(name: 'next', () => moreItems ? _move(a!.id, index + 1) : _move(queue.first.id, 0)) : null,
-                      ),
-                    ],
-                  ),
-                ],
+              // Pinned at the bottom, under the thumb.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        button(
+                          'open',
+                          AppIcons.play,
+                          phase == 'closed' ? l10n.remoteReopen : l10n.remoteOpen,
+                          canOpen ? () => _open(a.id) : null,
+                        ),
+                        const SizedBox(width: 12),
+                        button('stop', AppIcons.square, l10n.liveStop, canStop ? () => _stop(a.id) : null),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        button('reveal', AppIcons.eye, l10n.remoteReveal, canReveal ? () => _reveal(a) : null),
+                        const SizedBox(width: 12),
+                        button(
+                          'next',
+                          AppIcons.chevronRight,
+                          l10n.remoteNext,
+                          canNext ? () => _run(name: 'next', () => moreItems ? _move(a!.id, index + 1) : _move(queue.first.id, 0)) : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

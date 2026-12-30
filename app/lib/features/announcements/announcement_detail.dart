@@ -93,6 +93,7 @@ class AnnouncementRoutePage extends ConsumerWidget {
         describeError: ErrorCodeMapper.describe,
         errorSubject: l10n.annTitle,
         data: (a) => SingleChildScrollView(
+          padding: EdgeInsets.zero.clearOfBottom(context),
           child: AnnouncementView(
             courseId: courseId,
             announcement: a,

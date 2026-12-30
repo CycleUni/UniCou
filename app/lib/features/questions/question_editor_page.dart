@@ -289,7 +289,7 @@ class _EditorState extends ConsumerState<_Editor> {
           title: Text(widget.title),
           body: ListView(
             key: const ValueKey('qedit'),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
             children: [
               Center(
                 child: ConstrainedBox(

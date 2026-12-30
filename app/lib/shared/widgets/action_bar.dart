@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
@@ -29,8 +32,8 @@ class PageAction {
 }
 
 /// A page's action buttons: at most one [primary], a few [secondary] ones and a [more] menu.
-/// Wide windows: one wrapping row. Phones: the [primary] action over the whole width (with [more] at its end) and the
-/// [secondary] ones sharing the next row in equal parts; more than three go two to a row, since a quarter of a phone shrinks
+/// With room: one wrapping row, where [more] always stands behind a button. Phones and narrow panes: the [primary] action over the
+/// whole width (with [more] at its end) and the [secondary] ones sharing the next row in equal parts; more than three go two to a row, since a quarter of a phone shrinks
 /// a label until nobody can read it. On a page with a head of its own the menu is at the end of that head instead.
 class ActionBar extends StatelessWidget {
   const ActionBar({super.key, this.primary, this.secondary = const [], this.more, this.padding = const EdgeInsets.all(16)});
@@ -63,21 +66,46 @@ class ActionBar extends StatelessWidget {
   final Widget? more;
   final EdgeInsetsGeometry padding;
 
+  /// A pane with less room for its buttons arranges them as a phone does.
+  static const _narrow = 400.0;
+
   @override
   Widget build(BuildContext context) => primary == null && secondary.isEmpty && more == null
       ? const SizedBox.shrink()
       : UKeepClear(
-          child: Padding(padding: padding, child: _buttons(context)),
+          child: Padding(
+            padding: padding,
+            child: WindowSize.of(context).isCompact
+                ? _phone(context, pane: false)
+                : LayoutBuilder(builder: (context, box) => box.maxWidth < _narrow ? _phone(context, pane: true) : _wide()),
+          ),
         );
 
-  Widget _buttons(BuildContext context) {
+  Widget _wide() {
+    final buttons = [?primary, ...secondary];
+    final more = this.more;
+    return _ButtonRows(
+      balanced: more == null,
+      children: [
+        ...buttons.take(more == null ? buttons.length : buttons.length - 1),
+        // The menu goes on to the next row together with the last button, never alone.
+        if (more != null)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (buttons.isNotEmpty) ...[Flexible(child: buttons.last), const SizedBox(width: 8)],
+              more,
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _phone(BuildContext context, {required bool pane}) {
     final primary = this.primary;
     var more = this.more;
-    if (!WindowSize.of(context).isCompact) {
-      return Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [?primary, ...secondary, ?more]);
-    }
     final perRow = secondary.length > 3 ? 2 : secondary.length;
-    final head = more != null && UHeadMenu.available(context) ? UHeadMenu(menu: more) : null;
+    final head = !pane && more != null && UHeadMenu.available(context) ? UHeadMenu(menu: more) : null;
     if (head != null) more = null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,13 +123,19 @@ class ActionBar extends StatelessWidget {
         for (var start = 0; start < secondary.length; start += perRow) ...[
           if (primary != null || start > 0) const SizedBox(height: 8),
           Row(
+            // Beside stacked buttons the menu ends the first one's line.
+            crossAxisAlignment: pane ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: UFitRow(
-                  // Not under the menu beside it.
-                  bleed: primary != null || start > 0 || more == null,
-                  children: [for (var i = start; i < start + perRow; i++) i < secondary.length ? secondary[i] : const SizedBox.shrink()],
-                ),
+                child: pane
+                    ? UFitRow.stack(children: secondary.skip(start).take(perRow).toList())
+                    : UFitRow(
+                        // Not under the menu beside it.
+                        bleed: primary != null || start > 0 || more == null,
+                        children: [
+                          for (var i = start; i < start + perRow; i++) i < secondary.length ? secondary[i] : const SizedBox.shrink(),
+                        ],
+                      ),
               ),
               // Without a primary button the menu ends the first row.
               if (primary == null && start == 0 && more != null) ...[const SizedBox(width: 8), more],
@@ -112,6 +146,100 @@ class ActionBar extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Buttons in as many rows as they need. [balanced]: the last row does not hold a single leftover while the one above has three
+/// or more.
+class _ButtonRows extends MultiChildRenderObjectWidget {
+  const _ButtonRows({required this.balanced, required super.children});
+
+  final bool balanced;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderButtonRows(balanced);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderButtonRows renderObject) => renderObject.balanced = balanced;
+}
+
+class _ButtonRowsParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderButtonRows extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _ButtonRowsParentData>, RenderBoxContainerDefaultsMixin<RenderBox, _ButtonRowsParentData> {
+  _RenderButtonRows(this._balanced);
+
+  static const _gap = 8.0;
+
+  bool _balanced;
+  set balanced(bool v) {
+    if (v == _balanced) return;
+    _balanced = v;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ButtonRowsParentData) child.parentData = _ButtonRowsParentData();
+  }
+
+  static double _width(List<(RenderBox, Size)> row) => row.fold(-_gap, (w, b) => w + _gap + b.$2.width);
+
+  static double _height(List<(RenderBox, Size)> row) => row.fold(0, (h, b) => math.max(h, b.$2.height));
+
+  List<List<(RenderBox, Size)>> _rows(double room, ChildLayouter layout) {
+    final rows = <List<(RenderBox, Size)>>[];
+    for (final child in getChildrenAsList()) {
+      final button = (child, layout(child, BoxConstraints(maxWidth: room)));
+      if (rows.isEmpty || _width([...rows.last, button]) > room) {
+        rows.add([button]);
+      } else {
+        rows.last.add(button);
+      }
+    }
+    if (_balanced && rows.length > 1 && rows.last.length == 1) {
+      final above = rows[rows.length - 2];
+      if (above.length > 2 && _width([above.last, ...rows.last]) <= room) rows.last.insert(0, above.removeLast());
+    }
+    return rows;
+  }
+
+  static Size _size(List<List<(RenderBox, Size)>> rows) =>
+      rows.isEmpty ? Size.zero : Size(rows.map(_width).reduce(math.max), rows.fold(-_gap, (h, r) => h + _gap + _height(r)));
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      getChildrenAsList().fold(0, (w, c) => math.max(w, c.getMinIntrinsicWidth(double.infinity)));
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      math.max(0, getChildrenAsList().fold(-_gap, (w, c) => w + _gap + c.getMaxIntrinsicWidth(double.infinity)));
+  @override
+  double computeMinIntrinsicHeight(double width) => _size(_rows(width, ChildLayoutHelper.dryLayoutChild)).height;
+  @override
+  double computeMaxIntrinsicHeight(double width) => computeMinIntrinsicHeight(width);
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      constraints.constrain(_size(_rows(constraints.maxWidth, ChildLayoutHelper.dryLayoutChild)));
+
+  @override
+  void performLayout() {
+    final rows = _rows(constraints.maxWidth, ChildLayoutHelper.layoutChild);
+    size = constraints.constrain(_size(rows));
+    var y = 0.0;
+    for (final row in rows) {
+      final height = _height(row);
+      var x = 0.0;
+      for (final (child, box) in row) {
+        (child.parentData! as _ButtonRowsParentData).offset = Offset(x, y + (height - box.height) / 2);
+        x += box.width + _gap;
+      }
+      y += height + _gap;
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => defaultHitTestChildren(result, position: position);
 }
 
 /// The "more" menu of a page: [actions] together by section, in the order the sections first appear, the destructive ones last.

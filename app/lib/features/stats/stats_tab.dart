@@ -86,7 +86,13 @@ class _StatsTabState extends ConsumerState<StatsTab> {
     super.dispose();
   }
 
+  /// The tools scroll with the view on top and go from one view to the next, keeping the focus; their height stays behind, so
+  /// that a hidden view keeps its place.
+  final _toolsKey = GlobalKey();
+  double _toolsHeight = 0;
+
   void _select(int i) => setState(() {
+    _toolsHeight = _toolsKey.currentContext?.size?.height ?? 0;
     _tab = i;
     _opened.add(i);
   });
@@ -97,11 +103,72 @@ class _StatsTabState extends ConsumerState<StatsTab> {
     final courseId = widget.courseId;
     final visible = TickerMode.valuesOf(context).enabled && _onTop;
     final role = ref.watch(courseProvider(courseId)).value?.role;
-    final views = <Widget Function()>[
-      () => _SummaryView(courseId: courseId),
-      () => _StudentsView(courseId: courseId),
-      () => _FoldersView(courseId: courseId),
-      () => GradesView(courseId: courseId),
+    final tools = Column(
+      key: _toolsKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Other pages (attendance table, alerts, export) apart from the data views below: an action bar
+        // with a rule under it, so they do not read as a fourth tab of the segmented control.
+        ActionBar(
+          padding: const EdgeInsets.all(16),
+          // D21: one primary action among the nine controls; the data views stay on the segmented control.
+          primary: UButton(
+            key: const ValueKey('stats-exports'),
+            onPressed: () => context.push('/courses/$courseId/stats/exports'),
+            icon: AppIcons.download,
+            label: Text(l10n.exportTitle),
+          ),
+          secondary: [
+            UButton.secondary(
+              key: const ValueKey('stats-attendance'),
+              onPressed: () => context.push('/courses/$courseId/stats/attendance'),
+              icon: AppIcons.userCheck,
+              label: Text(l10n.attSummary),
+            ),
+            UButton.secondary(
+              key: const ValueKey('stats-alerts'),
+              onPressed: () => context.push('/courses/$courseId/stats/alerts'),
+              icon: AppIcons.bell,
+              label: Text(l10n.alertsTitle),
+            ),
+            UButton.secondary(
+              key: const ValueKey('stats-class-report'),
+              onPressed: () => context.push('/courses/$courseId/stats/class-report'),
+              icon: AppIcons.trendingUp,
+              label: Text(l10n.reportTitle),
+            ),
+            UButton.secondary(
+              key: const ValueKey('stats-hotspots'),
+              onPressed: () => showHotspots(context, ref, courseId),
+              icon: AppIcons.chartColumn,
+              label: Text(l10n.studyHotspots),
+            ),
+          ],
+        ),
+        const RuleDivider(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: USegmented<int>(
+              segments: [
+                USegment(key: const ValueKey('stats-tab-summary'), value: 0, label: l10n.statsTabSummary),
+                USegment(key: const ValueKey('stats-tab-students'), value: 1, label: l10n.statsTabStudents),
+                USegment(key: const ValueKey('stats-tab-folders'), value: 2, label: l10n.statsTabFolders),
+                USegment(key: const ValueKey('stats-tab-grades'), value: 3, label: l10n.gradeTab),
+              ],
+              selected: _tab,
+              onChanged: _select,
+            ),
+          ),
+        ),
+      ],
+    );
+    final views = <Widget Function(Widget)>[
+      (head) => _SummaryView(courseId: courseId, head: head),
+      (head) => _StudentsView(courseId: courseId, head: head),
+      (head) => _FoldersView(courseId: courseId, head: head),
+      (head) => GradesView(courseId: courseId, head: head),
     ];
     // Tab pages sit in the shell's nested navigator: give tables and rows a paper ground of their own.
     return ColoredBox(
@@ -110,74 +177,17 @@ class _StatsTabState extends ConsumerState<StatsTab> {
         null => const ULoading(),
         // S-GRD-01: students read their own numbers here.
         final r when !r.isStaff => MyStatsView(courseId: courseId, heading: widget.heading),
-        _ => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        _ => IndexedStack(
+          index: _tab,
+          sizing: StackFit.expand,
           children: [
-            // Other pages (attendance table, alerts, export) apart from the data views below: an action bar
-            // with a rule under it, so they do not read as a fourth tab of the segmented control.
-            ActionBar(
-              padding: const EdgeInsets.all(16),
-              // D21: one primary action among the nine controls; the data views stay on the segmented control.
-              primary: UButton(
-                key: const ValueKey('stats-exports'),
-                onPressed: () => context.push('/courses/$courseId/stats/exports'),
-                icon: AppIcons.download,
-                label: Text(l10n.exportTitle),
-              ),
-              secondary: [
-                UButton.secondary(
-                  key: const ValueKey('stats-attendance'),
-                  onPressed: () => context.push('/courses/$courseId/stats/attendance'),
-                  icon: AppIcons.userCheck,
-                  label: Text(l10n.attSummary),
-                ),
-                UButton.secondary(
-                  key: const ValueKey('stats-alerts'),
-                  onPressed: () => context.push('/courses/$courseId/stats/alerts'),
-                  icon: AppIcons.bell,
-                  label: Text(l10n.alertsTitle),
-                ),
-                UButton.secondary(
-                  key: const ValueKey('stats-class-report'),
-                  onPressed: () => context.push('/courses/$courseId/stats/class-report'),
-                  icon: AppIcons.trendingUp,
-                  label: Text(l10n.reportTitle),
-                ),
-                UButton.secondary(
-                  key: const ValueKey('stats-hotspots'),
-                  onPressed: () => showHotspots(context, ref, courseId),
-                  icon: AppIcons.chartColumn,
-                  label: Text(l10n.studyHotspots),
-                ),
-              ],
-            ),
-            const RuleDivider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: USegmented<int>(
-                  segments: [
-                    USegment(key: const ValueKey('stats-tab-summary'), value: 0, label: l10n.statsTabSummary),
-                    USegment(key: const ValueKey('stats-tab-students'), value: 1, label: l10n.statsTabStudents),
-                    USegment(key: const ValueKey('stats-tab-folders'), value: 2, label: l10n.statsTabFolders),
-                    USegment(key: const ValueKey('stats-tab-grades'), value: 3, label: l10n.gradeTab),
-                  ],
-                  selected: _tab,
-                  onChanged: _select,
-                ),
-              ),
-            ),
-            Expanded(
-              child: IndexedStack(
-                index: _tab,
-                sizing: StackFit.expand,
-                children: [
-                  for (var i = 0; i < views.length; i++)
-                    _opened.contains(i) ? TickerMode(enabled: visible && i == _tab, child: views[i]()) : const SizedBox.shrink(),
-                ],
-              ),
-            ),
+            for (var i = 0; i < views.length; i++)
+              _opened.contains(i)
+                  ? TickerMode(
+                      enabled: visible && i == _tab,
+                      child: views[i](i == _tab ? tools : SizedBox(height: _toolsHeight)),
+                    )
+                  : const SizedBox.shrink(),
           ],
         ),
       },
@@ -288,8 +298,9 @@ mixin _StatsViewRefresh<T, W extends ConsumerStatefulWidget> on ConsumerState<W>
 
 /// T-GRD-04: one row per student — attendance and answering.
 class _SummaryView extends ConsumerStatefulWidget {
-  const _SummaryView({required this.courseId});
+  const _SummaryView({required this.courseId, required this.head});
   final String courseId;
+  final Widget head;
 
   @override
   ConsumerState<_SummaryView> createState() => _SummaryViewState();
@@ -329,6 +340,7 @@ class _SummaryViewState extends ConsumerState<_SummaryView>
     listenStatsRefresh();
     final l10n = AppLocalizations.of(context);
     return StatsStateView<SummaryStat>(
+      head: widget.head,
       controller: _c,
       // Nothing to show until a sheet or an activity has closed (or nobody is enrolled).
       isEmpty: (c) => c.items.isEmpty || ((c.total ?? 0) == 0 && c.items.every((r) => r.totalItems == 0)),
@@ -339,38 +351,36 @@ class _SummaryViewState extends ConsumerState<_SummaryView>
         message: l10n.statsEmpty,
         action: _statsEmptyAction(context, l10n, widget.courseId),
       ),
-      data: (context, c) => ListView(
-        key: const ValueKey('stats-summary'),
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(l10n.attClosedSessions(c.total ?? 0)),
-          const SizedBox(height: 8),
-          SortableStatsTable<SummaryStat>(
-            key: const ValueKey('stats-summary-table'),
-            rowKey: (r) => ValueKey('summary-${r.userId}'),
-            rows: c.items,
-            columns: [
-              ..._studentColumns<SummaryStat>(l10n),
-              StatsColumn(l10n.attOnTime, (r) => r.onTime, (r) => '${r.onTime}'),
-              StatsColumn(l10n.attLate, (r) => r.late, (r) => '${r.late}'),
-              StatsColumn(l10n.attAbsent, (r) => r.absent, (r) => '${r.absent}'),
-              StatsColumn(l10n.attLeave, (r) => r.leave, (r) => '${r.leave}'),
-              StatsColumn(l10n.statsAttendanceRate, (r) => rateKey(r.attendanceRate), (r) => formatRate(r.attendanceRate)),
-              ..._answerColumns<SummaryStat>(l10n),
-            ],
-          ),
-          if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
-          const _ClosedOnlyNote(),
-        ],
-      ),
+      listKey: const ValueKey('stats-summary'),
+      data: (context, c) => [
+        Text(l10n.attClosedSessions(c.total ?? 0)),
+        const SizedBox(height: 8),
+        SortableStatsTable<SummaryStat>(
+          key: const ValueKey('stats-summary-table'),
+          rowKey: (r) => ValueKey('summary-${r.userId}'),
+          rows: c.items,
+          columns: [
+            ..._studentColumns<SummaryStat>(l10n),
+            StatsColumn(l10n.attOnTime, (r) => r.onTime, (r) => '${r.onTime}'),
+            StatsColumn(l10n.attLate, (r) => r.late, (r) => '${r.late}'),
+            StatsColumn(l10n.attAbsent, (r) => r.absent, (r) => '${r.absent}'),
+            StatsColumn(l10n.attLeave, (r) => r.leave, (r) => '${r.leave}'),
+            StatsColumn(l10n.statsAttendanceRate, (r) => rateKey(r.attendanceRate), (r) => formatRate(r.attendanceRate)),
+            ..._answerColumns<SummaryStat>(l10n),
+          ],
+        ),
+        if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
+        const _ClosedOnlyNote(),
+      ],
     );
   }
 }
 
 /// T-GRD-01: per student, optionally one chapter.
 class _StudentsView extends ConsumerStatefulWidget {
-  const _StudentsView({required this.courseId});
+  const _StudentsView({required this.courseId, required this.head});
   final String courseId;
+  final Widget head;
 
   @override
   ConsumerState<_StudentsView> createState() => _StudentsViewState();
@@ -417,54 +427,50 @@ class _StudentsViewState extends ConsumerState<_StudentsView>
     listenStatsRefresh();
     final l10n = AppLocalizations.of(context);
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const <Folder>[];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: USelect<String?>(
-                key: const ValueKey('stats-folder'),
-                value: folders.any((f) => f.id == _folder) ? _folder : null,
-                onChanged: _pick,
-                options: [
-                  USelectOption<String?>(null, l10n.statsAllFolders),
-                  for (final f in folders) USelectOption<String?>(f.id, f.name),
-                ],
+    return StatsStateView<StudentStat>(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          widget.head,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: USelect<String?>(
+                  key: const ValueKey('stats-folder'),
+                  value: folders.any((f) => f.id == _folder) ? _folder : null,
+                  onChanged: _pick,
+                  options: [
+                    USelectOption<String?>(null, l10n.statsAllFolders),
+                    for (final f in folders) USelectOption<String?>(f.id, f.name),
+                  ],
+                ),
               ),
             ),
           ),
+        ],
+      ),
+      controller: _c,
+      isEmpty: (c) => c.items.isEmpty || c.items.every((r) => r.totalItems == 0),
+      empty: EmptyView(
+        key: const ValueKey('stats-students-empty'),
+        icon: AppIcons.fileQuestionMark,
+        kind: EmptyKind.ended,
+        message: _folder == null ? l10n.statsEmpty : l10n.statsFolderEmpty,
+        action: _statsEmptyAction(context, l10n, widget.courseId),
+      ),
+      listKey: const ValueKey('stats-students'),
+      data: (context, c) => [
+        SortableStatsTable<StudentStat>(
+          key: const ValueKey('stats-students-table'),
+          rowKey: (r) => ValueKey('student-${r.userId}'),
+          rows: c.items,
+          columns: [..._studentColumns<StudentStat>(l10n), ..._answerColumns<StudentStat>(l10n)],
         ),
-        Expanded(
-          child: StatsStateView<StudentStat>(
-            controller: _c,
-            isEmpty: (c) => c.items.isEmpty || c.items.every((r) => r.totalItems == 0),
-            empty: EmptyView(
-              key: const ValueKey('stats-students-empty'),
-              icon: AppIcons.fileQuestionMark,
-              kind: EmptyKind.ended,
-              message: _folder == null ? l10n.statsEmpty : l10n.statsFolderEmpty,
-              action: _statsEmptyAction(context, l10n, widget.courseId),
-            ),
-            data: (context, c) => ListView(
-              key: const ValueKey('stats-students'),
-              padding: const EdgeInsets.all(16),
-              children: [
-                SortableStatsTable<StudentStat>(
-                  key: const ValueKey('stats-students-table'),
-                  rowKey: (r) => ValueKey('student-${r.userId}'),
-                  rows: c.items,
-                  columns: [..._studentColumns<StudentStat>(l10n), ..._answerColumns<StudentStat>(l10n)],
-                ),
-                if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
-                const _ClosedOnlyNote(),
-              ],
-            ),
-          ),
-        ),
+        if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
+        const _ClosedOnlyNote(),
       ],
     );
   }
@@ -472,8 +478,9 @@ class _StudentsViewState extends ConsumerState<_StudentsView>
 
 /// T-GRD-02: per chapter, anonymous activities included as aggregates.
 class _FoldersView extends ConsumerStatefulWidget {
-  const _FoldersView({required this.courseId});
+  const _FoldersView({required this.courseId, required this.head});
   final String courseId;
+  final Widget head;
 
   @override
   ConsumerState<_FoldersView> createState() => _FoldersViewState();
@@ -514,6 +521,7 @@ class _FoldersViewState extends ConsumerState<_FoldersView>
     final l10n = AppLocalizations.of(context);
     String name(FolderStat r) => r.folderName ?? l10n.statsUnfiled;
     return StatsStateView<FolderStat>(
+      head: widget.head,
       controller: _c,
       isEmpty: (c) => c.items.isEmpty,
       empty: EmptyView(
@@ -523,27 +531,24 @@ class _FoldersViewState extends ConsumerState<_FoldersView>
         message: l10n.statsEmpty,
         action: _statsEmptyAction(context, l10n, widget.courseId),
       ),
-      data: (context, c) => ListView(
-        key: const ValueKey('stats-folders'),
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (c.total != null) Text(l10n.statsRoster(c.total!)),
-          SortableStatsTable<FolderStat>(
-            key: const ValueKey('stats-folders-table'),
-            rowKey: (r) => ValueKey('folder-${r.folderId ?? 'none'}'),
-            rows: c.items,
-            columns: [
-              StatsColumn(l10n.statsFolder, name, name, numeric: false),
-              StatsColumn(l10n.statsActivities, (r) => r.activities, (r) => '${r.activities}'),
-              StatsColumn(l10n.statsItems, (r) => r.items, (r) => '${r.items}'),
-              StatsColumn(l10n.statsAnswered, (r) => r.responses, (r) => '${r.responses}'),
-              StatsColumn(l10n.statsAnswerRate, (r) => rateKey(r.answerRate), (r) => formatRate(r.answerRate)),
-              StatsColumn(l10n.statsCorrectRate, (r) => rateKey(r.correctRate), (r) => formatRate(r.correctRate)),
-            ],
-          ),
-          const _ClosedOnlyNote(),
-        ],
-      ),
+      listKey: const ValueKey('stats-folders'),
+      data: (context, c) => [
+        if (c.total != null) Text(l10n.statsRoster(c.total!)),
+        SortableStatsTable<FolderStat>(
+          key: const ValueKey('stats-folders-table'),
+          rowKey: (r) => ValueKey('folder-${r.folderId ?? 'none'}'),
+          rows: c.items,
+          columns: [
+            StatsColumn(l10n.statsFolder, name, name, numeric: false),
+            StatsColumn(l10n.statsActivities, (r) => r.activities, (r) => '${r.activities}'),
+            StatsColumn(l10n.statsItems, (r) => r.items, (r) => '${r.items}'),
+            StatsColumn(l10n.statsAnswered, (r) => r.responses, (r) => '${r.responses}'),
+            StatsColumn(l10n.statsAnswerRate, (r) => rateKey(r.answerRate), (r) => formatRate(r.answerRate)),
+            StatsColumn(l10n.statsCorrectRate, (r) => rateKey(r.correctRate), (r) => formatRate(r.correctRate)),
+          ],
+        ),
+        const _ClosedOnlyNote(),
+      ],
     );
   }
 }

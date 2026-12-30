@@ -105,7 +105,10 @@ class MessageThreadView extends ConsumerWidget {
                     : ListView(
                         key: const ValueKey('msg-list'),
                         reverse: true,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        // What stands below keeps clear of the bottom itself; an archived course has nothing there.
+                        padding: archived && !canWrite
+                            ? const EdgeInsets.symmetric(vertical: 12).clearOfBottom(context)
+                            : const EdgeInsets.symmetric(vertical: 12),
                         children: [for (final m in t.messages.reversed) _Bubble(message: m)],
                       ),
               ),

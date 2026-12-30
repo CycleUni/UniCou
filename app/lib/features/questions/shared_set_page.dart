@@ -124,7 +124,7 @@ class _SharedSetPageState extends ConsumerState<SharedSetPage> {
 
   Widget _body(AppLocalizations l10n, SharedSet s) => ListView.builder(
     key: const ValueKey('shared-set-items'),
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(16).clearOfBottom(context),
     itemCount: s.items.length + 1,
     itemBuilder: (context, i) => Center(
       child: ConstrainedBox(

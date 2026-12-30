@@ -93,7 +93,7 @@ class FriendsBar extends ConsumerWidget {
     // bottom edge and every label shares a baseline. (Before, the avatar box was 36 tall while the compact
     // icon button laid out at the 48 touch target around its 36 face: the Friends face sat 6px lower than the
     // avatars, its label 12px lower, and its column overflowed the bar.)
-    const slotWidth = 56.0;
+    const slotWidth = 64.0;
     const face = 44.0;
     const gap = 4.0;
     final labelStyle = Theme.of(context).textTheme.labelSmall;

@@ -395,35 +395,39 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
             child: SafeSlideTransition(
               position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(_in),
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: corner ? UNoticeDock.cornerWidth : 560),
-                child: SingleChildScrollView(
-                  child: UNotice(
-                    liveRegion: true,
-                    kind: switch (widget.kind) {
-                      UToastKind.info => UNoticeKind.info,
-                      UToastKind.success => UNoticeKind.success,
-                      UToastKind.error => UNoticeKind.danger,
-                    },
-                    message: Text(widget.message),
-                    detail: widget.detail == null ? null : Text(widget.detail!),
-                    actions: [
-                      if (widget.copyText != null && widget.copyLabel != null)
-                        UButton.quiet(
-                          compact: true,
-                          icon: _copied ? AppIcons.check : AppIcons.copy,
-                          onPressed: _copy,
-                          label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
-                        ),
-                      if (widget.actionLabel != null)
-                        UButton.quiet(
-                          compact: true,
-                          onPressed: () {
-                            widget.onAction?.call();
-                            _close().ignore();
-                          },
-                          label: Text(widget.actionLabel!),
-                        ),
-                    ],
+                constraints: corner
+                    ? const BoxConstraints(maxWidth: UNoticeDock.cornerWidth)
+                    : const BoxConstraints(minWidth: 560, maxWidth: 560),
+                child: IntrinsicWidth(
+                  child: SingleChildScrollView(
+                    child: UNotice(
+                      liveRegion: true,
+                      kind: switch (widget.kind) {
+                        UToastKind.info => UNoticeKind.info,
+                        UToastKind.success => UNoticeKind.success,
+                        UToastKind.error => UNoticeKind.danger,
+                      },
+                      message: Text(widget.message),
+                      detail: widget.detail == null ? null : Text(widget.detail!),
+                      actions: [
+                        if (widget.copyText != null && widget.copyLabel != null)
+                          UButton.quiet(
+                            compact: true,
+                            icon: _copied ? AppIcons.check : AppIcons.copy,
+                            onPressed: _copy,
+                            label: Text(_copied ? (widget.copiedLabel ?? widget.copyLabel!) : widget.copyLabel!),
+                          ),
+                        if (widget.actionLabel != null)
+                          UButton.quiet(
+                            compact: true,
+                            onPressed: () {
+                              widget.onAction?.call();
+                              _close().ignore();
+                            },
+                            label: Text(widget.actionLabel!),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

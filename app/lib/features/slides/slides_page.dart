@@ -188,7 +188,7 @@ class _SlidesPageState extends ConsumerState<SlidesPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             if (!archived && convert == null)
               Text(l10n.slidesWebOnly, key: const ValueKey('slides-web-only'))

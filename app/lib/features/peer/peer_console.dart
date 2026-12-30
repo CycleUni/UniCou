@@ -432,7 +432,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           Expanded(
             child: TwoPanes(
               secondFlex: 2,
-              first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: targetsPanel),
+              first: SingleChildScrollView(padding: const EdgeInsets.all(16).clearOfBottom(context), child: targetsPanel),
               second: ListView(children: [resultsTitle, resultsPanel]),
             ),
           ),
@@ -441,7 +441,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     }
     // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -98,6 +98,83 @@ void main() {
     expect(tester.getCenter(find.byKey(const ValueKey('more'))).dy, tester.getCenter(find.byKey(const ValueKey('main'))).dy);
   });
 
+  for (final text in [1.0, 2.0]) {
+    testWidgets('a pane of any width: the menu never has a row of its own, no button is cut (text $text)', (tester) async {
+      for (var width = 240.0; width <= 760; width += 20) {
+        await pumpApp(
+          tester,
+          UPage(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(key: const ValueKey('pane'), width: width, child: bar()),
+            ),
+          ),
+          size: const Size(840, 1200),
+          textScale: text,
+        );
+        expect(tester.takeException(), isNull, reason: '$width');
+        final menu = tester.getRect(find.byKey(const ValueKey('more')));
+        final buttons = [
+          for (final k in ['main', 'One', 'Two']) tester.getRect(find.byKey(ValueKey(k))),
+        ];
+        expect(buttons.any((b) => b.top < menu.center.dy && menu.center.dy < b.bottom), isTrue, reason: '$width');
+        for (final b in [...buttons, menu]) {
+          expect(b.right, lessThanOrEqualTo(width - 15), reason: '$width');
+        }
+      }
+    });
+  }
+
+  testWidgets('a narrow pane: the buttons fill it, equally wide side by side or under each other', (tester) async {
+    Future<(Rect, Rect)> pair(String a, String b) async {
+      await pumpApp(
+        tester,
+        UPage(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 280, child: ActionBar.of(actions: [action(a), action(b)])),
+          ),
+        ),
+        size: const Size(700, 800),
+      );
+      return (tester.getRect(find.byKey(ValueKey(a))), tester.getRect(find.byKey(ValueKey(b))));
+    }
+
+    final (one, two) = await pair('One', 'Two');
+    expect([one.width, two.width, two.top], [120, 120, one.top]);
+    final (long, short) = await pair('A rather long label', 'Two');
+    expect([long.width, short.width], [248, 248]);
+    expect(short.top, long.bottom + 8);
+  });
+
+  testWidgets('a wide window: no single button is left over in the last row', (tester) async {
+    for (var width = 420.0; width <= 760; width += 20) {
+      await pumpApp(
+        tester,
+        UPage(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: ActionBar.of(
+                inline: 5,
+                actions: [
+                  for (final n in ['A', 'B', 'C', 'D', 'E']) action('$n long enough'),
+                ],
+              ),
+            ),
+          ),
+        ),
+        size: const Size(840, 900),
+      );
+      final rows = <double, int>{};
+      for (final n in ['A', 'B', 'C', 'D', 'E']) {
+        rows.update(tester.getRect(find.byKey(ValueKey('$n long enough'))).top, (c) => c + 1, ifAbsent: () => 1);
+      }
+      expect(rows.length == 1 || rows.values.last > 1 || rows.values.every((c) => c <= 2), isTrue, reason: '$width $rows');
+    }
+  });
+
   testWidgets('the menu: entries stand under their headings, the destructive one last behind a rule', (tester) async {
     await pumpApp(tester, UPage(body: bar()));
     await tester.tap(find.byKey(const ValueKey('more')));

@@ -53,7 +53,7 @@ class CourseSettingsPage extends ConsumerWidget {
         if (c.role == CourseRole.student) {
           return ListView(
             key: const ValueKey('student-settings'),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
             children: [
               _CourseInfoCard(course: c, editable: false),
               const SizedBox(height: 16),
@@ -75,7 +75,7 @@ class CourseSettingsPage extends ConsumerWidget {
           DeleteCourseCard(course: c),
         ];
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             if (restore != null) ...[restore, const SizedBox(height: 16)],
             // Wide windows: details on the left, what the course does and the dangerous ones on the right.

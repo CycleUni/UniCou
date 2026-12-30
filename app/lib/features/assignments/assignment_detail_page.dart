@@ -388,82 +388,76 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
         ),
       ],
       // A wide window: the name and the state of a row stay close enough to read as one line.
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 840),
-          child: UHeadBody(
-            head: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _Brief(courseId: widget.courseId, assignment: a, maxBodyLines: 4),
-                      const SizedBox(height: 24),
-                      _actionBar(l10n, a, stored),
-                      if (stored != 'draft') ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
-                          key: const ValueKey('hw-release-state'),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                      if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
-                      SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 32, bottom: 12)),
-                      ListenableBuilder(
-                        listenable: _rows,
-                        builder: (context, _) => Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            _rows.done
-                                ? [
-                                    l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
-                                    l10n.hwGradedCount(
-                                      _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
-                                      _rows.items.where((r) => r.submitted).length,
-                                    ),
-                                  ].join(' · ')
-                                : '',
-                            key: const ValueKey('hw-count'),
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
+      body: PagedListView<SubmissionRow>(
+        maxWidth: 840,
+        controller: _rows,
+        ruled: true,
+        // Ruled rows inside the 16 px page margin.
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Brief(courseId: widget.courseId, assignment: a, maxBodyLines: 4),
+                  const SizedBox(height: 24),
+                  _actionBar(l10n, a, stored),
+                  if (stored != 'draft') ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
+                      key: const ValueKey('hw-release-state'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                  if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
+                  SectionHeading(l10n.hwSubmissions, padding: const EdgeInsets.only(top: 32, bottom: 12)),
+                  ListenableBuilder(
+                    listenable: _rows,
+                    builder: (context, _) => Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _rows.done
+                            ? [
+                                l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
+                                l10n.hwGradedCount(
+                                  _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
+                                  _rows.items.where((r) => r.submitted).length,
+                                ),
+                              ].join(' · ')
+                            : '',
+                        key: const ValueKey('hw-count'),
+                        style: Theme.of(context).textTheme.titleSmall,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-            body: PagedListView<SubmissionRow>(
-              controller: _rows,
-              ruled: true,
-              // Ruled rows inside the 16 px page margin.
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-              // D22: no submissions can arrive until the roster has students; send the teacher there.
-              empty: EmptyView(
-                key: const ValueKey('hw-no-students'),
-                icon: AppIcons.users,
-                message: l10n.hwNoStudents,
-                hint: l10n.emptyRosterHint,
-                action: UButton(
-                  key: const ValueKey('hw-no-students-roster'),
-                  onPressed: () => context.go('/courses/${widget.courseId}/roster'),
-                  icon: AppIcons.users,
-                  label: Text(l10n.emptyGoRoster),
-                ),
-              ),
-              itemBuilder: (context, r) => _SubmissionTile(
-                courseId: widget.courseId,
-                row: r,
-                assignment: a,
-                onGrade: _busy.isNotEmpty ? null : () => _grade(r),
-                onReload: _rows.reload,
+                ],
               ),
             ),
+          ],
+        ),
+        // D22: no submissions can arrive until the roster has students; send the teacher there.
+        empty: EmptyView(
+          key: const ValueKey('hw-no-students'),
+          icon: AppIcons.users,
+          message: l10n.hwNoStudents,
+          hint: l10n.emptyRosterHint,
+          action: UButton(
+            key: const ValueKey('hw-no-students-roster'),
+            onPressed: () => context.go('/courses/${widget.courseId}/roster'),
+            icon: AppIcons.users,
+            label: Text(l10n.emptyGoRoster),
           ),
+        ),
+        itemBuilder: (context, r) => _SubmissionTile(
+          courseId: widget.courseId,
+          row: r,
+          assignment: a,
+          onGrade: _busy.isNotEmpty ? null : () => _grade(r),
+          onReload: _rows.reload,
         ),
       ),
     );
@@ -807,7 +801,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
       body: FileDropArea(
         onFile: open ? _dropped : null,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),

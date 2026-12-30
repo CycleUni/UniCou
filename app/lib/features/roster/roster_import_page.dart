@@ -223,7 +223,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   }
 
   Widget _pickStep(AppLocalizations l10n) => ListView(
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.all(24).clearOfBottom(context),
     children: [
       if (ref.watch(savedRosterProvider(widget.courseId)).value case final saved?) _savedCard(l10n, saved),
       Align(
@@ -411,159 +411,181 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     final s = p.summary;
     final scheme = Theme.of(context).colorScheme;
     final errors = s['errors'] ?? 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Nothing is in the course yet: the preview reads like a result, so say so first (D12).
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Semantics(
-            liveRegion: true,
-            child: UCard(
-              key: const ValueKey('import-not-yet'),
-              color: context.appColors.cautionSoft,
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return SafeArea(
+      top: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: UHeadBody(
+              head: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(AppIcons.circleAlert, size: 18, color: context.appColors.onCautionSoft),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(l10n.importNotYetBanner, style: TextStyle(color: context.appColors.onCautionSoft)),
+                  // Nothing is in the course yet: the preview reads like a result, so say so first (D12).
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: UCard(
+                        key: const ValueKey('import-not-yet'),
+                        color: context.appColors.cautionSoft,
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(AppIcons.circleAlert, size: 18, color: context.appColors.onCautionSoft),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(l10n.importNotYetBanner, style: TextStyle(color: context.appColors.onCautionSoft)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_fileName != null) Text(_fileName!, style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          key: const ValueKey('import-summary'),
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            PaperTag(l10n.importTotal(s['total'] ?? 0)),
+                            PaperTag(l10n.importNew(s['new_accounts'] ?? 0)),
+                            PaperTag(l10n.importExisting(s['existing_accounts'] ?? 0)),
+                            PaperTag(l10n.importAlready(s['already_members'] ?? 0)),
+                            PaperTag(l10n.importErrors(errors), variant: errors > 0 ? PaperTagVariant.brick : PaperTagVariant.normal),
+                            if (p.claimConflicts > 0)
+                              PaperTag(
+                                l10n.importStudentNoConflicts(p.claimConflicts),
+                                variant: PaperTagVariant.brick,
+                                icon: AppIcons.circleAlert,
+                              ),
+                          ],
+                        ),
+                        if (p.claimConflicts > 0) ...[
+                          const SizedBox(height: 8),
+                          Text(l10n.importConflictsNote, key: const ValueKey('import-conflicts-note')),
+                        ],
+                        if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
+                        if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
+                        if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
+                        if (p.rows.where(_nameless).length case final n when n > 0) ...[
+                          const SizedBox(height: 8),
+                          Text(l10n.importNoNames(n), key: const ValueKey('import-no-names')),
+                        ],
+                        if (p.rows.any((r) => r.nameUnclear)) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            l10n.importUnclearNames(p.rows.where((r) => r.nameUnclear).length),
+                            key: const ValueKey('import-unclear-names'),
+                          ),
+                        ],
+                        if (p.frozen) ...[const SizedBox(height: 8), Text(l10n.importFrozen, key: const ValueKey('import-frozen'))],
+                        if (p.rows.any((r) => r.auditing)) ...[
+                          const SizedBox(height: 8),
+                          Text(l10n.importPromotes(p.rows.where((r) => r.auditing).length), key: const ValueKey('import-promotes')),
+                        ],
+                        if (p.missing.isNotEmpty)
+                          UExpander(
+                            key: const ValueKey('import-missing'),
+                            title: Text(l10n.importMissing(p.missing.length)),
+                            subtitle: Text(l10n.importMissingNote),
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxHeight: 160),
+                                child: ListView(
+                                  shrinkWrap: true,
+                                  children: [for (final m in p.missing) URow(dense: true, title: Text(m.label))],
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (p.groups.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(l10n.importGroupsTitle, style: Theme.of(context).textTheme.titleSmall),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            key: const ValueKey('import-groups'),
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final g in p.groups)
+                                PaperTag(
+                                  [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
+                                  icon: g.exists ? null : AppIcons.plus,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               ),
+              slivers: [
+                SliverList.builder(
+                  itemCount: p.rows.length,
+                  itemBuilder: (context, i) {
+                    final r = p.rows[i];
+                    final row = UObjectCard(
+                      key: ValueKey('import-row-${r.line}'),
+                      frame: r.isError ? scheme.error : null,
+                      child: URow(
+                        leading: Text('${r.line}'),
+                        title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
+                        subtitle: Text(
+                          r.isError
+                              ? ErrorCodeMapper.field(l10n, r.error ?? '')
+                              : [
+                                  _statusLabel(l10n, r.status),
+                                  if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!),
+                                  if (r.nameUnclear) l10n.importNameUnclear,
+                                  if (_nameless(r)) l10n.importNoName(r.email.split('@').first),
+                                ].join('\n'),
+                          style: r.isError ? TextStyle(color: scheme.error) : null,
+                        ),
+                        trailing: r.studentNo == null && r.group == null
+                            ? null
+                            : Text([if (r.studentNo != null) r.studentNo!, if (r.group != null) r.group!].join(' · ')),
+                      ),
+                    );
+                    return Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: row);
+                  },
+                ),
+              ],
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_fileName != null) Text(_fileName!, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Wrap(
-                key: const ValueKey('import-summary'),
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  PaperTag(l10n.importTotal(s['total'] ?? 0)),
-                  PaperTag(l10n.importNew(s['new_accounts'] ?? 0)),
-                  PaperTag(l10n.importExisting(s['existing_accounts'] ?? 0)),
-                  PaperTag(l10n.importAlready(s['already_members'] ?? 0)),
-                  PaperTag(l10n.importErrors(errors), variant: errors > 0 ? PaperTagVariant.brick : PaperTagVariant.normal),
-                  if (p.claimConflicts > 0)
-                    PaperTag(l10n.importStudentNoConflicts(p.claimConflicts), variant: PaperTagVariant.brick, icon: AppIcons.circleAlert),
-                ],
-              ),
-              if (p.claimConflicts > 0) ...[
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ErrorBanner(error: _error),
                 const SizedBox(height: 8),
-                Text(l10n.importConflictsNote, key: const ValueKey('import-conflicts-note')),
-              ],
-              if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
-              if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
-              if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
-              if (p.rows.where(_nameless).length case final n when n > 0) ...[
-                const SizedBox(height: 8),
-                Text(l10n.importNoNames(n), key: const ValueKey('import-no-names')),
-              ],
-              if (p.rows.any((r) => r.nameUnclear)) ...[
-                const SizedBox(height: 8),
-                Text(l10n.importUnclearNames(p.rows.where((r) => r.nameUnclear).length), key: const ValueKey('import-unclear-names')),
-              ],
-              if (p.frozen) ...[const SizedBox(height: 8), Text(l10n.importFrozen, key: const ValueKey('import-frozen'))],
-              if (p.rows.any((r) => r.auditing)) ...[
-                const SizedBox(height: 8),
-                Text(l10n.importPromotes(p.rows.where((r) => r.auditing).length), key: const ValueKey('import-promotes')),
-              ],
-              if (p.missing.isNotEmpty)
-                UExpander(
-                  key: const ValueKey('import-missing'),
-                  title: Text(l10n.importMissing(p.missing.length)),
-                  subtitle: Text(l10n.importMissingNote),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 160),
-                      child: ListView(shrinkWrap: true, children: [for (final m in p.missing) URow(dense: true, title: Text(m.label))]),
+                    UButton.quiet(onPressed: _busy ? null : _restart, label: Text(l10n.importChooseAnother)),
+                    const SizedBox(width: 8),
+                    SubmitButton(
+                      key: const ValueKey('commit-import'),
+                      label: l10n.importConfirm(p.importable),
+                      busy: _busy,
+                      onPressed: p.importable == 0 || p.frozen ? null : _commit,
                     ),
                   ],
                 ),
-              if (p.groups.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(l10n.importGroupsTitle, style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 4),
-                Wrap(
-                  key: const ValueKey('import-groups'),
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final g in p.groups)
-                      PaperTag(
-                        [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
-                        icon: g.exists ? null : AppIcons.plus,
-                      ),
-                  ],
-                ),
               ],
-            ],
+            ),
           ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: p.rows.length,
-            itemBuilder: (context, i) {
-              final r = p.rows[i];
-              final row = UObjectCard(
-                key: ValueKey('import-row-${r.line}'),
-                frame: r.isError ? scheme.error : null,
-                child: URow(
-                  leading: Text('${r.line}'),
-                  title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
-                  subtitle: Text(
-                    r.isError
-                        ? ErrorCodeMapper.field(l10n, r.error ?? '')
-                        : [
-                            _statusLabel(l10n, r.status),
-                            if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!),
-                            if (r.nameUnclear) l10n.importNameUnclear,
-                            if (_nameless(r)) l10n.importNoName(r.email.split('@').first),
-                          ].join('\n'),
-                    style: r.isError ? TextStyle(color: scheme.error) : null,
-                  ),
-                  trailing: r.studentNo == null && r.group == null
-                      ? null
-                      : Text([if (r.studentNo != null) r.studentNo!, if (r.group != null) r.group!].join(' · ')),
-                ),
-              );
-              return Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: row);
-            },
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ErrorBanner(error: _error),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  UButton.quiet(onPressed: _busy ? null : _restart, label: Text(l10n.importChooseAnother)),
-                  const SizedBox(width: 8),
-                  SubmitButton(
-                    key: const ValueKey('commit-import'),
-                    label: l10n.importConfirm(p.importable),
-                    busy: _busy,
-                    onPressed: p.importable == 0 || p.frozen ? null : _commit,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -578,7 +600,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   };
 
   Widget _matchDoneStep(AppLocalizations l10n, MatchResult r) => ListView(
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.all(24).clearOfBottom(context),
     children: [
       const Icon(AppIcons.circleCheck, size: 48),
       const SizedBox(height: 12),
@@ -593,7 +615,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   );
 
   Widget _doneStep(AppLocalizations l10n, ImportResult r) => ListView(
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.all(24).clearOfBottom(context),
     children: [
       const Icon(AppIcons.circleCheck, size: 48),
       const SizedBox(height: 12),

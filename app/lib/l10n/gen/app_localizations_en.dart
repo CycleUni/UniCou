@@ -7292,7 +7292,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pickAllFolders => 'All chapters';
 
   @override
-  String get pickSearch => 'Search titles or tags';
+  String get pickSearch => 'Search title or tag';
 
   @override
   String pickItemCount(int n) {

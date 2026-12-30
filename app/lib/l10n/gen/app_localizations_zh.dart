@@ -7098,7 +7098,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pickAllFolders => '全部章節';
 
   @override
-  String get pickSearch => '搜尋題目名稱或標籤';
+  String get pickSearch => '搜尋題目或標籤';
 
   @override
   String pickItemCount(int n) {

@@ -75,133 +75,136 @@ class _RosterMatchViewState extends State<RosterMatchView> {
     final noName = s['no_name'] ?? p.rows.where((r) => r.noName).length;
     final unclear = p.rows.where((r) => r.nameUnclear).length;
     final enabled = !widget.busy;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            itemCount: _rows.length + 1,
-            itemBuilder: (context, i) => i > 0
-                ? Padding(padding: const EdgeInsets.only(bottom: 12), child: _row(l10n, _rows[i - 1], enabled))
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        liveRegion: true,
-                        child: UCard(
-                          key: const ValueKey('match-banner'),
-                          color: context.appColors.cautionSoft,
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(AppIcons.circleAlert, size: 18, color: context.appColors.onCautionSoft),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(l10n.matchBanner, style: TextStyle(color: context.appColors.onCautionSoft)),
-                              ),
-                            ],
+    return SafeArea(
+      top: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              itemCount: _rows.length + 1,
+              itemBuilder: (context, i) => i > 0
+                  ? Padding(padding: const EdgeInsets.only(bottom: 12), child: _row(l10n, _rows[i - 1], enabled))
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: UCard(
+                            key: const ValueKey('match-banner'),
+                            color: context.appColors.cautionSoft,
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(AppIcons.circleAlert, size: 18, color: context.appColors.onCautionSoft),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(l10n.matchBanner, style: TextStyle(color: context.appColors.onCautionSoft)),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (widget.fileName != null) ...[
-                        Text(widget.fileName!, style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: 8),
-                      ],
-                      Wrap(
-                        key: const ValueKey('match-summary'),
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          PaperTag(l10n.importTotal(s['total'] ?? 0)),
-                          PaperTag(l10n.matchTotalConfirm(s['confirm'] ?? 0)),
-                          PaperTag(l10n.matchTotalNameDiffers(s['name_differs'] ?? 0)),
-                          if (noName > 0) PaperTag(l10n.matchTotalNoName(noName), key: const ValueKey('match-total-no-name')),
-                          PaperTag(l10n.matchTotalMatched(s['matched'] ?? 0)),
-                          PaperTag(l10n.matchTotalNotJoined(s['not_joined'] ?? 0)),
-                          if (conflicts > 0)
-                            PaperTag(l10n.matchTotalConflicts(conflicts), variant: PaperTagVariant.brick, icon: AppIcons.circleAlert),
-                          if (errors > 0) PaperTag(l10n.importErrors(errors), variant: PaperTagVariant.brick),
+                        const SizedBox(height: 16),
+                        if (widget.fileName != null) ...[
+                          Text(widget.fileName!, style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 8),
                         ],
-                      ),
-                      if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
-                      if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
-                      if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
-                      if (unclear > 0) ...[
-                        const SizedBox(height: 8),
-                        Text(l10n.importUnclearNames(unclear), key: const ValueKey('import-unclear-names')),
-                      ],
-                      if (_rows.any((r) => !r.isError)) _keepCard(l10n, enabled),
-                      if (p.missing.isNotEmpty)
-                        UExpander(
-                          key: const ValueKey('import-missing'),
-                          title: Text(l10n.importMissing(p.missing.length)),
-                          subtitle: Text(l10n.matchMissingNote),
-                          children: [for (final m in p.missing) URow(dense: true, title: Text(m.label))],
-                        ),
-                      if (p.groups.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(l10n.importGroupsTitle, style: Theme.of(context).textTheme.titleSmall),
-                        const SizedBox(height: 4),
                         Wrap(
-                          key: const ValueKey('import-groups'),
+                          key: const ValueKey('match-summary'),
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            for (final g in p.groups)
-                              PaperTag(
-                                [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
-                                icon: g.exists ? null : AppIcons.plus,
-                              ),
+                            PaperTag(l10n.importTotal(s['total'] ?? 0)),
+                            PaperTag(l10n.matchTotalConfirm(s['confirm'] ?? 0)),
+                            PaperTag(l10n.matchTotalNameDiffers(s['name_differs'] ?? 0)),
+                            if (noName > 0) PaperTag(l10n.matchTotalNoName(noName), key: const ValueKey('match-total-no-name')),
+                            PaperTag(l10n.matchTotalMatched(s['matched'] ?? 0)),
+                            PaperTag(l10n.matchTotalNotJoined(s['not_joined'] ?? 0)),
+                            if (conflicts > 0)
+                              PaperTag(l10n.matchTotalConflicts(conflicts), variant: PaperTagVariant.brick, icon: AppIcons.circleAlert),
+                            if (errors > 0) PaperTag(l10n.importErrors(errors), variant: PaperTagVariant.brick),
                           ],
                         ),
+                        if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
+                        if (p.source == 'chihlee') ...[const SizedBox(height: 8), Text(l10n.importFromChihlee)],
+                        if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
+                        if (unclear > 0) ...[
+                          const SizedBox(height: 8),
+                          Text(l10n.importUnclearNames(unclear), key: const ValueKey('import-unclear-names')),
+                        ],
+                        if (_rows.any((r) => !r.isError)) _keepCard(l10n, enabled),
+                        if (p.missing.isNotEmpty)
+                          UExpander(
+                            key: const ValueKey('import-missing'),
+                            title: Text(l10n.importMissing(p.missing.length)),
+                            subtitle: Text(l10n.matchMissingNote),
+                            children: [for (final m in p.missing) URow(dense: true, title: Text(m.label))],
+                          ),
+                        if (p.groups.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(l10n.importGroupsTitle, style: Theme.of(context).textTheme.titleSmall),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            key: const ValueKey('import-groups'),
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final g in p.groups)
+                                PaperTag(
+                                  [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
+                                  icon: g.exists ? null : AppIcons.plus,
+                                ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        if (_differs.length > 1)
+                          UCheckRow(
+                            key: const ValueKey('match-select-differs'),
+                            title: Text(l10n.matchSelectDiffers(_differs.length)),
+                            value: _chosen.containsAll(_differs),
+                            onChanged: enabled ? (v) => _set(_differs, v) : null,
+                          ),
+                        if (_noNames.length > 1)
+                          UCheckRow(
+                            key: const ValueKey('match-select-no-name'),
+                            title: Text(l10n.matchSelectNoName(_noNames.length)),
+                            value: _chosen.containsAll(_noNames),
+                            onChanged: enabled ? (v) => _set(_noNames, v) : null,
+                          ),
                       ],
-                      const SizedBox(height: 12),
-                      if (_differs.length > 1)
-                        UCheckRow(
-                          key: const ValueKey('match-select-differs'),
-                          title: Text(l10n.matchSelectDiffers(_differs.length)),
-                          value: _chosen.containsAll(_differs),
-                          onChanged: enabled ? (v) => _set(_differs, v) : null,
-                        ),
-                      if (_noNames.length > 1)
-                        UCheckRow(
-                          key: const ValueKey('match-select-no-name'),
-                          title: Text(l10n.matchSelectNoName(_noNames.length)),
-                          value: _chosen.containsAll(_noNames),
-                          onChanged: enabled ? (v) => _set(_noNames, v) : null,
-                        ),
-                    ],
-                  ),
+                    ),
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ErrorBanner(error: widget.error),
-              const SizedBox(height: 8),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  UButton.quiet(onPressed: enabled ? widget.onRestart : null, label: Text(l10n.importChooseAnother)),
-                  SubmitButton(
-                    key: const ValueKey('confirm-numbers'),
-                    label: _chosen.isEmpty && p.groups.isNotEmpty ? l10n.matchGroupsButton : l10n.matchConfirmButton(_chosen.length),
-                    busy: widget.busy,
-                    onPressed: _chosen.isEmpty && p.groups.isEmpty ? null : () => widget.onConfirm(_chosen.toList()),
-                  ),
-                ],
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ErrorBanner(error: widget.error),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    UButton.quiet(onPressed: enabled ? widget.onRestart : null, label: Text(l10n.importChooseAnother)),
+                    SubmitButton(
+                      key: const ValueKey('confirm-numbers'),
+                      label: _chosen.isEmpty && p.groups.isNotEmpty ? l10n.matchGroupsButton : l10n.matchConfirmButton(_chosen.length),
+                      busy: widget.busy,
+                      onPressed: _chosen.isEmpty && p.groups.isEmpty ? null : () => widget.onConfirm(_chosen.toList()),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

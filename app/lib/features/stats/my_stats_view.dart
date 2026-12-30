@@ -32,7 +32,7 @@ class MyStatsView extends ConsumerWidget {
     // D28: the grade card is always present (placeholder until released, retry on failure), including
     // above the empty and error states of the statistics below it.
     Widget alone(Widget child) => ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
       children: [
         MyGradeSection(courseId: courseId),
         const SizedBox(height: 32),
@@ -75,7 +75,7 @@ class _Body extends StatelessWidget {
     final s = stats;
     return ListView(
       key: const ValueKey('my-stats'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16).clearOfBottom(context),
       children: [
         MyGradeSection(courseId: courseId),
         const SizedBox(height: 16),

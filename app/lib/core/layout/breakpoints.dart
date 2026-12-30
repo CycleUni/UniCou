@@ -35,10 +35,14 @@ enum WindowSize {
 
   static const _paneMinHeight = 480.0;
 
-  /// List + detail (core/layout/list_detail.dart) side by side from `medium` up: a foldable opened, a tablet upright.
-  bool get showsListDetail => index >= medium.index;
+  /// List + detail (core/layout/list_detail.dart) stand side by side from this width: beside the 80 dp rail
+  /// [listDetailMinList] for the list and 320 for the detail, the width of a small phone. In a narrower window titles, status and counts would be crammed into a strip.
+  static const listDetailMinWidth = 680.0;
 
-  /// The list pane of a list + detail layout takes at most this share of the available width, at every size
+  /// The list pane is not narrower than this, unless that is more than half of the space.
+  static const listDetailMinList = 280.0;
+
+  /// Above [listDetailMinList] the list pane takes at most this share of the available width, at every size
   /// class. The cap keeps the detail pane from narrowing at the 840 breakpoint, where the fixed list width
   /// would otherwise replace the proportional width used just below it.
   static const listDetailMaxListFraction = 0.4;

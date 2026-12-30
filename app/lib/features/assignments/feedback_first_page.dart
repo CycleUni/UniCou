@@ -131,7 +131,7 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
                   ))
           : PageColumn(
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(16).clearOfBottom(context),
                 children: [
                   Text(l10n.hwFfIntro, style: theme.textTheme.bodyMedium),
                   const SizedBox(height: 24),

@@ -209,7 +209,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   Widget _pickStep(AppLocalizations l10n) {
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(24).clearOfBottom(context),
       children: [
         UHelpText(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
         const SizedBox(height: 12),
@@ -479,76 +479,79 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         ],
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView.builder(
-            itemCount: rows.length + 1,
-            // The summary scrolls with the rows, so large text never pushes the list off a small screen.
-            itemBuilder: (context, i) => i == 0
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      summary,
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Text(l10n.qchkNotice, key: const ValueKey('qimp-review-notice'), style: theme.textTheme.bodyMedium),
-                      ),
-                    ],
-                  )
-                : _rowTile(l10n, rows[i - 1], p),
+    return SafeArea(
+      top: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListView.builder(
+              itemCount: rows.length + 1,
+              // The summary scrolls with the rows, so large text never pushes the list off a small screen.
+              itemBuilder: (context, i) => i == 0
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        summary,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: Text(l10n.qchkNotice, key: const ValueKey('qimp-review-notice'), style: theme.textTheme.bodyMedium),
+                        ),
+                      ],
+                    )
+                  : _rowTile(l10n, rows[i - 1], p),
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ErrorBanner(error: _error),
-              const SizedBox(height: 8),
-              Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (!_own && _canImport(p))
-                    SizedBox(
-                      width: 240,
-                      child: USelect<String>(
-                        key: const ValueKey('qimp-status'),
-                        dense: true,
-                        label: l10n.qimpSaveAs,
-                        value: _status,
-                        options: [USelectOption('ready', l10n.qimpStatusReady), USelectOption('draft', l10n.qimpStatusDraft)],
-                        onChanged: _busy ? null : (v) => setState(() => _status = v),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ErrorBanner(error: _error),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (!_own && _canImport(p))
+                      SizedBox(
+                        width: 240,
+                        child: USelect<String>(
+                          key: const ValueKey('qimp-status'),
+                          dense: true,
+                          label: l10n.qimpSaveAs,
+                          value: _status,
+                          options: [USelectOption('ready', l10n.qimpStatusReady), USelectOption('draft', l10n.qimpStatusDraft)],
+                          onChanged: _busy ? null : (v) => setState(() => _status = v),
+                        ),
                       ),
+                    UButton.quiet(
+                      key: const ValueKey('qimp-choose-another'),
+                      onPressed: _busy ? null : _restart,
+                      label: Text(l10n.importChooseAnother),
                     ),
-                  UButton.quiet(
-                    key: const ValueKey('qimp-choose-another'),
-                    onPressed: _busy ? null : _restart,
-                    label: Text(l10n.importChooseAnother),
-                  ),
-                  SubmitButton(
-                    key: const ValueKey('qimp-commit'),
-                    label: p.canSkip && p.errorCount > 0
-                        ? l10n.qimpConfirmSkip(p.validCount, p.errorCount)
-                        : l10n.qimpConfirm(p.validCount),
-                    busy: _busy,
-                    onPressed: _canImport(p) ? _commit : null,
-                  ),
-                ],
-              ),
-            ],
+                    SubmitButton(
+                      key: const ValueKey('qimp-commit'),
+                      label: p.canSkip && p.errorCount > 0
+                          ? l10n.qimpConfirmSkip(p.validCount, p.errorCount)
+                          : l10n.qimpConfirm(p.validCount),
+                      busy: _busy,
+                      onPressed: _canImport(p) ? _commit : null,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _doneStep(AppLocalizations l10n, QuestionImportResult r) => ListView(
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.all(24).clearOfBottom(context),
     children: [
       const Icon(AppIcons.circleCheck, size: 48),
       const SizedBox(height: 12),

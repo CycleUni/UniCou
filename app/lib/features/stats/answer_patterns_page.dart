@@ -87,7 +87,7 @@ class AnswerPatternsPage extends ConsumerWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: PageColumn.wide),
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(16).clearOfBottom(context),
                   children: [
                     UObjectCard(
                       key: const ValueKey('patterns-notice'),

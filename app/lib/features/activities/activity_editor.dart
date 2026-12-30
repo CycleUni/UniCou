@@ -211,6 +211,7 @@ class ActivityEditor extends ConsumerStatefulWidget {
   const ActivityEditor({
     super.key,
     required this.courseId,
+    this.head,
     this.activity,
     required this.onSaved,
     this.onSavedNext,
@@ -220,6 +221,9 @@ class ActivityEditor extends ConsumerStatefulWidget {
   });
 
   final String courseId;
+
+  /// The question's actions above the form; they scroll with it.
+  final Widget? head;
 
   /// null = new question.
   final Activity? activity;
@@ -1084,7 +1088,15 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     final editable = _contentEditable && !_busy;
     // Saving a kind this App does not know as a question would change it.
     if (_saved?.isUnsupported ?? false) {
-      return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
+      return UHeadBody(
+        head: widget.head,
+        slivers: const [
+          SliverPadding(
+            padding: EdgeInsets.all(16),
+            sliver: SliverToBoxAdapter(child: UpdateNeeded.activity()),
+          ),
+        ],
+      );
     }
     // M5-F05: a peer review has criteria instead of items.
     if (_kind == 'peer') {
@@ -1093,6 +1105,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         courseId: widget.courseId,
         activity: _saved,
         onSaved: widget.onSaved,
+        head: widget.head,
         header: _saved == null ? _kindPicker(context, l10n, editable) : null,
         onDirtyChanged: (dirty) {
           if (dirty == _peerDirty) return;
@@ -1131,235 +1144,244 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       ),
     );
     final form = SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Center(
-        key: _formKey,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Column(
-            key: ValueKey('editor-form-$_formGen'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_itemsFrozen)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(l10n.actLockedNoticeTags, key: const ValueKey('act-locked'), style: theme.textTheme.bodyMedium),
-                ),
-              if (_saved == null) ...[_kindPicker(context, l10n, editable), const SizedBox(height: 24)],
-              // The title first, where a required exam title is seen before the items (D6).
-              UTextField(
-                key: const ValueKey('act-title'),
-                controller: _title,
-                enabled: !_busy,
-                maxLength: 200,
-                label: l10n.actTitle,
-                helper: _isExam ? l10n.actTitleHintExam : l10n.actTitleHint,
-                error: _titleMissing
-                    ? ErrorCodeMapper.field(l10n, 'exam.validation.titleRequired')
-                    : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
-                onChanged: (_) {
-                  if (_titleMissing) setState(() => _titleMissing = false);
-                },
-              ),
-              const SizedBox(height: 24),
-              if (!isSet)
-                _itemEditor(context, 0, editable)
-              else ...[
-                if (ErrorCodeMapper.fieldError(l10n, _error, 'items') case final e?)
-                  Text(
-                    e,
-                    key: const ValueKey('items-error'),
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                for (var i = 0; i < _items.length; i++) ...[
-                  if (_startsSection(i))
-                    SectionTitleField(
-                      key: ObjectKey(_items[i].section),
-                      index: i,
-                      controller: _items[i].section!.title,
-                      enabled: editable && !_itemsFrozen,
-                      error: _sectionError(l10n, i),
-                      onChanged: () => setState(() {}),
-                      // Its questions go on with the part before, if there is one.
-                      onRemove: () => setState(() => _setSection(i, i == 0 ? null : _items[i - 1].section)),
-                    ),
-                  UObjectCard(
-                    key: ValueKey('set-item-$i'),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
-                            if (!_startsSection(i))
-                              UIconButton(
-                                key: ValueKey('section-start-$i'),
-                                tooltip: l10n.sectionStart,
-                                onPressed: editable && !_itemsFrozen ? () => setState(() => _setSection(i, _newSection())) : null,
-                                icon: AppIcons.rows2,
-                              ),
-                            UIconButton(
-                              key: ValueKey('item-del-$i'),
-                              tooltip: l10n.actRemoveItem,
-                              onPressed: editable && !_itemsFrozen && _items.length > 1
-                                  ? () => setState(() => _items.removeAt(i).dispose())
-                                  : null,
-                              icon: AppIcons.trash2,
-                            ),
-                          ],
-                        ),
-                        _itemEditor(context, i, editable),
-                      ],
-                    ),
-                  ),
-                ],
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+      padding: EdgeInsets.zero.clearOfBottom(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?widget.head,
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              key: _formKey,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Column(
+                  key: ValueKey('editor-form-$_formGen'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    UButton.secondary(
-                      key: const ValueKey('item-add'),
-                      onPressed: editable && !_itemsFrozen && _items.length < maxSetItems
-                          ? () => setState(() => _items.add(_ItemEdit()..section = _items.last.section))
-                          : null,
-                      icon: AppIcons.plus,
-                      label: Text(l10n.actAddItem),
-                    ),
-                    if (_isExam)
-                      UButton.secondary(
-                        key: const ValueKey('exam-pick-other'),
-                        onPressed: editable && !_itemsFrozen && _items.length < maxSetItems ? _pickFromOtherCourse : null,
-                        icon: pickFromOtherCourseIcon,
-                        label: Text(l10n.pickTitle),
+                    if (_itemsFrozen)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(l10n.actLockedNoticeTags, key: const ValueKey('act-locked'), style: theme.textTheme.bodyMedium),
                       ),
+                    if (_saved == null) ...[_kindPicker(context, l10n, editable), const SizedBox(height: 24)],
+                    // The title first, where a required exam title is seen before the items (D6).
+                    UTextField(
+                      key: const ValueKey('act-title'),
+                      controller: _title,
+                      enabled: !_busy,
+                      maxLength: 200,
+                      label: l10n.actTitle,
+                      helper: _isExam ? l10n.actTitleHintExam : l10n.actTitleHint,
+                      error: _titleMissing
+                          ? ErrorCodeMapper.field(l10n, 'exam.validation.titleRequired')
+                          : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+                      onChanged: (_) {
+                        if (_titleMissing) setState(() => _titleMissing = false);
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    if (!isSet)
+                      _itemEditor(context, 0, editable)
+                    else ...[
+                      if (ErrorCodeMapper.fieldError(l10n, _error, 'items') case final e?)
+                        Text(
+                          e,
+                          key: const ValueKey('items-error'),
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      for (var i = 0; i < _items.length; i++) ...[
+                        if (_startsSection(i))
+                          SectionTitleField(
+                            key: ObjectKey(_items[i].section),
+                            index: i,
+                            controller: _items[i].section!.title,
+                            enabled: editable && !_itemsFrozen,
+                            error: _sectionError(l10n, i),
+                            onChanged: () => setState(() {}),
+                            // Its questions go on with the part before, if there is one.
+                            onRemove: () => setState(() => _setSection(i, i == 0 ? null : _items[i - 1].section)),
+                          ),
+                        UObjectCard(
+                          key: ValueKey('set-item-$i'),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
+                                  if (!_startsSection(i))
+                                    UIconButton(
+                                      key: ValueKey('section-start-$i'),
+                                      tooltip: l10n.sectionStart,
+                                      onPressed: editable && !_itemsFrozen ? () => setState(() => _setSection(i, _newSection())) : null,
+                                      icon: AppIcons.rows2,
+                                    ),
+                                  UIconButton(
+                                    key: ValueKey('item-del-$i'),
+                                    tooltip: l10n.actRemoveItem,
+                                    onPressed: editable && !_itemsFrozen && _items.length > 1
+                                        ? () => setState(() => _items.removeAt(i).dispose())
+                                        : null,
+                                    icon: AppIcons.trash2,
+                                  ),
+                                ],
+                              ),
+                              _itemEditor(context, i, editable),
+                            ],
+                          ),
+                        ),
+                      ],
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          UButton.secondary(
+                            key: const ValueKey('item-add'),
+                            onPressed: editable && !_itemsFrozen && _items.length < maxSetItems
+                                ? () => setState(() => _items.add(_ItemEdit()..section = _items.last.section))
+                                : null,
+                            icon: AppIcons.plus,
+                            label: Text(l10n.actAddItem),
+                          ),
+                          if (_isExam)
+                            UButton.secondary(
+                              key: const ValueKey('exam-pick-other'),
+                              onPressed: editable && !_itemsFrozen && _items.length < maxSetItems ? _pickFromOtherCourse : null,
+                              icon: pickFromOtherCourseIcon,
+                              label: Text(l10n.pickTitle),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const RuleDivider(height: 32),
+                    if (_isExam) ...[
+                      Builder(
+                        builder: (context) {
+                          // T-EXAM-13: each student's items and full marks (fixed items + pick of every group).
+                          final shape = examPaperShape([for (final i in _items) i.toItem(exam: true)], _exam.drawGroups);
+                          return ExamSettingsFields(
+                            settings: _exam,
+                            enabled: editable,
+                            locked: !_contentEditable,
+                            total: shape.totalPoints,
+                            itemsPerStudent: _exam.drawGroups.isEmpty ? null : shape.itemsPerStudent,
+                            pageSizeError: ErrorCodeMapper.fieldError(l10n, _error, 'exam.page_size'),
+                            onChanged: (v) => setState(() => _exam = v),
+                          );
+                        },
+                      ),
+                      const RuleDivider(height: 32),
+                      ExamDrawGroupsFields(
+                        groups: _exam.drawGroups,
+                        items: _drawInfo,
+                        titles: _groupTitle,
+                        enabled: editable && !_itemsFrozen,
+                        onChanged: _setDrawGroups,
+                        serverError: (gi) =>
+                            ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi.pick') ??
+                            ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi'),
+                      ),
+                      // Safe Exam Browser: an exam that exists can ask students to use it.
+                      if (_saved case final saved?) ...[
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: SebSettingsButton(courseId: widget.courseId, activityId: saved.id),
+                        ),
+                      ],
+                      const RuleDivider(height: 32),
+                    ],
+                    if (!_isExam) ...[
+                      USwitchRow(
+                        key: const ValueKey('act-group'),
+                        padding: EdgeInsets.zero,
+                        title: Text(l10n.actGroupMode),
+                        subtitle: Text(ErrorCodeMapper.fieldError(l10n, _error, 'answer_mode') ?? l10n.actGroupModeHint),
+                        value: _answerMode == 'group',
+                        onChanged: editable ? (v) => setState(() => _answerMode = v ? 'group' : 'individual') : null,
+                      ),
+                      USwitchRow(
+                        key: const ValueKey('act-anonymous'),
+                        padding: EdgeInsets.zero,
+                        title: Text(l10n.actAnonymous),
+                        subtitle: Text(l10n.actAnonymousHint),
+                        value: _anonymous,
+                        onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
+                      ),
+                    ],
+                    if (!_isExam) ...[
+                      USwitchRow(
+                        key: const ValueKey('act-allow-revise'),
+                        padding: EdgeInsets.zero,
+                        title: Text(l10n.actAllowRevise),
+                        value: _allowRevise,
+                        onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    DurationField(
+                      id: 'act-duration',
+                      label: l10n.actDuration,
+                      valueSec: _durationSec,
+                      errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
+                      onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
+                    ),
+                    if (_isExam) ...[
+                      const SizedBox(height: 16),
+                      ExamTimingFields(
+                        settings: _exam,
+                        durationSec: _durationSec,
+                        zone: ref.watch(courseZoneProvider(widget.courseId)),
+                        enabled: editable,
+                        latestEndError: _latestEndPast || ErrorCodeMapper.fieldError(l10n, _error, 'exam.latest_end_at') != null
+                            ? l10n.examSetLatestEndPast
+                            : null,
+                        onChanged: (v) => setState(() {
+                          _exam = v;
+                          _latestEndPast = false;
+                        }),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    USelect<String?>(
+                      key: const ValueKey('act-folder'),
+                      value: folders.any((f) => f.id == _folderId) ? _folderId : null,
+                      label: l10n.actFolder,
+                      error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
+                      options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
+                      onChanged: _busy ? null : (v) => setState(() => _folderId = v),
+                    ),
+                    const SizedBox(height: 8),
+                    ErrorBanner(error: _error is AppError && (_error! as AppError).fields.isNotEmpty ? null : _error),
+                    const SizedBox(height: 16),
+                    // Cancel sits on the left of the bar, save on the right; with large text each has the whole width.
+                    if (cancel == null)
+                      saves
+                    else if (uStacksActions(context)) ...[
+                      Align(alignment: AlignmentDirectional.centerStart, child: cancel),
+                      const SizedBox(height: 8),
+                      saves,
+                    ] else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          cancel,
+                          Expanded(child: saves),
+                        ],
+                      ),
+                    // D36: a disabled save says why, next to the button.
+                    if (_busy)
+                      DisabledReason(key: const ValueKey('act-save-disabled-reason'), reason: l10n.disabledReasonBusy)
+                    else if (_contentEditable && !_drawGroupsOk)
+                      DisabledReason(key: const ValueKey('act-save-disabled-reason'), reason: l10n.actSaveDisabledDrawGroups),
                   ],
                 ),
-              ],
-              const RuleDivider(height: 32),
-              if (_isExam) ...[
-                Builder(
-                  builder: (context) {
-                    // T-EXAM-13: each student's items and full marks (fixed items + pick of every group).
-                    final shape = examPaperShape([for (final i in _items) i.toItem(exam: true)], _exam.drawGroups);
-                    return ExamSettingsFields(
-                      settings: _exam,
-                      enabled: editable,
-                      locked: !_contentEditable,
-                      total: shape.totalPoints,
-                      itemsPerStudent: _exam.drawGroups.isEmpty ? null : shape.itemsPerStudent,
-                      pageSizeError: ErrorCodeMapper.fieldError(l10n, _error, 'exam.page_size'),
-                      onChanged: (v) => setState(() => _exam = v),
-                    );
-                  },
-                ),
-                const RuleDivider(height: 32),
-                ExamDrawGroupsFields(
-                  groups: _exam.drawGroups,
-                  items: _drawInfo,
-                  titles: _groupTitle,
-                  enabled: editable && !_itemsFrozen,
-                  onChanged: _setDrawGroups,
-                  serverError: (gi) =>
-                      ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi.pick') ??
-                      ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi'),
-                ),
-                // Safe Exam Browser: an exam that exists can ask students to use it.
-                if (_saved case final saved?) ...[
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: SebSettingsButton(courseId: widget.courseId, activityId: saved.id),
-                  ),
-                ],
-                const RuleDivider(height: 32),
-              ],
-              if (!_isExam) ...[
-                USwitchRow(
-                  key: const ValueKey('act-group'),
-                  padding: EdgeInsets.zero,
-                  title: Text(l10n.actGroupMode),
-                  subtitle: Text(ErrorCodeMapper.fieldError(l10n, _error, 'answer_mode') ?? l10n.actGroupModeHint),
-                  value: _answerMode == 'group',
-                  onChanged: editable ? (v) => setState(() => _answerMode = v ? 'group' : 'individual') : null,
-                ),
-                USwitchRow(
-                  key: const ValueKey('act-anonymous'),
-                  padding: EdgeInsets.zero,
-                  title: Text(l10n.actAnonymous),
-                  subtitle: Text(l10n.actAnonymousHint),
-                  value: _anonymous,
-                  onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
-                ),
-              ],
-              if (!_isExam) ...[
-                USwitchRow(
-                  key: const ValueKey('act-allow-revise'),
-                  padding: EdgeInsets.zero,
-                  title: Text(l10n.actAllowRevise),
-                  value: _allowRevise,
-                  onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
-                ),
-                const SizedBox(height: 8),
-              ],
-              DurationField(
-                id: 'act-duration',
-                label: l10n.actDuration,
-                valueSec: _durationSec,
-                errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
-                onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
               ),
-              if (_isExam) ...[
-                const SizedBox(height: 16),
-                ExamTimingFields(
-                  settings: _exam,
-                  durationSec: _durationSec,
-                  zone: ref.watch(courseZoneProvider(widget.courseId)),
-                  enabled: editable,
-                  latestEndError: _latestEndPast || ErrorCodeMapper.fieldError(l10n, _error, 'exam.latest_end_at') != null
-                      ? l10n.examSetLatestEndPast
-                      : null,
-                  onChanged: (v) => setState(() {
-                    _exam = v;
-                    _latestEndPast = false;
-                  }),
-                ),
-              ],
-              const SizedBox(height: 16),
-              USelect<String?>(
-                key: const ValueKey('act-folder'),
-                value: folders.any((f) => f.id == _folderId) ? _folderId : null,
-                label: l10n.actFolder,
-                error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
-                options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
-                onChanged: _busy ? null : (v) => setState(() => _folderId = v),
-              ),
-              const SizedBox(height: 8),
-              ErrorBanner(error: _error is AppError && (_error! as AppError).fields.isNotEmpty ? null : _error),
-              const SizedBox(height: 16),
-              // Cancel sits on the left of the bar, save on the right; with large text each has the whole width.
-              if (cancel == null)
-                saves
-              else if (uStacksActions(context)) ...[
-                Align(alignment: AlignmentDirectional.centerStart, child: cancel),
-                const SizedBox(height: 8),
-                saves,
-              ] else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    cancel,
-                    Expanded(child: saves),
-                  ],
-                ),
-              // D36: a disabled save says why, next to the button.
-              if (_busy)
-                DisabledReason(key: const ValueKey('act-save-disabled-reason'), reason: l10n.disabledReasonBusy)
-              else if (_contentEditable && !_drawGroupsOk)
-                DisabledReason(key: const ValueKey('act-save-disabled-reason'), reason: l10n.actSaveDisabledDrawGroups),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
     // Edits not saved yet: leaving by back or by picking another question asks first.

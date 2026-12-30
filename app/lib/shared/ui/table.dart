@@ -211,6 +211,7 @@ class _SidewaysState extends State<_Sideways> {
                 table: context,
                 page: Scrollable.maybeOf(context, axis: Axis.vertical),
                 window: MediaQuery.sizeOf(context),
+                covered: MediaQuery.paddingOf(context).bottom,
                 heading: context.ui.minTarget,
               ),
               children: [_TableScrollbar(scroll: _scroll)],
@@ -224,13 +225,17 @@ class _SidewaysState extends State<_Sideways> {
 /// Places the bar while painting, when the page's scroll position is known: at the end of the table, or at the end of
 /// what the page shows of it.
 class _StayInView extends FlowDelegate {
-  _StayInView({required this.table, required this.page, required this.window, required this.heading}) : super(repaint: page?.position);
+  _StayInView({required this.table, required this.page, required this.window, required this.covered, required this.heading})
+    : super(repaint: page?.position);
 
   final BuildContext table;
   final ScrollableState? page;
 
   /// Another window size: place it again.
   final Size window;
+
+  /// What lies over the bottom of the page (a docked notice, the phone's bar).
+  final double covered;
 
   /// The bar never covers the heading row.
   final double heading;
@@ -245,14 +250,15 @@ class _StayInView extends FlowDelegate {
     final box = table.findRenderObject();
     final view = page?.context.findRenderObject();
     if (box is RenderBox && view is RenderBox) {
-      final shown = view.size.height - box.localToGlobal(Offset.zero, ancestor: view).dy - _TableScrollbar.height;
+      final shown = view.size.height - covered - box.localToGlobal(Offset.zero, ancestor: view).dy - _TableScrollbar.height;
       if (shown < y) y = shown < heading ? heading : shown;
     }
     context.paintChild(0, transform: Matrix4.translationValues(0, y, 0));
   }
 
   @override
-  bool shouldRepaint(_StayInView old) => old.page != page || old.window != window || old.heading != heading || old.table != table;
+  bool shouldRepaint(_StayInView old) =>
+      old.page != page || old.window != window || old.covered != covered || old.heading != heading || old.table != table;
 }
 
 /// The sideways scroll bar of a table: drag it, click beside the thumb for a page, or focus it and use Left, Right, Page Up,

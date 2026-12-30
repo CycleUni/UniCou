@@ -156,7 +156,7 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
     final seb = ways.seb;
     final tat = ways.takeATest;
     return Center(
-      child: SingleChildScrollView(
+      child: UFitScroll(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),

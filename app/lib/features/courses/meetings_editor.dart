@@ -379,19 +379,28 @@ class _MeetingRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Text('–'),
-                    Semantics(
-                      label: l10n.meetingTo,
-                      child: SizedBox(
-                        width: _periodWidth,
-                        child: USelect<int>(
-                          key: ValueKey('meeting-to-$i'),
-                          value: row.to,
-                          dense: true,
-                          onChanged: enabled ? onTo : null,
-                          options: _items(l10n, row.to, start: false),
+                    // The dash goes on to the next line with the end, not alone behind the start.
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('–'),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Semantics(
+                            label: l10n.meetingTo,
+                            child: SizedBox(
+                              width: _periodWidth,
+                              child: USelect<int>(
+                                key: ValueKey('meeting-to-$i'),
+                                value: row.to,
+                                dense: true,
+                                onChanged: enabled ? onTo : null,
+                                options: _items(l10n, row.to, start: false),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),

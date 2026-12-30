@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -6,6 +8,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import '../paper/rule_divider.dart';
+import 'button.dart';
 import 'inset_ground.dart';
 import 'progress.dart';
 import 'tappable.dart';
@@ -413,13 +416,28 @@ class _EntryContent extends StatelessWidget {
   final bool threeLine;
   final String? pendingLabel;
 
+  /// "Question · Closed · 3 answers" goes on to the next line at a dot, not in the middle of a word (Chinese breaks anywhere).
+  static Widget _facts(Widget subtitle) => switch (subtitle) {
+    Text(:final data?, maxLines: null, :final style, :final key) when data.contains(_Facts.dot) && !data.contains('\n') => _Facts(
+      data,
+      key: key,
+      style: style,
+    ),
+    _ => subtitle,
+  };
+
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
     final text = Theme.of(context).textTheme;
     final pending = pendingLabel != null;
     final fg = pending || !enabled ? c.muted : (selected ? c.accent : c.ink);
-    return ConstrainedBox(
+    final name = DefaultTextStyle(style: (dense ? text.bodyMedium! : text.bodyLarge!).tinted(fg), child: title);
+    final end = pending ? null : trailing;
+    // [narrow]: the end of the row stands at the end of the title's line, so that the facts below have the whole width. A button
+    // with words would leave the title a strip there and goes under both.
+    final under = end is UButton;
+    Widget row({required bool narrow, required double endWidth}) => ConstrainedBox(
       constraints: BoxConstraints(minHeight: context.ui.minTarget - AppSpacing.lg),
       child: Row(
         children: [
@@ -435,7 +453,19 @@ class _EntryContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                DefaultTextStyle(style: (dense ? text.bodyMedium! : text.bodyLarge!).tinted(fg), child: title),
+                if (narrow && !under)
+                  Row(
+                    children: [
+                      Expanded(child: name),
+                      const SizedBox(width: AppSpacing.sm),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: endWidth),
+                        child: end,
+                      ),
+                    ],
+                  )
+                else
+                  name,
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -443,8 +473,13 @@ class _EntryContent extends StatelessWidget {
                       style: text.bodyMedium!.tinted(pending || !enabled ? c.muted : c.inkSoft),
                       maxLines: threeLine ? 6 : 2,
                       overflow: TextOverflow.ellipsis,
-                      child: subtitle!,
+                      child: _facts(subtitle!),
                     ),
+                  ),
+                if (narrow && under)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: end,
                   ),
               ],
             ),
@@ -459,14 +494,58 @@ class _EntryContent extends StatelessWidget {
                 Text(pendingLabel!, style: text.bodyMedium!.tinted(c.muted)),
               ],
             ),
-          ] else if (trailing != null) ...[
+          ] else if (end != null && !narrow) ...[
             const SizedBox(width: AppSpacing.sm),
             // Large text: the end of the row wraps before it squeezes the title away.
             ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-              child: trailing!,
+              constraints: BoxConstraints(maxWidth: endWidth),
+              child: end,
             ),
           ],
+        ],
+      ),
+    );
+    final most = MediaQuery.sizeOf(context).width * 0.45;
+    if (end == null || subtitle == null) return row(narrow: false, endWidth: most);
+    final room = MediaQuery.textScalerOf(context).scale(under ? _roomForButton : _roomForEnd);
+    return LayoutBuilder(
+      // Two icon buttons still fit the narrowest pane.
+      builder: (context, box) =>
+          box.maxWidth < room ? row(narrow: true, endWidth: math.min(most, box.maxWidth * 0.6)) : row(narrow: false, endWidth: most),
+    );
+  }
+
+  /// A list pane or a small phone is narrower: the end of the row would leave the facts a strip.
+  static const _roomForEnd = 330.0;
+
+  /// The same for a button with words: most of a phone's row.
+  static const _roomForButton = 420.0;
+}
+
+/// Facts of an entry joined by [dot], each kept together while it fits a line. Still a [Text] of the whole string, for a screen
+/// reader and for whoever looks for it.
+class _Facts extends Text {
+  const _Facts(super.data, {super.key, super.style});
+
+  static const dot = ' · ';
+
+  @override
+  Widget build(BuildContext context) {
+    final facts = data!.split(dot);
+    final around = DefaultTextStyle.of(context);
+    return Semantics(
+      label: data,
+      excludeSemantics: true,
+      child: Wrap(
+        children: [
+          // No-break spaces: they count in the width, so that one line looks as if it were a single text.
+          for (final (i, f) in facts.indexed)
+            RichText(
+              text: TextSpan(text: i < facts.length - 1 ? '$f\u00a0·\u00a0' : f, style: around.style.merge(style)),
+              maxLines: around.maxLines,
+              overflow: around.overflow,
+              textScaler: MediaQuery.textScalerOf(context),
+            ),
         ],
       ),
     );
@@ -778,27 +857,70 @@ class UTextAction extends StatelessWidget {
         );
 }
 
-/// A fixed [head] over a [body] that fills the rest. Where the window is too short for both (a phone on its side, an open
-/// keyboard, large text) the head scrolls in at most 60% of the height instead of pushing the body off the screen.
-class UHeadBody extends StatelessWidget {
-  const UHeadBody({super.key, required this.head, required this.body});
+/// The bottom of a page's scroll view.
+extension UPagePadding on EdgeInsets {
+  /// These insets plus what lies over the bottom of the page ([UNoticeDock], the phone's floating bar, the system's own), so that
+  /// the last item can be scrolled clear of it.
+  EdgeInsets clearOfBottom(BuildContext context) => copyWith(bottom: bottom + MediaQuery.paddingOf(context).bottom);
+}
 
-  final Widget head;
-  final Widget body;
+/// The tools or the summary of a page ([head]) and what they are about ([slivers]) in ONE scroll: a wheel or a finger anywhere
+/// moves both, and a short window or large text never squeezes the one into a strip beside the other. What must always be on
+/// screen (a Save bar) stands outside. Loading, empty and error views go in a [UFillSliver].
+class UHeadBody extends StatelessWidget {
+  const UHeadBody({super.key, this.head, required this.slivers, this.maxWidth, this.controller, this.physics});
+
+  final Widget? head;
+  final List<Widget> slivers;
+
+  /// The widest the content gets, centred. The empty sides scroll it too.
+  final double? maxWidth;
+  final ScrollController? controller;
+  final ScrollPhysics? physics;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: box.maxHeight * 0.6),
-          child: SingleChildScrollView(primary: false, child: head),
-        ),
-        Expanded(child: body),
-      ],
-    ),
+  Widget build(BuildContext context) => CustomScrollView(
+    controller: controller,
+    physics: physics,
+    slivers: [
+      if (head != null) _column(SliverToBoxAdapter(child: head)),
+      for (final s in slivers) _column(s),
+      SliverPadding(padding: EdgeInsets.zero.clearOfBottom(context)),
+    ],
   );
+
+  Widget _column(Widget sliver) => switch (maxWidth) {
+    null => sliver,
+    final width => SliverLayoutBuilder(
+      builder: (_, room) => SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: math.max(0, (room.crossAxisExtent - width) / 2)),
+        sliver: sliver,
+      ),
+    ),
+  };
+}
+
+/// Something that is no list, under the head of a [UHeadBody]: at least as tall as the rest of the window, so that an empty view
+/// stands in the middle of it.
+class UFillSliver extends StatelessWidget {
+  const UFillSliver({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    // The scroll view keeps clear of the bottom already.
+    final body = MediaQuery.removePadding(context: context, removeBottom: true, child: child);
+    return SliverLayoutBuilder(
+      builder: (_, room) => SliverToBoxAdapter(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(0, room.viewportMainAxisExtent - room.precedingScrollExtent - bottom)),
+          child: body,
+        ),
+      ),
+    );
+  }
 }
 
 /// Padding whose content scrolls where the place for it is too short (large text, an open keyboard). Inside a list it is
@@ -810,7 +932,7 @@ class UFitScroll extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Scrollable.maybeOf(context) == null
-      ? SingleChildScrollView(primary: false, padding: padding, child: child)
+  Widget build(BuildContext context) => Scrollable.maybeOf(context, axis: Axis.vertical) == null
+      ? SingleChildScrollView(primary: false, padding: padding.clearOfBottom(context), child: child)
       : Padding(padding: padding, child: child);
 }

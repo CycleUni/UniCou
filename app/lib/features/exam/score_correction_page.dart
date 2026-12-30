@@ -311,7 +311,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: PageColumn.wide),
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(16).clearOfBottom(context),
                   children: [
                     Text(l10n.corrIntro, style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 12),

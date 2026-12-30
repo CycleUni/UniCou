@@ -50,7 +50,7 @@ class TeacherFaqPage extends ConsumerWidget {
       leading: UBackButton(onPressed: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : context.go(Routes.courses)),
       body: ListView(
         key: const ValueKey('teacher-faq'),
-        padding: const EdgeInsets.only(bottom: 32),
+        padding: const EdgeInsets.only(bottom: 32).clearOfBottom(context),
         children: [
           Center(
             child: ConstrainedBox(

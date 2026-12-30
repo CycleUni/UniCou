@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -198,8 +199,9 @@ class _UTappableState extends State<UTappable> {
   }
 }
 
-/// A small ink-on-paper label shown on hover (pointer) or long press (touch). Screen readers get the text from
-/// the control's own semantics, so this one stays out of the semantics tree.
+/// A small ink-on-paper label shown on hover (pointer) or long press (touch): below the control, above it where the window ends
+/// there, and always wholly inside the window. Screen readers get the text from the control's own semantics, so this one stays out
+/// of the semantics tree.
 class UTooltip extends StatefulWidget {
   const UTooltip({super.key, required this.message, required this.child});
 
@@ -212,7 +214,6 @@ class UTooltip extends StatefulWidget {
 
 class _UTooltipState extends State<UTooltip> {
   final _portal = OverlayPortalController();
-  final _link = LayerLink();
 
   void _show() {
     if (!_portal.isShowing) _portal.show();
@@ -227,49 +228,78 @@ class _UTooltipState extends State<UTooltip> {
     final theme = Theme.of(context);
     final ink = context.appColors.palette.inverse;
     final onInk = context.appColors.palette.onInverse;
-    return CompositedTransformTarget(
-      link: _link,
-      child: OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (_) => Positioned(
-          left: 0,
-          top: 0,
-          child: CompositedTransformFollower(
-            link: _link,
-            targetAnchor: Alignment.bottomCenter,
-            followerAnchor: Alignment.topCenter,
-            offset: const Offset(0, AppSpacing.sm),
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: SelectionContainer.disabled(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(AppRadius.button)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      child: Text(widget.message, style: theme.textTheme.labelMedium?.tinted(onInk)),
-                    ),
-                  ),
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: _portal,
+      // The whole window, not only the pane of a nested navigator: that would cut the label off at its own edge.
+      overlayLocation: OverlayChildLocation.rootOverlay,
+      overlayChildBuilder: (_, info) => IgnorePointer(
+        child: ExcludeSemantics(
+          child: SelectionContainer.disabled(
+            child: CustomSingleChildLayout(
+              delegate: _TooltipPlace(
+                target: MatrixUtils.transformRect(info.childPaintTransform, Offset.zero & info.childSize),
+                insets: _windowInsets(),
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(AppRadius.button)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text(widget.message, style: theme.textTheme.labelMedium?.tinted(onInk)),
                 ),
               ),
             ),
           ),
         ),
-        child: MouseRegion(
-          onEnter: (_) => _show(),
-          onExit: (_) => _hide(),
-          child: Listener(
-            onPointerUp: (_) => _hide(),
-            onPointerCancel: (_) => _hide(),
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              excludeFromSemantics: true,
-              onLongPressStart: (_) => _show(),
-              onLongPressEnd: (_) => _hide(),
-              child: widget.child,
-            ),
+      ),
+      child: MouseRegion(
+        onEnter: (_) => _show(),
+        onExit: (_) => _hide(),
+        child: Listener(
+          onPointerUp: (_) => _hide(),
+          onPointerCancel: (_) => _hide(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            excludeFromSemantics: true,
+            onLongPressStart: (_) => _show(),
+            onLongPressEnd: (_) => _hide(),
+            child: widget.child,
           ),
         ),
       ),
     );
   }
+
+  /// The system's bars at the edges of the window, which a page may already have taken out of its own media query.
+  EdgeInsets _windowInsets() =>
+      Overlay.of(context, rootOverlay: true).context.getInheritedWidgetOfExactType<MediaQuery>()?.data.padding ?? EdgeInsets.zero;
+}
+
+/// Under the middle of [target], over it where there is no room below, and moved sideways to stay clear of the window's edges.
+class _TooltipPlace extends SingleChildLayoutDelegate {
+  const _TooltipPlace({required this.target, required this.insets});
+
+  final Rect target;
+  final EdgeInsets insets;
+
+  static const _margin = AppSpacing.sm;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen().deflate(insets + const EdgeInsets.all(_margin));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final room = (insets + const EdgeInsets.all(_margin)).deflateRect(Offset.zero & size);
+    final below = target.bottom + _margin;
+    final above = target.top - _margin - childSize.height;
+    final fitsBelow = below + childSize.height <= room.bottom;
+    return Offset(
+      _within(target.center.dx - childSize.width / 2, room.left, room.right - childSize.width),
+      _within(fitsBelow || above < room.top && target.center.dy < room.center.dy ? below : above, room.top, room.bottom - childSize.height),
+    );
+  }
+
+  static double _within(double at, double least, double most) => math.max(least, math.min(at, most));
+
+  @override
+  bool shouldRelayout(_TooltipPlace old) => old.target != target || old.insets != insets;
 }

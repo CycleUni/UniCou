@@ -160,94 +160,88 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         ),
       ],
       onRefresh: () => _cacheNotifier.refresh(_read, _courseId),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: USegmented<NotificationReadFilter>(
-                  key: const ValueKey('notifications-read-filter'),
-                  expand: true,
-                  showIcons: false,
-                  selected: _read,
-                  onChanged: _setRead,
-                  segments: [
-                    USegment(
-                      key: const ValueKey('notifications-filter-all'),
-                      value: NotificationReadFilter.all,
-                      label: l10n.notificationsFilterAll,
+      body: PagedListView<AppNotification>.external(
+        maxWidth: 760,
+        key: const ValueKey('notifications-list'),
+        head: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: USegmented<NotificationReadFilter>(
+                key: const ValueKey('notifications-read-filter'),
+                expand: true,
+                showIcons: false,
+                selected: _read,
+                onChanged: _setRead,
+                segments: [
+                  USegment(
+                    key: const ValueKey('notifications-filter-all'),
+                    value: NotificationReadFilter.all,
+                    label: l10n.notificationsFilterAll,
+                  ),
+                  USegment(
+                    key: const ValueKey('notifications-filter-unread'),
+                    value: NotificationReadFilter.unread,
+                    label: l10n.notificationsFilterUnread,
+                  ),
+                  USegment(
+                    key: const ValueKey('notifications-filter-read'),
+                    value: NotificationReadFilter.read,
+                    label: l10n.notificationsFilterRead,
+                  ),
+                ],
+              ),
+            ),
+            if (courses.isNotEmpty)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Row(
+                  children: [
+                    UChip(
+                      key: const ValueKey('notifications-course-all'),
+                      label: l10n.notificationsAllCourses,
+                      selected: _courseId == null,
+                      onSelected: (_) => _setCourse(null),
                     ),
-                    USegment(
-                      key: const ValueKey('notifications-filter-unread'),
-                      value: NotificationReadFilter.unread,
-                      label: l10n.notificationsFilterUnread,
-                    ),
-                    USegment(
-                      key: const ValueKey('notifications-filter-read'),
-                      value: NotificationReadFilter.read,
-                      label: l10n.notificationsFilterRead,
-                    ),
+                    for (final course in courses) ...[
+                      const SizedBox(width: 8),
+                      UChip(
+                        key: ValueKey('notifications-course-${course.id}'),
+                        label: course.title,
+                        selected: _courseId == course.id,
+                        onSelected: (on) => _setCourse(on ? course.id : null),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              if (courses.isNotEmpty)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Row(
-                    children: [
-                      UChip(
-                        key: const ValueKey('notifications-course-all'),
-                        label: l10n.notificationsAllCourses,
-                        selected: _courseId == null,
-                        onSelected: (_) => _setCourse(null),
-                      ),
-                      for (final course in courses) ...[
-                        const SizedBox(width: 8),
-                        UChip(
-                          key: ValueKey('notifications-course-${course.id}'),
-                          label: course.title,
-                          selected: _courseId == course.id,
-                          onSelected: (on) => _setCourse(on ? course.id : null),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: PagedListView<AppNotification>.external(
-                  key: const ValueKey('notifications-list'),
-                  items: cacheState.visible(_read, _courseId),
-                  done: cacheState.isComplete(_read, _courseId),
-                  loading: cacheState.isLoadingFor(_read, _courseId),
-                  initialLoading: cacheState.isInitialLoadingFor(_read, _courseId),
-                  error: cacheState.errorFor(_read, _courseId),
-                  hasRowsInHand: cacheState.items.isNotEmpty,
-                  ruled: true,
-                  // A filtered view is local rows: its short tail must not pull a page (and
-                  // turn the filter switch into a request). Scrolling to the end still does.
-                  autoLoadTail: _read == NotificationReadFilter.all && _courseId == null,
-                  onLoadMore: () => unawaited(ref.read(notificationsCacheProvider(userId).notifier).loadMore(_read, _courseId)),
-                  onRetry: () => unawaited(ref.read(notificationsCacheProvider(userId).notifier).retry(_read, _courseId)),
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  empty: EmptyView(
-                    key: const ValueKey('notifications-empty'),
-                    icon: AppIcons.bell,
-                    message: switch (_read) {
-                      NotificationReadFilter.all => l10n.notificationsEmpty,
-                      NotificationReadFilter.unread => l10n.notificationsEmptyUnread,
-                      NotificationReadFilter.read => l10n.notificationsEmptyRead,
-                    },
-                  ),
-                  itemBuilder: (context, item) => _NotificationRow(item: item, onTap: () => _open(item)),
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
+        items: cacheState.visible(_read, _courseId),
+        done: cacheState.isComplete(_read, _courseId),
+        loading: cacheState.isLoadingFor(_read, _courseId),
+        initialLoading: cacheState.isInitialLoadingFor(_read, _courseId),
+        error: cacheState.errorFor(_read, _courseId),
+        hasRowsInHand: cacheState.items.isNotEmpty,
+        ruled: true,
+        // A filtered view is local rows: its short tail must not pull a page (and
+        // turn the filter switch into a request). Scrolling to the end still does.
+        autoLoadTail: _read == NotificationReadFilter.all && _courseId == null,
+        onLoadMore: () => unawaited(ref.read(notificationsCacheProvider(userId).notifier).loadMore(_read, _courseId)),
+        onRetry: () => unawaited(ref.read(notificationsCacheProvider(userId).notifier).retry(_read, _courseId)),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        empty: EmptyView(
+          key: const ValueKey('notifications-empty'),
+          icon: AppIcons.bell,
+          message: switch (_read) {
+            NotificationReadFilter.all => l10n.notificationsEmpty,
+            NotificationReadFilter.unread => l10n.notificationsEmptyUnread,
+            NotificationReadFilter.read => l10n.notificationsEmptyRead,
+          },
+        ),
+        itemBuilder: (context, item) => _NotificationRow(item: item, onTap: () => _open(item)),
       ),
     );
   }

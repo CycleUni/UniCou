@@ -402,7 +402,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
         constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           key: const ValueKey('exam-monitor-panel'),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             Text(
               l10n.examMonitorRecordOnly(v.suspiciousAfterMs ~/ 1000),

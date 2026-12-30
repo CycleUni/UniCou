@@ -256,7 +256,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           : ListView(
               // A new question starts at the top.
               key: ValueKey(_finished ? 'qprac-result' : 'qprac-$_index'),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16).clearOfBottom(context),
               children: [
                 Center(
                   child: ConstrainedBox(

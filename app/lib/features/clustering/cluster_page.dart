@@ -336,7 +336,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             Text(_item!.prompt, style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),

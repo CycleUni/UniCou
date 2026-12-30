@@ -162,7 +162,8 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                 onRefresh: () => ref.refresh(discussionTopicProvider(widget.topicId).future),
                 child: ListView(
                   key: const ValueKey('disc-replies'),
-                  padding: const EdgeInsets.only(bottom: 24),
+                  // The composer or the notice below keeps clear of the bottom itself; an archived course has neither.
+                  padding: archived ? const EdgeInsets.only(bottom: 24).clearOfBottom(context) : const EdgeInsets.only(bottom: 24),
                   children: [
                     for (final part in [
                       _TopicHead(topic: t),

@@ -104,7 +104,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
         data: (s) => PageColumn(
           maxWidth: PageColumn.wide,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16).clearOfBottom(context),
             children: [
               Text(l10n.attClosedSessions(s.closedSessions)),
               // UTable scrolls sideways by itself when names are long.

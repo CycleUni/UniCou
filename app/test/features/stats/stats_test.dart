@@ -248,6 +248,48 @@ void main() {
     expect(find.byKey(const ValueKey('stats-students-table')), findsOneWidget);
   });
 
+  testWidgets('a short window: the tools scroll away with the table, and each view keeps its place', (tester) async {
+    final api = await signedInApi({
+      ...statsRoutes(),
+      'GET /courses/c1/stats/students': (o) async => json({
+        'results': [for (var i = 1; i <= 30; i++) studentRow('u$i', i, answered: 1)],
+        'next_cursor': null,
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/stats', size: const Size(390, 500));
+    final students = find.byKey(const ValueKey('stats-tab-students'));
+    await tester.ensureVisible(students);
+    await tester.pumpAndSettle();
+    await tester.tap(students);
+    await tester.pumpAndSettle();
+    ScrollPosition page() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.ancestor(of: students, matching: find.byType(CustomScrollView)),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    final end = page();
+    for (var i = 0; i < 3; i++) {
+      end.jumpTo(end.maxScrollExtent);
+      await tester.pump();
+    }
+    expect(find.byKey(const ValueKey('student-u30')).hitTestable(), findsOneWidget);
+    expect(students.hitTestable(), findsNothing);
+    end.jumpTo(180);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stats-tab-summary')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(students);
+    await tester.pumpAndSettle();
+    await tester.tap(students);
+    await tester.pumpAndSettle();
+    expect(page().pixels, 180);
+  });
+
   testWidgets('students: chapter without closed activities is empty', (tester) async {
     final api = await signedInApi({
       ...statsRoutes(),

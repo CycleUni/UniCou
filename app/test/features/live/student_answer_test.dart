@@ -79,6 +79,33 @@ void main() {
     }
   });
 
+  testWidgets('the next question starts at the top, wherever the last one was left', (tester) async {
+    final api = await studentApi();
+    await open(tester, api, [liveActivity()]);
+    tester.view
+      ..physicalSize = const Size(390, 320)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    final page = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.ancestor(of: find.byKey(const ValueKey('answer-prompt')), matching: find.byType(CustomScrollView)),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    page.position.jumpTo(page.position.maxScrollExtent);
+    expect(page.position.pixels, greaterThan(0));
+    api.live.last
+      ..push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'})
+      ..push('activity.opened', seq: 3, data: liveActivity(id: 'q2'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('answer-q2')), findsOneWidget);
+    expect(page.position.pixels, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {
     final api = await studentApi();
     await open(tester, api);

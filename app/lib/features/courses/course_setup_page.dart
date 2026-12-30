@@ -60,7 +60,7 @@ class _CourseSetupPageState extends ConsumerState<CourseSetupPage> {
         errorSubject: l10n.courseSetupTitle,
         data: (c) => ListView(
           key: const ValueKey('course-setup'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32).clearOfBottom(context),
           children: [
             Center(
               child: ConstrainedBox(

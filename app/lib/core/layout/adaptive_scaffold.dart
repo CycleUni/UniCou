@@ -126,10 +126,10 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
         headerBottom: contents
             ? UContents(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected)
             : null,
-        // Under the bar the pages reach the screen's edge; how much of it the bar covers is their bottom padding.
+        // The pages reach the screen's edge; what covers it (the bar, a notice, the system's own) is their bottom padding.
         body: SafeArea(
           top: title == null,
-          bottom: !bar,
+          bottom: false,
           child: bar ? _UnderBar(covered: UNavBar.extent(context) - MediaQuery.viewInsetsOf(context).bottom, child: body) : body,
         ),
       );
@@ -170,6 +170,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
       actions: title == null ? const [] : [...actions, ?menu],
       body: SafeArea(
         top: title == null,
+        bottom: false,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -221,7 +222,7 @@ class DesktopSidebar extends StatelessWidget {
         child: SizedBox(
           width: width,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16).clearOfBottom(context),
             children: [
               if (showBrand)
                 Padding(
@@ -352,7 +353,10 @@ class UNavBar extends StatelessWidget {
   /// lowest part of its area: there the capsule sinks into the area, clear of the indicator itself.
   static double bottomGap(BuildContext context) {
     final inset = MediaQuery.paddingOf(context).bottom;
-    if (inset == 0 || Theme.of(context).platform != TargetPlatform.iOS) return inset + margin.bottom;
+    // More than the system's own is a card floating there ([UNoticeDock]): above that, not in it.
+    final view = View.of(context);
+    final docked = inset > view.padding.bottom / view.devicePixelRatio + 0.5;
+    if (inset == 0 || docked || Theme.of(context).platform != TargetPlatform.iOS) return inset + margin.bottom;
     return math.max(margin.left, inset - 12);
   }
 
@@ -615,7 +619,7 @@ class URail extends StatelessWidget {
           child: SizedBox(
             width: 200,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 16).clearOfBottom(context),
               children: [
                 for (var i = 0; i < destinations.length; i++)
                   SidebarItem(
@@ -636,7 +640,7 @@ class URail extends StatelessWidget {
         child: SizedBox(
           width: 80,
           child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 12).clearOfBottom(context),
             children: [
               for (var i = 0; i < destinations.length; i++)
                 UTappable(

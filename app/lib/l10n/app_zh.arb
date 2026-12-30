@@ -4432,7 +4432,7 @@
   "pickSourceArchived": "已封存",
   "pickNoSources": "沒有可挑題的課程：需要是同一學校、你擔任教師或助教的其他課程",
   "pickAllFolders": "全部章節",
-  "pickSearch": "搜尋題目名稱或標籤",
+  "pickSearch": "搜尋題目或標籤",
   "pickItemCount": "{n} 題",
   "@pickItemCount": {
     "placeholders": {

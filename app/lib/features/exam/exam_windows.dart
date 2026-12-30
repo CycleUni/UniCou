@@ -483,7 +483,7 @@ class ExamWindowsPanel extends ConsumerWidget {
         constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
           key: const ValueKey('exam-windows-panel'),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             Text(exam.title, style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),

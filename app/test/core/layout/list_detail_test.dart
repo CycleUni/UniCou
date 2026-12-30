@@ -37,15 +37,25 @@ DisplayFeature _vertical(double left, double right, DisplayFeatureType type, Dis
     DisplayFeature(bounds: Rect.fromLTRB(left, 0, right, 900), type: type, state: state);
 
 void main() {
-  testWidgets('a phone shows one pane; from 600 dp both, the list narrower on medium widths', (tester) async {
+  testWidgets('a phone and a small window show one pane; from 680 dp both, the list never crammed nor over half', (tester) async {
     await _pump(tester, 390);
     expect(find.byKey(_list), findsNothing);
     expect(find.byKey(_detail), findsOneWidget);
 
+    await _pump(tester, 679);
+    expect(find.byKey(_list), findsNothing);
+
+    await _pump(tester, 680);
+    expect(tester.getRect(find.byKey(_list)).width, 280);
+    expect(tester.getRect(find.byKey(_detail)).width, closeTo(320, 2));
+
     await _pump(tester, 700);
-    // 620 dp beside the rail: the list takes 40 % of it rather than its full 360 dp.
-    expect(tester.getRect(find.byKey(_list)).width, 248);
-    expect(tester.getRect(find.byKey(_detail)).left, greaterThan(80 + 248));
+    expect(tester.getRect(find.byKey(_list)).width, 280);
+    expect(tester.getRect(find.byKey(_detail)).left, greaterThan(80 + 280));
+
+    // 760 dp beside the rail: 40 % of it rather than the full 360 dp.
+    await _pump(tester, 840);
+    expect(tester.getRect(find.byKey(_list)).width, 304);
 
     await _pump(tester, 1000);
     expect(tester.getRect(find.byKey(_list)).width, 360);
@@ -99,9 +109,15 @@ void main() {
       ),
       size: Size(width, 900),
     );
-    await at(599);
+    await at(679);
     expect(two, isFalse);
-    await at(600);
+    await at(680);
+    expect(two, isTrue);
+
+    // A half-open device keeps a pane on either side of its fold.
+    tester.view.displayFeatures = [_vertical(310, 310, DisplayFeatureType.fold, DisplayFeatureState.postureHalfOpened)];
+    addTearDown(tester.view.resetDisplayFeatures);
+    await at(620);
     expect(two, isTrue);
   });
 }

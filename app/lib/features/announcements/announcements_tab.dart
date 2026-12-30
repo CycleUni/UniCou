@@ -208,26 +208,26 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ActionBar(
-          primary: staff && !archived
-              ? UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew))
-              : null,
-          secondary: [
-            if (unread > 0)
-              UButton.quiet(
-                key: const ValueKey('ann-read-all'),
-                onPressed: _markingAll ? null : _markAllRead,
-                icon: AppIcons.checkCheck,
-                label: Text(l10n.annMarkAllRead(unread)),
-              ),
-          ],
-        ),
         if (news > 0) NewContentChip(label: l10n.liveNewAnnouncements(news), onTap: _showIncoming),
         Expanded(
           child: URefresh(
             onRefresh: _paged.reload,
             child: PagedListView<Announcement>(
               controller: _paged,
+              head: ActionBar(
+                primary: staff && !archived
+                    ? UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew))
+                    : null,
+                secondary: [
+                  if (unread > 0)
+                    UButton.quiet(
+                      key: const ValueKey('ann-read-all'),
+                      onPressed: _markingAll ? null : _markAllRead,
+                      icon: AppIcons.checkCheck,
+                      label: Text(l10n.annMarkAllRead(unread)),
+                    ),
+                ],
+              ),
               ruled: true,
               // Ruled rows inside the 16 px page margin.
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
@@ -257,6 +257,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
       final a = _paged.items.where((x) => x.id == _selectedId).firstOrNull;
       if (a != null) {
         detail = SingleChildScrollView(
+          padding: EdgeInsets.zero.clearOfBottom(context),
           child: AnnouncementView(
             courseId: widget.courseId,
             announcement: a,

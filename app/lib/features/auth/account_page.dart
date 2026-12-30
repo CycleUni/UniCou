@@ -219,7 +219,7 @@ class _AccountMenu extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     return ListView(
       key: const ValueKey('account-menu'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 8).clearOfBottom(context),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -354,7 +354,7 @@ class _SectionBody extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
-        child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [body]),
+        child: ListView(padding: const EdgeInsets.symmetric(vertical: 8).clearOfBottom(context), children: [body]),
       ),
     );
   }

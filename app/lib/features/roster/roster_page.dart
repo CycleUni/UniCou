@@ -275,6 +275,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       return ReorderableListView.builder(
         key: const ValueKey('seat-list'),
         buildDefaultDragHandles: false,
+        padding: EdgeInsets.zero.clearOfBottom(context),
         itemCount: seats.length,
         onReorderItem: _move,
         itemBuilder: (context, i) => KeyedSubtree(
@@ -288,6 +289,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     }
     return ListView.builder(
       key: const ValueKey('seat-list'),
+      padding: EdgeInsets.zero.clearOfBottom(context),
       itemCount: seats.length,
       itemBuilder: (context, i) => tile(
         i,
@@ -593,15 +595,17 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     );
   }
 
-  Widget? _notices(AppLocalizations l10n, {required bool students, required bool archived}) {
-    if (archived) return null;
+  /// The tools go from one view of the page to the next and keep the focus.
+  final _toolsKey = GlobalKey();
+
+  List<Widget> _notices(AppLocalizations l10n, {required bool students, required bool archived}) {
+    if (archived) return const [];
     final toConfirm = ref.watch(savedRosterProvider(widget.courseId)).value?.toConfirm ?? 0;
-    final notices = [
+    return [
       if (_invites.expiringSoon > 0) _expiringNotice(l10n),
       if (students && (_conflicts > 0 || _conflictsOnly)) _conflictNotice(l10n),
       if (students && toConfirm > 0) _savedNotice(l10n, toConfirm),
     ];
-    return notices.isEmpty ? null : Column(mainAxisSize: MainAxisSize.min, children: notices);
   }
 
   @override
@@ -610,27 +614,32 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final course = ref.watch(courseProvider(widget.courseId)).value;
     final isOwner = course?.role == CourseRole.owner;
     final archived = course?.isArchived ?? false;
-    final wide = WindowSize.of(context).showsTwoPanes;
+    // Narrower, the row would break and leave its buttons ragged.
+    final wide = WindowSize.of(context) == WindowSize.large;
     final students = _role == 'student';
     listenCourseChanged(ref, widget.courseId, 'roster', _live.poke, active: () => mounted, ledger: _ledger);
     listenAiUndone(ref, widget.courseId, const {'member', 'staff', 'roster', 'group'}, _reload);
+    final tools = Padding(
+      key: _toolsKey,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: _toolbar(l10n, wide, students, isOwner, archived),
+    );
     return UPage(
       // Not while the seats are put in order.
       onRefresh: _reordering ? null : _refresh,
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: _reordering
-                ? Row(
-                    children: [
-                      Expanded(child: Text(l10n.rosterReorderHint)),
-                      const SizedBox(width: 8),
-                      UButton(key: const ValueKey('reorder-done'), onPressed: _finishReorder, label: Text(l10n.rosterReorderDone)),
-                    ],
-                  )
-                : _toolbar(l10n, wide, students, isOwner, archived),
-          ),
+          if (_reordering)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(child: Text(l10n.rosterReorderHint)),
+                  const SizedBox(width: 8),
+                  UButton(key: const ValueKey('reorder-done'), onPressed: _finishReorder, label: Text(l10n.rosterReorderDone)),
+                ],
+              ),
+            ),
           if (_stale && !_reordering && _role != 'groups')
             NewContentChip(
               label: l10n.rosterLiveStale,
@@ -642,7 +651,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
             ),
           Expanded(
             child: _role == 'groups'
-                ? GroupsBody(key: const ValueKey('roster-groups'), courseId: widget.courseId)
+                ? GroupsBody(key: const ValueKey('roster-groups'), courseId: widget.courseId, head: tools)
                 : _reordering
                 ? _seatList(l10n, wide)
                 : PagedListView<Member>(
@@ -679,7 +688,13 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                                   )
                                 : null,
                           ),
-                    header: _notices(l10n, students: students, archived: archived),
+                    head: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        tools,
+                        ..._notices(l10n, students: students, archived: archived),
+                      ],
+                    ),
                     itemBuilder: (context, m) => _memberRow(l10n, m, archived: archived),
                   ),
           ),

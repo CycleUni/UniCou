@@ -327,7 +327,7 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
       isDirty: () => _dirty,
       listenable: Listenable.merge([_title, _body]),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16).clearOfBottom(context),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),

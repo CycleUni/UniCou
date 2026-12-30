@@ -228,16 +228,17 @@ class _TopicListState extends ConsumerState<_TopicList> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (news > 0) NewContentChip(label: l10n.liveNewTopics(news), onTap: _showIncoming),
-        if (staff && !archived)
-          ActionBar(
-            primary: UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
-            secondary: [CourseReportsButton(courseId: widget.courseId)],
-          ),
         Expanded(
           child: URefresh(
             onRefresh: _paged.reload,
             child: PagedListView<DiscussionTopic>(
               controller: _paged,
+              head: staff && !archived
+                  ? ActionBar(
+                      primary: UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
+                      secondary: [CourseReportsButton(courseId: widget.courseId)],
+                    )
+                  : null,
               ruled: true,
               // Ruled rows inside the 16 px page margin.
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
@@ -313,7 +314,7 @@ class _ThreadList extends ConsumerWidget {
         onRefresh: () => ref.refresh(messageThreadsProvider(courseId).future),
         child: ListView(
           key: const ValueKey('msg-threads'),
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
           children: [
             USwitchRow(
               key: const ValueKey('msg-open'),

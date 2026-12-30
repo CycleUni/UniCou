@@ -406,7 +406,7 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     final complete = form != null && criteria.every((c) => !c.ratingEnabled || form.scores.containsKey(c.id));
 
     return Center(
-      child: SingleChildScrollView(
+      child: UFitScroll(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),

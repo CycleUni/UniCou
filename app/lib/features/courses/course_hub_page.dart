@@ -69,7 +69,7 @@ class CourseHubPage extends ConsumerWidget {
     final entries = staff ? staffHubEntries : studentHubEntries;
     return ListView(
       key: const ValueKey('course-hub'),
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: 16).clearOfBottom(context),
       children: [
         SectionHeading(staff ? l10n.tabHubStaff : l10n.tabHubStudent, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12)),
         const RuleDivider(),

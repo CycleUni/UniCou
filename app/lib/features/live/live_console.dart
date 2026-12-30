@@ -515,6 +515,7 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
               SliverToBoxAdapter(child: tail(_drafts, 'drafts-page-error')),
             ],
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            SliverPadding(padding: EdgeInsets.zero.clearOfBottom(context)),
           ],
         ),
       ),
@@ -1737,7 +1738,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 firstFlex: large ? 3 : 1,
                 secondFlex: large ? 2 : 1,
                 dividerKey: large ? const ValueKey('console-two-columns') : null,
-                first: SingleChildScrollView(padding: const EdgeInsets.all(16), child: question),
+                first: SingleChildScrollView(padding: const EdgeInsets.all(16).clearOfBottom(context), child: question),
                 second: _ResponsesPanel(
                   key: _answersPanel,
                   items: items,
@@ -1755,7 +1756,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     return withKeys(
       // Not a lazy list: a panel below the screen would lose its state when the window changes to one column.
       SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.only(bottom: 24).clearOfBottom(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

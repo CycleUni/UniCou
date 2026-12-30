@@ -58,7 +58,8 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
       _ => null,
     };
     if (notReady == null) return ErrorView(error: error, describe: ErrorCodeMapper.describe, onRetry: _reload);
-    return SingleChildScrollView(
+    return UFitScroll(
+      padding: EdgeInsets.zero,
       child: EmptyView(
         key: const ValueKey('analysis-not-ready'),
         icon: notReady.$1,
@@ -82,7 +83,7 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: PageColumn.wide),
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).clearOfBottom(context),
           children: [
             Text(
               flagged > 0

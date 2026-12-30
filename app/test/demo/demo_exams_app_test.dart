@@ -146,7 +146,9 @@ void main() {
         expect(button.right, lessThanOrEqualTo(360), reason: e.name);
       }
       final title = find.descendant(of: key('activity-${DemoExam.tat.id}'), matching: find.textContaining('Ctrl+Alt+Delete'));
-      expect(tester.getRect(title).right, lessThan(tester.getRect(key('try-exam-${DemoExam.tat.id}')).left));
+      // In a phone's row the button stands under the title, which keeps the width.
+      expect(tester.getRect(title).right, lessThanOrEqualTo(360));
+      expect(tester.getRect(title).bottom, lessThan(tester.getRect(key('try-exam-${DemoExam.tat.id}')).top));
       expect(tester.takeException(), isNull);
       await go(tester, c, '/home');
       for (final step in ['open', 'close']) {
