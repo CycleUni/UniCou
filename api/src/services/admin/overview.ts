@@ -1,12 +1,13 @@
 /**
  * Admin overview (docs/04-admin.md §4.3): aggregate counts only, never per-user or per-answer data.
- * `schoolId` narrows every count to one school (people by users.school_id, courses and their activity by the owner's
- * school, as in platformStats; pending teacher applications by the school they name); null counts the whole platform.
+ * `schoolId` narrows every count to one school (people by users.school_id, courses and their activity by
+ * courseScope.ts, as in platformStats; pending teacher applications by the school they name); null counts the whole platform.
  */
 import { and, type Column, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { activities, attendanceSessions, contentReports, courses, createDb, guests, teacherApplications, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
+import { countedCourse } from './courseScope';
 
 const DAY = 86_400_000;
 
@@ -20,10 +21,8 @@ export async function adminOverview(env: Env, schoolId: string | null) {
     notInArray(users.id, db.select({ id: guests.id }).from(guests)),
     schoolId === null ? undefined : eq(users.schoolId, schoolId),
   );
-  const ownedHere = (col: Column) =>
-    schoolId === null ? undefined : inArray(col, db.select({ id: users.id }).from(users).where(eq(users.schoolId, schoolId)));
-  const courseHere = (col: Column) =>
-    schoolId === null ? undefined : inArray(col, db.select({ id: courses.id }).from(courses).where(ownedHere(courses.ownerId)));
+  const counted = countedCourse(sql`courses`, schoolId);
+  const courseHere = (col: Column) => inArray(col, db.select({ id: courses.id }).from(courses).where(counted));
   const [roles, banned, courseRows, acts, att, newUsers, pending, reports] = await runBatch(db, [
     db
       .select({ role: users.role, admin_scope: users.adminScope, n: count })
@@ -40,7 +39,7 @@ export async function adminOverview(env: Env, schoolId: string | null) {
         archived: sql<number | null>`SUM(CASE WHEN ${courses.archivedAt} IS NOT NULL THEN 1 ELSE 0 END)`,
       })
       .from(courses)
-      .where(and(isNull(courses.deletedAt), ownedHere(courses.ownerId))),
+      .where(counted),
     db
       .select({ n: count })
       .from(activities)

@@ -1,6 +1,6 @@
 /**
  * Admin course views (docs/04-admin.md §4.2). Metadata and counts only: no join codes, no student data.
- * `schoolId` confines a school admin to courses whose owner belongs to their school (null = every school); a course
+ * `schoolId` confines a school admin to their school's courses (courseScope.ts; null = every school); a course
  * outside it is 404 like a missing one.
  */
 import { and, desc, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
@@ -18,6 +18,7 @@ import { membershipOf } from '../roster/members';
 import { kickMember } from '../roster/teachers';
 import { notifyRosterChanged } from '../live/liveClient';
 import { auditInsert, type RequestMeta } from './audit';
+import { courseOfSchool } from './courseScope';
 
 interface CourseRow {
   id: string;
@@ -77,7 +78,7 @@ export async function listAdminCourses(
   schoolId: string | null,
 ): Promise<Page<ReturnType<typeof toAdminCourse>>> {
   const where: (SQL | undefined)[] = [isNull(courses.deletedAt)];
-  if (schoolId !== null) where.push(eq(users.schoolId, schoolId));
+  if (schoolId !== null) where.push(courseOfSchool(sql`courses`, schoolId));
   if (q.archived !== undefined) where.push(q.archived ? isNotNull(courses.archivedAt) : isNull(courses.archivedAt));
   if (q.q) {
     const pat = `%${likeEscape(q.q.toLowerCase())}%`;
@@ -101,7 +102,7 @@ export async function getAdminCourse(env: Env, cid: string, schoolId: string | n
   const count = sql<number>`COUNT(*)`;
   const [[row], acts, atts, hw] = await runBatch(db, [
     adminCourseQuery(db)
-      .where(and(eq(courses.id, cid), isNull(courses.deletedAt), schoolId === null ? undefined : eq(users.schoolId, schoolId)))
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt), courseOfSchool(sql`courses`, schoolId)))
       .limit(1),
     db
       .select({ n: count })

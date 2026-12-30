@@ -39,6 +39,7 @@ import { inList, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { ALERT_RULES, alertConfig, DEFAULT_ALERT_CONFIG, type AlertConfig, type AlertRule, type AlertStatus } from '../../schemas/alerts';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { countedCourse } from '../admin/courseScope';
 import { GRADE_CLASS_PAGE, gradePage } from '../grades/grades';
 import { notifyCourseChanged } from '../live/liveClient';
 import { enqueueDeliveries } from '../notify/push';
@@ -844,7 +845,7 @@ const rate = (handled: number, total: number) => (total === 0 ? null : Math.roun
 
 /**
  * Alerts triggered in the last `days` days, per course and per department (for the school's alert report). `schoolId`
- * confines it to courses whose owner belongs to the school (null = every school, platform admins).
+ * confines it to the school's courses (admin/courseScope.ts; null = every school, platform admins).
  */
 export async function alertStats(env: Env, q: { days: number; schoolId: string | null }) {
   const db = createDb(env.UNICOU_DB);
@@ -867,11 +868,7 @@ export async function alertStats(env: Env, q: { days: number; schoolId: string |
         comma,
       )}
       FROM learning_alerts la
-      WHERE la.triggered_at >= ${since}${
-        q.schoolId === null
-          ? sql``
-          : sql` AND la.course_id IN (SELECT c.id FROM courses c JOIN users o ON o.id = c.owner_id WHERE o.school_id = ${q.schoolId})`
-      }
+      WHERE la.triggered_at >= ${since} AND la.course_id IN (SELECT c.id FROM courses c WHERE ${countedCourse(sql`c`, q.schoolId)})
       GROUP BY la.course_id, la.user_id
     ), per_course AS (
       SELECT course_id, COUNT(*) AS alerted_students, SUM(alerts) AS alerts, ${sql.join(
@@ -885,9 +882,9 @@ export async function alertStats(env: Env, q: { days: number; schoolId: string |
         WHERE m.course_id = c.id AND m.course_role = 'student' AND m.status = 'active' AND m.auditing = 0) AS students,
       p.*
     FROM per_course p
-    JOIN courses c ON c.id = p.course_id AND c.deleted_at IS NULL
+    JOIN courses c ON c.id = p.course_id
     JOIN users o ON o.id = c.owner_id
-    LEFT JOIN schools sc ON sc.id = o.school_id`,
+    LEFT JOIN schools sc ON sc.id = COALESCE(c.school_id, o.school_id)`,
   );
   const courseStats: AlertCourseStat[] = rows
     .map((r) => ({

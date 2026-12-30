@@ -256,3 +256,82 @@ describe('GET /admin/stats/*', () => {
     expect(teachers.cohorts[0]?.size).toBe(1);
   });
 });
+
+describe('what the statistics count', () => {
+  type Series = { totals: Record<string, number> };
+  type Engagement = {
+    courses: { active: number; used: number; teachers: number };
+    students: { participating: number };
+    attendance: { marked: number };
+    answering: { runs: number; sample: number };
+    assignments: { submissions: number };
+  };
+  async function numbers(school: string) {
+    const h = await platformAdmin();
+    const read = async <T>(path: string) => (await call('GET', `${path}?days=7&school_id=${school}`, { headers: h })).json<T>();
+    const series = await read<Series>('/admin/stats/timeseries');
+    const e = await read<Engagement>('/admin/stats/engagement');
+    const sa = await bearer(await createUser({ role: 'admin', adminScope: 'school', schoolId: school }));
+    const o = await (
+      await call('GET', '/admin/overview', { headers: sa })
+    ).json<{ courses: { active: number }; last_7d: { activities: number; attendance_sessions: number } }>();
+    const { new_courses, activities_run, answers, attendance_sessions, check_ins } = series.totals;
+    return {
+      series: [new_courses, activities_run, answers, attendance_sessions, check_ins],
+      engagement: [e.courses.active, e.courses.used, e.students.participating, e.attendance.marked, e.answering.runs, e.answering.sample],
+      submissions: e.assignments.submissions,
+      overview: [o.courses.active, o.last_7d.activities, o.last_7d.attendance_sessions],
+    };
+  }
+  async function handedIn(cid: string, by: { id: string }) {
+    const id = uuidv7();
+    const t = Date.now();
+    await d1.batch([
+      d1
+        .prepare(
+          `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'H', 'published', ?, ?, ?)`,
+        )
+        .bind(id, cid, by.id, t, t),
+      d1.prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, submitted_at) VALUES (?, ?, ?)`).bind(id, by.id, t),
+    ]);
+    return id;
+  }
+  const NOTHING = { series: [0, 0, 0, 0, 0], engagement: [0, 0, 0, 0, 0, 0], submissions: 0, overview: [0, 0, 0] };
+  const run = (q: string, ...v: unknown[]) =>
+    d1
+      .prepare(q)
+      .bind(...v)
+      .run();
+
+  it('counts a course for the school it was imported for, not for its teacher’s', async () => {
+    const w = await schoolWithActivity();
+    const other = await createSchool();
+    const before = await numbers(w.school);
+    expect(before).toMatchObject({ series: [1, 1, 1, 1, 1], engagement: [1, 1, 1, 2, 1, 1], overview: [1, 1, 1] });
+    await run('UPDATE courses SET school_id = ? WHERE id = ?', other, w.cid);
+    expect(await numbers(other)).toEqual(before);
+    expect(await numbers(w.school)).toEqual(NOTHING);
+  });
+
+  it('never counts a sample course or what happened in it', async () => {
+    const w = await schoolWithActivity();
+    await handedIn(w.cid, w.s1);
+    await run('UPDATE courses SET is_sample = 1 WHERE id = ?', w.cid);
+    expect(await numbers(w.school)).toEqual(NOTHING);
+  });
+
+  it('does not count what is in a deleted course, activity, roll call or assignment', async () => {
+    const w = await schoolWithActivity();
+    const hw = await handedIn(w.cid, w.s1);
+    const t = Date.now();
+    expect((await numbers(w.school)).submissions).toBe(1);
+    await run('UPDATE activities SET deleted_at = ? WHERE course_id = ?', t, w.cid);
+    await run('UPDATE attendance_sessions SET deleted_at = ? WHERE course_id = ?', t, w.cid);
+    await run('UPDATE assignments SET deleted_at = ? WHERE id = ?', t, hw);
+    expect(await numbers(w.school)).toEqual({ ...NOTHING, series: [1, 0, 0, 0, 0], engagement: [1, 0, 0, 0, 0, 0], overview: [1, 0, 0] });
+    const gone = await schoolWithActivity();
+    await handedIn(gone.cid, gone.s1);
+    await run('UPDATE courses SET deleted_at = ? WHERE id = ?', t, gone.cid);
+    expect(await numbers(gone.school)).toEqual(NOTHING);
+  });
+});

@@ -154,6 +154,25 @@ describe('school admin isolation', () => {
     expect((await call('PATCH', `/admin/courses/${w.b.course}`, { body: { archived: true }, headers: w.platform })).status).toBe(200);
   });
 
+  it('a course imported for a school is that school’s, whoever teaches it', async () => {
+    const w = await world();
+    const loose = await createUser({ role: 'teacher' });
+    const imported = await createCourse(w.b.teacher, { title: `Iso ${w.tag}` });
+    const byLoose = await createCourse(loose, { title: `Iso ${w.tag}` });
+    await d1.prepare('UPDATE courses SET school_id = ? WHERE id IN (?, ?)').bind(w.a.school, imported, byLoose).run();
+    const ids = async (h: Record<string, string>) =>
+      new Set((await (await call('GET', `/admin/courses?q=${w.tag}`, { headers: h })).json<Page<AdminCourse>>()).results.map((c) => c.id));
+    expect(await ids(w.a.h)).toEqual(new Set([w.a.course, imported, byLoose]));
+    expect(await ids(w.b.h)).toEqual(new Set([w.b.course]));
+    const active = async (h: Record<string, string>) =>
+      (await (await call('GET', '/admin/overview', { headers: h })).json<Overview>()).courses.active;
+    expect([await active(w.a.h), await active(w.b.h)]).toEqual([3, 1]);
+    const archive = (h: Record<string, string>) => call('PATCH', `/admin/courses/${imported}`, { body: { archived: true }, headers: h });
+    expect((await call('GET', `/admin/courses/${imported}`, { headers: w.b.h })).status).toBe(404);
+    expect((await archive(w.b.h)).status).toBe(404);
+    expect((await archive(w.a.h)).status).toBe(200);
+  });
+
   it('schools, periods and statistics: own school only', async () => {
     const w = await world();
     const schools = await (await call('GET', '/admin/schools', { headers: w.a.h })).json<{ results: { id: string }[] }>();

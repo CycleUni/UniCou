@@ -503,6 +503,22 @@ describe('GET /admin/stats/alerts', () => {
     expect(await errCode(await call('GET', `/admin/stats/alerts?school_id=${other}`, { headers: sa }))).toBe('admin.errForbiddenTarget');
     expect((await call('GET', '/admin/stats/alerts', { headers: lc.staffHeaders })).status).toBe(403);
 
+    // The course is the school's it was imported for, and a sample is nobody's.
+    const listed = async (h: Record<string, string>) =>
+      (
+        await (
+          await call('GET', '/admin/stats/alerts?days=30', { headers: h })
+        ).json<{ courses: { course_id: string; school_name: string }[] }>()
+      ).courses;
+    const otherAdmin = await bearer(await createUser({ role: 'admin', adminScope: 'school', schoolId: other }));
+    await run(`UPDATE courses SET school_id = ? WHERE id = ?`, other, cid);
+    expect(await listed(sa)).toEqual([]);
+    const [there] = await listed(otherAdmin);
+    expect(there).toMatchObject({ course_id: cid, school_name: `School ${other.slice(-8)}` });
+    await run(`UPDATE courses SET school_id = NULL, is_sample = 1 WHERE id = ?`, cid);
+    expect(await listed(sa)).toEqual([]);
+    await run(`UPDATE courses SET is_sample = 0 WHERE id = ?`, cid);
+
     const csv = await call('GET', '/admin/stats/alerts/export?format=csv', { headers: sa });
     expect(csv.headers.get('Content-Type')).toContain('text/csv');
     const text = await csv.text();

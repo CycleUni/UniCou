@@ -32,15 +32,15 @@
 | 修改角色 | ✓（含 `school_admin`、`admin`） | ✓（僅自己學校的 student↔teacher） | 授予 `school_admin`／`admin` 只有 admin |
 | 教師申請審核 | ✓（全部，含未選學校者） | ✓（僅申請自己學校者） | 核准即成為教師、退回須填理由（§4.5）；他校或未選學校的申請 404；只看「未選學校」（`no_school`）僅 admin |
 | 修改自己 | ✗ | ✗ | 沿用 `admin.errSelfModify` |
-| 課程列表／詳情 | ✓ | ✓（僅自己學校的課程） | 唯讀資訊：擁有者、人數、活動數、封存狀態；課程依開課教師的學校歸校，他校課程 404 |
+| 課程列表／詳情 | ✓ | ✓（僅自己學校的課程） | 唯讀資訊：擁有者、人數、活動數、封存狀態；為某校匯入的課程歸該校，其他課程依開課教師的學校歸校，他校課程 404 |
 | 封存／取消封存課程 | ✓ | ✓（僅自己學校的課程） | 稽核 `course.archive`／`course.unarchive` |
 | 學校管理（新增／改名／學期制／刪除） | ✓ | ✗ | 平台層級；有成員的學校不能刪 |
 | 學校節次表 | ✓（任一間學校） | ✓（僅自己的學校） | `/admin/schools/{id}/periods`；未綁學校的 school_admin 得 `admin.errNoSchool` |
 | 平台預設節次表 | ✓（僅超級管理員） | ✗ | `/admin/settings/periods`；學校沒設自己的表時沿用它 |
-| 指派使用者所屬學校 | ✓ | ✗ | 使用者也可自己在 App 選學校（`PATCH /me`） |
+| 指派使用者所屬學校 | ✓ | ✗ | 使用者也可自己在 App 選學校（`PATCH /me`）；已綁定學校帳號的人與 school_admin 不行（409 `users.errSchoolManaged`） |
 | 稽核查詢 | ✓ | ✗ | 含 IP／裝置等維運資訊，只給平台管理者 |
 
-**學校隔離**：school_admin 在每個 `/admin/*` 路由都只限自己的學校——讀取強制過濾、單一使用者／課程在存取與寫入前檢查所屬學校（他校＝404，寫入的 SQL 也再比對一次學校）、帶他校的 `school_id`／`schoolId` 得 403 `admin.errForbiddenTarget`。沒有綁學校的 school_admin 在所有 `/admin/*` 一律 403 `admin.errNoSchool`。人依 `users.school_id` 歸校，課程依開課教師的學校歸校；沒有學校的人與其課程不屬於任何 school_admin。
+**學校隔離**：school_admin 在每個 `/admin/*` 路由都只限自己的學校——讀取強制過濾、單一使用者／課程在存取與寫入前檢查所屬學校（他校＝404，寫入的 SQL 也再比對一次學校）、帶他校的 `school_id`／`schoolId` 得 403 `admin.errForbiddenTarget`。沒有綁學校的 school_admin 在所有 `/admin/*` 一律 403 `admin.errNoSchool`。人依 `users.school_id` 歸校；課程先看 `courses.school_id`（為該校匯入的），沒有才依開課教師的學校（規則只寫在 `services/admin/courseScope.ts`）。沒有學校的人不屬於任何 school_admin，其課程除非是為某校匯入的也一樣。
 
 所有寫入需要「近期登入」（`requireRecentSignIn`；標記檢舉為已處理除外，它不改動內容或帳號；`POST /admin/sso/discover` 也除外，它只讀取、不儲存；`test/authz/adminRecentSignIn.test.ts` 逐一檢查 `/admin` 的寫入路由），超時後前端導向重新登入。
 
@@ -154,11 +154,11 @@
 }
 ```
 
-全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。`open_reports` 是未處理的檢舉數，SA 為 `null`。
+全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依課程的學校），與 §4.4 統計同一套歸校與計數規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。`open_reports` 是未處理的檢舉數，SA 為 `null`。
 
 ### 4.4 統計（參照 UniBooks 的後台統計）
 
-只回彙總數字，不回個別使用者或作答。SA 一律只看自己的學校（帶別校 `school_id` 得 403 `admin.errForbiddenTarget`，沒有學校得 `admin.errNoSchool`）；A 不帶 `school_id` 為全平台。人依 `users.school_id` 歸校，課程依開課教師的學校歸校。公開作答的訪客不算人。「一天」是台北時間的一天。
+只回彙總數字，不回個別使用者或作答。SA 一律只看自己的學校（帶別校 `school_id` 得 403 `admin.errForbiddenTarget`，沒有學校得 `admin.errNoSchool`）；A 不帶 `school_id` 為全平台。人依 `users.school_id` 歸校，課程依 §2 的規則歸校。公開作答的訪客不算人；範例課程不算課程，裡面的活動也不算；已刪除的課程、活動、點名、作業及其中的作答、簽到、繳交都不算（學期留存例外：事後刪除不影響「當時有活動」）。「一天」是台北時間的一天。
 
 - **期間** `days`：`1`（今天，從台北午夜起，圖表每小時一點）、`7`、`30`、`90`、`365`、`0`（全部；圖表只畫最近一年）。
 - **活躍使用者**（`services/admin/activity.ts`）：登入後的每個 API 請求，由 auth middleware 寫一筆到 Analytics Engine 資料集 `unicou_activity`（同一 isolate 每人每 5 分鐘最多一筆；管理後台、背景 refresh、即時連線的重連不算）。欄位：index＝使用者 id、blob1＝學校 id、blob2＝使用者 id、blob3＝角色。讀取用 Analytics Engine SQL API（`COUNT(DISTINCT blob2)`），需要 vars `CF_ACCOUNT_ID` 與 secret `CF_ANALYTICS_TOKEN`（Account Analytics: Read）；任一沒設或查詢失敗就回 `{available:false}`。結果在 Cache API 快取 10 分鐘；Analytics Engine 約保留 90 天，所以 `days` 上限 90。
