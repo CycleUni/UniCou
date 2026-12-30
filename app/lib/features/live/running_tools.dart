@@ -151,7 +151,7 @@ class _RunningToolsState extends ConsumerState<RunningTools> {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: context.ui.minTarget),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
               child: Row(
                 children: [
                   Icon(t.icon, size: AppIconSize.sm, color: t.on ? c.accent : c.inkSoft),

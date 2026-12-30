@@ -69,6 +69,13 @@ void main() {
     await frames(tester);
   }
 
+  /// The question bank lists exams under a view of their own.
+  Future<void> goExams(WidgetTester tester, ProviderContainer c) async {
+    await go(tester, c, _activities);
+    await tester.tap(find.byKey(const ValueKey('bank-exams')));
+    await frames(tester);
+  }
+
   Future<void> end(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 11));
@@ -117,7 +124,7 @@ void main() {
     testWidgets('the teacher tries an exam as a student: $name', (tester) async {
       final opened = <String>[];
       final (c, _) = await boot(tester, query, extra: [openDemoTabProvider.overrideWithValue(opened.add)]);
-      await go(tester, c, _activities);
+      await goExams(tester, c);
       for (final e in DemoExam.values) {
         expect(
           find.descendant(of: key('activity-${e.id}'), matching: key('try-exam-${e.id}')),
@@ -140,7 +147,7 @@ void main() {
   for (final lang in ['zh', 'en']) {
     testWidgets('the button fits a phone, and gives way to an answer count: $lang', (tester) async {
       final (c, b) = await boot(tester, {'lang': lang}, size: const Size(360, 2400));
-      await go(tester, c, _activities);
+      await goExams(tester, c);
       expect(tries(), findsNWidgets(3));
       for (final e in DemoExam.values) {
         final button = tester.getRect(key('try-exam-${e.id}'));
@@ -155,7 +162,7 @@ void main() {
       for (final step in ['open', 'close']) {
         await tester.runAsync(() => b.handle('POST', '/activities/${DemoExam.seb.id}/$step', '', null));
       }
-      await go(tester, c, _activities);
+      await goExams(tester, c);
       expect(key('try-exam-${DemoExam.seb.id}'), findsNothing);
       expect(tries(), findsNWidgets(2));
       await end(tester);
