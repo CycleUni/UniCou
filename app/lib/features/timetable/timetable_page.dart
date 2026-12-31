@@ -9,6 +9,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/network/retry_policy.dart' show isTransient;
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/time/clock.dart';
@@ -309,11 +310,16 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
     final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
     bool nothing(List<CourseSummary> list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty);
+    final addedToCome = live && added.isLoading && !added.hasValue && !added.hasError;
+    final unknownAdded = live && added.hasError && !added.hasValue && (shown.savedAt != null || isTransient(added.error!));
     final shownCourses = archived != null
         ? archived.whenData((a) => mergeArchived(courses.value ?? const [], a))
         // "No class times yet" is for the server to say, while it can still answer.
-        : shown.savedAt != null && !shown.offline && nothing(courses.requireValue)
+        : shown.savedAt != null && (!shown.offline || addedToCome) && nothing(courses.requireValue)
         ? const AsyncLoading<List<CourseSummary>>()
+        // Nor is it known while the hand-added ones cannot be had for now.
+        : unknownAdded && courses.hasValue && nothing(courses.requireValue)
+        ? AsyncError<List<CourseSummary>>(added.error!, added.stackTrace ?? StackTrace.empty)
         : courses;
     // The older one, where both are out of the copy.
     final savedAt = [
@@ -403,7 +409,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                       child: AsyncView<List<CourseSummary>>(
                         value: shownCourses,
                         loading: const SkeletonList(),
-                        onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
+                        onRetry: () {
+                          ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider);
+                          if (added.hasError) ref.invalidate(personalTimetableProvider);
+                        },
                         describeError: ErrorCodeMapper.describe,
                         isEmpty: nothing,
                         // D22: one's own timetable can always gain a hand-added class from the empty state;

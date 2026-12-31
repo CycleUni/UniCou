@@ -257,15 +257,18 @@ Future<void> showInviteStudentsSheet(BuildContext context, {required String cour
 
 /// Title-bar button that opens [showInviteStudentsSheet]; staff only.
 class InviteStudentsButton extends StatelessWidget {
-  const InviteStudentsButton({super.key, required this.courseId});
+  const InviteStudentsButton({super.key, required this.courseId, this.enabled = true});
   final String courseId;
+
+  /// False until the server has answered: the saved copy has no join code to show.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => AppBarAction(
     key: const ValueKey('invite-students'),
     label: AppLocalizations.of(context).inviteStudents,
     icon: AppIcons.userPlus,
-    onPressed: () => showInviteStudentsSheet(context, courseId: courseId),
+    onPressed: enabled ? () => showInviteStudentsSheet(context, courseId: courseId) : null,
   );
 }
 

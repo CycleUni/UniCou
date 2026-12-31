@@ -85,15 +85,32 @@ class CourseHubPage extends ConsumerWidget {
     // The entries depend on the role: nothing is listed until the course says which one this is.
     return ColoredBox(
       color: context.appColors.paper,
-      child: CourseRoleGate(courseId: courseId, builder: (role) => role.isStaff ? _staff(context) : _student(context)),
+      child: CourseRoleGate(
+        courseId: courseId,
+        fromCopy: true,
+        builder: (role) => URefresh(
+          onRefresh: () async {
+            try {
+              final done = ref.refresh(courseProvider(courseId).future);
+              await done;
+            } on Object {
+              // The frame shows it.
+            }
+          },
+          // All of the page can be pulled, also below a short list.
+          child: SizedBox.expand(child: role.isStaff ? _staff(context, ref) : _student(context)),
+        ),
+      ),
     );
   }
 
   void _open(BuildContext context, HubEntry e) =>
       e.standalone ? context.push('/courses/$courseId/${e.path}') : context.go('/courses/$courseId/${e.path}');
 
-  Widget _staff(BuildContext context) {
+  Widget _staff(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    // The pages above the frame do not ask for the role: from the copy of someone who is a student by now they would open, and stay.
+    final known = ref.watch(courseProvider(courseId).select((c) => c.hasValue));
     Widget section(({String Function(AppLocalizations) title, List<HubEntry> entries}) s) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -102,6 +119,7 @@ class CourseHubPage extends ConsumerWidget {
           URow(
             key: ValueKey('hub-${e.key}'),
             threeLine: true,
+            enabled: known || !e.standalone,
             leading: Icon(e.icon),
             title: e.key == 'roster' ? _InviteReminder(courseId: courseId, child: Text(e.label(l10n))) : Text(e.label(l10n)),
             subtitle: Text(e.hint!(l10n)),

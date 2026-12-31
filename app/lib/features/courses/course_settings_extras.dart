@@ -335,7 +335,9 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
       _error = null;
     });
     try {
-      await ref.read(coursesRepositoryProvider).delete(c.id);
+      final container = ProviderScope.containerOf(context, listen: false);
+      await container.read(coursesRepositoryProvider).delete(c.id);
+      forgetSavedCourse(container.read, c.id);
       if (!mounted) return;
       final toast = UToaster.of(context);
       final l10n = AppLocalizations.of(context);

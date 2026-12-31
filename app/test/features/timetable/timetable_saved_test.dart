@@ -8,6 +8,7 @@ import 'package:unicou_app/core/storage/page_cache.dart';
 import 'package:unicou_app/features/courses/courses_repository.dart';
 import 'package:unicou_app/features/timetable/class_reminders.dart';
 import 'package:unicou_app/features/timetable/personal_timetable.dart';
+import 'package:unicou_app/shared/widgets/error_view.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -163,6 +164,59 @@ void main() {
     answer.complete(json({'results': <Object>[], 'entries': <Object>[]}));
     await tester.pumpAndSettle();
     expect(_key('timetable-empty'), findsOneWidget);
+  });
+
+  for (final coursesFromServer in [false, true]) {
+    testWidgets('unknown hand-added classes are not "no class times yet", with ${coursesFromServer ? 'an answered' : 'a saved'} empty '
+        'course list', (tester) async {
+      await savePages(mondayMorning, courses: const []);
+      var online = false;
+      await startOnCopy(
+        tester,
+        await api(
+          (o) async => online || coursesFromServer ? json({'results': <Object>[]}) : offline(o),
+          (o) async => online
+              ? json({
+                  'entries': [_club('社團')],
+                  'has_history': false,
+                })
+              : offline(o),
+        ),
+        location: '/timetable',
+        clock: () => mondayMorning,
+      );
+      // The automatic attempts of the hand-added classes, too.
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 7));
+      await pumpFrames(tester);
+      expect(_key('timetable-empty'), findsNothing);
+      expect(find.byType(ErrorView), findsOneWidget);
+      online = true;
+      await tester.tap(find.text('重試'));
+      await pumpFrames(tester);
+      expect(_key('timetable-block-personal:p1-p1'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a saved empty course list says nothing while the hand-added classes are still loading', (tester) async {
+    await savePages(mondayMorning, courses: const []);
+    final classes = Completer<FakeResponse>();
+    await startOnCopy(
+      tester,
+      await api((o) async => offline(o), (o) => classes.future),
+      location: '/timetable',
+      clock: () => mondayMorning,
+    );
+    expect(_key('timetable-empty'), findsNothing);
+    expect(_key('skeleton'), findsOneWidget);
+    classes.complete(
+      json({
+        'entries': [_club('社團')],
+        'has_history': false,
+      }),
+    );
+    await pumpFrames(tester);
+    expect(_key('timetable-block-personal:p1-p1'), findsOneWidget);
   });
 
   testWidgets('class reminders are not planned from a copy', (tester) async {

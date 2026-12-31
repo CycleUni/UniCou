@@ -14,6 +14,7 @@ import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../periods/period_models.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
+import 'shown_course.dart';
 
 /// Location limit of the backend schema (`courses.validation.meetingLocationTooLong`).
 const meetingLocationMax = 50;
@@ -400,7 +401,8 @@ class _MeetingRow extends StatelessWidget {
   }
 }
 
-/// Course app bar: the meeting times, read-only, for every member (students have no settings tab).
+/// Course app bar: the meeting times, read-only, for every member (students have no settings tab); from the copy until the server
+/// has answered.
 class MeetingTimesButton extends ConsumerWidget {
   const MeetingTimesButton({super.key, required this.courseId});
   final String courseId;
@@ -408,7 +410,7 @@ class MeetingTimesButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final meetings = ref.watch(courseProvider(courseId)).value?.meetings ?? const [];
+    final meetings = ref.watch(shownCourseProvider(courseId)).value.value?.meetings ?? const [];
     if (meetings.isEmpty) return const SizedBox.shrink();
     return AppBarAction(
       key: const ValueKey('course-meetings'),
@@ -419,19 +421,22 @@ class MeetingTimesButton extends ConsumerWidget {
         builder: (context) => UDialog(
           title: Text(l10n.meetingsTitle),
           scrollable: true,
-          content: Column(
-            key: const ValueKey('course-meetings-list'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final m in meetings)
-                URow(
-                  padding: EdgeInsets.zero,
-                  leading: const Icon(AppIcons.clock),
-                  title: Text(meetingLabel(l10n, m)),
-                  subtitle: m.location == null || m.location!.isEmpty ? null : Text(m.location!),
-                ),
-            ],
+          // Watched here too: opened from the copy, it follows the answer.
+          content: Consumer(
+            builder: (context, ref, _) => Column(
+              key: const ValueKey('course-meetings-list'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final m in ref.watch(shownCourseProvider(courseId)).value.value?.meetings ?? const <CourseMeeting>[])
+                  URow(
+                    padding: EdgeInsets.zero,
+                    leading: const Icon(AppIcons.clock),
+                    title: Text(meetingLabel(l10n, m)),
+                    subtitle: m.location == null || m.location!.isEmpty ? null : Text(m.location!),
+                  ),
+              ],
+            ),
           ),
           actions: [UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.close))],
         ),

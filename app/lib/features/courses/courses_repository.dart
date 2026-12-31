@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
@@ -49,13 +50,15 @@ class CoursesRepository {
   });
 
   /// [open]: the course page is opening, so its tab counts, a socket ticket and a student's exams of today come along (one
-  /// request, not five).
-  Future<CourseDetail> get(String cid, {bool open = false}) => apiCall(() async {
+  /// request, not five). [onAnswer]: the answer as it came, once it was read as a course.
+  Future<CourseDetail> get(String cid, {bool open = false, void Function(Map<String, dynamic> json)? onAnswer}) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>(
       '/courses/$cid',
       queryParameters: open ? {'open': 'true', 'exams_since': startOfToday()} : null,
     );
-    return CourseDetail.fromJson(res.data!, receivedAt: _clock().millisecondsSinceEpoch);
+    final course = CourseDetail.fromJson(res.data!, receivedAt: _clock().millisecondsSinceEpoch);
+    onAnswer?.call(res.data!);
+    return course;
   });
 
   /// SDD §22.62: the preset term calendars and the one a new course starts in.
@@ -452,8 +455,38 @@ final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
   final repo = ref.watch(coursesRepositoryProvider);
   // ignore: deprecated_member_use
   final open = !ref.exists(courseBadgesProvider(cid));
-  return ref.read(hintLedgerProvider((cid, 'course'))).during(() => repo.get(cid, open: open));
+  final cache = ref.read(pageCacheProvider);
+  final forgotten = ref.read(_forgottenProvider);
+  final before = forgotten[(me, cid)];
+  // For the next start (`shownCourseProvider`). Not for a read that a newer one overtook, nor for one asked before this person was
+  // out of the course.
+  void keep(Map<String, dynamic> json) {
+    if (me != null && ref.mounted && forgotten[(me, cid)] == before) unawaited(cache.write(me, CacheEntry.course(cid), json));
+  }
+
+  return ref.read(hintLedgerProvider((cid, 'course'))).during(() async {
+    try {
+      return await repo.get(cid, open: open, onAnswer: keep);
+    } on AppError catch (e) {
+      // Removed from the course, or it is gone: nothing of it stays on this device.
+      if ((e.status == 403 || e.status == 404) && me != null && ref.mounted) unawaited(cache.remove(me, CacheEntry.course(cid)));
+      rethrow;
+    }
+  });
 }, retry: noRetry);
+
+/// The signed-in person is no longer in [cid] (left, removed, deleted): its copy goes without waiting for a refused read. [read]:
+/// of a ref or a container.
+void forgetSavedCourse(T Function<T>(ProviderListenable<T> provider) read, String cid) {
+  final auth = read(authStateProvider);
+  if (auth is! SignedIn) return;
+  read(_forgottenProvider).update((auth.userId, cid), (n) => n + 1, ifAbsent: () => 1);
+  unawaited(read(pageCacheProvider).remove(auth.userId, CacheEntry.course(cid)));
+}
+
+/// How often [forgetSavedCourse] ran, per user and course: an answer on its way from before does not bring the copy back, while a
+/// read after joining again is kept.
+final _forgottenProvider = Provider<Map<(String?, String), int>>((ref) => {});
 
 /// The clock of a course (its region's); Taiwan's until the course is read, or when it cannot be.
 final courseZoneProvider = Provider.family<CourseZone, String>(

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/selection_gate.dart';
 import '../../core/realtime/changed_reader.dart';
 import '../../core/realtime/course_changed.dart' show leastBetweenReads;
@@ -16,6 +17,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
 import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -128,7 +130,8 @@ class _StatsTabState extends ConsumerState<StatsTab> {
     final l10n = AppLocalizations.of(context);
     final courseId = widget.courseId;
     final visible = TickerMode.valuesOf(context).enabled && _onTop;
-    final role = ref.watch(courseProvider(courseId)).value?.role;
+    final course = ref.watch(courseProvider(courseId));
+    final role = course.value?.role;
     WidgetsBinding.instance.addPostFrameCallback(_measureTools);
     final tools = Column(
       key: _toolsKey,
@@ -201,6 +204,12 @@ class _StatsTabState extends ConsumerState<StatsTab> {
     return ColoredBox(
       color: context.appColors.paper,
       child: switch (role) {
+        // The frame may stand on the saved copy while the course cannot be read.
+        null when course.hasError => ErrorView(
+          error: course.error!,
+          describe: ErrorCodeMapper.describe,
+          onRetry: () => ref.invalidate(courseProvider(courseId)),
+        ),
         null => const ULoading(),
         // S-GRD-01: students read their own numbers here.
         final r when !r.isStaff => MyStatsView(courseId: courseId, heading: widget.heading),

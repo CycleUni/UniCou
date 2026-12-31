@@ -16,8 +16,10 @@ import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/saved_copy.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../ai_changes/ai_change_pages.dart';
@@ -38,6 +40,7 @@ import 'course_models.dart';
 import 'courses_repository.dart';
 import 'join_code_card.dart';
 import 'meetings_editor.dart';
+import 'shown_course.dart';
 
 /// A course tab: one StatefulShellRoute branch each (SDD §16.4).
 class CourseTab {
@@ -93,7 +96,7 @@ const _phonePrimary = ['live', 'attendance', 'assignments', 'exams', 'announceme
 /// Course frame: title from the course, navigation by the course role: a student's tabs, or the staff's groups
 /// ([courseGroups]) with a strip for the pages of the open one. D26: until the role is known
 /// no tabs are shown (a skeleton holds their place), so the frame never flashes the staff tabs at a
-/// student or the student tabs at staff before settling.
+/// student or the student tabs at staff before settling. A course opened before draws title and tabs from its saved copy.
 class CourseShell extends ConsumerWidget {
   const CourseShell({super.key, required this.courseId, required this.shell, this.statsView});
 
@@ -106,7 +109,19 @@ class CourseShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    // What the server said, for whatever acts; `drawn` may be the copy, for the frame alone.
     final course = ref.watch(courseProvider(courseId));
+    final shown = ref.watch(shownCourseProvider(courseId));
+    final drawn = shown.value.value;
+    // Without an answer yet (no connection when the course was opened): a pull or another tab asks again.
+    void askAgain() {
+      final now = ref.read(courseProvider(courseId));
+      if (now.hasError && !now.hasValue && !now.isLoading) ref.invalidate(courseProvider(courseId));
+    }
+
+    ref.listen(liveProvider(courseId).select((s) => s.stop), (_, stop) {
+      if (stop == LiveStop.forbidden || stop == LiveStop.courseGone) forgetSavedCourse(ref.read, courseId);
+    });
     // D35: removed from the course, or the course was deleted, while it was open: a full-page explanation
     // with a way back, never the stale course left on screen.
     final stop = ref.watch(liveProvider(courseId).select((s) => s.stop));
@@ -131,17 +146,17 @@ class CourseShell extends ConsumerWidget {
     // A reload that finds the member gone (removed from the course while it was open, SDD 9.4.4) ends the same way as a first
     // load that is refused: the error with its back button, not a half-working course.
     final lost = course.error is AppError && ((course.error! as AppError).status == 403 || (course.error! as AppError).status == 404);
-    if (course.hasError && (!course.hasValue || lost)) {
+    if (course.hasError && (drawn == null || lost)) {
       return UPage(
         leading: UBackButton(onPressed: () => context.go(Routes.courses)),
         body: ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId))),
       );
     }
-    final role = course.value?.role;
+    final role = drawn?.role;
     // `course.changed roster`: a student hears it only for their own standing (removed, audit flag): the course is read once,
     // which also tells a removed one. Staff hear every roster write and read the course only while it is still empty (the
     // "invite students" banner); no listener otherwise, so a busy roster costs the shell nothing.
-    if (role == CourseRole.student || course.value?.studentCount == 0) {
+    if (course.value?.role == CourseRole.student || course.value?.studentCount == 0) {
       listenCourseChanged(
         ref,
         courseId,
@@ -156,7 +171,7 @@ class CourseShell extends ConsumerWidget {
     ref.listen(courseArchivedLiveProvider, (_, e) {
       if (e?.courseId == courseId) invalidateCourseArchive(ref.invalidate, courseId);
     });
-    final archived = course.value?.isArchived ?? false;
+    final archived = drawn?.isArchived ?? false;
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
     // Counts on Assignments (to hand in), Exams (running now) and Discussions (new posts by others).
@@ -166,7 +181,7 @@ class CourseShell extends ConsumerWidget {
           .select((s) => s.activities.values.where((a) => a.isExam && a.isOpen && !(role == CourseRole.student && examHandedIn(a))).length),
     );
     // Renewal is refused on an archived course, so there is nothing to remind about there.
-    final invitesExpiring = course.value?.isArchived ?? false ? null : badges?.invitesExpiring;
+    final invitesExpiring = archived ? null : badges?.invitesExpiring;
     int? countOf(String path) => switch (path) {
       'announcements' => unread,
       'assignments' => badges?.assignments,
@@ -216,12 +231,13 @@ class CourseShell extends ConsumerWidget {
     // Not goBranch: the branch remembers where it last was, which can be another course's page.
     void open(String path) {
       context.go('${Routes.courses}/$courseId/$path');
+      askAgain();
       unawaited(ref.read(courseBadgesProvider(courseId).notifier).refreshIfStale());
     }
 
     final blocked = isStudent && courseTabs[current].staffOnly;
     final frame = AdaptiveScaffold(
-      documentTitle: course.value?.title,
+      documentTitle: drawn?.title,
       leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: behindHub ? toHub : () => context.go(Routes.courses)),
       // D26: the title carries the viewer's role in this course (teacher / TA), so the frame says which side of
       // the course this is without opening a tab. A student is marked only when the account also teaches
@@ -233,7 +249,7 @@ class CourseShell extends ConsumerWidget {
             child: Text(
               role != null && behindHub
                   ? (tab == 'stats' && !isStudent && statsView == StatsTab.gradesView ? l10n.gradeTab : labelOf(courseTabs[current]))
-                  : course.value?.title ?? '',
+                  : drawn?.title ?? '',
               key: const ValueKey('course-title'),
               overflow: TextOverflow.ellipsis,
             ),
@@ -260,7 +276,7 @@ class CourseShell extends ConsumerWidget {
         ],
       ),
       actions: [
-        if (role != null && role.isStaff && !archived) InviteStudentsButton(courseId: courseId),
+        if (role != null && role.isStaff && !archived) InviteStudentsButton(courseId: courseId, enabled: course.hasValue),
         MeetingTimesButton(courseId: courseId),
         if (isStudent) MyGroupButton(courseId: courseId),
       ],
@@ -319,9 +335,11 @@ class CourseShell extends ConsumerWidget {
               selectedIndex: strip.contains(tab) ? strip.indexOf(tab) : null,
               onSelected: (i) => open(strip[i]),
             ),
-          if (archived) ArchivedCourseBanner(course: course.value!),
+          if (shown.savedAt case final at? when shown.offline) SavedCopyNote(at),
+          if (archived) ArchivedCourseBanner(course: drawn!, enabled: course.hasValue),
           // A sample course has no join code to share; its banner says what it is and removes it (SDD §22.44).
-          if (!archived && course.value?.isSample == true && course.value!.isPrimary) SampleCourseBanner(course: course.value!),
+          if (!archived && drawn != null && drawn.isSample && drawn.isPrimary) SampleCourseBanner(course: drawn, enabled: course.hasValue),
+          // Not from the copy, which has no join code: the banner would say that it is off.
           if (!archived && course.value?.studentCount == 0 && !course.value!.isSample) EmptyCourseBanner(course: course.value!),
           // D8: a student whose number is claimed/conflicting sees it on every tab, not only staff on Roster.
           if (isStudent) MyStudentNoBanner(studentNo: course.value?.myStudentNo, state: course.value?.myStudentNoState),
@@ -329,11 +347,29 @@ class CourseShell extends ConsumerWidget {
             // What an AI tool changed on this tab. One request for the whole course, made here once the role is known.
             child: AiChangesNotice(
               courseId: courseId,
-              pages: role == null ? const {} : aiPagesOfCourseTab(tab, staff: role.isStaff),
+              pages: course.value == null ? const {} : aiPagesOfCourseTab(tab, staff: course.value!.role.isStaff),
               // D22: a staff-only page for a student is no-permission, never a create empty state.
               child: blocked
-                  ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)
-                  : URefreshAlso(onRefresh: () => unawaited(ref.read(aiChangesProvider(courseId).notifier).refresh()), child: shell),
+                  // For the server to say: the copy may be from before this student became a TA.
+                  ? AsyncView<CourseDetail>(
+                      value: course,
+                      loading: const SkeletonList(),
+                      onRetry: () => ref.invalidate(courseProvider(courseId)),
+                      describeError: ErrorCodeMapper.describe,
+                      data: (_) => EmptyView(
+                        icon: AppIcons.lock,
+                        kind: EmptyKind.noPermission,
+                        message: l10n.staffOnly,
+                        hint: l10n.emptyNoPermissionHint,
+                      ),
+                    )
+                  : URefreshAlso(
+                      onRefresh: () {
+                        askAgain();
+                        unawaited(ref.read(aiChangesProvider(courseId).notifier).refresh());
+                      },
+                      child: shell,
+                    ),
             ),
           ),
         ],

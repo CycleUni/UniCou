@@ -134,8 +134,11 @@ class _ArchiveCourseCardState extends ConsumerState<ArchiveCourseCard> {
 
 /// Top of an archived course, for everyone: read-only notice, plus restore for the owner.
 class ArchivedCourseBanner extends ConsumerStatefulWidget {
-  const ArchivedCourseBanner({super.key, required this.course});
+  const ArchivedCourseBanner({super.key, required this.course, this.enabled = true});
   final CourseDetail course;
+
+  /// False: [course] is the saved copy, so the button waits.
+  final bool enabled;
 
   @override
   ConsumerState<ArchivedCourseBanner> createState() => _ArchivedCourseBannerState();
@@ -166,7 +169,11 @@ class _ArchivedCourseBannerState extends ConsumerState<ArchivedCourseBanner> {
       message: Text(l10n.courseArchivedBanner),
       actions: [
         if (owner)
-          UButton.quiet(key: const ValueKey('banner-unarchive'), onPressed: _busy ? null : _restore, label: Text(l10n.courseUnarchive)),
+          UButton.quiet(
+            key: const ValueKey('banner-unarchive'),
+            onPressed: _busy || !widget.enabled ? null : _restore,
+            label: Text(l10n.courseUnarchive),
+          ),
       ],
     );
   }
@@ -188,6 +195,7 @@ Future<bool> leaveCourse(BuildContext context, WidgetRef ref, CourseDetail cours
   final toast = UToaster.of(context);
   final container = ProviderScope.containerOf(context, listen: false);
   await container.read(coursesRepositoryProvider).leave(course.id);
+  forgetSavedCourse(container.read, course.id);
   router.go(Routes.courses);
   invalidateCourseArchive(container.invalidate, course.id);
   toast.show(l10n.courseLeft);

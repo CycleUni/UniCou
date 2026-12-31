@@ -24,7 +24,9 @@ import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
+import '../courses/course_role_gate.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
+import '../courses/shown_course.dart';
 import '../safety/safety_widgets.dart';
 import 'discussion_live.dart';
 import 'discussion_models.dart';
@@ -60,7 +62,8 @@ class _DiscussionsTabState extends ConsumerState<DiscussionsTab> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final staff = ref.watch(courseProvider(widget.courseId)).value?.role.isStaff ?? false;
+    // For the name alone; the page behind it waits for the server's.
+    final staff = ref.watch(shownCourseProvider(widget.courseId)).value.value?.role.isStaff ?? false;
     final me = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
     return ColoredBox(
       color: context.appColors.paper,
@@ -93,8 +96,15 @@ class _DiscussionsTabState extends ConsumerState<DiscussionsTab> {
           Expanded(
             child: switch (_section) {
               _Section.topics => _TopicList(courseId: widget.courseId),
-              _Section.messages when staff => _ThreadList(courseId: widget.courseId),
-              _Section.messages => me == null ? const ULoading() : MessageThreadView(courseId: widget.courseId, studentId: me),
+              // Never a guess: a teacher is not given a student's page to write on.
+              _Section.messages => CourseRoleGate(
+                courseId: widget.courseId,
+                builder: (role) => role.isStaff
+                    ? _ThreadList(courseId: widget.courseId)
+                    : me == null
+                    ? const ULoading()
+                    : MessageThreadView(courseId: widget.courseId, studentId: me),
+              ),
             },
           ),
         ],
