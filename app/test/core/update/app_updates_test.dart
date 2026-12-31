@@ -7,7 +7,9 @@ import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/config/app_version.dart';
 import 'package:unicou_app/core/platform/capabilities.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/core/storage/local_store.dart';
 import 'package:unicou_app/core/update/app_updates.dart';
+import 'package:unicou_app/core/update/last_route.dart';
 import 'package:unicou_app/core/update/play_updates.dart';
 import 'package:unicou_app/features/home/home_page.dart';
 import 'package:unicou_app/shared/widgets/app_update_dialog.dart';
@@ -89,6 +91,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(play.calls.last, 'complete');
   });
+
+  // Above no version we ship, so nothing is required by either.
+  for (final (name, min) in [('the same', null), ('another', '0.0.0')]) {
+    testWidgets('a fresh config with $name min_app_version keeps the ready bar and the page to come back to', (tester) async {
+      final play = FakePlay(newer);
+      final late = Completer<AppConfig>();
+      final c = await bootApp(
+        tester,
+        await signedInApi(courseRoutes()),
+        config: const AppConfig(saved: true),
+        lateConfig: late.future,
+        extra: [playUpdatesProvider.overrideWithValue(play)],
+      );
+      c.read(routerProvider).go('/timetable');
+      await tester.pumpAndSettle();
+      play.onDownloaded!();
+      await tester.pumpAndSettle();
+      expect(byKey('update-ready'), findsOneWidget);
+
+      late.complete(AppConfig(minAppVersion: min));
+      await tester.pumpAndSettle();
+      expect(byKey('update-ready'), findsOneWidget);
+      await c.read(appUpdatesProvider.notifier).savePage();
+      expect(await const LocalStore().getString(lastRouteKey), contains('"path":"/timetable"'));
+    });
+  }
 
   testWidgets('a version turned down is not offered again the next day', (tester) async {
     SharedPreferences.setMockInitialValues({

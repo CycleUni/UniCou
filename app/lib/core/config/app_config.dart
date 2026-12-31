@@ -1,16 +1,20 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/api_base.dart';
+import '../storage/local_store.dart';
 import '../time/region_terms.dart';
 import 'env.dart';
 
-/// Runtime configuration from `GET /api/v1/config` (SDD §9.2, system), fetched once at the start.
+/// Runtime configuration from `GET /api/v1/config` (SDD §9.2, system), fetched once at the start. The last answer is
+/// kept ([savedConfig]), so that the next start need not wait for it.
 class AppConfig {
   const AppConfig({
     this.reached = true,
+    this.saved = false,
     this.passwordSignIn = false,
     this.googleClientId = Env.googleClientId,
     this.googleEnabled = false,
@@ -48,10 +52,11 @@ class AppConfig {
     this.decisionCardEnabled = false,
   });
 
-  factory AppConfig.fromJson(Map<String, dynamic> j) {
+  factory AppConfig.fromJson(Map<String, dynamic> j, {bool saved = false}) {
     final policy = j['policy'] is Map ? Map<String, dynamic>.from(j['policy'] as Map) : const <String, dynamic>{};
     int policyInt(String k, int fallback) => policy[k] is int ? policy[k] as int : fallback;
     return AppConfig(
+      saved: saved,
       passwordSignIn: j['password_sign_in'] == true,
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
       googleEnabled: j['google_enabled'] == true,
@@ -101,6 +106,9 @@ class AppConfig {
 
   /// False: the server did not answer (see [unreached]).
   final bool reached;
+
+  /// The answer an earlier start got ([savedConfig]): in use until the server answers again.
+  final bool saved;
 
   /// The e-mail / password form: a local development server only (`password_sign_in` of /config).
   final bool passwordSignIn;
@@ -211,10 +219,10 @@ class AppConfigSource extends Notifier<AppConfig> {
     return _start;
   }
 
-  /// Nothing changes without an answer, or when Retry ([reload]) already got one.
+  /// Nothing changes without an answer, or when Retry ([reload]) already got one. A saved config gives way to it.
   Future<void> _takeOver(Future<AppConfig> late) async {
     final config = await late;
-    if (ref.mounted && config.reached && !state.reached) state = config;
+    if (ref.mounted && config.reached && (!state.reached || state.saved)) state = config;
   }
 
   /// The App was started without a connection: asks again. False: still no answer.
@@ -230,23 +238,48 @@ class AppConfigSource extends Notifier<AppConfig> {
 /// the start (`sendDeepLinkToFramework` in `FlutterEngine.mm`), so a slow `/config` must not hold that frame up.
 const iosFirstFrameConfigWait = Duration(milliseconds: 1500);
 
-/// What the App starts with, and on iOS the answer that is still on its way after [iosFirstFrameConfigWait]: the sign-in
-/// page says that there is no connection until it arrives. Elsewhere the start waits for [pending].
-Future<(AppConfig, Future<AppConfig>?)> configForStart(Future<AppConfig> pending, {required bool ios}) async {
+/// What the App starts with, and the answer that is still on its way when it does not wait for it.
+///
+/// With a [saved] config nothing is waited for. Without one, iOS waits [iosFirstFrameConfigWait] at most (the sign-in
+/// page says that there is no connection until the answer arrives) and the other platforms wait for [pending].
+Future<(AppConfig, Future<AppConfig>?)> configForStart(Future<AppConfig> pending, {required bool ios, AppConfig? saved}) async {
+  if (saved != null) return (saved, pending);
   if (!ios) return (await pending, null);
   return pending
       .then<(AppConfig, Future<AppConfig>?)>((config) => (config, null))
       .timeout(iosFirstFrameConfigWait, onTimeout: () => (AppConfig.unreached, pending));
 }
 
+/// Where the last answer of `/config` is kept, as the server sent it. Nothing in it is personal: it stays through
+/// sign-out.
+const _savedConfigKey = StoreKey.global('app_config');
+
+/// The config of an earlier start, or null when there is none that can be read within [wait]: the start then goes on
+/// as if nothing had been stored.
+Future<AppConfig?> savedConfig({LocalStore store = const LocalStore(), Duration wait = const Duration(seconds: 1)}) async {
+  try {
+    final raw = await store.getString(_savedConfigKey).timeout(wait, onTimeout: () => null);
+    if (raw == null) return null;
+    final json = jsonDecode(raw);
+    return json is Map<String, dynamic> ? AppConfig.fromJson(json, saved: true) : null;
+  } on Object {
+    return null;
+  }
+}
+
 /// One GET with a short timeout; any failure falls back so the app still starts (the login screen
-/// then says that there is no connection and offers to try again).
-Future<AppConfig> loadAppConfig(String apiBaseUrl, {HttpClientAdapter? adapter}) async {
+/// then says that there is no connection and offers to try again). An answer is kept for [savedConfig]; a failure
+/// leaves the last one in place.
+Future<AppConfig> loadAppConfig(String apiBaseUrl, {HttpClientAdapter? adapter, LocalStore store = const LocalStore()}) async {
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl, connectTimeout: const Duration(seconds: 5), receiveTimeout: const Duration(seconds: 5)));
   if (adapter != null) dio.httpClientAdapter = adapter;
   try {
     final res = await dio.get<Map<String, dynamic>>('/config');
-    return AppConfig.fromJson(res.data ?? const {});
+    final data = res.data;
+    final config = AppConfig.fromJson(data ?? const {});
+    // Not waited for: the start does not hang on storage, and [LocalStore] does not throw.
+    if (data != null) unawaited(store.setString(_savedConfigKey, jsonEncode(data)));
+    return config;
   } on Object {
     return AppConfig.unreached;
   } finally {
