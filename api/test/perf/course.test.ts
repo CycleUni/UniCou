@@ -129,14 +129,18 @@ describe('statements per request', () => {
       () => call('POST', `${url}/attendance`, { headers, body: quick }),
       201,
     );
+    // Opening and closing a sheet tell Home 250 ms later (CourseLive nudgeHome): not a statement of the next request.
+    await settled();
     await within('GET code', 1, () => call('GET', `/attendance/${live.id}/code`, { headers }));
     await within('PATCH record (open sheet)', 1, () =>
       call('PATCH', `/attendance/${live.id}/records/${a.id}`, { headers, body: { rev: 0, status: 'late' } }),
     );
+    await settled();
     await within('POST close', 2, () => call('POST', `/attendance/${live.id}/close`, { headers }));
     const other = await (await call('POST', '/courses', { headers, body: { title: 'Other' } })).json<{ id: string }>();
     await settled();
     await within('POST attendance (quick)', 3, () => call('POST', `/courses/${other.id}/attendance`, { headers, body: quick }), 201);
+    await settled();
     const day = (n: number) => new Date(now() + n * 86_400_000).toISOString().slice(0, 10);
     const body = {
       mode: 'quick',
