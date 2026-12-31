@@ -1507,7 +1507,7 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 | `course.changed exam_grading` `id=考卷` | 老師 | 整批批改（`grades:bulk`，只在至少一列套用時）、改文字題答案、成績更正之後。一次呼叫、不論幾列，一個提示。 |
 | `course.changed grades` `id=考卷` | 學生 `user:<id>` | **只有考卷已公布成績時**，且只給分數被動到的學生；超過 `LIVE_USER_HINT_MAX`（40）人就改成一個給全部學生的提示（合併）。不帶分數；學生重讀時由伺服端套用公布規則。公布／收回成績時，老師與學生都收 `grades`（同一個合併窗口裡，同一受眾不能混不同範圍）。學生的考卷頁只在考卷已結束時才因此重讀，作答中不讀。 |
 | `course.changed exams` `id=考卷` | 老師；學生（考卷是開放中、結算中或已結束時） | 建立、編輯、排程、取消排程、刪除、複製考卷。草稿與「待命」只給老師；刪除、取消公開會送給刪除前看得到它的學生。學生自己的延長／補考視窗沿用既有的 `exam.window`（不另送提示）。 |
-| `course.changed exam_limits` `id=考卷` | 學生 `user:<id>`；全部學生 | 老師解除或恢復一位學生的頁面限制時只給該生；為全班關閉「失去焦點時遮住題目」時給全部學生（22.114）。考卷頁據此重讀，約 2 秒內生效；斷線期間錯過的提示不補送。 |
+| `course.changed exam_limits` `id=考卷` | 學生 `user:<id>`；全部學生 | 老師解除或恢復一位學生的頁面限制時只給該生；為全班關閉「失去焦點時遮住題目」時給全部學生（22.114）。考卷是草稿時不送，學生不會得知草稿的 id。考卷頁與考前確認頁據此重讀，約 2 秒內生效；斷線期間錯過的提示不補送。 |
 | `course.changed grades` | 老師與學生 | 儲存成績設定（權重、「學生看得到成績」）。 |
 
 不另送給老師的成績總表提示：作業評分、考卷批改、更正都已經以上列事件（`submission.changed grade`、`assignment.changed`、`grade.changed`、`exam_grading`）到達老師的 App，成績表直接聽這些。**點名修改成績（attendance patch）屬於批次 D，由 D 送 `attendance` 範圍的提示**，成績表已經聽 `attendance`；若 D 沒送，這一項要等手動重新整理。
@@ -6630,7 +6630,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 - **一位學生**：`PUT /activities/{aid}/exam-students/{uid} {no_limits}`，考卷任何狀態都可以。解除遮住題目、浮水印與全螢幕，給使用報讀、放大鏡等會取得焦點的輔助工具的學生。紀錄與空白列印照常；監控頁在該生旁標示「不受限制」（`GET /monitor` 的 `no_limits`）。重設為新一輪後仍有效。
 - **全班**：考試中只能關閉「失去焦點時遮住題目」（`PATCH /activities/{aid}/exam-limits {cover_on_blur: false}`），不能再開啟。它改的是儲存的設定，所以重設為新一輪後仍是關閉，要在 `draft`／`ready` 重新開啟。
-- 兩者都送 `course.changed exam_limits`（9.4.5），學生的考卷約 2 秒內恢復，不需重新整理。斷線時錯過的提示不補送，重新連線也不會因此重讀考卷：失去焦點時遮住題目、全螢幕要求與浮水印都會留到考卷下次重讀，請學生重新整理頁面（App 為離開後重新開啟考卷）。還沒重讀前，回到視窗或按「進入全螢幕」也能繼續作答。
+- 兩者都送 `course.changed exam_limits`（9.4.5；草稿不送），學生的考卷與考前確認頁約 2 秒內更新，不需重新整理。斷線時錯過的提示不補送，重新連線也不會因此重讀考卷：失去焦點時遮住題目、全螢幕要求與浮水印都會留到考卷下次重讀，請學生重新整理頁面（App 為離開後重新開啟考卷）。還沒重讀前，回到視窗或按「進入全螢幕」也能繼續作答。
 - 稽核：`exam.student_rule`（`{user_id, no_limits}`）、`exam.limits`（`{cover_on_blur: false}`）。兩個端點都不開放給 MCP。
 
 **資料**：`exam_student_rules`、`exam_item_activity`（8.3）。刪除考卷後由下一次清理移除；30 天內還原的考卷沒有先前的名單與每題時間（12.5）。刪除帳號時留在課程，同其他監控紀錄。

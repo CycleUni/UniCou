@@ -145,7 +145,7 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 
 ## 3. 保護範圍
 
-只擋「學生」角色；老師、助教不受限。豁免名單內的學生不受限。「要求 SEB」指 SEB 或 Take a Test 任一設為 `required`。判斷集中在 `api/src/services/seb/access.ts`，下列途徑都用它。
+只擋「學生」角色；老師、助教不受限。豁免名單內的學生不需使用 SEB 或 Take a Test，但作答監控、全螢幕、遮住題目與浮水印照常（§9）。「要求 SEB」指 SEB 或 Take a Test 任一設為 `required`。判斷集中在 `api/src/services/seb/access.ts`，下列途徑都用它。
 
 | 途徑 | 要求 SEB 時，非 SEB 的學生 | 檢查時機 |
 | --- | --- | --- |

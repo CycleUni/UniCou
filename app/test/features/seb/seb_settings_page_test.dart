@@ -398,6 +398,18 @@ void main() {
     expect(row(tester, 'seb-monitor-watermark').onChanged, isNull);
   });
 
+  testWidgets('the exemption list says what it lifts, and what it does not where the other list shows', (tester) async {
+    await openPage(tester, withMonitor);
+    final lifts = find.text('名單內的學生不需使用 SEB 或 Take a Test 作答，例如補考，或無法安裝所需程式的學生。');
+    final stays = find.text('全螢幕、遮住題目與浮水印仍適用；要解除，請加入「不受限制的學生」。');
+    expect(lifts, findsOneWidget);
+    expect(stays, findsOneWidget);
+    // Off: no such limits and no such list.
+    await tap(tester, find.descendant(of: find.byKey(const ValueKey('sec-level')), matching: find.text('關閉')));
+    expect(lifts, findsOneWidget);
+    expect(stays, findsNothing);
+  });
+
   testWidgets('students without limits: listed for every level but Off, added with the picker and removed at once', (tester) async {
     var rules = [
       {'user_id': 'u3', 'display_name': '小美', 'no_limits': true},

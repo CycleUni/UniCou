@@ -72,7 +72,9 @@ export async function putStudentRule(
       .values({ activityId: row.id, userId, ...set })
       .onConflictDoUpdate({ target: [x.activityId, x.userId], set }),
   ]);
-  await notifyCourseChanged(env, row.course_id, { scope: 'exam_limits', audience: `user:${userId}`, id: row.id });
+  // A student must not hear of a draft, not even its id; there is nothing on their screen to read again either.
+  if (row.status !== 'draft')
+    await notifyCourseChanged(env, row.course_id, { scope: 'exam_limits', audience: `user:${userId}`, id: row.id });
   return { no_limits: noLimits };
 }
 

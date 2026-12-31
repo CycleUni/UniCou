@@ -149,8 +149,9 @@ void main() {
       for (final (groundName, ground, texts) in [
         // Prompts; the page, options not chosen; points, labels of a locked field; "mark"; errors.
         ('paper', c.paper, {'ink': c.ink, 'inkSoft': c.inkSoft, 'muted': c.muted, 'accent': c.accent, 'danger': c.danger}),
-        // Options, what is written, notices; their second lines; hints, counters, the receipt; a field's label in use, "retry".
-        ('card', c.card, {'ink': c.ink, 'inkSoft': c.inkSoft, 'muted': c.muted, 'accent': c.accent}),
+        // Options, what is written, notices; their second lines; hints, counters, the receipt; a field's label in use, "retry";
+        // an upload that failed.
+        ('card', c.card, {'ink': c.ink, 'inkSoft': c.inkSoft, 'muted': c.muted, 'accent': c.accent, 'danger': c.danger}),
         // The option chosen; a button in a notice, also under the pointer.
         ('accentSoft', c.accentSoft, {'ink': c.ink, 'accent': c.accent, 'accentInk': c.accentInk}),
         ('accent', c.accent, {'onAccent': c.onAccent}),

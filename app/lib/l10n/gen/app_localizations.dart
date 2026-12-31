@@ -15110,8 +15110,14 @@ abstract class AppLocalizations {
   /// No description provided for @sebExemptHelp.
   ///
   /// In zh, this message translates to:
-  /// **'名單內的學生不受考試防護限制，例如補考，或無法安裝所需程式的學生。'**
+  /// **'名單內的學生不需使用 SEB 或 Take a Test 作答，例如補考，或無法安裝所需程式的學生。'**
   String get sebExemptHelp;
+
+  /// No description provided for @sebExemptLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'全螢幕、遮住題目與浮水印仍適用；要解除，請加入「不受限制的學生」。'**
+  String get sebExemptLimits;
 
   /// No description provided for @sebExemptAdd.
   ///

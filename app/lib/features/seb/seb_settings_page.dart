@@ -1101,6 +1101,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   Widget _exemptSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.sebExemptTitle, [
       Text(l10n.sebExemptHelp, style: theme.textTheme.bodyMedium),
+      // Off has neither those limits nor the list this names.
+      if (_level != _Level.off) Text(l10n.sebExemptLimits, style: theme.textTheme.bodyMedium),
       ..._studentList(
         l10n,
         s.exempt,

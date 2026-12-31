@@ -28,8 +28,8 @@ const json = async (res: Response, status = 200): Promise<Json> => {
   return res.json();
 };
 
-async function createExam(lc: LiveCourse, exam: Json = {}): Promise<Question> {
-  const body = { kind: 'exam', title: 'Quiz', items: ITEMS, duration_sec: 1800, exam: { ...ON, ...exam } };
+async function createExam(lc: LiveCourse, exam: Json = {}, status?: 'draft' | 'ready'): Promise<Question> {
+  const body = { kind: 'exam', title: 'Quiz', items: ITEMS, duration_sec: 1800, status, exam: { ...ON, ...exam } };
   return (await json(await call('POST', `/courses/${lc.cid}/activities`, { body, headers: lc.staffHeaders }), 201)) as unknown as Question;
 }
 async function openExam(lc: LiveCourse, exam: Json = {}): Promise<Question> {
@@ -124,6 +124,22 @@ describe('exam limits', () => {
     expect((await other.next('course.changed')).data).toEqual({ course_id: lc.cid, scope: 'exam_limits', id: q.id });
     expect(other.messages.filter((m) => m.type === 'course.changed')).toHaveLength(1);
     for (const s of [mine, other]) s.ws.close();
+  });
+
+  it('a rule for a draft tells the student nothing, not even its id; one for a ready exam does', async () => {
+    const lc = await liveCourse(1);
+    const [a] = lc.students as [TestUser];
+    const draft = await createExam(lc, {}, 'draft');
+    const ready = await createExam(lc, {}, 'ready');
+    const { socket } = await connect(lc, a);
+    if (!socket) throw new Error('no socket');
+    await hello(socket);
+    expect((await rule(draft, a.id, true, lc.staffHeaders)).status).toBe(200);
+    advance(60_000);
+    expect((await rule(ready, a.id, true, lc.staffHeaders)).status).toBe(200);
+    expect((await socket.next('course.changed')).data).toEqual({ course_id: lc.cid, scope: 'exam_limits', id: ready.id });
+    expect(socket.messages.filter((m) => m.type === 'course.changed')).toHaveLength(1);
+    socket.ws.close();
   });
 
   it.each(['class', 'personal'])('the cover can be lifted while open and never put on (%s time)', async (timing) => {

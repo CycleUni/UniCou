@@ -261,6 +261,63 @@ void main() {
     await _done(tester);
   });
 
+  testWidgets('limits lifted while I am on this page: the notice follows quietly, and Start asks for no full screen', (tester) async {
+    final l10n = await zh();
+    final browser = FakeExamBrowser();
+    var answer = json(entryJson(monitor: true, fullscreen: true, cover: true, watermark: true));
+    Completer<void>? slow;
+    final api = await studentApi({
+      _path: (o) async {
+        await slow?.future;
+        return answer;
+      },
+      'POST /activities/q1/monitor-events': (o) async => json({'accepted': 1}),
+    });
+    await _open(tester, api, size: const Size(600, 500), extra: [examBrowserProvider.overrideWithValue(browser)]);
+    int looks() => api.calls('GET', '/activities/q1/exam-entry').length;
+    Finder line(String text) => find.text('• $text');
+    Future<void> hint(String id) async {
+      api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'exam_limits', 'id': id});
+      await tester.pumpAndSettle();
+    }
+
+    final scroll = tester.state<ScrollableState>(find.descendant(of: _entry, matching: find.byType(Scrollable)).first).position;
+    scroll.jumpTo(120);
+    await tester.pumpAndSettle();
+    final before = looks();
+    await hint('other');
+    expect(looks(), before);
+
+    // A look that fails leaves the page as it is.
+    answer = FakeResponse.error(503, 'common.errUnavailable');
+    await hint('q1');
+    expect(looks(), before + 1);
+    expect(line(l10n.examMonitorGateFullscreen), findsOneWidget);
+
+    answer = json(entryJson(monitor: true));
+    slow = Completer();
+    await hint('q1');
+    expect(looks(), before + 2);
+    expect(line(l10n.examMonitorGateFullscreen), findsOneWidget, reason: 'the page stays while it is read again');
+    slow.complete();
+    await tester.pumpAndSettle();
+    for (final gone in [l10n.examMonitorGateFullscreen, l10n.examMonitorGateCover, l10n.examMonitorGateWatermark]) {
+      expect(line(gone), findsNothing, reason: gone);
+    }
+    expect(scroll.pixels, 120);
+    expect(_papers(api), 0);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-entry-start')));
+    await tapKey(tester, 'exam-entry-start');
+    expect(browser.asked, 0);
+    expect(_paper, findsOneWidget);
+    // From here the paper reads itself.
+    final papers = _papers(api);
+    await hint('q1');
+    expect((looks(), _papers(api)), (before + 2, papers + 1));
+    await _done(tester);
+  });
+
   testWidgets('started elsewhere: the paper’s own notice names the cover and the watermark too', (tester) async {
     final l10n = await zh();
     const monitored = {'multi_scoring': 'all_or_nothing', 'monitor': true, 'cover_on_blur': true, 'watermark': true};

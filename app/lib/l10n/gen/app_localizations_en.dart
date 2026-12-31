@@ -8449,7 +8449,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebExemptHelp =>
-      'Students on this list are not subject to the security mechanism, for example makeup exams or students who cannot install the required software.';
+      'Students on this list do not have to use SEB or Take a Test, for example for a makeup exam or when they cannot install the required software.';
+
+  @override
+  String get sebExemptLimits =>
+      'Full screen, hidden questions and the watermark still apply; to lift them, add the student to \"Students without limits\".';
 
   @override
   String get sebExemptAdd => 'Add an exemption';

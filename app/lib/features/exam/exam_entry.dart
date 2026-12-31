@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/storage/local_store.dart';
@@ -334,6 +335,15 @@ class _ExamEntryGateState extends ConsumerState<ExamEntryGate> {
   @override
   Widget build(BuildContext context) {
     ref.listen<_LiveView>(liveProvider(widget.courseId).select((s) => _viewOf(s, widget.activityId)), _onLive);
+    // The limits were lifted, for me or the cover for all: the notice here and what Start asks for follow. The paper reads itself.
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'exam_limits',
+      () => unawaited(_read(quiet: true)),
+      active: () => mounted && _show == _Show.entry,
+      onlyId: widget.activityId,
+    );
     switch (_show) {
       case _Show.loading:
         return const ULoading();
