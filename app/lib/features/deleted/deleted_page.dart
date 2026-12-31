@@ -59,34 +59,44 @@ class _DeletedPageState extends ConsumerState<DeletedPage> {
     final text = Theme.of(context).textTheme;
     final title = item.title.isEmpty ? aiTargetLabel(l10n, item.kind!.target) : item.title;
     final days = ((item.expiresAt - DateTime.now().millisecondsSinceEpoch) / Duration.millisecondsPerDay).ceil();
+    final about = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 4),
+        Text(
+          [
+            item.kind == DeletedKind.reply ? l10n.deletedKindReply : aiTargetLabel(l10n, item.kind!.target),
+            ?item.deletedBy,
+            dateTime(item.deletedAt),
+            l10n.deletedDaysLeft(days < 0 ? 0 : days),
+          ].join(' · '),
+          style: text.bodySmall!.copyWith(color: context.appColors.muted),
+        ),
+      ],
+    );
+    final restore = UButton.secondary(
+      key: ValueKey('restore-${item.id}'),
+      compact: true,
+      busy: _busy == item.id,
+      icon: AppIcons.rotateCcw,
+      onPressed: _busy != null ? null : () => _restore(item),
+      label: Text(l10n.deletedRestore, semanticsLabel: l10n.deletedRestoreItem(title)),
+    );
+    // Beside the name where both fit; below it on a small phone or in large text.
+    final beside = MediaQuery.widthOf(context) >= MediaQuery.textScalerOf(context).scale(360);
     return Padding(
       key: ValueKey('deleted-row-${item.id}'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 4),
-          Text(
-            [
-              item.kind == DeletedKind.reply ? l10n.deletedKindReply : aiTargetLabel(l10n, item.kind!.target),
-              ?item.deletedBy,
-              dateTime(item.deletedAt),
-              l10n.deletedDaysLeft(days < 0 ? 0 : days),
-            ].join(' · '),
-            style: text.bodySmall!.copyWith(color: context.appColors.muted),
-          ),
-          const SizedBox(height: 4),
-          UButton.secondary(
-            key: ValueKey('restore-${item.id}'),
-            compact: true,
-            busy: _busy == item.id,
-            icon: AppIcons.rotateCcw,
-            onPressed: _busy != null ? null : () => _restore(item),
-            label: Text(l10n.deletedRestore, semanticsLabel: l10n.deletedRestoreItem(title)),
-          ),
-        ],
-      ),
+      child: beside
+          ? Row(
+              children: [
+                Expanded(child: about),
+                const SizedBox(width: 12),
+                restore,
+              ],
+            )
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [about, const SizedBox(height: 4), restore]),
     );
   }
 
