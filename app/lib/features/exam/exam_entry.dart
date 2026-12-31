@@ -248,7 +248,10 @@ class _ExamEntryGateState extends ConsumerState<ExamEntryGate> {
           // Pressed here, but the paper could not be read then.
           final before = await const ExamEntryStore().startedRun(_userId, widget.activityId);
           if (stale()) return;
-          if (before == e.runNo) return _toChild(opened: true, run: e.runNo);
+          if (before == e.runNo) {
+            _entry = e; // the paper shows who is writing
+            return _toChild(opened: true, run: e.runNo);
+          }
           setState(() {
             _entry = e;
             _show = _Show.entry;
