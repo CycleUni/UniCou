@@ -6584,7 +6584,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 - **保存什麼**：本人帳號（`GET /me` 的內容，含姓名、email 與預設學號）、首頁的待辦與公告、課程列表、手動加入的課、開過的課程外框（標題、角色、上課時間等，不含加入碼）。只存允許清單內的欄位（`core/storage/page_cache.dart`），API 日後新增的欄位預設不存。
 - **不保存**：成績、考試、作答、名單、好友、學習進度、WebSocket ticket。首頁「進行中」的項目不從本機顯示；「今天的課」依現在的日期由保存的課表重算。
-- **限制**：14 天、最多 12 門課程、每筆 256 KB、合計 1 MB。過期、超過或無法讀取即視為沒有。存在 `LocalStore` 的 session 範圍，鍵含 user id，未加密；`GET /config` 不含個人資料，存在全域範圍。
+- **限制**：14 天、最多 12 門課程、每筆 256 KB、合計 1 MB。過期、超過或無法讀取即視為沒有，下次開啟 App 時刪除。存在 `LocalStore` 的 session 範圍，鍵含 user id，未加密；`GET /config` 不含個人資料，存在全域範圍。
 - **資料與顯示分開**：`homeProvider`、`coursesProvider`、`personalTimetableProvider`、`courseProvider` 仍只代表伺服器的回應；畫面讀 `shown…Provider`（伺服器的回應，沒有才用本機的）。會寫入或依權限行動的程式只讀前者；由本機內容畫出的管理按鈕在伺服器回應前停用。
 - **登入狀態**：啟動時直接以保存的帳號開啟，同時向伺服器確認。確認前，其他請求在 `SessionGate` 等候，整個啟動最多一次 refresh。
   - 確認：放行。連不上或 5xx：等候的請求以網路錯誤失敗，下一個請求再次確認；不登出。

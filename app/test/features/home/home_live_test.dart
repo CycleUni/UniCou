@@ -8,11 +8,13 @@ import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/home/home_live.dart';
 import 'package:unicou_app/features/home/home_page.dart';
+import 'package:unicou_app/features/home/home_repository.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 
 import '../../helpers/app_return.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/saved_pages.dart' show offline;
 import 'home_fixtures.dart';
 
 void main() {
@@ -162,6 +164,78 @@ void main() {
     await tester.pump(homeNudgeDebounce + homeNudgeSpread + const Duration(seconds: 1));
     await tester.pumpAndSettle();
   }
+
+  final ticket = {
+    'ticket': 't',
+    'expires_in': 60,
+    'protocols': ['unicou.v1', 'ticket.t'],
+  };
+
+  /// A start without a connection, which is back when the socket gets through.
+  Future<FakeApi> startOffline(WidgetTester tester, {required Future<FakeResponse> Function(int read) home}) async {
+    var online = false;
+    var reads = 0;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /me/home': (o) => online ? home(++reads) : Future.sync(() => offline(o)),
+      'POST /me/live/ticket': (o) async => online ? json(ticket) : offline(o),
+    });
+    await bootApp(tester, api, location: '/home', settle: false);
+    expect(api.calls('GET', '/me/home'), hasLength(1));
+    expect(find.byType(ErrorView), findsOneWidget);
+    online = true;
+    for (var i = 0; i < 120 && api.live.connections.isEmpty; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    api.live.last.open();
+    await tester.pump();
+    return api;
+  }
+
+  testWidgets('started offline: the first snapshot reads Home, once', (tester) async {
+    final api = await startOffline(
+      tester,
+      home: (_) async => json(homeJson(live: [live('at1', title: '第 5 週點名')])),
+    );
+    expect(api.calls('GET', '/me/home'), hasLength(1));
+    api.live.last.push('snapshot');
+    await settle(tester);
+    expect(api.calls('GET', '/me/home'), hasLength(2));
+    expect(find.text('第 5 週點名'), findsOneWidget);
+    await settle(tester);
+    expect(api.calls('GET', '/me/home'), hasLength(2));
+  });
+
+  for (final early in [true, false]) {
+    testWidgets('started offline, and Home is being read ${early ? 'as the snapshot comes' : 'before its wait is over'}: no second read', (
+      tester,
+    ) async {
+      final answer = Completer<FakeResponse>();
+      final api = await startOffline(tester, home: (_) => answer.future);
+      final c = ProviderScope.containerOf(tester.element(find.byType(HomePage)));
+      if (early) c.invalidate(homeProvider);
+      await tester.pump();
+      api.live.last.push('snapshot');
+      await tester.pump(const Duration(milliseconds: 50));
+      if (!early) c.invalidate(homeProvider);
+      await tester.pump(homeNudgeDebounce + homeNudgeSpread + const Duration(seconds: 1));
+      expect(api.calls('GET', '/me/home'), hasLength(2));
+      answer.complete(json(homeJson()));
+      await settle(tester);
+      expect(api.calls('GET', '/me/home'), hasLength(2));
+    });
+  }
+
+  testWidgets('an ordinary start: the first snapshot reads nothing', (tester) async {
+    final api = await signedInApi({...courseRoutes(), 'POST /me/live/ticket': (o) async => json(ticket)});
+    await bootApp(tester, api, location: '/home');
+    await tester.pump();
+    api.live.last.open();
+    await tester.pump();
+    api.live.last.push('snapshot');
+    await settle(tester);
+    expect(api.calls('GET', '/me/home'), hasLength(1));
+  });
 
   testWidgets('back after 4 minutes: no request; after 6: one GET /me/home', (tester) async {
     var now = DateTime.utc(2026, 12, 1, 10);

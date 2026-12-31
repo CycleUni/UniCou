@@ -144,6 +144,9 @@ class HomeLive {
           unawaited(_ref.read(notificationsCacheProvider(_userId).notifier).refreshAfterReconnect());
           // ignore: deprecated_member_use
           if (_ref.exists(coursesFreshnessProvider)) _ref.read(coursesFreshnessProvider).markSignal();
+        } else if (_homeMissing) {
+          // Started without a connection, and here it is: nothing else would read Home until the person asks.
+          _refresh(spread: true, unlessRead: true);
         }
         _connectedOnce = true;
       case 'home.changed':
@@ -197,11 +200,19 @@ class HomeLive {
 
   final _random = Random();
 
-  /// [wait]: on top of the debounce.
-  void _refresh({bool spread = false, Duration wait = Duration.zero}) {
+  /// Home could not be read, and nothing is reading it now.
+  bool get _homeMissing {
+    final home = _ref.read(homeProvider);
+    return !home.isLoading && (home.hasError || !home.hasValue);
+  }
+
+  /// [wait]: on top of the debounce. [unlessRead]: only if Home is still missing by then.
+  void _refresh({bool spread = false, Duration wait = Duration.zero, bool unlessRead = false}) {
     _debounce?.cancel();
     final extra = spread ? Duration(milliseconds: _random.nextInt(homeNudgeSpread.inMilliseconds + 1)) : wait;
-    _debounce = Timer(homeNudgeDebounce + extra, () => _ref.invalidate(homeProvider));
+    _debounce = Timer(homeNudgeDebounce + extra, () {
+      if (!unlessRead || _homeMissing) _ref.invalidate(homeProvider);
+    });
   }
 
   /// Back in the App: Home is read again once it is old. Through [_refresh], whose debounce makes one request of this and of

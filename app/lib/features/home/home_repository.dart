@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/account_provider.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
@@ -67,7 +68,7 @@ final homeFreshnessProvider = Provider<PageFreshness<HomeSummary>>((ref) {
   return PageFreshness();
 });
 
-final homeProvider = AsyncNotifierProvider<HomeController, HomeSummary>(HomeController.new, retry: noRetry);
+final homeProvider = AccountNotifierProvider<HomeController, HomeSummary>(HomeController.new, retry: noRetry);
 
 class HomeController extends AsyncNotifier<HomeSummary> {
   @override

@@ -6,6 +6,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/two_columns.dart';
 import '../../core/routing/routes.dart';
+import '../../core/storage/page_cache.dart' show pageResumeMaxAge;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -34,7 +35,8 @@ export 'home_sections.dart' show homeLiveRoute;
 /// Home live channel (something opened or closed in one of the courses, see [homeLiveProvider]), on pull to
 /// refresh, or when the visitor acts (an open item running out, mark all read, archiving a course).
 /// Until the first answer it draws the copy kept on this device ([shownHomeProvider]), if there is one.
-/// Switching tabs, refocusing the window or resuming the app shows the data already loaded.
+/// Switching tabs or refocusing the window shows the data already loaded. So does coming back to the app, until the data is older
+/// than [pageResumeMaxAge]: then it is read again, with the old on screen meanwhile ([homeLiveProvider]).
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
@@ -163,23 +165,13 @@ class _HomeContent extends StatelessWidget {
 
     final saved = savedAt != null;
     final nothing = s.live.isEmpty && s.today.isEmpty && s.todo.isEmpty && s.announcements.isEmpty;
-    // "All clear" is for the server to say: a copy does not know what is open now.
-    if (nothing && saved && !offline) {
-      final two = WindowSize.of(context).showsTwoPanes;
-      return HomeFrame(
-        two: two,
-        children: [
-          ...top,
-          HomeSkeletonSections(two: two),
-        ],
-      );
-    }
-    if (nothing && !saved) {
+    void openTimetable() => context.go(Routes.timetable);
+    if (nothing && !(saved && offline)) {
       return HomeFrame(
         key: const ValueKey('home-one-column'),
         children: [
           ...top,
-          HomeAllClear(onOpenTimetable: () => context.go(Routes.timetable)),
+          HomeAllClear(onOpenTimetable: openTimetable, claim: saved ? HomeClaim.awaited : HomeClaim.said),
         ],
       );
     }
@@ -192,6 +184,9 @@ class _HomeContent extends StatelessWidget {
       else if (!offline)
         // Not "no classes today" while there may be some: the place of the line until the server says.
         const ExcludeSemantics(child: SkeletonBox(key: ValueKey('home-today-unknown'), height: 64)),
+      // Nothing was due or new when the copy was made, which is not for the page to say now. The line above, when it is there, has
+      // the way to the timetable.
+      if (nothing) HomeAllClear(onOpenTimetable: s.todayKnown ? null : openTimetable, claim: HomeClaim.unknown),
     ];
     final right = <Widget>[
       if (s.todo.isNotEmpty) HomeTodoSection(summary: s),

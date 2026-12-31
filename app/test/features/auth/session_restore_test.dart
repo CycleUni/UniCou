@@ -415,6 +415,27 @@ void main() {
     });
   });
 
+  test('a sign-out that fails after the session ended by itself: the way in is open', () async {
+    await usedBefore();
+    final store = _StuckStore(kv);
+    late final _Run r;
+    r = run({
+      'POST /auth/refresh': (o) async => offline(o),
+      'POST /auth/logout': (o) async {
+        // Meanwhile somebody else signed this person out.
+        r.c.read(authStateProvider.notifier).set(const SignedOut());
+        store.stuck = true;
+        return json({'ok': true});
+      },
+    }, store: store);
+    await r.session.bootstrap();
+    await expectLater(r.session.logout(), throwsStateError);
+    expect(r.auth, isA<SignedOut>());
+    expect(r.api.gate.held, isFalse);
+    store.stuck = false;
+    expect(await r.get('/me/home'), isNull);
+  });
+
   test('a session that ended but could not be cleared here: the next request tries again', () async {
     await usedBefore();
     final store = _StuckStore(kv)..stuck = true;

@@ -584,6 +584,8 @@ class SessionService {
     } on Object {
       // Still signed in after all: the real check again, in place of the one that was given up.
       if (_gate.held && me is SignedIn && _isSignedIn(me.userId)) _gate.hold(() => _confirm(me.userId));
+      // Or out by another way meanwhile: nobody is left to check, and what is asked signed out must not fail for good.
+      if (_gate.held && _ref.read(authStateProvider) is! SignedIn) _gate.open();
       rethrow;
     } finally {
       _leaving = false;

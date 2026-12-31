@@ -83,13 +83,27 @@ class HomeListCard extends StatelessWidget {
   );
 }
 
+/// "Nothing needs doing": only the server knows, so over a copy of Home the page shows the same buttons without it.
+enum HomeClaim {
+  said,
+
+  /// The answer is on its way: a block as high as the words, so nothing moves if it says them.
+  awaited,
+
+  /// The server cannot be reached: left out.
+  unknown,
+}
+
 /// Shown instead of every section when nothing is open, due, new or scheduled today.
 /// D16: it also carries the join-by-code entry — for a new student this empty page is the whole app,
 /// and joining a course must not require finding the course list first. Accounts that may not join
 /// (a global TA) do not see it.
 class HomeAllClear extends ConsumerWidget {
-  const HomeAllClear({super.key, required this.onOpenTimetable});
-  final VoidCallback onOpenTimetable;
+  const HomeAllClear({super.key, required this.onOpenTimetable, this.claim = HomeClaim.said});
+
+  /// Null: the page has a button to the timetable already.
+  final VoidCallback? onOpenTimetable;
+  final HomeClaim claim;
 
   Future<void> _createCourse(BuildContext context, WidgetRef ref) async {
     final created = await showCourseFormDialog(context);
@@ -107,7 +121,7 @@ class HomeAllClear extends ConsumerWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     return Padding(
-      key: const ValueKey('home-all-clear'),
+      key: ValueKey(claim == HomeClaim.said ? 'home-all-clear' : 'home-actions'),
       // The page already leaves homeSectionGap under the header, as above the first section title when
       // there are classes; no extra space on top.
       padding: const EdgeInsets.only(bottom: 24),
@@ -115,8 +129,9 @@ class HomeAllClear extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // No rule of its own: the header's rule right above already closes the top (two would stack).
-          Text(l10n.homeAllClearTitle, style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 20),
+          if (claim == HomeClaim.said) Text(l10n.homeAllClearTitle, style: theme.textTheme.headlineSmall),
+          if (claim == HomeClaim.awaited) _TitlePlace(l10n.homeAllClearTitle, style: theme.textTheme.headlineSmall),
+          if (claim != HomeClaim.unknown) const SizedBox(height: 20),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -142,13 +157,44 @@ class HomeAllClear extends ConsumerWidget {
                         icon: AppIcons.keyRound,
                         label: Text(l10n.courseJoin),
                       ),
-              UButton.secondary(onPressed: onOpenTimetable, icon: AppIcons.calendarDays, label: Text(l10n.homeOpenTimetable)),
+              if (onOpenTimetable != null)
+                UButton.secondary(onPressed: onOpenTimetable, icon: AppIcons.calendarDays, label: Text(l10n.homeOpenTimetable)),
             ],
           ),
         ],
       ),
     );
   }
+}
+
+/// A skeleton block in the place [title] will take, at any width and text size.
+class _TitlePlace extends StatelessWidget {
+  const _TitlePlace(this.title, {required this.style});
+  final String title;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    key: const ValueKey('home-all-clear-unknown'),
+    builder: (context, constraints) {
+      final text = TextPainter(
+        text: TextSpan(
+          text: title,
+          style: DefaultTextStyle.of(context).style
+              .merge(style)
+              .merge(MediaQuery.boldTextOf(context) ? const TextStyle(fontWeight: FontWeight.bold) : null),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout(maxWidth: constraints.maxWidth);
+      final height = text.height;
+      text.dispose();
+      return ExcludeSemantics(
+        child: SizedBox(height: height, child: _skeletonBlock(context)(width: 160, height: 20)),
+      );
+    },
+  );
 }
 
 Widget Function({double? width, double height, double radius}) _skeletonBlock(BuildContext context) {

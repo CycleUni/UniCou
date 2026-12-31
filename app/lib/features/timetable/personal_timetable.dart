@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/account_provider.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
@@ -120,7 +121,7 @@ final _timetableFreshnessProvider = Provider<PageFreshness<OwnTimetable>>((ref) 
 });
 
 /// The signed-in user's own entries; a different user starts from scratch.
-final personalTimetableProvider = FutureProvider<OwnTimetable>((ref) async {
+final personalTimetableProvider = AccountFutureProvider<OwnTimetable>((ref) async {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   final cache = ref.read(pageCacheProvider);
   final repo = ref.watch(personalTimetableRepositoryProvider);

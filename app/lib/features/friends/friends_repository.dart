@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/account_provider.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
@@ -224,7 +225,7 @@ Future<FriendsState?> _seeded(Ref ref) async {
 }
 
 /// Reloaded when the app comes back to the foreground, so the request badge on the timetable picks up new requests.
-final friendsProvider = FutureProvider<FriendsState>((ref) async {
+final friendsProvider = AccountFutureProvider<FriendsState>((ref) async {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   var loadedAt = DateTime.now();
   // A tab regains focus often: ask again on return only when the list is a few minutes old.

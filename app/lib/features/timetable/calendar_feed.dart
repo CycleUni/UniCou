@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/auth/account_provider.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/l10n/date_text.dart';
 import '../../core/network/api_client.dart';
@@ -86,7 +87,7 @@ class CalendarFeedNotifier extends AsyncNotifier<CalendarFeed> {
 }
 
 /// A setting: a failed read shows its retry button at once.
-final calendarFeedProvider = AsyncNotifierProvider<CalendarFeedNotifier, CalendarFeed>(CalendarFeedNotifier.new, retry: noRetry);
+final calendarFeedProvider = AccountNotifierProvider<CalendarFeedNotifier, CalendarFeed>(CalendarFeedNotifier.new, retry: noRetry);
 
 /// Google Calendar's "add by URL" page for a `webcal://` feed. Android and Windows have no default handler for `webcal:`, so the
 /// subscription goes through Google Calendar (its app opens this link, the browser otherwise).

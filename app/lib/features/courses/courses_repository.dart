@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../../core/auth/account_provider.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart';
@@ -46,7 +47,7 @@ class CoursesRepository {
   /// Archived courses, newest archived first (no pagination).
   Future<List<CourseSummary>> listArchived() => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/courses', queryParameters: {'archived': 'true'});
-    return _results(res.data).map(CourseSummary.fromJson).toList();
+    return coursesFromJson(res.data);
   });
 
   /// [open]: the course page is opening, so its tab counts, a socket ticket and a student's exams of today come along (one
@@ -363,7 +364,7 @@ class KnownCourses extends Notifier<List<CourseSummary>?> {
 }
 
 /// My courses; refetched when the signed-in account changes (another account's list is never reused).
-final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
+final coursesProvider = AccountFutureProvider<List<CourseSummary>>((ref) async {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   // Signed out (or the session not yet restored): nothing to ask for; asking would only end in a 401.
   if (userId == null) return const <CourseSummary>[];
@@ -432,7 +433,7 @@ final marksStudentRoleProvider = Provider.autoDispose<bool>((ref) {
 });
 
 /// Archived ones, asked for by the archive page and a past term of the timetable; per account like [coursesProvider].
-final archivedCoursesProvider = FutureProvider<List<CourseSummary>>((ref) {
+final archivedCoursesProvider = AccountFutureProvider<List<CourseSummary>>((ref) {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   if (userId == null) return const <CourseSummary>[];
   return ref.watch(coursesRepositoryProvider).listArchived();
@@ -450,9 +451,9 @@ final courseFreshnessProvider = Provider.family<PageFreshness<CourseDetail>, (St
 
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.
-final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
-  // Read again for another account: the role, the socket ticket and a student's own exam times are the person's. Until that answers,
-  // `value` is still the copy before it (`future` waits). Signing out alone asks for nothing.
+final courseProvider = AccountFutureProvider.family<CourseDetail, String>((ref, cid) {
+  // Read again for another account: the role, the socket ticket and a student's own exam times are the person's. Until that answers
+  // there is no `value` ([AccountFutureProvider]). Signing out alone asks for nothing.
   final auth = ref.read(authStateProvider);
   final me = auth is SignedIn ? auth.userId : null;
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : me));
@@ -529,7 +530,7 @@ class QuestionSource {
   final bool archived;
 }
 
-final foldersProvider = FutureProvider.family<List<Folder>, String>((ref, cid) {
+final foldersProvider = AccountFutureProvider.family<List<Folder>, String>((ref, cid) {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   final repo = ref.watch(coursesRepositoryProvider);
   return ref.read(hintLedgerProvider((cid, 'folders'))).during(() => repo.folders(cid));

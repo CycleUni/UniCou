@@ -1,8 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages — the storage itself, as another tab writes it.
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:unicou_app/core/storage/local_store.dart';
+
+/// Storage whose reads can be made to fail or to take their time, as on a phone.
+class _Storage extends InMemorySharedPreferencesStore {
+  _Storage(super.data) : super.withData();
+  bool broken = false;
+  Completer<void>? reading;
+  Completer<void>? writing;
+
+  @override
+  Future<Map<String, Object>> getAllWithParameters(GetAllParameters parameters) async {
+    if (broken) throw StateError('storage');
+    final all = await super.getAllWithParameters(parameters);
+    await reading?.future;
+    return all;
+  }
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    await writing?.future;
+    return super.setValue(valueType, key, value);
+  }
+}
 
 void main() {
   const store = LocalStore();
@@ -73,6 +99,72 @@ void main() {
       SharedPreferences.setMockInitialValues({'uc.v1.s.outbox.q1': 'o', 'uc.v1.s.other': 'x', 'uc.v1.g.outbox.q3': 'g'});
       await store.clearPrefix(LocalScope.session, 'outbox.');
       expect(await keys(), {'uc.v1.s.other', 'uc.v1.g.outbox.q3'});
+    });
+  });
+
+  group('beside another browser tab', () {
+    const store = LocalStore(tabs: true);
+    const mine = StoreKey.session('page.mine');
+    const theirs = StoreKey.session('page.theirs');
+    late _Storage storage;
+
+    /// This tab has read the storage; then the other one writes to it.
+    Future<void> open() async {
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = storage = _Storage({'flutter.${mine.physical}': 'a'});
+      expect(await store.getString(mine), 'a');
+      await storage.setValue('String', 'flutter.${theirs.physical}', 'b');
+    }
+
+    Future<Set<String>> left() async => (await storage.getAll()).keys.toSet();
+
+    test('names() lists what it wrote since, and its value can be read', () async {
+      await open();
+      expect(await store.names(LocalScope.session, 'page.'), unorderedEquals(['page.mine', 'page.theirs']));
+      expect(await store.getString(theirs), 'b');
+    });
+
+    for (final (name, clear) in <(String, Future<void> Function())>[
+      ('clearSession', store.clearSession),
+      ('clearPrefix', () => store.clearPrefix(LocalScope.session, 'page.')),
+      ('clearAll', store.clearAll),
+    ]) {
+      test('$name removes what it wrote since', () async {
+        await open();
+        await clear();
+        expect(await left(), isEmpty);
+      });
+    }
+
+    test('storage that cannot be read again: what is known goes all the same', () async {
+      await open();
+      storage.broken = true;
+      expect(await store.names(LocalScope.session, 'page.'), ['page.mine']);
+      await store.clearSession();
+      storage.broken = false;
+      expect(await left(), {'flutter.${theirs.physical}'});
+    });
+
+    test('a write begun before or during the reading is still there afterwards', () async {
+      await open();
+      storage.writing = Completer();
+      storage.reading = Completer();
+      final before = store.setString(const StoreKey.session('page.before'), '1');
+      await pumpEventQueue();
+      final names = store.names(LocalScope.session, 'page.');
+      await pumpEventQueue();
+      final during = store.setString(const StoreKey.session('page.during'), '2');
+      final gone = store.remove(mine);
+      await pumpEventQueue();
+      storage.reading!.complete();
+      await pumpEventQueue();
+      storage.writing!.complete();
+      expect(await names, unorderedEquals(['page.before', 'page.during', 'page.theirs']));
+      await Future.wait([before, during, gone]);
+      expect(await store.getString(const StoreKey.session('page.before')), '1');
+      expect(await store.getString(const StoreKey.session('page.during')), '2');
+      expect(await store.getString(mine), isNull);
+      expect(await left(), hasLength(3));
     });
   });
 }

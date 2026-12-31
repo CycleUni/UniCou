@@ -173,38 +173,72 @@ void main() {
     expect(scrollable().position.pixels, offset);
   });
 
-  testWidgets('a copy with nothing in it does not say "all clear" before the server does', (tester) async {
-    await savePages(
-      mondayMorning,
-      home: homeJson(serverNow: _ms),
-      courses: _courses,
-      classes: const [],
-    );
-    final answer = Completer<FakeResponse>();
+  group('a copy with nothing in it', () {
     // A Sunday: no class.
     final sunday = mondayMorning.add(const Duration(days: 6));
-    await startOnCopy(tester, await api((o) => answer.future), clock: () => sunday);
-    expect(_key('home-header'), findsOneWidget);
-    expect(_key('home-skeleton-sections'), findsOneWidget);
-    expect(_key('home-all-clear'), findsNothing);
-    answer.complete(json(homeJson(serverNow: sunday.millisecondsSinceEpoch)));
-    await tester.pumpAndSettle();
-    expect(_key('home-skeleton-sections'), findsNothing);
-    expect(_key('home-all-clear'), findsOneWidget);
-  });
+    const claim = '目前沒有待處理事項';
+    const buttons = ['建立課程', '加入課程', '查看課表'];
+    Map<String, dynamic> nothing(DateTime at) => homeJson(serverNow: at.millisecondsSinceEpoch);
+    List<Offset> places(WidgetTester tester) => [for (final b in buttons) tester.getTopLeft(find.text(b))];
 
-  testWidgets('without a connection such a copy says only what it knows', (tester) async {
-    await savePages(
-      mondayMorning,
-      home: homeJson(serverNow: _ms),
-      courses: _courses,
-      classes: const [],
-    );
-    await startOnCopy(tester, await api((o) async => offline(o)), clock: () => mondayMorning.add(const Duration(days: 6)));
-    expect(_key('saved-copy-note'), findsOneWidget);
-    expect(_key('home-today-empty'), findsOneWidget);
-    expect(_key('home-all-clear'), findsNothing);
-    expect(_key('home-skeleton-sections'), findsNothing);
+    for (final (name, size, scale) in [
+      ('a phone', const Size(390, 844), 1.0),
+      ('a phone with large text', const Size(320, 1400), 2.0),
+      ('a wide window', const Size(1280, 900), 1.0),
+    ]) {
+      testWidgets('$name: header and buttons at once, the claim only from the server, and nothing moves', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await savePages(mondayMorning, home: nothing(mondayMorning), courses: _courses, classes: const []);
+        final answer = Completer<FakeResponse>();
+        await startOnCopy(
+          tester,
+          await api((o) => answer.future),
+          clock: () => sunday,
+          size: size,
+          eachFrame: () {
+            expect(find.text(claim), findsNothing);
+            expect(find.byType(HomeSkeletonSections), findsNothing);
+          },
+        );
+        expect(_key('home-header'), findsOneWidget);
+        expect(_key('home-all-clear-unknown'), findsOneWidget);
+        expect(_key('home-today-empty'), findsNothing);
+        final before = places(tester);
+        answer.complete(json(nothing(sunday)));
+        await tester.pumpAndSettle();
+        expect(find.text(claim), findsOneWidget);
+        expect(_key('home-all-clear-unknown'), findsNothing);
+        expect(places(tester), before);
+      });
+    }
+
+    testWidgets('the buttons lead somewhere before the answer', (tester) async {
+      await savePages(mondayMorning, home: nothing(mondayMorning), courses: _courses, classes: const []);
+      final answer = Completer<FakeResponse>();
+      final c = await startOnCopy(tester, await api((o) => answer.future), clock: () => sunday);
+      await tester.tap(_key('home-join-course'));
+      await pumpFrames(tester);
+      expect(currentPath(c), '/courses/join');
+      answer.complete(json(nothing(sunday)));
+      await tester.pumpAndSettle();
+    });
+
+    for (final whole in [true, false]) {
+      testWidgets('without a connection: the note and the buttons, no claim${whole ? '' : ', nor one about classes'}', (tester) async {
+        await savePages(mondayMorning, home: nothing(mondayMorning), courses: _courses, classes: whole ? const [] : null);
+        await startOnCopy(tester, await api((o) async => offline(o)), clock: () => sunday);
+        expect(_key('saved-copy-note'), findsOneWidget);
+        expect(_key('home-today-empty'), whole ? findsOneWidget : findsNothing);
+        for (final b in buttons) {
+          expect(find.text(b), findsOneWidget);
+        }
+        expect(find.text(claim), findsNothing);
+        expect(_key('home-all-clear'), findsNothing);
+        expect(_key('home-all-clear-unknown'), findsNothing);
+        expect(_key('home-skeleton-sections'), findsNothing);
+      });
+    }
   });
 
   testWidgets('"no classes today" is not said without the whole timetable', (tester) async {

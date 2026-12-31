@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages — the storage itself, as another tab writes it.
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/storage/local_store.dart';
 import 'package:unicou_app/core/storage/page_cache.dart';
@@ -535,5 +537,28 @@ void main() {
     expect(mayRefreshOnReturn(const SignedOut()), isFalse);
     expect(mayRefreshOnReturn(account(exam: ExamSession.fromJson({'activity_id': 'a1', 'course_id': 'c1', 'ends_at': 1000}))), isFalse);
     expect(mayRefreshOnReturn(account()), isTrue);
+  });
+
+  test('courses another browser tab saved count towards the most that are kept', () async {
+    SharedPreferences.setMockInitialValues({});
+    var now = DateTime.utc(2026, 12, 1);
+    final cache = PageCache(const LocalStore(tabs: true), () => now);
+    await cache.write('u1', CacheEntry.course('mine'), {'id': 'mine'});
+    final storage = SharedPreferencesStorePlatform.instance;
+    for (var i = 0; i < PageCache.maxCourses; i++) {
+      final at = now.add(Duration(minutes: i + 1)).millisecondsSinceEpoch;
+      await storage.setValue('String', 'flutter.uc.v1.s.page_cache.u1.course.t$i', '{"at":$at,"data":{"id":"t$i"}}');
+    }
+    now = now.add(const Duration(hours: 1));
+    await cache.write('u1', CacheEntry.course('new'), {'id': 'new'});
+    final left = [
+      for (final k in (await storage.getAll()).keys)
+        if (k.contains('.course.')) k.split('.').last,
+    ];
+    expect(left, hasLength(PageCache.maxCourses));
+    expect(left, contains('new'));
+    expect(left, isNot(anyOf(contains('mine'), contains('t0'))));
+    await cache.clear();
+    expect(await storage.getAll(), isEmpty);
   });
 }
