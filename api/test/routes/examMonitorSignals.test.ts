@@ -157,7 +157,7 @@ describe('proctoring signals (0154)', () => {
 });
 
 describe('a student’s data export (0154)', () => {
-  it('carries their own signals and SEB page events of a closed exam', async () => {
+  it('carries their own signals, SEB page events, per-question activity and rules of a closed exam', async () => {
     const lc = await liveCourse(2);
     const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
     const q = await openExam(lc);
@@ -169,13 +169,39 @@ describe('a student’s data export (0154)', () => {
       )
       .bind(q.id, s1.id)
       .run();
+    // Per-question activity and a student's own rule (exam page protection); the other student's stay out.
+    for (const [uid, device] of [
+      [s1.id, 'd'],
+      [s2.id, 'e'],
+    ] as const) {
+      await d1
+        .prepare(
+          `INSERT INTO exam_item_activity (activity_id, run_no, user_id, device_id, totals, total_ms, total_changes, received_at)
+           VALUES (?, 1, ?, ?, '{"i1":[1200,3]}', 1200, 3, to_timestamp(0.007))`,
+        )
+        .bind(q.id, uid, device)
+        .run();
+      await d1
+        .prepare(
+          `INSERT INTO exam_student_rules (activity_id, user_id, no_limits, set_by, set_at) VALUES (?, ?, true, ?, to_timestamp(0.006))`,
+        )
+        .bind(q.id, uid, lc.teacher.id)
+        .run();
+    }
+    const download = async () => (await call('POST', '/me/data-export', { headers: await bearer(s1) })).json<Record<string, unknown>>();
+    // While the exam is still open neither is there: a rule would otherwise give away an exam not yet closed.
+    expect(await download()).toMatchObject({ exam_item_activity: [], exam_student_rules: [] });
     expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
     await drainAlarms(lc.stub);
-    const body = await (await call('POST', '/me/data-export', { headers: await bearer(s1) })).json<Record<string, unknown>>();
+    const body = await download();
     expect(body.exam_monitor_signals).toEqual([
       expect.objectContaining({ activity_id: q.id, kind: 'clipboard', action: 'paste', count: 2, suspicious: true }),
     ]);
     expect(body.seb_events).toEqual([{ activity_id: q.id, reason: 'seb.required', enforced: true, user_agent: 'SEB/3', created_at: 5 }]);
+    expect(body.exam_item_activity).toEqual([
+      { activity_id: q.id, totals: { i1: [1200, 3] }, total_ms: 1200, total_changes: 3, received_at: 7 },
+    ]);
+    expect(body.exam_student_rules).toEqual([{ activity_id: q.id, no_limits: true, set_at: 6 }]);
   });
 });
 

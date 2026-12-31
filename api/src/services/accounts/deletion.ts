@@ -157,6 +157,8 @@ export const RETAINED_USER_TABLES: readonly string[] = [
   'exam_monitor_events',
   'exam_monitor_signals',
   'exam_monitor_beats',
+  'exam_item_activity',
+  'exam_student_rules',
   'export_jobs',
   'files', // but the pictures of their question sets go
   'group_members',

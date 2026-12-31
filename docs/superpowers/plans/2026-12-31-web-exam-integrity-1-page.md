@@ -40,22 +40,22 @@ exemption logic. The cover is a second reason inside the existing full-screen co
 ### Task 1: storage
 
 **Files:**
-- Create: `api/src/db/migrations/0041_exam_page_protection.sql` (take the next free number if 0041 is gone)
+- Create: `api/src/db/migrations/0041_exam_page_protection.sql`, `0042_exam_page_protection_validate.sql` (the next free numbers if these are gone)
 - Modify: `api/src/db/schema.ts`; `api/src/jobs/{cleanup,purgeCourses,deletedData}.ts`; `api/src/services/accounts/{linking,mergeShared,deletion,dataExport}.ts`
 - Test: `api/test/jobs/purgeCourses.test.ts`, `api/test/jobs/deletedData.test.ts`, `api/test/routes/mergeShared.test.ts`
 
 **Interfaces — Produces:** Drizzle tables `examStudentRules`, `examItemActivity`; `MONITOR_SIGNAL_KINDS` with `print`, `multi_screen`;
 `MONITOR_CLIPBOARD_ACTIONS` with `drop`.
 
-- [ ] **Step 1: write the migration.** Expand only, with a header comment like 0023's.
+- [ ] **Step 1: write the migration.** Expand only, by the rules in `docs/database.md` (types of new columns, wider CHECKs). `SET LOCAL lock_timeout = '5s';` first.
 
 ```sql
 CREATE TABLE exam_student_rules (
   activity_id TEXT NOT NULL REFERENCES activities (id) ON DELETE CASCADE,
   user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-  no_limits   BIGINT NOT NULL DEFAULT 0 CHECK (no_limits IN (0, 1)),
+  no_limits   BOOLEAN NOT NULL DEFAULT false,
   set_by      TEXT NOT NULL,
-  set_at      BIGINT NOT NULL,
+  set_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (activity_id, user_id)
 );
 CREATE TABLE exam_item_activity (
@@ -63,23 +63,24 @@ CREATE TABLE exam_item_activity (
   run_no        BIGINT NOT NULL,
   user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   device_id     TEXT NOT NULL,
-  totals_json   TEXT NOT NULL,   -- {"<item id>": [active ms, changes]}
+  totals        JSONB NOT NULL,  -- {"<item id>": [active ms, changes]}
   total_ms      BIGINT NOT NULL CHECK (total_ms >= 0),
   total_changes BIGINT NOT NULL CHECK (total_changes >= 0),
-  received_at   BIGINT NOT NULL,
+  received_at   TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (activity_id, run_no, user_id, device_id)
 );
 CREATE INDEX ix_exam_item_activity_user ON exam_item_activity (user_id);
 CREATE INDEX ix_exam_student_rules_user ON exam_student_rules (user_id);
 ```
 
-  Then drop and re-add `exam_monitor_signals_kind_check` and `exam_monitor_signals_action_check` as 0023 does, with the new values added.
+  Then drop and re-add `exam_monitor_signals_kind_check` and `exam_monitor_signals_action_check` with the new values added, both `NOT VALID`;
+  0042 holds the two `VALIDATE CONSTRAINT` (pattern: 0024 and 0025).
 - [ ] **Step 2: extend the three tests, see them fail.** Seed one row in each table beside the existing `exam_monitor_beats` rows. Assert:
   a purged course and a deleted exam leave neither; a deleted guest leaves no `exam_item_activity`; after a merge both belong to the kept account,
   and when both accounts have the same key, one row is left.
 - [ ] **Step 3: handle both tables** in every listed file: `exam_item_activity` wherever `exam_monitor_beats` appears (merge key
   `(activity_id, run_no, user_id, device_id)`), `exam_student_rules` wherever `seb_exemptions` appears, `set_by` included. The student's data export gets
-  `exam_item_activity` with the same closed-exam rule as `exam_monitor_signals`, and their own `exam_student_rules` (`activity_id`, `no_limits`, `set_at`).
+  `exam_item_activity` with the same closed-exam rule as `exam_monitor_signals`, and, with the same rule, their own `exam_student_rules` (`activity_id`, `no_limits`, `set_at`); times in ms as elsewhere in it.
 - [ ] **Step 4:** the three tests and `npm run typecheck` pass.
 - [ ] **Step 5: commit** `feat(api): storage for exam page protection`.
 

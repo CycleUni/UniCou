@@ -23,6 +23,9 @@ const rows = async <R = Record<string, unknown>>(q: string, ...args: unknown[]) 
       .bind(...args)
       .all<R>()
   ).results;
+/** A TIMESTAMPTZ value to insert, and a column read back, as epoch milliseconds. */
+const ts = (ms: number) => new Date(ms).toISOString();
+const msOf = (column: string) => `(EXTRACT(EPOCH FROM ${column}) * 1000)::bigint AS ${column}`;
 const insert = (table: string, values: Record<string, unknown>) => {
   const keys = Object.keys(values);
   return run(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(values));
@@ -267,6 +270,17 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
     }
     const exam = await activity(t);
     const otherExam = await activity(t);
+    const itemActivity = (aid: string, userId: string, device: string, at: number) =>
+      insert('exam_item_activity', {
+        activity_id: aid,
+        run_no: 1,
+        user_id: userId,
+        device_id: device,
+        totals: '{}',
+        total_ms: 0,
+        total_changes: 0,
+        received_at: ts(at),
+      });
     for (const [g, u, extra] of [
       [g1, t.school, 60],
       [g2, t.personal, 120],
@@ -311,7 +325,24 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
         received_at: extra,
       });
       await insert('exam_monitor_beats', { activity_id: exam.aid, run_no: 1, user_id: u.id, last_seen_at: extra, beats: 1 });
+      await itemActivity(exam.aid, u.id, 'same', extra);
+      await insert('exam_student_rules', {
+        activity_id: exam.aid,
+        user_id: u.id,
+        no_limits: true,
+        set_by: t.teacher.id,
+        set_at: ts(extra),
+      });
     }
+    // Another device's row is its own; a rule set by the absorbed account is the kept one's.
+    await itemActivity(exam.aid, t.personal.id, 'other', 180);
+    await insert('exam_student_rules', {
+      activity_id: otherExam.aid,
+      user_id: t.personal.id,
+      no_limits: true,
+      set_by: t.personal.id,
+      set_at: ts(1),
+    });
     await insert('seb_exemptions', { activity_id: otherExam.aid, user_id: t.personal.id, set_by: t.teacher.id, set_at: 1 });
     await insert('exam_monitor_beats', { activity_id: otherExam.aid, run_no: 1, user_id: t.personal.id, last_seen_at: 1, beats: 1 });
     const alert = (u: TestUser, rule: string, value: number) =>
@@ -385,6 +416,21 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
       { last_seen_at: 1, user_id: keep.id },
       { last_seen_at: 60, user_id: keep.id },
     ]);
+    expect(
+      await rows(
+        `SELECT device_id, ${msOf('received_at')}, user_id FROM exam_item_activity WHERE activity_id = ? ORDER BY device_id`,
+        exam.aid,
+      ),
+    ).toEqual([
+      { device_id: 'other', received_at: 180, user_id: keep.id },
+      { device_id: 'same', received_at: 60, user_id: keep.id },
+    ]);
+    expect(await rows(`SELECT user_id, ${msOf('set_at')} FROM exam_student_rules WHERE activity_id = ?`, exam.aid)).toEqual([
+      { user_id: keep.id, set_at: 60 },
+    ]);
+    expect(await rows('SELECT user_id, set_by FROM exam_student_rules WHERE activity_id = ?', otherExam.aid)).toEqual([
+      { user_id: keep.id, set_by: keep.id },
+    ]);
     expect(await rows('SELECT rule, value, user_id FROM learning_alerts WHERE course_id = ? ORDER BY rule', t.cid)).toEqual([
       { rule: 'answer_rate', value: 30, user_id: keep.id },
       { rule: 'grade', value: 10, user_id: keep.id },
@@ -403,12 +449,38 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
         'exam_monitor_events',
         'exam_monitor_signals',
         'exam_monitor_beats',
+        'exam_item_activity',
+        'exam_student_rules',
         'learning_alerts',
         'early_warning_reviews',
       ]),
     );
     expect(log?.overridden.every((o) => o.dropped === t.personal.id)).toBe(true);
     expect(log?.overridden_count).toBe(log?.overridden.length);
+  });
+
+  it('per-question activity and rules of a course only the absorbed account is in move to the kept one', async () => {
+    const t = await twins();
+    const absorbed = survivor === 'school' ? t.personal : t.school;
+    const cid = await createCourse(t.teacher, { joinCode: null });
+    await addMember(cid, absorbed, 'student', 3);
+    const { aid } = await activity({ ...t, cid });
+    await insert('exam_item_activity', {
+      activity_id: aid,
+      run_no: 1,
+      user_id: absorbed.id,
+      device_id: 'd',
+      totals: '{}',
+      total_ms: 0,
+      total_changes: 0,
+      received_at: ts(T),
+    });
+    await insert('exam_student_rules', { activity_id: aid, user_id: absorbed.id, no_limits: true, set_by: absorbed.id });
+    const { keep } = await go(t);
+    expect(await rows('SELECT user_id FROM exam_item_activity WHERE activity_id = ?', aid)).toEqual([{ user_id: keep.id }]);
+    expect(await rows('SELECT user_id, set_by FROM exam_student_rules WHERE activity_id = ?', aid)).toEqual([
+      { user_id: keep.id, set_by: keep.id },
+    ]);
   });
 
   it('peer reviews: self-reviews vanish, a double review keeps the school account’s side', async () => {

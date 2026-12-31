@@ -4,7 +4,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, index, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
-import { integer, real } from './columns';
+import { boolean, integer, real } from './columns';
 
 const timestamps = {
   createdAt: integer('created_at').notNull(),
@@ -1453,8 +1453,10 @@ export const MONITOR_SIGNAL_KINDS = [
   'multi_window',
   'screenshot',
   'recording',
+  'print',
+  'multi_screen',
 ] as const;
-export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut'] as const;
+export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut', 'drop'] as const;
 /** clipboard: what was done; no_fullscreen: this browser has none. */
 export const MONITOR_SIGNAL_ACTIONS = [...MONITOR_CLIPBOARD_ACTIONS, 'unsupported'] as const;
 
@@ -1502,6 +1504,36 @@ export const examMonitorBeats = pgTable(
     handedInAt: integer('handed_in_at'),
   },
   (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_emb_user').on(t.userId)],
+);
+
+/** A student a teacher lifts the exam page's limits for (migration 0041); it outlives a run, as SEB exemptions do. */
+export const examStudentRules = pgTable(
+  'exam_student_rules',
+  {
+    activityId: text('activity_id').notNull(),
+    userId: text('user_id').notNull(),
+    noLimits: boolean('no_limits').notNull().default(false),
+    setBy: text('set_by').notNull(),
+    setAt: timestamp('set_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.userId] }), index('ix_exam_student_rules_user').on(t.userId)],
+);
+
+/** Time on and changes to each question (migration 0041); one row per run, student and device. */
+export const examItemActivity = pgTable(
+  'exam_item_activity',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    deviceId: text('device_id').notNull(),
+    /** {"<item id>": [active ms, changes]} */
+    totals: jsonb('totals').$type<Record<string, [number, number]>>().notNull(),
+    totalMs: integer('total_ms').notNull(),
+    totalChanges: integer('total_changes').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true, mode: 'date' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId, t.deviceId] }), index('ix_exam_item_activity_user').on(t.userId)],
 );
 
 export const deviceTokens = pgTable('device_tokens', {
@@ -1696,6 +1728,8 @@ export const allTables = {
   examMonitorEvents,
   examMonitorSignals,
   examMonitorBeats,
+  examStudentRules,
+  examItemActivity,
   deviceTokens,
   liveActivityDevices,
   calendarFeeds,

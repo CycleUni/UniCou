@@ -114,6 +114,7 @@ const IMPERSONAL_JSON: readonly string[] = [
   'assignment_submissions.file_ids_json',
   'course_copies.files_json',
   'course_copies.result_json',
+  'exam_item_activity.totals',
   'courses.periods_json',
   'courses.settings_json',
   'grade_schemes.config_json',
