@@ -62,6 +62,7 @@ const expectedPaths = <String>{
   '/courses/:cid/attendance/mine',
   '/courses/:cid/attendance/schedules',
   '/courses/:cid/attendance/summary',
+  '/courses/:cid/attendance/table',
   '/courses/:cid/discussions',
   '/courses/:cid/discussions/:did',
   '/courses/:cid/discussions/messages/:uid',

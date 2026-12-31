@@ -250,7 +250,7 @@ are called tuned.
 | `print`, `multi_screen`, `outside_network`, action `drop` | the two CHECK constraints of `exam_monitor_signals` |
 | active device; furthest page | two Durable Object tables, cleared with the unit |
 
-- One migration, additions only (next free number: 0041). The two new Postgres tables join the clean-up of deleted exams, account deletion and
+- Two migrations, additions only (0042, and 0043 to validate the CHECKs). The two new Postgres tables join the clean-up of deleted exams, account deletion and
   merging, and the student's own data export, wherever `exam_monitor_signals` is handled.
 - Ordinary cost per student and exam: one start request; one `items` row, rewritten at most every five minutes with the fold; page turns
   replace draft saves. No Durable Object write per signal, as today.

@@ -1,17 +1,21 @@
 # Store builds of the native apps in the cloud.
-# Publishing a GitHub release builds both and uploads them: Android to Play's internal testing track, iOS to TestFlight.
+# Publishing a GitHub release builds all three and uploads them: Android to Play's internal testing track, iOS and macOS to
+# TestFlight. They run apart: one that fails does not stop the others.
 # Nothing is sent to review or to the public: promote the build in Play Console and submit it in App Store Connect.
 #   - The release's tag, on a commit of main, is the version: v1.0.1. No file has to change. The build number is this
 #     workflow's run number, so do not use "Re-run all jobs" after an upload: the stores refuse a number they have.
 #   - Pre-releases and drafts do nothing.
-# By hand (Actions tab), one platform, from a tag or a branch: android only builds the .aab, ios also uploads to TestFlight.
-# Artifacts: android-release (.aab, R8 mapping, Dart symbols), ios-release (.ipa, Dart symbols).
+# By hand (Actions tab), one platform, from a tag or a branch: android only builds the .aab, ios and macos also upload to
+# TestFlight.
+# Artifacts: android-release (.aab, R8 mapping, Dart symbols), ios-release (.ipa, Dart symbols), macos-release (.pkg,
+# Dart symbols).
 # Secrets (Settings > Secrets and variables > Actions), none of them in the repository: app/README.md, 上架打包.
 #   Android: ANDROID_KEYSTORE_BASE64 (base64 of the upload keystore), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
 #            ANDROID_KEY_PASSWORD, GOOGLE_SERVICES_JSON_BASE64; releases also PLAY_SERVICE_ACCOUNT_JSON (the JSON key of a
 #            Google Cloud service account that Play Console lets release this app to testing tracks)
 #   iOS:     GOOGLE_SERVICE_INFO_PLIST_BASE64, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (App Store Connect API key,
 #            role Admin: App Manager cannot sign in the cloud; signing is automatic through it, no certificate files to keep)
+#   macOS:   the same three ASC_ secrets, for the .pkg installer too (docs/runbook-launch.md §13).
 # Keep the symbols artifact of every build you upload: it is the only way to read that build's crash stacks.
 name: release-native
 
@@ -23,7 +27,7 @@ on:
       platform:
         description: Which store build
         type: choice
-        options: [android, ios]
+        options: [android, ios, macos]
         required: true
 
 permissions:
@@ -221,4 +225,55 @@ jobs:
           path: |
             app/build/ios/ipa/*.ipa
             app/symbols/ios
+          if-no-files-found: error
+
+  macos:
+    needs: version
+    if: github.event_name == 'release' || inputs.platform == 'macos'
+    # Same runner as ios, for the same reason.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: App Store Connect key
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          for v in KEY_ID ISSUER P8; do
+            [ -n "${!v}" ] || { echo "::error::secret for $v is not set"; exit 1; }
+          done
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$P8" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
+      - name: Use the release's version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i.bak "s/^version: .*/version: $VERSION/" pubspec.yaml
+          grep -qxF "version: $VERSION" pubspec.yaml
+      - run: flutter pub get
+      - name: Archive, sign and check the package
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: tool/build_native.sh macos
+      - name: Upload to App Store Connect
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: xcrun altool --upload-app -t macos -f build/macos/pkg/*.pkg --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-release
+          path: |
+            app/build/macos/pkg/*.pkg
+            app/symbols/macos
           if-no-files-found: error

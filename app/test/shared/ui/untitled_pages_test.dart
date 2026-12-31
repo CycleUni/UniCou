@@ -182,7 +182,7 @@ void main() {
       expect(button.hitTestable(), findsOneWidget);
       expect(tester.getTopRight(button).dx, greaterThan(size.width - 16));
       expect(tester.getTopRight(button).dy, lessThan(16));
-      expect(tester.getRect(button).overlaps(tester.getRect(find.byKey(const ValueKey('brand-logo')))), isFalse);
+      expect(tester.getRect(button).overlaps(tester.getRect(find.byKey(const ValueKey('login-title')))), isFalse);
       final headings = find.semantics.byPredicate((n) => n.flagsCollection.isHeader).evaluate();
       expect(headings, hasLength(1));
       semantics.dispose();

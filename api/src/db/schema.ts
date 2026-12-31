@@ -1506,7 +1506,7 @@ export const examMonitorBeats = pgTable(
   (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_emb_user').on(t.userId)],
 );
 
-/** A student a teacher lifts the exam page's limits for (migration 0041); it outlives a run, as SEB exemptions do. */
+/** A student a teacher lifts the exam page's limits for (migration 0042); it outlives a run, as SEB exemptions do. */
 export const examStudentRules = pgTable(
   'exam_student_rules',
   {
@@ -1519,7 +1519,7 @@ export const examStudentRules = pgTable(
   (t) => [primaryKey({ columns: [t.activityId, t.userId] }), index('ix_exam_student_rules_user').on(t.userId)],
 );
 
-/** Time on and changes to each question (migration 0041); one row per run, student and device. */
+/** Time on and changes to each question (migration 0042); one row per run, student and device. */
 export const examItemActivity = pgTable(
   'exam_item_activity',
   {

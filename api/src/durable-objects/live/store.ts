@@ -189,6 +189,17 @@ export type CheckinRow = {
   request_json?: string | null;
 };
 
+/** One changed record as `attendance.updated` carries it: enough for a list to show it and to send its next override. */
+export type CheckinChange = Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag' | 'rev' | 'checked_in_at' | 'leave_type'>;
+export const checkinChange = (r: CheckinChange): CheckinChange => ({
+  user_id: r.user_id,
+  status: r.status,
+  gps_flag: r.gps_flag,
+  rev: r.rev,
+  checked_in_at: r.checked_in_at,
+  leave_type: r.leave_type,
+});
+
 export type SubmissionRow = {
   activity_id: string;
   run_no: number;
@@ -491,16 +502,16 @@ export class Store {
   }
 
   /** The latest `limit` changes of a sheet, oldest first. Sorted here, like answers(). */
-  latestCheckins(attendanceId: string, limit: number): Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag'>[] {
+  latestCheckins(attendanceId: string, limit: number): CheckinChange[] {
     return this.sql
-      .exec<Pick<CheckinRow, 'user_id' | 'status' | 'gps_flag' | 'lseq'>>(
-        `SELECT user_id, status, gps_flag, lseq FROM live_checkins WHERE attendance_id = ? AND rev >= 1`,
+      .exec<CheckinChange & { lseq: number }>(
+        `SELECT user_id, status, gps_flag, rev, checked_in_at, leave_type, lseq FROM live_checkins WHERE attendance_id = ? AND rev >= 1`,
         attendanceId,
       )
       .toArray()
       .sort((a, b) => a.lseq - b.lseq)
       .slice(-limit)
-      .map(({ user_id, status, gps_flag }) => ({ user_id, status, gps_flag }));
+      .map(checkinChange);
   }
 
   checkinsAfter(attendanceId: string, cursor: number, limit: number): CheckinRow[] {

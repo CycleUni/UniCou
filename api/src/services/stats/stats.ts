@@ -29,6 +29,7 @@ import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
 import { POLICY } from '../../lib/policy';
 import { itemShare, shareCount } from './applicable';
 import { countedAnswer, inClosedActivities, inClosedSheets, keyShown } from './scope';
+import { attendanceRate } from '../attendance/rate';
 import { countedStudents } from '../roster/counted';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
@@ -328,7 +329,7 @@ export function summaryStatsRead(db: Database, courseId: string, q: StudentPage)
           late: a.late,
           absent: a.absent,
           leave: a.leave,
-          attendance_rate: ratio(a.on_time + a.late, closed),
+          attendance_rate: attendanceRate(a),
         };
       }),
       next_cursor: answering.next_cursor,

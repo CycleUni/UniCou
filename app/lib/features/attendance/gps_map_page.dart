@@ -26,6 +26,10 @@ Color gpsFlagColorOf(ColorScheme scheme, AppColors c, String flag) => switch (fl
   _ => c.success,
 };
 
+/// The flag a pin is coloured by: one with any other sign to check (a shared device, a position set by software) is as orange as one
+/// outside the circle, wherever it lies.
+String pinFlag(LocationPin p) => p.reviewReasons.any((r) => r != 'low_accuracy') ? 'out_of_range' : p.gpsFlag;
+
 /// Meters east / north of the center (equirectangular; exact enough within a few km).
 Offset metresFrom(double lat0, double lng0, double lat, double lng) {
   const mPerDegLat = 110574.0;
@@ -210,7 +214,12 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
                 children: [
                   CircleAvatar(radius: 6, backgroundColor: gpsFlagColor(context, f)),
                   const SizedBox(width: 4),
-                  Text(gpsFlagLabel(l10n, f) ?? l10n.gpsMapInside, style: theme.textTheme.bodySmall),
+                  Text(switch (f) {
+                    'none' => l10n.gpsMapInside,
+                    'out_of_range' => l10n.gpsMapReview,
+                    'confirmed' => l10n.attReviewed,
+                    _ => gpsFlagLabel(l10n, f)!,
+                  }, style: theme.textTheme.bodySmall),
                 ],
               ),
           ],
@@ -225,13 +234,13 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
           if (i > 0) const SizedBox(height: 12),
           UObjectRow(
             key: ValueKey('pin-${pins[i].userId}'),
-            leading: CircleAvatar(radius: 8, backgroundColor: gpsFlagColor(context, pins[i].gpsFlag)),
+            leading: CircleAvatar(radius: 8, backgroundColor: gpsFlagColor(context, pinFlag(pins[i]))),
             title: Text([?pins[i].studentNo, pins[i].displayName].join(' ')),
             subtitle: Text(
               [
                 if (pins[i].distanceM != null) l10n.gpsMapDistance(pins[i].distanceM!.round()),
                 if (pins[i].accuracyM != null) l10n.gpsMapAccuracy(pins[i].accuracyM!.round()),
-                ?gpsFlagLabel(l10n, pins[i].gpsFlag),
+                ...reviewTexts(l10n, gpsFlag: pins[i].gpsFlag, reasons: pins[i].reviewReasons),
               ].join(' · '),
               style: pins[i].suspicious ? TextStyle(color: suspiciousColor(context)) : null,
             ),
@@ -355,7 +364,7 @@ class _GpsPainter extends CustomPainter {
     for (var i = 0; i < pins.length; i++) {
       final p = pins[i];
       final pos = geo.toPixel(geo.offsets[i]);
-      final color = gpsFlagColorOf(scheme, colors, p.gpsFlag);
+      final color = gpsFlagColorOf(scheme, colors, pinFlag(p));
       final acc = (p.accuracyM ?? 0) * geo.scale;
       if (!pos.clamped && acc > 6 && acc < half) {
         canvas.drawCircle(pos.at, acc, Paint()..color = color.withValues(alpha: 0.12));
@@ -398,9 +407,8 @@ class _PinSheet extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final p = pin;
-    final flag = gpsFlagLabel(l10n, p.gpsFlag);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         key: const ValueKey('pin-sheet'),
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
@@ -417,7 +425,9 @@ class _PinSheet extends StatelessWidget {
                 if (p.accuracyM != null) l10n.gpsMapAccuracy(p.accuracyM!.round()),
               ].join(' · '),
             ),
-            if (flag != null) Text(flag, style: TextStyle(color: gpsFlagColor(context, p.gpsFlag))),
+            for (final text in reviewTexts(l10n, gpsFlag: p.gpsFlag, reasons: p.reviewReasons))
+              Text(text, style: TextStyle(color: p.suspicious ? suspiciousColor(context) : gpsFlagColor(context, p.gpsFlag))),
+            if (p.suspicious) Text(l10n.attReviewNote, style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -427,7 +437,7 @@ class _PinSheet extends StatelessWidget {
                   UButton(
                     key: const ValueKey('confirm-gps'),
                     icon: AppIcons.mapPinCheck,
-                    label: Text(l10n.gpsConfirmAction),
+                    label: Text(reviewConfirmLabel(l10n, p.reviewReasons)),
                     onPressed: () => Navigator.of(context).pop(_PinAction.confirm),
                   ),
                 if (p.status != 'absent')

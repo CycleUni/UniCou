@@ -523,7 +523,7 @@ class LiveController extends Notifier<LiveState> {
     state = state.copyWith(status: status, stop: stop, reconnectRevision: reopened ? state.reconnectRevision + 1 : null);
     if (archivedNow) {
       // Archiving closed every open sheet and activity on the server; no closing events follow.
-      state = state.copyWith(attendance: const {}, activities: const {}, settlements: const {});
+      state = state.copyWith(attendance: const {}, attendanceChanges: const {}, activities: const {}, settlements: const {});
       _closeCalls.clear();
       _syncSettleTimers();
       ref.read(courseArchivedLiveProvider.notifier).signal(courseId);

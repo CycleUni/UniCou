@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/network/api_client.dart';
-import '../../core/platform/file_saver.dart';
 import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -13,6 +12,9 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../stats/stats_models.dart' show formatRate;
+import '../stats/stats_table.dart' show rateKey;
+import 'attendance_csv.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
 
@@ -39,19 +41,9 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
   bool _exporting = false;
 
   Future<void> _export() async {
-    final l10n = AppLocalizations.of(context);
-    final toast = UToaster.of(context);
-    final save = ref.read(fileSaverProvider);
     setState(() => _exporting = true);
-    try {
-      final bytes = await ref.read(attendanceRepositoryProvider).exportCsv(widget.courseId);
-      await save('attendance-${widget.courseId}.csv', bytes, 'text/csv');
-      if (mounted) toast.show(l10n.exportSaved);
-    } on Object catch (e) {
-      if (mounted) toast.show(ErrorCodeMapper.describe(context, e));
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
+    await saveAttendanceCsv(context, ref, widget.courseId);
+    if (mounted) setState(() => _exporting = false);
   }
 
   List<SummaryRow> _sorted(List<SummaryRow> rows) {
@@ -60,6 +52,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
       2 => r.late,
       3 => r.absent,
       4 => r.leave,
+      5 => rateKey(r.attendanceRate),
       _ => r.seatNo ?? 1 << 30,
     };
     final out = [...rows]..sort((a, b) => key(a).compareTo(key(b)));
@@ -116,10 +109,20 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                   label: Text(l10n.attRecordsLink),
                 ),
               ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: UButton.secondary(
+                  key: const ValueKey('attendance-table-open'),
+                  onPressed: () => context.push('/courses/${widget.courseId}/attendance/table'),
+                  icon: AppIcons.grid3x3,
+                  label: Text(l10n.attTable),
+                ),
+              ),
+              const SizedBox(height: 16),
               // UTable scrolls sideways by itself when names are long.
               UTable(
                 key: const ValueKey('summary-table'),
-                // Phones: tighter columns so all five fit.
+                // Phones: tighter columns so the counts fit.
                 columnSpacing: WindowSize.of(context).isCompact ? 20 : 56,
                 horizontalMargin: WindowSize.of(context).isCompact ? 8 : 24,
                 sortColumn: _sortColumn,
@@ -130,6 +133,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                   UColumn(label: l10n.attLate, numeric: true, onSort: sort),
                   UColumn(label: l10n.attAbsent, numeric: true, onSort: sort),
                   UColumn(label: l10n.attLeave, numeric: true, onSort: sort),
+                  UColumn(label: l10n.statsAttendanceRate, numeric: true, onSort: sort),
                 ],
                 rows: [
                   for (final r in _sorted(s.rows))
@@ -144,6 +148,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
                         Text('${r.late}'),
                         Text('${r.absent}'),
                         Text('${r.leave}'),
+                        Text(formatRate(r.attendanceRate)),
                       ],
                     ),
                 ],

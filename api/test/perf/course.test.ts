@@ -119,6 +119,14 @@ describe('statements per request', () => {
     await within('PATCH record (closed sheet)', 2, () =>
       call('PATCH', `${at}/records/${a.id}`, { headers, body: { rev: 0, status: 'late' } }),
     );
+    const marked = await within<{ changed: { user_id: string; rev: number }[] }>('POST records:bulk', 2, () =>
+      call('POST', `${at}/records:bulk`, { headers, body: { status: 'on_time' } }),
+    );
+    await within('POST records:bulk-undo', 2, () =>
+      call('POST', `${at}/records:bulk-undo`, { headers, body: { records: marked.changed } }),
+    );
+    await within('GET attendance matrix', 2, () => call('GET', `${url}/attendance/matrix`, { headers }));
+    await within('GET attendance matrix (again)', 1, () => call('GET', `${url}/attendance/matrix`, { headers }));
     await within('DELETE attendance', 2, () => call('DELETE', at, { headers }), 204);
     // The settings given are remembered the first time; the second sheet with the same ones changes nothing.
     const quick = { ...manual, mode: 'quick', code_required: true };

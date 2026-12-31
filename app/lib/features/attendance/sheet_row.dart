@@ -53,10 +53,12 @@ class AttendanceSheetRow extends ConsumerWidget {
             at,
           attModeLabel(l10n, s.mode),
           attPhaseLabel(l10n, s.status),
+          if (s.counts case final counts?)
+            for (final (status, n) in counts.all) '${attStatusLabel(l10n, status)} $n',
         ].join(' · '),
       ),
-      // A sheet that has not opened has no records to count.
-      trailing: s.recordCount == null || s.status == 'scheduled' ? null : Text(l10n.attRecordCount(s.recordCount!)),
+      // A sheet that has not opened has no records to count; a closed one says how many of each kind.
+      trailing: s.counts != null || s.recordCount == null || s.status == 'scheduled' ? null : Text(l10n.attRecordCount(s.recordCount!)),
       onTap: onTap,
     );
   }

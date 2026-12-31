@@ -57,6 +57,34 @@ describe('cleanup cron: expired invitations', () => {
     ).toBe(1);
   });
 
+  it('a closed sheet that loses the mark of a deleted account still counts its records', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher, { joinCode: null });
+    const t = Date.now();
+    const [marked, blank, other] = [await createUser({ activated: false }), await createUser({ activated: false }), await createUser()];
+    await run(`UPDATE users SET invite_expires_at = ? WHERE id IN (?, ?)`, t - 1000, marked.id, blank.id);
+    for (const [i, u] of [marked, blank, other].entries()) await addMember(cid, u, 'student', i + 1);
+    const sheet = crypto.randomUUID();
+    await run(
+      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, status_changed_at, flushed_at, record_count, created_by, created_at)
+       VALUES (?, ?, 'S', 'quick', 'closed', 3, 5, ?, ?, ?, 2, ?, ?)`,
+      // Opened long ago: a course being taught keeps its invitations alive.
+      ...[sheet, cid, 1, t, t, teacher.id, 1],
+    );
+    for (const [u, rev] of [
+      [marked, 1],
+      [blank, 0],
+      [other, 1],
+    ] as const)
+      await run(
+        `INSERT INTO attendance_records (attendance_id, user_id, status, updated_at, rev) VALUES (?, ?, 'absent', ?, ?)`,
+        ...[sheet, u.id, t, rev],
+      );
+    await cleanup(env);
+    expect(await count(`SELECT COUNT(*) AS n FROM attendance_records WHERE attendance_id = ?`, sheet)).toBe(1);
+    expect(await count(`SELECT record_count AS n FROM attendance_sessions WHERE id = ?`, sheet)).toBe(1);
+  });
+
   it('deletes one that holds an answered paper too, answers before the paper they point at', async () => {
     const teacher = await createUser({ role: 'teacher' });
     const cid = await createCourse(teacher, { joinCode: null });

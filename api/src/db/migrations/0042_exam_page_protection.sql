@@ -3,7 +3,7 @@
 -- Two new monitor signal kinds (print, multi_screen) and a new clipboard action (drop).
 -- CASCADE: the previous release's course purge does not name these tables, and must still work after a rollback.
 -- Expand only: new tables and wider CHECKs, which the previous release neither reads nor breaks on.
--- The CHECKs are added NOT VALID, so no row is scanned under the lock; 0042 validates them. Tables and indexes come first: the
+-- The CHECKs are added NOT VALID, so no row is scanned under the lock; 0043 validates them. Tables and indexes come first: the
 -- locks of the ALTERs are kept until the file's transaction ends.
 SET LOCAL lock_timeout = '5s';
 CREATE TABLE exam_student_rules (

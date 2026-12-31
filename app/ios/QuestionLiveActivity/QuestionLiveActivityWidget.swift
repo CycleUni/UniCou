@@ -13,6 +13,9 @@ struct QuestionLiveActivityBundle: WidgetBundle {
 }
 
 struct QuestionLiveActivityWidget: Widget {
+  /// The expanded island's round corners cut off text at its edges.
+  private static let cornerInset: CGFloat = 8
+
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: QuestionActivityAttributes.self) { context in
       QuestionLockScreenView(attributes: context.attributes, endsAt: context.state.endsAt)
@@ -22,10 +25,12 @@ struct QuestionLiveActivityWidget: Widget {
         DynamicIslandExpandedRegion(.leading) {
           Image(systemName: "questionmark.bubble.fill")
             .font(.title2)
+            .padding(.leading, Self.cornerInset)
         }
         DynamicIslandExpandedRegion(.trailing) {
           QuestionCountdown(endsAt: context.state.endsAt)
             .font(.title3.monospacedDigit())
+            .padding(.trailing, Self.cornerInset)
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 2) {
@@ -35,13 +40,14 @@ struct QuestionLiveActivityWidget: Widget {
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Self.cornerInset)
+          .padding(.bottom, 4)
         }
       } compactLeading: {
         Image(systemName: "questionmark.bubble.fill")
       } compactTrailing: {
         QuestionCountdown(endsAt: context.state.endsAt)
           .monospacedDigit()
-          .frame(maxWidth: 48)
       } minimal: {
         Image(systemName: "questionmark.bubble.fill")
       }
@@ -75,10 +81,22 @@ struct QuestionLockScreenView: View {
 struct QuestionCountdown: View {
   let endsAt: Date?
 
+  private static func widest(_ left: TimeInterval) -> String {
+    if left >= 36_000 { return "00:00:00" }
+    return left >= 3_600 ? "0:00:00" : "00:00"
+  }
+
   var body: some View {
-    if let endsAt, endsAt > Date() {
-      Text(timerInterval: Date()...endsAt, countsDown: true)
-        .multilineTextAlignment(.trailing)
+    let now = Date()
+    if let endsAt, endsAt > now {
+      // A timer text takes all the width it is offered (half the lock screen's row, a wide island), so a hidden text as
+      // wide as the countdown can get sets the width.
+      Text(verbatim: Self.widest(endsAt.timeIntervalSince(now)))
+        .hidden()
+        .overlay(alignment: .trailing) {
+          Text(timerInterval: now...endsAt, countsDown: true)
+            .multilineTextAlignment(.trailing)
+        }
     }
   }
 }

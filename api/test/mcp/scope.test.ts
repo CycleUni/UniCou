@@ -92,6 +92,10 @@ describe('the allowlist', () => {
      GET /attendance/{id}/code
      GET /attendance/{id}/locations
      PUT /attendance/{id}/records/{id}
+     POST /attendance/{id}/records:bulk
+     POST /attendance/{id}/records:bulk-undo
+     GET /courses/{id}/attendance/matrix
+     GET /courses/{id}/attendance/export
      POST /activities/{id}/responses
      POST /activities/{id}/submission
      GET /activities/{id}/draft

@@ -1,6 +1,6 @@
 /**
  * Daily consistency check (cron `0 19 * * *` = 03:00 Taipei, SDD §19). Read-only:
- *  - closed sheets settled in the last 48 h: D1 rows with rev ≥ 1 must equal record_count;
+ *  - closed sheets (manual ones too) settled in the last 48 h: D1 rows with rev ≥ 1 must equal record_count;
  *  - closed activities settled in the last 48 h: D1 rows of the current run must equal response_count and
  *    submission_count, counted the way the DO sealed them (units/activity.ts, units/peer.ts verifyStmts):
  *    responses / submissions for most kinds; for peer, review rows / distinct reviewers in peer_reviews. Deleted activities
@@ -9,7 +9,7 @@
  * Each query reads the oldest CRON_BATCH_LIMIT rows first and says so (`truncated`) when more were left.
  * Findings are logged at error level (→ Workers Logs / Sentry alerting); nothing is repaired here.
  */
-import { and, asc, eq, gte, inArray, isNull, lt, ne, notInArray, or, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, notInArray, or, sql, type AnyColumn } from 'drizzle-orm';
 import { activities, attendanceRecords, attendanceSessions, createDb, peerReviews, responses, submissions, runBatch } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
@@ -53,7 +53,7 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
         actual: sql<number>`(SELECT COUNT(*) FROM ${r} WHERE ${r.attendanceId} = ${outer(s.id)} AND ${r.rev} >= 1)`,
       })
       .from(s)
-      .where(and(eq(s.status, 'closed'), gte(s.flushedAt, t - 2 * DAY), ne(s.mode, 'manual')))
+      .where(and(eq(s.status, 'closed'), gte(s.flushedAt, t - 2 * DAY)))
       .orderBy(asc(s.flushedAt), asc(s.id))
       .limit(LIMIT),
     db

@@ -2094,7 +2094,7 @@ class DemoWorld {
     ),
     'POST /courses/:cid/exports': (r) => (201, _export('${r.body['kind'] ?? 'attendance'}')),
     'POST /activities/:id/export': (_) => (201, _export('activity_result')),
-    'GET /exports/:id/download': (_) => (200, csv(_attendanceCsv())),
+    'GET /exports/:id/download': (_) => liveDesk._attendanceExport(cid),
     'GET /courses/:cid/export-layouts/:kind': (_) => (
       200,
       {
@@ -2158,7 +2158,7 @@ class DemoWorld {
 
   late final _table = [for (final e in routes.entries) (_pattern(e.key), e.value)];
   static final _refused = [for (final r in refused) _pattern(r)];
-  static RegExp _pattern(String route) => RegExp('^${route.replaceAll(RegExp(r':\w+(?=/|:|$)'), '([^/]+?)')}\$');
+  static RegExp _pattern(String route) => RegExp('^${route.replaceAll(RegExp(r'(?<=/):\w+(?=/|:|$)'), '([^/]+?)')}\$');
 
   /// The answer to one request, or null when no route is for it.
   DemoAnswer? answer(String method, String path, Map<String, String> query, Map<String, dynamic> body) {
@@ -2484,10 +2484,4 @@ class DemoWorld {
     'expires_at': _t0 + 6 * _day,
     'params': <String, Object>{},
   };
-
-  String _attendanceCsv() => [
-    t('學號,姓名,準時,遲到,缺席,請假', 'Student no.,Name,On time,Late,Absent,Leave'),
-    for (final r in _rows(_withRosterNumbers(recorded('/courses/$cid/attendance/summary'), cid)))
-      '${r['student_no'] ?? ''},${r['display_name']},${r['on_time']},${r['late']},${r['absent']},${r['leave']}',
-  ].join('\r\n');
 }

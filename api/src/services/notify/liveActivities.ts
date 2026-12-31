@@ -28,7 +28,7 @@ export const LIVE_ACTIVITY_ROW_TTL = 12 * 3_600_000;
  */
 export const LIVE_END_DELAY_SEC = 10;
 
-/** Best-effort: a failed enqueue never fails the close (the device ends it itself after `stale-date`). */
+/** Best-effort: a failed enqueue never fails the close (Android drops it itself; iOS keeps it at 0:00 until the App syncs). */
 export async function enqueueLiveEnd(env: Env, m: Omit<LiveEndMessage, 'v' | 'kind'>): Promise<void> {
   if (!env.FCM_SERVICE_ACCOUNT) return;
   try {

@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
-import { isoDate } from './common';
+import { isoDate, uuid } from './common';
 
 const minutes = z.number().int().min(0).max(POLICY.ATT_WINDOW_MAX_MIN);
 const radius = z
@@ -78,6 +78,17 @@ export const checkInBody = z.object({
   device_id: z.string().min(1).max(64).optional(),
   /** The app's report that the OS flagged the location as mocked. Stored only as a flag for staff review. */
   mock_location: z.boolean().optional(),
+});
+
+/** Marks everybody nobody has marked yet; on time is the only thing it can say. */
+export const bulkRecordsBody = z.object({ status: z.literal('on_time') });
+
+/** The answer of the bulk mark, sent back to take it back. */
+export const bulkUndoBody = z.object({
+  records: z
+    .array(z.object({ user_id: uuid, rev: z.number().int().min(1) }))
+    .min(1)
+    .max(POLICY.ROSTER_MAX),
 });
 
 export const patchRecordBody = z

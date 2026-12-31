@@ -40,7 +40,7 @@ exemption logic. The cover is a second reason inside the existing full-screen co
 ### Task 1: storage
 
 **Files:**
-- Create: `api/src/db/migrations/0041_exam_page_protection.sql`, `0042_exam_page_protection_validate.sql` (the next free numbers if these are gone)
+- Create: `api/src/db/migrations/0042_exam_page_protection.sql`, `0043_exam_page_protection_validate.sql` (the next free numbers if these are gone)
 - Modify: `api/src/db/schema.ts`; `api/src/jobs/{cleanup,purgeCourses,deletedData}.ts`; `api/src/services/accounts/{linking,mergeShared,deletion,dataExport}.ts`
 - Test: `api/test/jobs/purgeCourses.test.ts`, `api/test/jobs/deletedData.test.ts`, `api/test/routes/mergeShared.test.ts`
 
@@ -74,7 +74,7 @@ CREATE INDEX ix_exam_student_rules_user ON exam_student_rules (user_id);
 ```
 
   Then drop and re-add `exam_monitor_signals_kind_check` and `exam_monitor_signals_action_check` with the new values added, both `NOT VALID`;
-  0042 holds the two `VALIDATE CONSTRAINT` (pattern: 0024 and 0025).
+  0043 holds the two `VALIDATE CONSTRAINT` (pattern: 0024 and 0025).
 - [ ] **Step 2: extend the three tests, see them fail.** Seed one row in each table beside the existing `exam_monitor_beats` rows. Assert:
   a purged course and a deleted exam leave neither; a deleted guest leaves no `exam_item_activity`; after a merge both belong to the kept account,
   and when both accounts have the same key, one row is left.
@@ -312,7 +312,7 @@ stub: nothing); `examPrintProvider = Provider<void Function() Function(String)>`
   `docs/security-privacy.md`, `api/src/services/admin/trustPack.ts`
 
 - [ ] **Step 1: demo, test first.** `demo-exam-fullscreen` has both settings on; the demo answers `items`, `print`, `multi_screen` and `drop`; its two new write routes are listed like `seb/exempt`.
-- [ ] **Step 2: documents.** T-EXAM-09, T-EXAM-11, T-EXAM-12, S-EXAM-03 and D-07 (its new rule as in the spec); a new SDD section (22.113 or the next free one) and links from 22.28 and 22.30; `05-seb-api.md` §9 levels; both new
+- [ ] **Step 2: documents.** T-EXAM-09, T-EXAM-11, T-EXAM-12, S-EXAM-03 and D-07 (its new rule as in the spec); a new SDD section (22.114 or the next free one) and links from 22.28 and 22.30; `05-seb-api.md` §9 levels; both new
   tables and the new records in `security-privacy.md` and the review pack.
 - [ ] **Step 3: check in real browsers** against a local API and `flutter build web`, and write the results into the SDD section. Chromium can be scripted with Playwright (`page.pdf()` of an open paper: only the
   blank text); the rest is by hand:

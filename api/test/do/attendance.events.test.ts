@@ -38,6 +38,35 @@ describe('attendance events', () => {
     expect(student?.messages.some((m) => m.type === 'attendance.updated' || m.type === 'attendance.settled')).toBe(false);
   });
 
+  it('each change carries the rev, time and kind of leave of the record: on a check-in, an override and after coming back', async () => {
+    const lc = await liveCourse(2);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    const staff = (await connect(lc, lc.teacher)).socket;
+    await hello(staff);
+    const s = await openSheet(lc);
+    const lastSeq = (await staff?.next('attendance.opened'))?.seq ?? 0;
+    const override = (user: string, body: Record<string, unknown>) =>
+      call('PATCH', `/attendance/${s.id}/records/${user}`, { body, headers: lc.staffHeaders });
+
+    await checkIn(lc, a, s.id);
+    const checkedIn = { user_id: a.id, status: 'on_time', gps_flag: 'none', rev: 1, checked_in_at: clock(), leave_type: null };
+    expect((await staff?.next('attendance.updated'))?.data.changed).toEqual(checkedIn);
+    await override(b.id, { rev: 0, status: 'leave', leave_type: '公假' });
+    const onLeave = { user_id: b.id, status: 'leave', gps_flag: 'none', rev: 1, checked_in_at: null, leave_type: '公假' };
+    expect((await staff?.next('attendance.updated'))?.data.changed).toEqual(onLeave);
+    // Two changes of one student in one batch: the later one is told.
+    await override(a.id, { rev: 1, status: 'late' });
+    await override(a.id, { rev: 2, status: 'absent' });
+    const later = { ...checkedIn, status: 'absent', rev: 3 };
+    expect((await staff?.next('attendance.updated'))?.data.changed).toEqual(later);
+
+    staff?.ws.close(1000, 'away');
+    const back = (await connect(lc, lc.teacher)).socket;
+    back?.send('hello', { last_seq: lastSeq });
+    const changed = [await back?.next('attendance.updated'), await back?.next('attendance.updated')].map((m) => m?.data.changed);
+    expect(changed).toEqual([onLeave, later]);
+  });
+
   it('a class that checks in together costs its own rows only, and staff who come back get what they missed', async () => {
     const lc = await liveCourse(4);
     const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher, s4 = lc.teacher] = lc.students;

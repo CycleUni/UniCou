@@ -134,7 +134,8 @@ class LockScreenQuestions {
 
   /// Whether the server took it (if not, it is tried again the next time it is shown, or when its iOS token comes).
   Future<bool> _register(LockScreenQuestion q, {String? apnsToken}) async {
-    // Without a push token the server cannot end it: it still ends here when the app sees the close, or at its stale time.
+    // Without a push token the server cannot end it: it ends here when the app sees the close. Else Android drops it a minute
+    // after its end, but iOS leaves it at 0:00 (a stale date ends nothing) until the app syncs again, or for 8 hours.
     final token = _deviceToken;
     if (token == null) return false;
     try {

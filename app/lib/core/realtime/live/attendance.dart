@@ -78,7 +78,7 @@ class LiveAttendance {
   );
 }
 
-/// Most recent single-record change (`attendance.updated.changed`), so a console can patch one row.
+/// One changed record (`attendance.updated.changed`), so a console can patch one row.
 class AttendanceChange {
   const AttendanceChange({
     required this.attendanceId,
@@ -86,7 +86,23 @@ class AttendanceChange {
     required this.status,
     required this.gpsFlag,
     required this.serial,
+    this.rev,
+    this.details = const {},
   });
+
+  factory AttendanceChange.fromJson(String attendanceId, Map<String, dynamic> j, {required int serial}) => AttendanceChange(
+    attendanceId: attendanceId,
+    userId: j['user_id'] as String,
+    status: j['status'] as String? ?? 'absent',
+    gpsFlag: j['gps_flag'] as String? ?? 'none',
+    serial: serial,
+    rev: liveIntOrNull(j['rev']),
+    details: {
+      for (final k in const ['checked_in_at', 'leave_type'])
+        if (j.containsKey(k)) k: j[k],
+    },
+  );
+
   final String attendanceId;
   final String userId;
   final String status;
@@ -94,4 +110,17 @@ class AttendanceChange {
 
   /// Increments per change so listeners see repeats of the same value.
   final int serial;
+
+  /// The record's version after the change; null from a server that does not send it.
+  final int? rev;
+
+  /// `checked_in_at` and `leave_type`, each only when the event carried it (null is a value: the time was cleared).
+  final Map<String, dynamic> details;
+
+  /// The change as fields of a record.
+  Map<String, dynamic> get fields => {'status': status, 'gps_flag': gpsFlag, 'rev': ?rev, ...details};
+
+  /// Whether this takes the place of [other], an earlier heard change of the same record: events may arrive out of order (a
+  /// reconnect sends the latest records again).
+  bool replaces(AttendanceChange? other) => other?.rev == null || rev == null || rev! >= other!.rev!;
 }

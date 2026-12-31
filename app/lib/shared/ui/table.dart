@@ -172,7 +172,7 @@ class UTable extends StatelessWidget {
   }
 }
 
-/// Scrolls a table sideways. On a computer, while columns are cut off, [_TableScrollbar] shows along its lower edge, or along
+/// Scrolls a table sideways. On a computer, while columns are cut off, [UTableScrollbar] shows along its lower edge, or along
 /// the lower edge of the page while the table goes on below it. It has room of its own under the last row.
 class _Sideways extends StatefulWidget {
   const _Sideways({required this.child});
@@ -220,7 +220,7 @@ class _SidewaysState extends State<_Sideways> {
     return Stack(
       children: [
         Padding(
-          padding: EdgeInsets.only(bottom: _cutOff ? _TableScrollbar.height : 0),
+          padding: EdgeInsets.only(bottom: _cutOff ? UTableScrollbar.height : 0),
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: _onMetrics,
             // The platform's own bar lies over the last row and fades away.
@@ -237,7 +237,7 @@ class _SidewaysState extends State<_Sideways> {
                 covered: MediaQuery.paddingOf(context).bottom,
                 heading: context.ui.minTarget,
               ),
-              children: [_TableScrollbar(scroll: _scroll)],
+              children: [UTableScrollbar(scroll: _scroll)],
             ),
           ),
       ],
@@ -265,15 +265,15 @@ class _StayInView extends FlowDelegate {
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
-      BoxConstraints.tightFor(width: constraints.maxWidth, height: _TableScrollbar.height);
+      BoxConstraints.tightFor(width: constraints.maxWidth, height: UTableScrollbar.height);
 
   @override
   void paintChildren(FlowPaintingContext context) {
-    var y = context.size.height - _TableScrollbar.height;
+    var y = context.size.height - UTableScrollbar.height;
     final box = table.findRenderObject();
     final view = page?.context.findRenderObject();
     if (box is RenderBox && view is RenderBox) {
-      final shown = view.size.height - covered - box.localToGlobal(Offset.zero, ancestor: view).dy - _TableScrollbar.height;
+      final shown = view.size.height - covered - box.localToGlobal(Offset.zero, ancestor: view).dy - UTableScrollbar.height;
       if (shown < y) y = shown < heading ? heading : shown;
     }
     context.paintChild(0, transform: Matrix4.translationValues(0, y, 0));
@@ -286,17 +286,17 @@ class _StayInView extends FlowDelegate {
 
 /// The sideways scroll bar of a table: drag it, click beside the thumb for a page, or focus it and use Left, Right, Page Up,
 /// Page Down, Home and End. Screen readers scroll the table itself, so it is not theirs.
-class _TableScrollbar extends StatefulWidget {
-  const _TableScrollbar({required this.scroll}) : super(key: const ValueKey('table-scrollbar'));
+class UTableScrollbar extends StatefulWidget {
+  const UTableScrollbar({required this.scroll}) : super(key: const ValueKey('table-scrollbar'));
   final ScrollController scroll;
 
   static const height = 16.0;
 
   @override
-  State<_TableScrollbar> createState() => _TableScrollbarState();
+  State<UTableScrollbar> createState() => _UTableScrollbarState();
 }
 
-class _TableScrollbarState extends State<_TableScrollbar> {
+class _UTableScrollbarState extends State<UTableScrollbar> {
   bool _hover = false;
   bool _focus = false;
   bool _drag = false;
@@ -357,7 +357,7 @@ class _TableScrollbarState extends State<_TableScrollbar> {
             onHorizontalDragEnd: (_) => setState(() => _drag = false),
             onHorizontalDragCancel: () => setState(() => _drag = false),
             child: CustomPaint(
-              size: Size(box.maxWidth, _TableScrollbar.height),
+              size: Size(box.maxWidth, UTableScrollbar.height),
               painter: _ThumbPainter(
                 scroll: widget.scroll,
                 ground: c.raised,

@@ -291,7 +291,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-gps')));
     await tester.pumpAndSettle();
     expect(patches.last, {'rev': 2, 'gps_flag': 'confirmed'});
-    expect(find.textContaining('位置已確認'), findsOneWidget);
+    expect(find.textContaining('已確認'), findsOneWidget);
   });
 
   testWidgets('while settling there is no record to override: the settling row stands in for the sheet', (tester) async {
