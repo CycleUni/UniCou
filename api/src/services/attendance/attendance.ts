@@ -611,7 +611,7 @@ interface RecordRow {
   /** Another student of the same sheet checked in from the same device. */
   shared_device: boolean;
   /** Still an active student of the course; one who left keeps the record, and is not among those marked together. */
-  in_class: boolean;
+  in_class: number;
 }
 
 /** Why staff should look at a record (empty = nothing). Confirmed by staff = reviewed, so nothing is left. */
@@ -639,7 +639,7 @@ export function toRecordJson(r: RecordRow) {
     gps_flag: r.gps_flag,
     needs_review: review_reasons.length > 0,
     review_reasons,
-    in_class: Boolean(r.in_class), // the database driver gives 0 or 1
+    in_class: r.in_class === 1,
     rev: r.rev,
   };
 }
@@ -674,7 +674,7 @@ function recordsQuery(db: Database, attendanceId: string, cursor?: Cursor, userI
         sql<boolean>`(${ar.deviceId} IS NOT NULL AND EXISTS (SELECT 1 FROM ${attendanceRecords} o WHERE o.attendance_id = ${ar.attendanceId} AND o.device_id = ${ar.deviceId} AND o.user_id <> ${ar.userId}))`.as(
           'shared_device',
         ),
-      in_class: sql<boolean>`COALESCE(${cm.courseRole} = 'student' AND ${cm.status} = 'active', FALSE)`.as('in_class'),
+      in_class: sql<number>`CASE WHEN ${cm.courseRole} = 'student' AND ${cm.status} = 'active' THEN 1 ELSE 0 END`.as('in_class'),
     })
     .from(ar)
     .innerJoin(users, eq(users.id, ar.userId))
