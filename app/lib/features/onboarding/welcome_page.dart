@@ -14,9 +14,9 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/brand/unicou_mark.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/welcome/welcome_scene.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../auth/teacher_application.dart';
-import 'welcome_scene.dart';
 
 /// First sign-in of a new student account (SDD §22.33): a full-screen page over Home, shown once. It is opened from
 /// Home, so a link followed at first sign-in opens as it always does, and one that arrives later opens above it.
@@ -43,13 +43,13 @@ enum _Step { about, notifications, role }
 
 enum WelcomeRole { student, teacher }
 
-/// Three steps: what UniCou is, notifications, student or teacher. Back goes one step back; it never leaves the page,
-/// which only finishing does.
+/// Two steps: notifications, student or teacher. What UniCou is, the sign-in page has said (SDD §22.113). Back goes one step
+/// back; it never leaves the page, which only finishing does.
 class WelcomePage extends ConsumerStatefulWidget {
   const WelcomePage({super.key, required SignedIn this.me}) : onStart = null;
 
-  /// Without an account, which is only the demo (lib/demo/demo_welcome.dart): no notifications step, and either role
-  /// starts at once.
+  /// Without an account, which is only the demo (lib/demo/demo_welcome.dart): it has no sign-in page, so what UniCou is
+  /// comes first here; no notifications step, and either role starts at once.
   const WelcomePage.demo({super.key, required void Function(WelcomeRole role) this.onStart}) : me = null;
 
   final SignedIn? me;
@@ -58,17 +58,13 @@ class WelcomePage extends ConsumerStatefulWidget {
   /// The column's width on wide windows.
   static const maxWidth = 480.0;
 
-  /// From this width a window wider than it is high has the scene beside the text; others have it above.
-  static const twoColumns = 700.0;
-
-  /// Above this text size, or below this height, the scene over the text gives its place to the text.
-  static const sceneMaxTextScale = 1.4;
+  /// Below this height the scene over the text gives its place to the text.
   static const sceneMinHeight = 540.0;
 
   /// Below this width the last step has its button at the bottom, in reach of a thumb.
   static const wideButton = 600.0;
 
-  /// How long the first step waits for push to start before it goes on without the notification step.
+  /// How long the page waits for push to start before it goes on without the notifications step.
   static const pushTimeout = Duration(seconds: 3);
 
   @override
@@ -76,7 +72,9 @@ class WelcomePage extends ConsumerStatefulWidget {
 }
 
 class _WelcomePageState extends ConsumerState<WelcomePage> {
-  _Step _step = _Step.about;
+  /// Null until the person has moved: the first step, whichever that is.
+  _Step? _at;
+  _Step get _step => _at ?? _steps.first;
 
   /// What the device says about notifications, null when push is not available; [_pushKnown] once it has said.
   PushPermission? _permission;
@@ -88,7 +86,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   Object? _error;
 
   List<_Step> get _steps => [
-    _Step.about,
+    if (widget.me == null) _Step.about,
     if (_permission != null && _permission != PushPermission.granted) _Step.notifications,
     _Step.role,
   ];
@@ -117,7 +115,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     });
   }
 
-  void _go(_Step step) => setState(() => _step = step);
+  void _go(_Step step) => setState(() => _at = step);
 
   void _next() => _go(_steps[_steps.indexOf(_step) + 1]);
 
@@ -142,7 +140,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _busy = false;
       _permission = permission;
       // Allowed now: the step drops out, so back does not return to it.
-      _step = _Step.role;
+      _at = _Step.role;
     });
   }
 
@@ -201,9 +199,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             body: LayoutBuilder(
               builder: (context, box) {
                 final size = box.biggest;
-                final large = MediaQuery.textScalerOf(context).scale(14) / 14 > WelcomePage.sceneMaxTextScale;
-                if (size.width >= WelcomePage.twoColumns && size.width > size.height) return _beside(l10n);
-                final scene = _step != _Step.role && !large && size.height >= WelcomePage.sceneMinHeight;
+                // Which step is first is not known yet.
+                if (!_pushKnown) return const Center(key: ValueKey('welcome-wait'), child: USpinner());
+                if (welcomeSceneBeside(size)) return _beside(l10n);
+                final scene = _step != _Step.role && !welcomeTextTooLarge(context) && size.height >= WelcomePage.sceneMinHeight;
                 return scene ? _above(l10n) : _plain(l10n);
               },
             ),
@@ -329,11 +328,12 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     );
   }
 
-  /// Back, from the second step on, and how far along the page is.
+  /// Back, from the second step on, and how far along the page is; empty when there is only one step.
   Widget _bar(AppLocalizations l10n) {
     final c = context.appColors;
     final steps = _steps;
     final at = steps.indexOf(_step);
+    if (steps.length == 1) return const SizedBox(height: 56);
     return Container(
       height: 56,
       // The arrow lines up with the text, not the button around it.
@@ -388,7 +388,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     const SizedBox(height: 8),
     Text(l10n.welcomeBody, style: Theme.of(context).textTheme.bodyLarge),
     const SizedBox(height: 24),
-    _primary(key: 'welcome-next', label: l10n.welcomeNext, onPressed: _pushKnown ? _next : null),
+    _primary(key: 'welcome-next', label: l10n.welcomeNext, onPressed: _next),
   ];
 
   List<Widget> _notifications(AppLocalizations l10n) {

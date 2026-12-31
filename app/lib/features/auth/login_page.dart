@@ -20,7 +20,7 @@ import '../../shared/auth/id_credential.dart';
 import '../../shared/auth/passkey_offer.dart';
 import '../../shared/auth/sign_in_widgets.dart';
 import '../../shared/forms/error_banner.dart';
-import '../../shared/forms/form_card.dart';
+import '../../shared/forms/form_card.dart' show SubmitButton;
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
@@ -28,6 +28,7 @@ import '../../shared/school_sso/school_sso.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/page_return.dart';
 import '../notice/site_notice.dart';
+import 'login_frame.dart';
 import 'rebind_dialog.dart';
 
 /// C-AUTH-01: every sign-in is third-party — Google, Apple, the CycleUni account and school SSO (SDD §22.15). Apple's button has the
@@ -368,8 +369,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (before?.reached == false && now.reached) _connected();
     });
     if (!config.reached) {
-      return FormCard(
-        title: l10n.loginTitle,
+      return LoginFrame(
         children: [
           const ErrorBanner(error: AppError.network()),
           const SizedBox(height: 12),
@@ -387,8 +387,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final browser = ref.watch(browserSignInProvider);
     final desktop = ref.watch(platformCapabilitiesProvider).isDesktop;
     if (shared && (browser != null || ref.watch(accountCenterRedirectProvider))) {
-      return FormCard(
-        title: l10n.loginTitle,
+      return LoginFrame(
         children: [
           ..._message(l10n, notice),
           ProviderSignInButtons(
@@ -413,8 +412,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ],
       );
     }
-    return FormCard(
-      title: l10n.loginTitle,
+    return LoginFrame(
       children: [
         ..._message(l10n, notice),
         ProviderSignInButtons(apple: apple, google: google, busy: _busy, onCredential: _credential, onError: _failed),
