@@ -781,7 +781,10 @@ class LiveDesk {
   DemoAnswer _attendanceRecords(String id) {
     final s = _sheets[id];
     if (s == null) return DemoWorld._missing;
-    final rows = [for (final r in s.records.values) _withReview(r)]..sort(_seatCmp);
+    final active = _activeIn(s);
+    final rows = [
+      for (final r in s.records.values) {..._withReview(r), 'in_class': active.contains(r['user_id'])},
+    ]..sort(_seatCmp);
     final open = s.data['status'] == 'open';
     return (
       200,
@@ -808,10 +811,12 @@ class LiveDesk {
     };
   }
 
+  Set<Object?> _activeIn(_Sheet s) => {for (final m in w.studentsOf(s.data['course_id'] as String)) m['user_id']};
+
   DemoAnswer _bulkOnTime(String id) {
     final (s, refused) = _closedSheet(id);
     if (s == null) return refused!;
-    final active = {for (final m in w.studentsOf(s.data['course_id'] as String)) m['user_id']};
+    final active = _activeIn(s);
     final changed = <DemoJson>[];
     for (final r in s.records.values) {
       if (r['source'] != 'system' || r['status'] != 'absent' || !active.contains(r['user_id'])) continue;

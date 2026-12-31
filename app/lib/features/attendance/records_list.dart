@@ -30,13 +30,16 @@ import 'attendance_repository.dart';
 /// (T-ATT-02/05/08). While the sheet is live, `attendance.updated` changes patch rows in place: of the version read and the one
 /// heard, the newer counts, in whatever order they arrive.
 class RecordsList extends ConsumerStatefulWidget {
-  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.head, this.about});
+  const RecordsList({super.key, required this.courseId, required this.attendanceId, this.onCounts, this.onChanged, this.head, this.about});
 
   final String courseId;
   final String attendanceId;
 
   /// Server counts when the list came from the DO (live sheets).
   final ValueChanged<Map<String, int>?>? onCounts;
+
+  /// Something was written here.
+  final VoidCallback? onChanged;
 
   /// The sheet's own card; it scrolls with the rows.
   final Widget? head;
@@ -178,6 +181,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
         confirmGps: choice.confirmGps,
       );
       _replace(r.userId, (old) => old.mergeNewer(res));
+      if (mounted) widget.onChanged?.call();
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _actionError = e);
@@ -226,18 +230,33 @@ class RecordsListState extends ConsumerState<RecordsList> {
     } finally {
       _marking = false;
     }
-    if (mounted) await reload();
+    if (!mounted) return;
+    widget.onChanged?.call();
+    await reload();
   }
 
-  /// Works after the page is left too, as the toast stays.
+  /// Works after the page is left too, as the toast stays. After a failure it can be tried again: only rows still as they were marked
+  /// go back, so a second time does no harm.
   Future<void> _undoMark(AttendanceRepository repo, String atid, List<MarkedRecord> changed, AppLocalizations l10n, UToaster toast) async {
     try {
       final n = await repo.undoBulk(atid, changed);
       toast.show(n == changed.length ? l10n.attMarkRestUndone(n) : l10n.attMarkRestPartlyUndone(n));
     } on Object catch (e) {
-      toast.showError(l10n, e);
+      var again = false;
+      toast.showError(
+        l10n,
+        e,
+        actionLabel: l10n.retry,
+        onAction: () {
+          if (again) return;
+          again = true;
+          unawaited(_undoMark(repo, atid, changed, l10n, toast));
+        },
+      );
     }
-    if (mounted) await reload();
+    if (!mounted) return;
+    widget.onChanged?.call();
+    await reload();
   }
 
   Widget _name(AttendanceRecord r) =>
@@ -438,7 +457,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
 }
 
 List<String> _remarks(AppLocalizations l10n, AttendanceRecord r) =>
-    reviewTexts(l10n, gpsFlag: r.gpsFlag, reasons: r.reviewReasons, distanceM: r.distanceM, located: r.distanceM != null);
+    reviewTexts(l10n, gpsFlag: r.gpsFlag, reasons: r.reviewReasons, distanceM: r.distanceM);
 
 class _Override {
   const _Override({this.status, this.leaveType, this.confirmGps = false});

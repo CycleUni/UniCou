@@ -61,12 +61,15 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
   /// The open sheet for which the teacher looks at the past ones instead; the next sheet starts on what runs now.
   String? _pastDuring;
 
-  void _openSheet(AttendanceSheet s) {
+  Future<void> _openSheet(AttendanceSheet s) async {
     if (ListDetail.isSideBySide(context)) {
       setState(() => _selected = s);
       return;
     }
-    context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}');
+    final away = AwayFromList(ref, widget.courseId, ledger: _ledger, scopes: const ['attendance']);
+    await context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}');
+    // The rows say how many were absent: a correction made there shows here, also while the channel is away.
+    if (mounted && away.mayHaveChanged) unawaited(_history.reload());
   }
 
   @override
@@ -280,6 +283,10 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                     onOpened: (opened) {
                       setState(() => _selected = null);
                       _history.insertOrReplace((s) => s.id == opened.id, opened);
+                    },
+                    // The channel tells of it too, when there is one.
+                    onChanged: () {
+                      if (ref.read(liveProvider(widget.courseId)).status != LiveStatus.open) _history.reload();
                     },
                   ),
                   null => null,

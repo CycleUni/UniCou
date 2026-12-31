@@ -39,6 +39,7 @@ class AttendanceRecordsPage extends ConsumerStatefulWidget {
     this.embedded = false,
     this.onDeleted,
     this.onOpened,
+    this.onChanged,
   });
   final String courseId;
   final String attendanceId;
@@ -54,6 +55,9 @@ class AttendanceRecordsPage extends ConsumerStatefulWidget {
   final bool embedded;
   final VoidCallback? onDeleted;
   final ValueChanged<AttendanceSheet>? onOpened;
+
+  /// A record was corrected here.
+  final VoidCallback? onChanged;
 
   @override
   ConsumerState<AttendanceRecordsPage> createState() => _AttendanceRecordsPageState();
@@ -208,7 +212,13 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
     }
     final head = _SheetHead(courseId: widget.courseId, sheet: sheet);
     if (!_unopened) {
-      return RecordsList(courseId: widget.courseId, attendanceId: widget.attendanceId, head: head, about: _aboutOf(l10n, sheet));
+      return RecordsList(
+        courseId: widget.courseId,
+        attendanceId: widget.attendanceId,
+        onChanged: widget.onChanged,
+        head: head,
+        about: _aboutOf(l10n, sheet),
+      );
     }
     return URefresh(
       onRefresh: _gate.now,

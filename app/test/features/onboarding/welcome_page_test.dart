@@ -12,9 +12,9 @@ import 'package:unicou_app/core/push/push_messaging.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/features/onboarding/welcome_page.dart';
-import 'package:unicou_app/features/onboarding/welcome_scene.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/welcome/welcome_scene.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -27,10 +27,6 @@ const _fresh = 'fcm-token-bbbbbbbbbbbbbbbbbbbb';
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 final _page = _key('welcome-page');
-
-/// The first step's title: the brand's word is drawn, so it is found by what is read out.
-Finder _title(String text) =>
-    find.descendant(of: _key('welcome-title'), matching: find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == text));
 
 /// A backend whose sign-ins answer with [status] and a [role] account; [sent] collects the teacher applications and
 /// [registered] the push tokens.
@@ -76,6 +72,7 @@ Future<ProviderContainer> _signIn(
   String? location,
   Size size = const Size(390, 844),
   LanguagePref language = LanguagePref.zhTw,
+  bool settle = true,
 }) async {
   backend.api.language = language;
   final c = await bootApp(
@@ -85,7 +82,12 @@ Future<ProviderContainer> _signIn(
     size: size,
     extra: [if (push != null) pushMessagingProvider.overrideWithValue(push)],
   );
-  await _login(tester, c);
+  if (settle) {
+    await _login(tester, c);
+  } else {
+    unawaited(c.read(sessionProvider).login(email: 'u1@example.edu', password: 'password123'));
+    await pumpFrames(tester);
+  }
   return c;
 }
 
@@ -123,11 +125,10 @@ void main() {
     final c = await _signIn(tester, backend);
     expect(currentPath(c), '/home');
     expect(_page, findsOneWidget);
-    expect(_title('歡迎使用 UniCou'), findsOneWidget);
+    // What UniCou is, the sign-in page has said; no push on this device: the question is all there is, so no progress bar.
+    expect(_key('welcome-title'), findsNothing);
     expect(_key('welcome-back'), findsNothing);
-
-    // No push on this device: straight to the question.
-    await _tap(tester, 'welcome-next');
+    expect(find.bySemanticsLabel(RegExp('第 . 步')), findsNothing);
     expect(find.text('你是學生還是教師？'), findsOneWidget);
     expect(_enabled(tester, 'welcome-finish'), isFalse);
     await _tap(tester, 'welcome-role-student');
@@ -144,21 +145,19 @@ void main() {
     expect(_page, findsNothing);
   });
 
-  testWidgets('push that never starts holds nobody on the first step', (tester) async {
-    final backend = _Backend();
-    await _signIn(tester, backend, push: _StuckPush());
-    // Settling does not wait for a timer without frames.
-    expect(_enabled(tester, 'welcome-next'), isFalse);
+  testWidgets('push that never starts holds nobody, and nothing is asked before it is known', (tester) async {
+    await _signIn(tester, _Backend(), push: _StuckPush(), settle: false);
+    expect(_page, findsOneWidget);
+    expect(_key('welcome-wait'), findsOneWidget);
+    expect(find.text('你是學生還是教師？'), findsNothing);
     await tester.pump(WelcomePage.pushTimeout);
-    expect(_enabled(tester, 'welcome-next'), isTrue);
-    await _tap(tester, 'welcome-next');
+    await tester.pumpAndSettle();
     expect(find.text('你是學生還是教師？'), findsOneWidget);
   });
 
   testWidgets('a teacher needs the tick and the dialog; then Home, as a teacher', (tester) async {
     final backend = _Backend();
     final c = await _signIn(tester, backend);
-    await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-role-teacher');
     expect(find.textContaining('30 天'), findsOneWidget);
     expect(find.textContaining('7 天'), findsOneWidget);
@@ -187,7 +186,6 @@ void main() {
   testWidgets('a failure is shown and the page stays', (tester) async {
     final backend = _Backend(applyAnswer: FakeResponse.error(409, 'users.errTeacherApplicationPending'));
     final c = await _signIn(tester, backend);
-    await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-role-teacher');
     await _tap(tester, 'teacher-consent-tick');
     await _tap(tester, 'welcome-become-teacher');
@@ -201,26 +199,26 @@ void main() {
 
   testWidgets('system back and Esc go to the previous step, and never leave the page', (tester) async {
     await _signIn(tester, _Backend(), push: _newPhone());
-    await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-notify-later');
     expect(_key('welcome-role-student'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(_key('welcome-notify-later'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(_title('歡迎使用 UniCou'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(_page, findsOneWidget);
-    expect(_title('歡迎使用 UniCou'), findsOneWidget);
+    expect(_key('welcome-notify-later'), findsOneWidget);
 
-    await _tap(tester, 'welcome-next');
+    await _tap(tester, 'welcome-notify-later');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_key('welcome-notify-later'), findsOneWidget);
+    await _tap(tester, 'welcome-notify-later');
     await _tap(tester, 'welcome-back');
-    expect(_title('歡迎使用 UniCou'), findsOneWidget);
+    expect(_key('welcome-notify-later'), findsOneWidget);
   });
 
   testWidgets('no prompt until the button; turning on asks, registers and goes on', (tester) async {
@@ -228,22 +226,19 @@ void main() {
     final backend = _Backend();
     await _signIn(tester, backend, push: push);
     expect(push.permissionRequests, 0);
-    await _tap(tester, 'welcome-next');
     expect(push.permissionRequests, 0);
     await _tap(tester, 'welcome-notify-on');
     expect(push.permissionRequests, 1);
     expect(backend.registered, [_fresh]);
     expect(_key('welcome-role-student'), findsOneWidget);
-    // Allowed now: back goes to the first step.
-    await _tap(tester, 'welcome-back');
-    expect(_title('歡迎使用 UniCou'), findsOneWidget);
+    // Allowed now: there is no step to go back to.
+    expect(_key('welcome-back'), findsNothing);
   });
 
   testWidgets('refused at the prompt: on to the question all the same, and not asked again', (tester) async {
     final push = _newPhone()..permitted = false;
     final backend = _Backend();
     await _signIn(tester, backend, push: push);
-    await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-notify-on');
     expect(_key('welcome-role-student'), findsOneWidget);
     await _tap(tester, 'welcome-role-student');
@@ -255,7 +250,6 @@ void main() {
   testWidgets('"not now": no prompt after the page either, for the rest of this launch', (tester) async {
     final push = _newPhone();
     await _signIn(tester, _Backend(), push: push);
-    await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-notify-later');
     await _tap(tester, 'welcome-role-student');
     await _tap(tester, 'welcome-finish');
@@ -271,7 +265,6 @@ void main() {
     await _signIn(tester, backend, push: push);
     expect(_page, findsOneWidget);
     expect(backend.registered, [_fresh]);
-    await _tap(tester, 'welcome-next');
     expect(_key('welcome-role-student'), findsOneWidget);
     expect(push.permissionRequests, 0);
   });
@@ -279,7 +272,6 @@ void main() {
   testWidgets('refused in the system: no button that does nothing', (tester) async {
     final push = FakePushMessaging()..permitted = false;
     await _signIn(tester, _Backend(), push: push);
-    await _tap(tester, 'welcome-next');
     expect(_key('welcome-notify-blocked'), findsOneWidget);
     expect(_key('welcome-notify-on'), findsNothing);
     await _tap(tester, 'welcome-next');
@@ -292,7 +284,6 @@ void main() {
     final push = _newPhone()..promptsOnSignIn = false;
     final backend = _Backend();
     await _signIn(tester, backend, push: push);
-    await _tap(tester, 'welcome-next');
     expect(find.text('之後可在「帳號 › 通知」開啟。'), findsOneWidget);
     await _tap(tester, 'welcome-notify-on');
     expect(push.permissionRequests, 1);
@@ -315,7 +306,6 @@ void main() {
   testWidgets('signed out while open: no error, and the next account is prompted as before', (tester) async {
     final push = _newPhone();
     final c = await _signIn(tester, _Backend(), push: push);
-    await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-notify-later');
     final done = c.read(sessionProvider).logout();
     await tester.pumpAndSettle();
@@ -365,7 +355,6 @@ void main() {
     c.read(routerProvider).go('/courses/join');
     await tester.pumpAndSettle();
     expect(_page, findsOneWidget);
-    await _tap(tester, 'welcome-next');
     await _tap(tester, 'welcome-role-student');
     await _tap(tester, 'welcome-finish');
     expect(currentPath(c), '/courses/join');
@@ -373,15 +362,13 @@ void main() {
 
   WelcomeSceneKind? scene(WidgetTester tester) => tester.widgetList<WelcomeScene>(find.byType(WelcomeScene)).firstOrNull?.kind;
 
-  testWidgets('a phone: a scene above the first two steps, not read out; the roles have their own pictures', (tester) async {
+  testWidgets('a phone: a scene above the notifications step, not read out; the roles have their own pictures', (tester) async {
     final handle = tester.ensureSemantics();
     await _signIn(tester, _Backend(), push: _newPhone());
-    expect(scene(tester), WelcomeSceneKind.about);
-    expect(find.text('簽到成功'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('簽到成功')), findsNothing);
-    expect(tester.getBottomLeft(find.byType(WelcomeScene)).dy, lessThan(tester.getTopLeft(_key('welcome-title')).dy));
-    await _tap(tester, 'welcome-next');
     expect(scene(tester), WelcomeSceneKind.notifications);
+    expect(find.text('期中考成績已公布'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('期中考成績已公布')), findsNothing);
+    expect(tester.getBottomLeft(find.byType(WelcomeScene)).dy, lessThan(tester.getTopLeft(find.text('課程通知')).dy));
     await _tap(tester, 'welcome-notify-later');
     expect(scene(tester), isNull);
     expect(find.byType(WelcomeRolePicture), findsNWidgets(2));
@@ -391,8 +378,8 @@ void main() {
 
   testWidgets('a wide window: the scene is beside the step and follows the chosen role', (tester) async {
     await _signIn(tester, _Backend(), size: const Size(1440, 900));
-    expect(tester.getTopRight(find.byType(WelcomeScene)).dx, lessThan(tester.getTopLeft(_key('welcome-title')).dx));
-    await _tap(tester, 'welcome-next');
+    expect(tester.getTopRight(find.byType(WelcomeScene)).dx, lessThan(tester.getTopLeft(find.text('你是學生還是教師？')).dx));
+    expect(scene(tester), WelcomeSceneKind.about);
     await _tap(tester, 'welcome-role-student');
     expect(scene(tester), WelcomeSceneKind.student);
     await _tap(tester, 'welcome-role-teacher');
@@ -437,9 +424,8 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       }
 
-      expect(find.bySemanticsLabel('第 1 步，共 3 步'), findsOneWidget);
+      expect(find.bySemanticsLabel('第 1 步，共 2 步'), findsOneWidget);
       await check();
-      await _tap(tester, 'welcome-next');
       await check();
       await _tap(tester, 'welcome-notify-later');
       await _tap(tester, 'welcome-role-teacher');
@@ -448,7 +434,7 @@ void main() {
     });
   }
 
-  for (final (language, title) in [(LanguagePref.zhTw, '歡迎使用 UniCou'), (LanguagePref.en, 'Welcome to UniCou')]) {
+  for (final (language, title) in [(LanguagePref.zhTw, '課程通知'), (LanguagePref.en, 'Course notifications')]) {
     for (final (screen, size) in [
       ('a small phone', Size(320, 568)),
       ('a phone on its side', Size(844, 390)),
@@ -462,8 +448,7 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         final handle = tester.ensureSemantics();
         await _signIn(tester, _Backend(), push: _newPhone(), size: size, language: language);
-        expect(_title(title), findsOneWidget);
-        await _tap(tester, 'welcome-next');
+        expect(find.text(title), findsOneWidget);
         await _tap(tester, 'welcome-notify-later');
         await _tap(tester, 'welcome-role-teacher');
         await _tap(tester, 'teacher-consent-tick');

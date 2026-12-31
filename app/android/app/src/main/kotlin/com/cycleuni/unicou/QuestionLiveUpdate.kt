@@ -21,6 +21,9 @@ object QuestionLiveUpdate {
     private const val TAG = "question_live"
     private const val EXTRA_ACTIVITY_ID = "com.cycleuni.unicou.question_live.activity_id"
 
+    /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING. */
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+
     /** Without a timer it still goes away by itself after this, should every end be lost. */
     private const val UNTIMED_CAP_MS = 3 * 3_600_000L
 
@@ -55,8 +58,10 @@ object QuestionLiveUpdate {
             .setAutoCancel(false)
             .setContentIntent(open)
             .addExtras(Bundle().apply { putString(EXTRA_ACTIVITY_ID, activityId) })
-        // Shown while the student is in the app (the "question open" push skips them then): setOnlyAlertOnce keeps it from sounding
-        // again on each update. (The framework Notification.Builder has no setSilent; only NotificationCompat does.)
+        // Shown while the student has the question open, so it must not sound or drop a banner over it. The framework's
+        // Notification.Builder has no setSilent: this is what NotificationCompat's does (only the group's summary, which
+        // is never posted, would alert).
+        builder.setGroup(TAG).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         val now = System.currentTimeMillis()
         if (endsAt != null && endsAt > now) {
             builder.setWhen(endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
@@ -66,7 +71,9 @@ object QuestionLiveUpdate {
             builder.setShowWhen(false).setTimeoutAfter(UNTIMED_CAP_MS)
         }
         // The status-bar chip shows the countdown itself, so no setShortCriticalText (and no strings to translate).
-        if (Build.VERSION.SDK_INT >= 36) builder.setRequestPromotedOngoing(true)
+        // The extra, as NotificationCompat does, not Builder.setRequestPromotedOngoing: that came with API 36.1, and SDK_INT is
+        // 36 on 36.0 too, where calling it crashed the app. Older versions ignore the extra.
+        builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
         manager.notify(TAG, activityId.hashCode(), builder.build())
         return true
     }

@@ -71,10 +71,20 @@ describe('mark the rest on time', () => {
     await d1.prepare(`UPDATE course_members SET auditing = 1 WHERE course_id = ? AND user_id = ?`).bind(lc.cid, id(lc, 5)).run();
     const before = await Promise.all([0, 1, 2, 3, 4].map((i) => record(s.id, id(lc, i))));
 
+    // The list says who is no longer in the class, so what it offers to mark is exactly what is marked.
+    const listed = await (
+      await call('GET', `/attendance/${s.id}/records?limit=100`, { headers: lc.staffHeaders })
+    ).json<{
+      results: { user_id: string; status: string; source: string; in_class: boolean }[];
+    }>();
+    expect(listed.results.filter((r) => !r.in_class).map((r) => r.user_id)).toEqual([id(lc, 4)]);
+    const offered = listed.results.filter((r) => r.in_class && r.source === 'system' && r.status === 'absent').map((r) => r.user_id);
+
     const rev = (await statsRev(lc)) ?? 0;
     const res = await mark(lc, s.id);
     expect(res.status).toBe(200);
     const changed = await markedOf(res);
+    expect(changed.map((r) => r.user_id).sort()).toEqual(offered.sort());
     // An auditing student is in the room, so is marked too.
     expect([...changed].sort((a, b) => a.user_id.localeCompare(b.user_id))).toEqual(
       [id(lc, 5), id(lc, 6)].sort((a, b) => a.localeCompare(b)).map((user_id) => ({ user_id, rev: 1 })),
@@ -153,6 +163,19 @@ describe('mark the rest on time', () => {
     expect(await record(s.id, id(lc, 0))).toMatchObject({ status: 'on_time', source: 'self', rev: 1 });
     expect(await record(s.id, id(lc, 1))).toMatchObject({ status: 'leave', rev: 1 });
     expect((await record(other.id, id(lc, 0)))?.status).toBe('on_time');
+  });
+
+  it('undo leaves a check-in that staff put on time, whatever version is sent', async () => {
+    const lc = await liveCourse(1);
+    const [self = lc.teacher] = lc.students;
+    const s = await openSheet(lc);
+    await checkIn(lc, self, s.id);
+    await patch(lc, s.id, self.id, { rev: 1, status: 'on_time' });
+    await closeAndSettle(lc, s.id);
+    const before = await record(s.id, self.id);
+    expect(before).toMatchObject({ status: 'on_time', source: 'staff', rev: 2, checked_in_at: expect.any(Number) as number });
+    expect(await (await undo(lc, s.id, [{ user_id: self.id, rev: 2 }])).json()).toEqual({ reverted: 0 });
+    expect(await record(s.id, self.id)).toEqual(before);
   });
 
   it('an edit that commits while the bulk mark waits for the row is not overwritten', async () => {

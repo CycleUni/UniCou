@@ -6,10 +6,16 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
-import '../../shared/brand/unicou_mark.dart';
+import '../brand/unicou_mark.dart';
 
-/// What the welcome page's picture shows (SDD §22.109).
+/// What the picture on the sign-in page (SDD §22.113) and the welcome page (§22.109) shows.
 enum WelcomeSceneKind { about, notifications, student, teacher }
+
+/// Whether a window of [size] has the scene beside the text; others have it above, or not at all.
+bool welcomeSceneBeside(Size size) => size.width >= 700 && size.width > size.height;
+
+/// Above this text size the scene over the text gives its place to the text.
+bool welcomeTextTooLarge(BuildContext context) => MediaQuery.textScalerOf(context).scale(14) / 14 > 1.4;
 
 /// The pale blue behind the scenes.
 Color welcomeStageColor(BuildContext context) {

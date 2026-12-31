@@ -1,6 +1,6 @@
 # The Windows app builds: the only place where its C++ runner and its plugins are compiled (nobody here has Windows).
 # Runs when the runner, the plugins or this file change, or by hand; the build is an artifact to try on a Windows
-# computer, unsigned (docs/runbook-launch.md). No macOS job: that app is built on a Mac.
+# computer, unsigned (docs/runbook-launch.md). The macOS app is built by release-native.yml.
 name: windows-app
 
 on:

@@ -1177,8 +1177,8 @@ erDiagram
 | POST | `/attendance/{atid}/close` | S；回 `{status, closed_at}` | 30/min | 已在 `closing` 以後回 200 與目前狀態 | T-ATT-03 |
 | DELETE | `/attendance/{atid}` | S | 30/min | — | T-ATT-09（單筆刪除） |
 | POST | `/attendance/{atid}/restore` | S；還原 30 天內刪除的點名單（含紀錄）。原本尚未開放者只在預定開放時間未到時可還原（否則 409 `attendance.errNotOpenable`） | 30/min | 未刪除回 404 | 11 §8 |
-| GET | `/attendance/{atid}/records?cursor=` | S | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
-| PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling`；這張單上沒有紀錄、也不是課程有效學生的人回 404 | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
+| GET | `/attendance/{atid}/records?cursor=` | S；每列的 `in_class` 為 false 表示已不在課程的學生，不計入「其餘記為準時」 | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
+| PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling`；這張單上沒有紀錄、也不是課程有效學生的人回 404；`closed` 的單只能改已有的紀錄，結束後才加入的學生也回 404 | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
 | POST | `/attendance/{atid}/records:bulk` | S；`{status: "on_time"}`，把其餘沒有人動過的學生記為準時（10.3.8）；回 `{changed: [{user_id, rev}]}`。只限 `closed`（含人工點名）：尚未開始 409 `attendance.errNotStarted`，開放中或結算中 409 `attendance.errSettling` | 30/min | 沒有可改的列時不寫入 | T-ATT-02、T-ATT-05 |
 | POST | `/attendance/{atid}/records:bulk-undo` | S；`{records: [{user_id, rev}]}`（1～`ROSTER_MAX` 筆，即上一列的回應），還原仍是該 `rev` 的列；回 `{reverted}`；狀態限制同上 | 30/min | 之後被改過的列不動 | T-ATT-02、T-ATT-05 |
 | GET | `/attendance/{atid}/records/{uid}` | S；單一學生的紀錄（不含座標），開放中讀 DO | R | — | 11 §4.3.2 |
@@ -1726,7 +1726,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 - `closed` 後每次寫入紀錄，`record_count` 在同一句內加上「第一次有 rev 的列數」（不重數，兩個同時的修改才不會互相漏算），`stats_rev` 加 1。
 - **不為外人建立紀錄**：覆寫的對象必須在這張單上有紀錄（D1 或 DO），或是課程的有效學生，否則 404 `common.errNotFound`。
 - **其餘記為準時**（`records:bulk`）：一句條件式更新，只改 `source='system'` 且 `absent` 的有效學生（含旁聽），先依使用者鎖列再重看條件，所以學生簽到、請假與老師的任何修改（含同時進行的）都不會被蓋掉。開放中不提供：老師寫過的列會讓學生之後的簽到不生效，位置與裝置資料就沒了。
-- **復原**（`records:bulk-undo`）：仍是該 `rev`、`staff`、`on_time` 的列改回 `absent`／`system`、清空 `checked_in_at`、`rev` 加 1。
+- **復原**（`records:bulk-undo`）：仍是該 `rev`、`staff`、`on_time`，且沒有簽到裝置（非人工點名時也沒有簽到時間）的列改回 `absent`／`system`、清空 `checked_in_at`、`rev` 加 1。
 - 兩者各寫一筆稽核 `attendance.override`（`target_type=attendance`，`details` 為 `{op: bulk|bulk_undo, count}`）；沒有列改變時什麼都不寫。
 
 ### 10.4 作答接受規則（DO 內，純函式 `policies/acceptAnswer.ts`）
@@ -2597,7 +2597,7 @@ npm run deploy         # 之後：build:site → migrate:remote（先 migrate，
 
 build:site     = scripts/build-site.sh production（Flutter Web 讀 wrangler.jsonc vars，API_BASE 為空；Astro 以 /api/v1）
 migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
-原生 App：tool/build_native.sh android|ios（defines.dart --production → 混淆、分離除錯符號的 appbundle / ipa）→ 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
+原生 App：tool/build_native.sh android|ios|macos（defines.dart --production → 混淆、分離除錯符號的 appbundle / ipa / pkg）→ 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
 ```
 
 - Worker secrets（`SECRET_KEY`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）以 `wrangler secret put` 預先設定。
@@ -2786,7 +2786,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 推播偏好讀 `users.notify_prefs_json`（22.4 的兩個開關，另有 22.32 的 `exam_makeup`）。公告推播不做在線排除；題目開放排除目前連在 CourseLive DO 的使用者。
 - 點名不推播（D-18 已決定）：開放點名（手動、建立即開放、排程）不入列 `PUSH_QUEUE`；推播事件只剩 `announcement`、`activity`，`data.type` 不會再出現 `attendance`。
 - 推播 `data.route` 只會是 `/courses/{cid}/announcements` 或 `/courses/{cid}/live`；App 只接受 `/courses/` 開頭、不含 `//`、`..` 或 scheme 的路由。未設定 `FCM_SERVICE_ACCOUNT` 時不推播；App 沒有 Firebase 設定檔時停用推播、其他功能照常。
-- 鎖定畫面「題目開放中」試做（migration 0001_init.sql `live_activity_devices`，App 旗標 `LOCK_SCREEN_QUESTION`，預設關）：學生在 App 看到開放中、還沒作答的題目（不含考試、互評、保留中的題目）時，App 在裝置上開 iOS Live Activity／Android 倒數通知（Android 16 以上請求升級為 Live Update），並以 `PUT /activities/{aid}/live-activity/{device_token}` 記下這台裝置（iOS 附 ActivityKit 推播 token；同一輪重送沒帶 token 時保留原 token）。只在 `status = open`、`run_no` 相符且不是考試或互評時接受，否則 409 `live.errClosed`；不是自己的裝置 token 回 404。作答後 App 結束它並 DELETE。題目關閉（手動、計時、下課、刪課都經過 CourseLive `beginClose`）時入列一則 `live_end`（延後 10 秒，涵蓋 D1 狀態還沒更新前註冊的裝置），consumer 以 FCM 結束：iOS 用 `apns.live_activity_token` 與 `event: end`，Android 送只有資料的 `{type: activity_end, activity_id}`，由 App 的 c2dm receiver 取消通知；送出後刪列。iOS 回報 token 無效時只刪列（那是 Live Activity 自己的 token，不刪裝置推播 token）。老師延長或停止計時時 App 更新倒數；App 啟動後第一次同步與登出時清掉殘留的項目；Android 沒有計時的項目 3 小時後自動消失。列只存 id 與 token，不存作答；刪除裝置 token 時連帶刪除，超過 12 小時的列在下次註冊時清掉。iOS 需要另外在 Xcode 加 Widget Extension（`app/ios/QuestionLiveActivity/README.md`）。
+- 鎖定畫面「題目開放中」試做（migration 0001_init.sql `live_activity_devices`，App 旗標 `LOCK_SCREEN_QUESTION`，預設關）：學生在 App 看到開放中、還沒作答的題目（不含考試、互評、保留中的題目）時，App 在裝置上開 iOS Live Activity／Android 倒數通知（Android 16 以上請求升級為 Live Update），並以 `PUT /activities/{aid}/live-activity/{device_token}` 記下這台裝置（iOS 附 ActivityKit 推播 token；同一輪重送沒帶 token 時保留原 token）。只在 `status = open`、`run_no` 相符且不是考試或互評時接受，否則 409 `live.errClosed`；不是自己的裝置 token 回 404。作答後 App 結束它並 DELETE。題目關閉（手動、計時、下課、刪課都經過 CourseLive `beginClose`）時入列一則 `live_end`（延後 10 秒，涵蓋 D1 狀態還沒更新前註冊的裝置），consumer 以 FCM 結束：iOS 用 `apns.live_activity_token` 與 `event: end`，Android 送只有資料的 `{type: activity_end, activity_id}`，由 App 的 c2dm receiver 取消通知；送出後刪列。iOS 回報 token 無效時只刪列（那是 Live Activity 自己的 token，不刪裝置推播 token）。老師延長或停止計時時 App 更新倒數；App 啟動後第一次同步與登出時清掉殘留的項目；Android 沒有計時的項目 3 小時後自動消失。列只存 id 與 token，不存作答；刪除裝置 token 時連帶刪除，超過 12 小時的列在下次註冊時清掉。iOS 的畫面在 Widget Extension target `QuestionLiveActivity`（`app/ios/QuestionLiveActivity/README.md`）。Android 以通知的 `android.requestPromotedOngoing` extra 請求升級，不呼叫 API 36.1 才有的 `setRequestPromotedOngoing`（在 Android 16.0 會閃退），且不發聲、不跳橫幅。
 
 ### 22.9 待處理
 
@@ -5896,7 +5896,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - Windows 的程式只在 CI 編譯（`.github/workflows/windows-app.yml`：runner 或外掛變動時，或手動執行），還沒有在實機跑過。
 - 桌面選取的 HEIC 照片會原檔上傳（手機會轉成 JPEG），裡面的拍攝位置不會移除。
-- 上傳與簽章步驟：`docs/runbook-launch.md` §13。
+- 上傳與簽章步驟：`docs/runbook-launch.md` §13。macOS 由 `release-native` 與 iOS 一起打包、簽章並上傳 App Store Connect；專案檔保持 ad-hoc 簽章，匯出時才換成 App Store 的簽章。
 
 **測試**：`app/test/desktop/`、`app/macos/RunnerTests/`（選單、拖曳、書寫工具；CI 沒有跑，要在 Mac 上執行）、`app/test/shared/projector/projector_platform_test.dart`、`app/test/features/exam/exam_monitor_test.dart`、`api/test/routes/schoolRegistry.test.ts`、`api/test/routes/auth.schoolSso.test.ts`。
 
@@ -6475,9 +6475,10 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 設計見 `docs/superpowers/specs/2026-12-29-self-teacher-and-welcome-design.md`。取代 22.33 首次登入的「我是教師」對話框；與 22.33 不同時，以本節為準。實作：`app/lib/features/onboarding/welcome_page.dart`。
 
 - **對象**不變：這次登入才建立、而且沒有申請過教師的學生帳號（`SignedIn.welcome`）。學校登入直接成為教師的新帳號、既有帳號、考試瀏覽器不顯示。
+- 2026-12-30 起沒有「認識 UniCou」這一步，它在登入頁（22.113）；帳號的歡迎頁從通知開始，只剩一步時不顯示進度。推播狀態未知前（最多 3 秒）只顯示等待圖示。下面的「第一步」只有示範站有。
 - 從首頁開啟全螢幕頁。首次登入帶著連結（加入課程、簽到）時照常開啟該頁，回到首頁才顯示；開啟期間收到的簽到連結蓋在上面。返回鍵與 Esc 回上一步，第一步無作用。
-- **畫面**：每一步配一個用 App 自己的卡片組成的小場景（`welcome_scene.dart`），內容是範例，放在淡藍底上。手機與直向平板在上方；寬 700 以上的橫向視窗在左側，第三步的場景跟著所選身分改變。卡片依序滑入一次，減少動態效果時直接顯示。場景不報讀、不隨文字大小縮放；文字超過 1.4 倍或高度不足 540 時，上方的場景讓位給文字。手機與直向平板的第三步沒有上方場景，兩張身分卡片各有自己的小圖。
-- **第一步**：UniCou 簡介。標題裡的「UniCou」用 logo 的手繪字形（`UniCouBrandText`），報讀時仍是一般文字。推播 3 秒內沒有初始化完成時，視為這台裝置沒有推播，不讓人等。
+- **畫面**：每一步配一個用 App 自己的卡片組成的小場景（`app/lib/shared/welcome/welcome_scene.dart`），內容是範例，放在淡藍底上。手機與直向平板在上方；寬 700 以上的橫向視窗在左側，第三步的場景跟著所選身分改變。卡片依序滑入一次，減少動態效果時直接顯示。場景不報讀、不隨文字大小縮放；文字超過 1.4 倍或高度不足 540 時，上方的場景讓位給文字。手機與直向平板的第三步沒有上方場景，兩張身分卡片各有自己的小圖。
+- **第一步**：UniCou 簡介。標題裡的「UniCou」用 logo 的手繪字形（`UniCouBrandText`），報讀時仍是一般文字。推播 3 秒內沒有初始化完成時，視為這台裝置沒有推播，直接到選身分，不讓人等。
 - **第二步：通知**。按「開啟通知」才跳系統詢問；「稍後再說」後，這次啟動不再自動詢問該帳號。裝置不支援推播或已允許時略過；系統已拒絕時只說明到哪裡開啟。歡迎頁結束前 `PushService` 不自動詢問，已允許的裝置照常註冊 token。其他帳號的自動詢問與以前相同。
 - **第三步：學生或教師**。點卡片只是選取；學生按「開始使用」結束，不送出請求。
 - **成為教師的雙重確認**（歡迎頁與帳號頁共用 `TeacherConsent`、`confirmBecomeTeacher`）：先看後果並勾選「我確實是教師」，再於對話框確認，之後才送出申請。後果包含 30 天沒有開課會改回學生（22.108）；`TEACHER_REVIEW` 改為 `"1"` 時這句話要一併修改，因為審核通過的教師不受此限。
@@ -6563,3 +6564,14 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **名稱**：組名用涵蓋內容的一個詞；「學生與成績」例外，因為只寫「學生」時，教師會到「評量」找成績。教師的「即時」改為「課堂互動」（學生仍為「即時」），「名單」改為「學生名單」，課程的「統計」改為「作答統計」。提到位置的說明文字（新手引導、常見問題、遙控、作業成績提示）一併更新。
 
 **測試**：`app/test/features/courses/course_groups_test.dart`、`course_hub_test.dart`、`course_badges_test.dart`、`invite_reminder_test.dart`、`app/test/features/stats/stats_test.dart`。
+
+### 22.113 登入頁介紹 UniCou（2026-12-30；不需 migration）
+
+設計見 `docs/superpowers/specs/2026-12-30-login-welcome-design.md`。只改 App 的外觀：登入方式、順序與流程不變。實作：`app/lib/features/auth/login_frame.dart`。
+
+- 歡迎頁（22.109）的第一步移到登入頁：同一個場景、標題「歡迎使用 UniCou」與一句介紹，下面是登入按鈕。每個登出的人都看到同一個畫面，登入前不判斷是不是新使用者。
+- **版面**：寬 700 以上的橫向視窗，場景在左、按鈕在右；其他的文字與按鈕靠螢幕下緣，上面剩下的空間都給場景（至少螢幕高度的 34%，再放不下就捲動）；訊息出現時往上推，按鈕不動。高度不足 640 或文字超過 1.4 倍時不顯示場景，改放 logo。版面依螢幕大小決定，不受鍵盤影響；轉向時輸入中的內容保留。
+- 錯誤、已取消與工作階段的訊息在介紹與按鈕之間；沒有連線時同一個畫面顯示錯誤與「重試」。語言按鈕在右上角。
+- 同意條款頁維持 `FormCard`；重新驗證與改綁對話框不變。
+
+**測試**：`app/test/features/auth/login_frame_test.dart`、`app/test/features/onboarding/welcome_page_test.dart`、`app/test/shared/ui/untitled_pages_test.dart`。

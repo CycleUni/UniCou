@@ -56,7 +56,7 @@ Map<String, dynamic> sheetJson({
   'created_at': _now - 86400000,
 };
 
-/// [reasons]: `review_reasons`; null leaves both review fields out, as an older server does.
+/// [inClass]: null leaves `in_class` out, as an older server does. [reasons]: `review_reasons`; null leaves both review fields out, as an older server does.
 Map<String, dynamic> recordJson(
   String uid, {
   String status = 'absent',
@@ -66,6 +66,7 @@ Map<String, dynamic> recordJson(
   double? distance,
   List<String>? reasons,
   String source = 'student',
+  bool? inClass,
 }) => {
   'user_id': uid,
   'display_name': '學生$uid',
@@ -78,6 +79,7 @@ Map<String, dynamic> recordJson(
   'gps': distance == null ? null : {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10, 'distance_m': distance},
   'gps_flag': gps,
   if (reasons != null) ...{'needs_review': reasons.isNotEmpty, 'review_reasons': reasons},
+  'in_class': ?inClass,
   'rev': rev,
 };
 

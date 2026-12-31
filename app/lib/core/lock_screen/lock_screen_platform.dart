@@ -111,7 +111,7 @@ class MethodChannelLockScreen implements LockScreenPlatform {
     try {
       await _channel.invokeMethod<void>('end', {'activity_id': activityId});
     } on Object {
-      // Best effort: it ends itself at its stale time.
+      // Best effort: Android drops it by itself; iOS keeps it until the next sync or the server ends it (at most 8 hours).
     }
   }
 

@@ -13,6 +13,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -79,6 +80,7 @@ class _AttendanceTablePageState extends ConsumerState<AttendanceTablePage> {
     // Something opened or settled: it is in the table now, or the note about it goes. Shares the wait of a hint about the same.
     ref.listen(liveProvider(cid).select((s) => s.settledRevision), (_, _) => spreadChanged(courseReadKey(cid, waiting, ref), _reload));
     listenAiUndone(ref, cid, const {'attendance'}, _reload);
+    final read = ref.watch(attendanceMatrixProvider(cid));
     return UPage(
       title: Text(l10n.attTable),
       actions: [
@@ -108,7 +110,8 @@ class _AttendanceTablePageState extends ConsumerState<AttendanceTablePage> {
       body: URefresh(
         onRefresh: () => ref.refresh(attendanceMatrixProvider(cid).future),
         child: AsyncView(
-          value: ref.watch(attendanceMatrixProvider(cid)),
+          // A later read that failed leaves the table, and the place in it, as they are; [_notice] says so.
+          value: read.hasError && read.hasValue ? AsyncData(read.requireValue) : read,
           loading: const SkeletonList(count: 8, itemHeight: 48),
           onRetry: _reload,
           describeError: ErrorCodeMapper.describe,
@@ -118,8 +121,18 @@ class _AttendanceTablePageState extends ConsumerState<AttendanceTablePage> {
     );
   }
 
-  Widget? _notice(AppLocalizations l10n, AttendanceMatrix m) =>
-      m.inProgress ? UNotice(key: const ValueKey('attendance-table-live'), atPageTop: true, message: Text(l10n.attTableInProgress)) : null;
+  Widget? _notice(AppLocalizations l10n, AttendanceMatrix m) {
+    final read = ref.watch(attendanceMatrixProvider(widget.courseId));
+    if (read.hasError) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: ErrorBanner(key: const ValueKey('attendance-table-stale'), error: read.error, onRetry: _reload),
+      );
+    }
+    return m.inProgress
+        ? UNotice(key: const ValueKey('attendance-table-live'), atPageTop: true, message: Text(l10n.attTableInProgress))
+        : null;
+  }
 
   Widget _nothing(AppLocalizations l10n, AttendanceMatrix m) => UHeadBody(
     head: _notice(l10n, m),
