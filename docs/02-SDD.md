@@ -2908,6 +2908,12 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `POST /me/friends/{uid}/accept`、`DELETE /me/friends/{uid}`（刪除好友、拒絕或取消邀請）。
   - `GET /me/friends/{uid}/timetable`：只限已接受的好友（否則 403 `friends.errNotFriends`），且對方未設為 private（否則 403 `friends.errTimetableHidden`）。內容為對方可見的使用中課程（課名、老師、上課時間與教室）與自訂課表，不含加課碼或任何其他資料。
 - **公開個人頁** `GET /users/@{username}`（選擇性登入；Hono 無法在路徑段內放字面前綴，以 `/:handle{(?:@|%40)[^/]+}` 比對，`@` 也可編碼為 `%40`；名稱不分大小寫；每位使用者或每個 IP 60/min；`Cache-Control: private, no-store`）：`{user_id, username, display_name, avatar_url, friend_requests_open, relationship, timetable}`。`avatar_url` 依對方在帳號中心的選擇（見 22.39）：所有人 → 任何人；好友 → 好友與本人；本人 → 只有本人；看不到或檢視者已封鎖對方時為 `null`。`relationship` 對登入者為 `self`｜`friends`｜`outgoing`｜`incoming`｜`none`，未登入為 `null`。`timetable` 與好友課表同格式，可見時才帶：public → 任何人；friends → 好友與本人；private → 只有本人；否則為 `null`。已刪除、停權、停用或未認領的邀請帳號，以及格式不符的名稱，一律 404。
+- **個人頁的版面**（設計見 `docs/superpowers/specs/2026-12-31-profile-page-design.md`；實作 `app/lib/features/friends/profile_page.dart`）：
+  - 看得到課表且有課：上方一列是頭像、姓名與 `@username`，其餘都是課表。操作在畫面底部的固定列；寬 600 以上改在姓名那一列的右端，沒有底部列。姓名過長時換行不截斷，該列最多佔頁面一半高度，超過時在列內捲動。
+  - 看不到課表或沒有課：頭像、姓名與操作置中。課表未公開只告訴已接受的好友，不告訴其他人。
+  - 頂端沒有登入按鈕：未登入者從連結開啟時沒有頁首，唯一的登入入口是「登入後加入好友」；對方不接受以使用者名稱送出的邀請、連結也沒有通行碼時，改為說明文字。已登入者從連結開啟時有「首頁」。
+  - 本人：「複製連結」、「編輯設定」，以及誰看得到課表。「移除好友」在「⋯」選單。
+  - 測試：`app/test/features/friends/profile_page_test.dart`、`friends_social_test.dart`。
 - App：課表頁上方的頭像列（我、好友、＋），點好友切換成對方的唯讀週課表；看好友課表時，標題列的「自行新增課程」換成「⋯」選單（查看個人頁面、新增好友、檢舉、移除好友、封鎖）；＋ 開啟好友面板（我的使用者名稱連結與好友通行碼 QR、輸入使用者名稱或掃描通行碼、收到的邀請、好友清單）；設定頁可設定使用者名稱與兩項隱私設定。
 
 ### 22.14 共同教師與權限等級

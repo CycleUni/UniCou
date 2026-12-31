@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/time/clock.dart';
 import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/brand/unicou_mark.dart';
 import '../../shared/paper/paper_tag.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -24,11 +26,16 @@ import '../timetable/friends.dart' show PersonAvatar;
 import '../timetable/timetable_page.dart' show ReadOnlyWeek;
 import 'friend_actions.dart';
 import 'friends_repository.dart';
+import 'site_base.dart';
 
-enum _ProfileAction { report, block }
+enum _ProfileAction { report, remove, block }
 
-/// `/@:username` (SDD §22.13): the page behind a share link, signed in or out. Name and `@username`, the action
-/// that fits how the viewer stands with this person, and their week when it is visible to the viewer.
+/// What the viewer may do here: how they stand with this person ([tag]), a line about it ([note]) and the [buttons].
+typedef _Standing = ({Widget? tag, Widget? note, List<Widget> buttons});
+
+/// `/@:username` (SDD §22.13): the page behind a share link, signed in or out. With a week the viewer may see, the week leads:
+/// the person in one line above it, the action below (at the end of that line in wider windows). Without one the person has
+/// the page to themselves.
 /// Opened from a friend pass QR ([pass] set), "Add friend" sends the pass, which works even when the owner
 /// takes no requests by username.
 class ProfilePage extends ConsumerStatefulWidget {
@@ -72,6 +79,25 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     await sendFriendRequest(context, ref, username: pass == null ? p.username : null, pass: pass);
   });
 
+  Future<void> _remove(PublicProfile p) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final l10n = AppLocalizations.of(context);
+    if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(p.displayName), destructive: true)) return;
+    await _act(() => ref.read(friendsRepositoryProvider).remove(p.userId));
+    container.invalidate(friendTimetableProvider(p.userId));
+  }
+
+  void _copyLink(PublicProfile p) {
+    unawaited(Clipboard.setData(ClipboardData(text: profileLink(ref.read(siteBaseProvider), p.username).toString())));
+    showToast(context, AppLocalizations.of(context).copied);
+  }
+
+  /// The week to show: null when it is hidden from the viewer or has no classes.
+  static FriendTimetable? _weekOf(PublicProfile p) => switch (p.timetable) {
+    final t? when !t.isEmpty => t,
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -79,6 +105,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final signedIn = ref.watch(authStateProvider) is SignedIn;
     final canPop = GoRouter.of(context).canPop();
     final other = profile.value;
+    // A failed reload shows the error alone, without the action of the page before it.
+    final bar = other == null || profile.hasError || _weekOf(other) == null || !WindowSize.of(context).isCompact
+        ? null
+        : _bottomBar(context, _standing(context, other));
     return UPage(
       title: Text('@$_name'),
       showTitle: false,
@@ -94,6 +124,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 icon: AppIcons.flag,
                 key: const ValueKey('profile-report'),
               ),
+              if (other.relationship == Relationship.friends && !other.blocked)
+                UMenuItem(
+                  value: _ProfileAction.remove,
+                  label: l10n.friendsRemove,
+                  icon: AppIcons.userMinus,
+                  destructive: true,
+                  key: const ValueKey('profile-remove'),
+                ),
               if (!other.blocked)
                 UMenuItem(
                   value: _ProfileAction.block,
@@ -105,19 +143,22 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             ],
             onSelected: (a) => switch (a) {
               _ProfileAction.report => showReportDialog(context, kind: ReportKind.user, targetId: other.userId),
+              _ProfileAction.remove => _remove(other),
               _ProfileAction.block => _block(other),
             },
           ),
       ],
-      // Opened from a link: no page underneath, so offer the way into the app.
-      leading: canPop
+      // Opened from a link there is no page underneath: signed in, the way into the app. Signed out, nothing: the page's own
+      // button is the one place to sign in.
+      leading: canPop || !signedIn
           ? null
           : UIconButton(
               key: const ValueKey('profile-home'),
-              tooltip: signedIn ? l10n.navHome : l10n.loginTitle,
-              icon: signedIn ? AppIcons.house : AppIcons.logIn,
-              onPressed: () => context.go(signedIn ? Routes.home : Routes.login),
+              tooltip: l10n.navHome,
+              icon: AppIcons.house,
+              onPressed: () => context.go(Routes.home),
             ),
+      bottomBar: bar,
       body: profile.when(
         skipLoadingOnRefresh: true,
         loading: () => const ULoading(),
@@ -142,68 +183,174 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   Widget _body(BuildContext context, PublicProfile p) {
-    final l10n = AppLocalizations.of(context);
+    final standing = _standing(context, p);
+    final week = _weekOf(p);
+    return week == null ? _alone(context, p, standing) : _withWeek(context, p, week, standing);
+  }
+
+  Widget _withWeek(BuildContext context, PublicProfile p, FriendTimetable week, _Standing standing) {
     final theme = Theme.of(context);
-    final c = context.appColors;
-    final compact = !WindowSize.of(context).showsTwoPanes;
+    final window = WindowSize.of(context);
     final now = deviceTime(ref.watch(clockProvider)().millisecondsSinceEpoch);
-    final tt = p.timetable;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        UObjectCard(
-          margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  PersonAvatar(id: p.userId, name: p.displayName, photo: p.avatarUrl, radius: 26),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(p.displayName, key: const ValueKey('profile-name'), style: theme.textTheme.titleLarge),
-                        Text('@${p.username}', style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
-                      ],
-                    ),
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Without a head the page starts at the status bar. A long name in large text leaves the week half of the page.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight / 2),
+            child: SingleChildScrollView(
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                  child: Row(
+                    children: [
+                      PersonAvatar(id: p.userId, name: p.displayName, photo: p.avatarUrl, radius: 28),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(p.displayName, key: const ValueKey('profile-name'), style: theme.textTheme.headlineSmall),
+                            _handle(context, p, theme.textTheme.bodyMedium),
+                            if (standing.tag case final tag?) Padding(padding: const EdgeInsets.only(top: 4), child: tag),
+                            if (!window.isCompact) ?standing.note,
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      if (window.isCompact || standing.buttons.isEmpty)
+                        const UniCouMark(size: 40)
+                      else
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                          child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: standing.buttons),
+                        ),
+                    ],
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Align(alignment: AlignmentDirectional.centerStart, child: _actions(context, p)),
-            ],
+            ),
           ),
-        ),
-        Expanded(
-          child: tt == null
-              ? EmptyView(
-                  key: const ValueKey('profile-timetable-hidden'),
-                  icon: AppIcons.eyeOff,
-                  kind: EmptyKind.noPermission,
-                  message: l10n.profileTimetableHidden,
-                  hint: l10n.emptyHiddenHint,
-                )
-              : tt.isEmpty
-              ? EmptyView(key: const ValueKey('profile-timetable-empty'), icon: AppIcons.calendarDays, message: l10n.profileTimetableEmpty)
-              : ReadOnlyWeek(key: const ValueKey('profile-timetable'), timetable: tt, now: now, compact: compact),
-        ),
-      ],
+          Expanded(
+            child: ReadOnlyWeek(key: const ValueKey('profile-timetable'), timetable: week, now: now, compact: !window.showsTwoPanes),
+          ),
+          if (WindowSize.fitsPanesUnderHead(context))
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Center(child: UniCouLogo(markSize: 32)),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _actions(BuildContext context, PublicProfile p) {
+  /// No week to show: the person in the middle of the page. That the week is hidden is said to friends only, who expect one.
+  Widget _alone(BuildContext context, PublicProfile p, _Standing standing) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final (String, String)? about = p.blocked || p.relationship == Relationship.self
+        ? null
+        : p.timetable != null
+        ? ('profile-timetable-empty', l10n.profileTimetableEmpty)
+        : p.relationship == Relationship.friends
+        ? ('profile-timetable-hidden', l10n.profileTimetableHidden)
+        : null;
+    return SafeArea(
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const SizedBox(height: 24),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: Column(
+                    children: [
+                      PersonAvatar(id: p.userId, name: p.displayName, photo: p.avatarUrl, radius: 56),
+                      const SizedBox(height: 16),
+                      Text(
+                        p.displayName,
+                        key: const ValueKey('profile-name'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.displaySmall,
+                      ),
+                      _handle(context, p, theme.textTheme.bodyLarge),
+                      if (standing.tag case final tag?) Padding(padding: const EdgeInsets.only(top: 12), child: tag),
+                      if (standing.note case final note?) Padding(padding: const EdgeInsets.only(top: 12), child: note),
+                      if (about case (final key, final text)?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _note(context, p, text, key: ValueKey(key)),
+                        ),
+                      if (standing.buttons.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: UFitRow.stack(children: standing.buttons),
+                        ),
+                    ],
+                  ),
+                ),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: UniCouLogo(markSize: 32)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _handle(BuildContext context, PublicProfile p, TextStyle? style) =>
+      Text('@${p.username}', style: style?.copyWith(color: context.appColors.muted));
+
+  Widget _note(BuildContext context, PublicProfile p, String text, {Key? key}) => Text(
+    text,
+    key: key,
+    textAlign: _weekOf(p) == null || WindowSize.of(context).isCompact ? TextAlign.center : null,
+    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.appColors.muted),
+  );
+
+  /// The action under the week of a phone, always in reach; null when there is none.
+  Widget? _bottomBar(BuildContext context, _Standing standing) {
+    if (standing.note == null && standing.buttons.isEmpty) return null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: context.appColors.line, width: context.ruleWidth),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            key: const ValueKey('profile-bar'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              ?standing.note,
+              if (standing.buttons.isNotEmpty) UFitRow.stack(children: standing.buttons),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  _Standing _standing(BuildContext context, PublicProfile p) {
     final l10n = AppLocalizations.of(context);
     final repo = ref.read(friendsRepositoryProvider);
     if (p.blocked) {
-      return Wrap(
-        spacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          PaperTag(l10n.safetyYouBlocked, icon: AppIcons.ban),
-          UButton.quiet(
+      return (
+        tag: PaperTag(l10n.safetyYouBlocked, icon: AppIcons.ban),
+        note: null,
+        buttons: [
+          UButton.secondary(
             key: const ValueKey('profile-unblock'),
             onPressed: _busy ? null : () => _act(() => ref.read(safetyRepositoryProvider).unblock(p.userId)),
             label: Text(l10n.safetyUnblock),
@@ -211,20 +358,48 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         ],
       );
     }
+    // A pass works even when requests by username are closed.
+    final mayAsk = p.friendRequestsOpen || widget.pass != null;
+    final _Standing inPerson = (
+      tag: null,
+      note: _note(context, p, l10n.profileOnlyInPerson, key: const ValueKey('profile-in-person-only')),
+      buttons: const [],
+    );
     switch (p.relationship) {
       case null:
-        return UButton(
-          key: const ValueKey('profile-login'),
-          icon: AppIcons.userPlus,
-          onPressed: () => context.go('${Routes.login}?from=${Uri.encodeComponent(Routes.profile(p.username, pass: widget.pass))}'),
-          label: Text(l10n.profileLoginToAdd),
+        if (!mayAsk) return inPerson;
+        return (
+          tag: null,
+          note: null,
+          buttons: [
+            UButton(
+              key: const ValueKey('profile-login'),
+              icon: AppIcons.userPlus,
+              onPressed: () => context.go('${Routes.login}?from=${Uri.encodeComponent(Routes.profile(p.username, pass: widget.pass))}'),
+              label: Text(l10n.profileLoginToAdd),
+            ),
+          ],
         );
       case Relationship.self:
-        return Wrap(
-          spacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(l10n.profileThisIsYou),
+        // Their own week always shows to them, so the page says who else sees it.
+        final seenBy = switch (ref.watch(authStateProvider)) {
+          SignedIn(:final timetableVisibility) => timetableVisibility,
+          _ => TimetableVisibility.private,
+        };
+        return (
+          tag: null,
+          note: _note(context, p, switch (seenBy) {
+            TimetableVisibility.private => l10n.profileSelfPrivate,
+            TimetableVisibility.friends => l10n.profileSelfFriends,
+            TimetableVisibility.public => l10n.profileSelfPublic,
+          }, key: const ValueKey('profile-self')),
+          buttons: [
+            UButton(
+              key: const ValueKey('profile-copy-link'),
+              icon: AppIcons.copy,
+              onPressed: () => _copyLink(p),
+              label: Text(l10n.friendsCopyLink),
+            ),
             UButton.secondary(
               key: const ValueKey('profile-settings'),
               icon: AppIcons.settings,
@@ -234,27 +409,26 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           ],
         );
       case Relationship.none:
-        if (!p.friendRequestsOpen && widget.pass == null) {
-          return Text(
-            l10n.profileOnlyInPerson,
-            key: const ValueKey('profile-in-person-only'),
-            style: TextStyle(color: context.appColors.muted),
-          );
-        }
-        return UButton(
-          key: const ValueKey('profile-add'),
-          icon: AppIcons.userPlus,
-          busy: _busy,
-          onPressed: _busy ? null : () => _add(p),
-          label: Text(l10n.friendsAdd),
+        if (!mayAsk) return inPerson;
+        return (
+          tag: null,
+          note: null,
+          buttons: [
+            UButton(
+              key: const ValueKey('profile-add'),
+              icon: AppIcons.userPlus,
+              busy: _busy,
+              onPressed: _busy ? null : () => _add(p),
+              label: Text(l10n.friendsAdd),
+            ),
+          ],
         );
       case Relationship.outgoing:
-        return Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            PaperTag(l10n.profileRequestSent, icon: AppIcons.send),
-            UButton.quiet(
+        return (
+          tag: PaperTag(l10n.profileRequestSent, icon: AppIcons.send),
+          note: null,
+          buttons: [
+            UButton.secondary(
               key: const ValueKey('profile-cancel'),
               onPressed: _busy ? null : () => _act(() => repo.remove(p.userId)),
               label: Text(l10n.cancel),
@@ -262,15 +436,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           ],
         );
       case Relationship.incoming:
-        return Wrap(
-          spacing: 8,
-          children: [
+        return (
+          tag: null,
+          note: null,
+          buttons: [
             UButton(
               key: const ValueKey('profile-accept'),
               onPressed: _busy ? null : () => _act(() => repo.accept(p.userId)),
               label: Text(l10n.friendsAccept),
             ),
-            UButton.quiet(
+            UButton.secondary(
               key: const ValueKey('profile-decline'),
               onPressed: _busy ? null : () => _act(() => repo.remove(p.userId)),
               label: Text(l10n.friendsDecline),
@@ -278,33 +453,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           ],
         );
       case Relationship.friends:
-        return Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            PaperTag(l10n.profileFriends, icon: AppIcons.userCheck),
-            UButton(
-              key: const ValueKey('profile-remove'),
-              variant: UButtonVariant.dangerQuiet,
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      final container = ProviderScope.containerOf(context, listen: false);
-                      if (!await confirm(
-                        context,
-                        title: l10n.friendsRemove,
-                        message: l10n.friendsRemoveConfirm(p.displayName),
-                        destructive: true,
-                      )) {
-                        return;
-                      }
-                      await _act(() => repo.remove(p.userId));
-                      container.invalidate(friendTimetableProvider(p.userId));
-                    },
-              label: Text(l10n.friendsRemove),
-            ),
-          ],
-        );
+        return (tag: PaperTag(l10n.profileFriends, icon: AppIcons.userCheck), note: null, buttons: const []);
     }
   }
 }
