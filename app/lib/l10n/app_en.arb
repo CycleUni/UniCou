@@ -4647,6 +4647,8 @@
     }
   },
   "importUnclearNames": "{n, plural, =1{1 name has} other{{n} names have}} a character that could not be read, shown as 〓. Correct the name in the file and import it again.",
+  "importEditName": "Edit name",
+  "importUnclearNamesHere": "{n, plural, =1{1 name has} other{{n} names have}} a character that could not be read, shown as 〓.",
   "importNameUnclear": "The name has a character that could not be read",
   "v_roster_validation_fileUnreadable": "This file could not be read. Download it again and retry",
   "v_roster_validation_fileUnsupported": "This kind of file is not supported. Use Excel, CSV, Word or RTF",

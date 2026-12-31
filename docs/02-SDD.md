@@ -5971,7 +5971,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | PDF、Crystal Reports 原始檔、其他 XML | 以 `fileUnsupported` 或 `fileUnreadable` 拒絕 |
 
 - 缺曠與請假紀錄不讀取。「班級」是學生的原班級，不當成組別；老師在點名表自行加上的 Email、組別欄會讀取。
-- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒在檔案中改正姓名。
+- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒改正姓名。網頁版可在預覽中就地修改：以新姓名重送轉檔後的 `rows`、重新預覽（手動勾選保留；已保留的名單要再按一次保留）。CSV、貼上與保留名單的預覽沒有 `rows`，仍要在原處改正後再匯入。
 - 回應的 `source`：`table`、`chihlee`、`zuvio_attendance`。
 - **範本下載**：`GET /api/v1/courses/{cid}/roster-imports/template?format=csv|xlsx&kind=full|numbers&lang=zh|en`（教職員限定、不寫入資料）。App 先抓網站的靜態檔 `/templates/roster-{import|numbers}-template[-en].{csv|xlsx}`（`site/templates/`，內容相同、不執行 Worker），抓不到才呼叫這個 API。`full` 含學號、姓名、電子郵件、組別與兩筆虛構範例列（`example.edu`）；`numbers` 只有學號欄與兩筆範例。xlsx 的學號欄設為文字格式（`numFmtId="49"` `@`）以保留前導零；CSV 附 UTF-8 BOM 方便 Excel 開啟中文。兩種範本都能直接通過匯入解析。App 在選檔頁提供「範本」區（各含 Excel 與 CSV）與兩種格式的範例。
 - **測試**：`api/test/routes/rosterFile.test.ts`、`api/test/services/rosterXls.test.ts`（檔案在測試中組成，人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。

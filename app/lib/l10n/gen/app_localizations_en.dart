@@ -13075,6 +13075,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get importEditName => 'Edit name';
+
+  @override
+  String importUnclearNamesHere(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n names have', one: '1 name has');
+    return '$_temp0 a character that could not be read, shown as 〓.';
+  }
+
+  @override
   String get importNameUnclear => 'The name has a character that could not be read';
 
   @override

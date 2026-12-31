@@ -12655,6 +12655,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get importEditName => '修改姓名';
+
+  @override
+  String importUnclearNamesHere(int n) {
+    return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。';
+  }
+
+  @override
   String get importNameUnclear => '姓名含有無法辨識的字';
 
   @override
