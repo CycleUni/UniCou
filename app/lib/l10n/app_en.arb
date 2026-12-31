@@ -4711,7 +4711,7 @@
   "examMonitorWhyLeave": "The paper was not in front for a while. It can also be a call, a system notice or switching by accident.",
   "examMonitorWhyNoReturn": "After leaving, this device never reported a return. It can also be an empty battery, a lost connection, a closed tab or a change of device.",
   "examMonitorWhyMultiDevice": "The same paper was opened on another device or in another browser. It can also be a change of device or cleared browser data.",
-  "examMonitorWhyPaste": "Text that was not copied on this paper was pasted. It can also be the student's own draft from elsewhere, or text copied here before the page was reloaded.",
+  "examMonitorWhyPaste": "Text that did not come from this paper was pasted or dropped. It can also be the student's own draft from elsewhere, or text copied here before the page was reloaded.",
   "examMonitorWhyFullscreenExit": "The full screen the exam asks for was left. It can also be the Esc key, a system notice or the browser ending it by itself.",
   "examMonitorWhyMultiWindow": "The paper was shown beside another app. It can also be a system gesture by accident, or a device already in split screen.",
   "examMonitorWhyScreenshot": "The system reported a screenshot. It can also be keys pressed together by accident.",

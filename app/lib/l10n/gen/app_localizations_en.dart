@@ -13327,7 +13327,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorWhyPaste =>
-      'Text that was not copied on this paper was pasted. It can also be the student\'s own draft from elsewhere, or text copied here before the page was reloaded.';
+      'Text that did not come from this paper was pasted or dropped. It can also be the student\'s own draft from elsewhere, or text copied here before the page was reloaded.';
 
   @override
   String get examMonitorWhyFullscreenExit =>

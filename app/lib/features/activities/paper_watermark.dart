@@ -11,7 +11,7 @@ import '../../core/theme/app_colors.dart';
 class PaperWatermark extends StatelessWidget {
   const PaperWatermark({super.key, required this.text, required this.child}) : _overPicture = false;
 
-  /// Over an enlarged picture, whose colours are anyone's guess.
+  /// Over a picture, whose colours are anyone's guess.
   const PaperWatermark.overPicture({super.key, required this.text, required this.child}) : _overPicture = true;
 
   /// Null or empty: no mark.
@@ -19,8 +19,8 @@ class PaperWatermark extends StatelessWidget {
   final Widget child;
   final bool _overPicture;
 
-  /// Of the ink over the paper: its text stays AA.
-  static const opacity = 0.06;
+  /// Of the ink over the paper: its text stays AA (in the dark, muted on a card has the least to spare).
+  static double opacity(Brightness theme) => theme == Brightness.dark ? 0.05 : 0.06;
 
   /// The mark [context] is under, for what opens outside the page.
   static String? textOf(BuildContext context) => context.getInheritedWidgetOfExactType<_Marked>()?.text;
@@ -54,12 +54,27 @@ class PaperWatermark extends StatelessWidget {
   }
 
   TextStyle _style(BuildContext context) {
-    final base = Theme.of(context).textTheme.bodyLarge ?? const TextStyle();
+    final theme = Theme.of(context);
+    final base = theme.textTheme.bodyLarge ?? const TextStyle();
     return base.copyWith(
       fontSize: 16,
-      color: _overPicture ? Colors.white.withValues(alpha: 0.14) : context.appColors.ink.withValues(alpha: opacity),
+      color: _overPicture ? Colors.white.withValues(alpha: 0.14) : context.appColors.ink.withValues(alpha: opacity(theme.brightness)),
       shadows: _overPicture ? [Shadow(color: Colors.black.withValues(alpha: 0.14), offset: const Offset(1, 1))] : null,
     );
+  }
+}
+
+/// A picture in the page. On a marked paper the paper's own mark may not show on it (a picture as light or dark as the
+/// ink), so it carries one of its own, which comes and goes with the paper's.
+class MarkedPicture extends StatelessWidget {
+  const MarkedPicture({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final paper = context.dependOnInheritedWidgetOfExactType<_Marked>();
+    return paper == null ? child : PaperWatermark.overPicture(text: paper.text, child: child);
   }
 }
 

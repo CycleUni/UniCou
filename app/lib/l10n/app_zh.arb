@@ -8661,7 +8661,7 @@
   "examMonitorWhyLeave": "作答畫面有一段時間未在最前方。也可能是來電、系統通知或誤觸切換。",
   "examMonitorWhyNoReturn": "離開後未再收到此裝置的返回紀錄。也可能是電力耗盡、連線中斷、關閉分頁或改用其他裝置。",
   "examMonitorWhyMultiDevice": "同一份考卷曾在其他裝置或瀏覽器開啟。也可能是更換裝置，或清除過瀏覽器資料。",
-  "examMonitorWhyPaste": "貼上的文字並非在本考卷複製。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。",
+  "examMonitorWhyPaste": "貼上或拖放的文字並非來自本考卷。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。",
   "examMonitorWhyFullscreenExit": "已離開考試要求的全螢幕。也可能是誤按 Esc、系統通知，或瀏覽器自動結束全螢幕。",
   "examMonitorWhyMultiWindow": "考卷與其他 App 並排顯示。也可能是誤觸系統手勢，或裝置原本已處於分割畫面。",
   "examMonitorWhyScreenshot": "系統回報有截圖。也可能是誤觸按鍵。",

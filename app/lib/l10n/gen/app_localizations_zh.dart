@@ -12887,7 +12887,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorWhyMultiDevice => '同一份考卷曾在其他裝置或瀏覽器開啟。也可能是更換裝置，或清除過瀏覽器資料。';
 
   @override
-  String get examMonitorWhyPaste => '貼上的文字並非在本考卷複製。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。';
+  String get examMonitorWhyPaste => '貼上或拖放的文字並非來自本考卷。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。';
 
   @override
   String get examMonitorWhyFullscreenExit => '已離開考試要求的全螢幕。也可能是誤按 Esc、系統通知，或瀏覽器自動結束全螢幕。';

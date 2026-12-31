@@ -233,10 +233,13 @@ void main() {
     WidgetTester tester,
     Map<String, Object?> Function() settings, {
     FakeResponse? Function()? refuse,
+    Duration? answerAfter,
+    Size size = const Size(900, 7000),
   }) async {
     final sent = <String, List<Object?>>{};
     Future<FakeResponse> keep(String route, Object? body, Object answer) async {
       (sent[route] ??= []).add(body);
+      if (answerAfter != null) await Future<void>.delayed(answerAfter);
       return refuse?.call() ?? json(answer);
     }
 
@@ -257,7 +260,7 @@ void main() {
       }),
       'GET /activities/a1/seb/events': (o) async => json({'results': <Object>[], 'next_cursor': null}),
     });
-    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await bootApp(tester, api, location: route, size: size);
     return (api: api, sent: sent);
   }
 
@@ -338,6 +341,33 @@ void main() {
     // Nothing unsaved: reading the saved copy again asks nothing.
     await tap(tester, find.byKey(const ValueKey('seb-reload')));
     expect(find.byType(UDialog), findsNothing);
+  });
+
+  // Flutter's flushSemantics throws when the page under the closing dialog changes its height while a button far below the
+  // window is disabled: it reads an ancestor left from the flush before. Needs a real window size and an answer frames later.
+  testWidgets('lifting the cover with the semantics on leaves the rest of the page as it is', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final (api: _, :sent) = await openPage(
+      tester,
+      () => withMonitor(cover: true, watermark: true, locked: true, canUncover: true),
+      answerAfter: const Duration(milliseconds: 100),
+      size: const Size(1292, 840),
+    );
+    await tap(tester, find.byKey(const ValueKey('seb-monitor-cover')));
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    // On its way: not a second time, and nothing else is locked.
+    expect(row(tester, 'seb-monitor-cover').value, isTrue);
+    expect(row(tester, 'seb-monitor-cover').onChanged, isNull);
+    expect(tester.widget<UButton>(find.byKey(const ValueKey('seb-save'))).onPressed, isNotNull);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(sent['limits'], hasLength(1));
+    expect(row(tester, 'seb-monitor-cover').value, isFalse);
+    semantics.dispose();
   });
 
   testWidgets('a refused lift leaves the cover on and says why; an unsaved edit survives a lift', (tester) async {

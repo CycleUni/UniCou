@@ -61,6 +61,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   SebSettings? _settings;
   Object? _error;
   bool _busy = false;
+  bool _lifting = false;
 
   _Method _method = _Method.none;
 
@@ -575,20 +576,21 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     if (picked != null) await _setNoLimits(picked.userId, noLimits: true);
   }
 
-  /// Takes the cover off for the running exam: at once, outside the page's save.
+  /// Takes the cover off for the running exam: at once, outside the page's save. Only its own row waits ([_lifting]):
+  /// locking the whole page under the closing dialog makes Flutter's flushSemantics read a stale ancestor and throw.
   Future<void> _liftCover() async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     final sure = await confirm(context, title: l10n.examCoverSetting, message: l10n.sebUncoverConfirm, confirmLabel: l10n.sebUncoverOk);
     if (!sure || !mounted) return;
-    setState(() => _busy = true);
+    setState(() => _lifting = true);
     try {
       await ref.read(examRepositoryProvider).liftCover(_aid);
       if (mounted) setState(() => _monitor = _monitor.copyWith(coverOnBlur: false));
     } on Object catch (e) {
       toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _lifting = false);
     }
   }
 
@@ -846,7 +848,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         // Once played it can only be taken off, and only while the server says so.
         onChanged: !s.monitor.locked
             ? (v) => setState(() => _monitor = _monitor.copyWith(coverOnBlur: v))
-            : s.monitor.canUncover && _monitor.coverOnBlur && !_busy
+            : s.monitor.canUncover && _monitor.coverOnBlur && !_busy && !_lifting
             ? (_) => unawaited(_liftCover())
             : null,
       ),

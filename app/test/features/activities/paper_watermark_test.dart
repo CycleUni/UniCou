@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,18 +12,21 @@ import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/features/activities/media_image.dart';
 import 'package:unicou_app/features/activities/paper_watermark.dart';
 import 'package:unicou_app/features/exam/exam_entry.dart';
+import 'package:unicou_app/features/question_types/hotspot_view.dart';
+import 'package:unicou_app/l10n/gen/app_localizations.dart';
 
 import '../../helpers/fake_api.dart';
 import '../../helpers/pump.dart';
+import '../../layout/layout_matrix.dart' show loadLayoutFonts;
 import '../exam/exam_answer_test.dart' show mine, studentApi;
 import '../exam/exam_fixtures.dart';
 import '../exam/exam_monitor_test.dart' show monitoredExam;
 
 final _mark = find.byKey(const ValueKey('paper-watermark'));
 
-Future<Uint8List> _png() async {
+Future<Uint8List> _png([Color color = const Color(0xFF3366CC)]) async {
   final rec = ui.PictureRecorder();
-  ui.Canvas(rec).drawRect(const ui.Rect.fromLTWH(0, 0, 400, 200), ui.Paint()..color = const ui.Color(0xFF3366CC));
+  ui.Canvas(rec).drawRect(const ui.Rect.fromLTWH(0, 0, 400, 200), ui.Paint()..color = color);
   final img = await rec.endRecording().toImage(400, 200);
   return (await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
 }
@@ -136,17 +140,186 @@ void main() {
     expect(painted, 0);
   });
 
-  test('text keeps AA contrast', () {
+  test('text keeps AA contrast, whatever of the mark lies over it and over its ground', () {
     for (final (name, theme) in [('light', AppTheme.light()), ('dark', AppTheme.dark())]) {
       final c = theme.extension<AppColors>()!;
-      final mark = c.ink.withValues(alpha: PaperWatermark.opacity);
-      for (final (groundName, ground) in [('paper', c.paper), ('card', c.card)]) {
-        for (final (textName, text) in [('ink', c.ink), ('inkSoft', c.inkSoft)]) {
-          final ratio = _contrast(text, Color.alphaBlend(mark, ground));
+      final mark = c.ink.withValues(alpha: PaperWatermark.opacity(theme.brightness));
+      List<Color> under(Color x) => [x, Color.alphaBlend(mark, x)];
+      // The pairs on a marked paper. A field's ground is the card, or the paper while it takes nothing.
+      for (final (groundName, ground, texts) in [
+        // Prompts; the page, options not chosen; points, labels of a locked field; "mark"; errors.
+        ('paper', c.paper, {'ink': c.ink, 'inkSoft': c.inkSoft, 'muted': c.muted, 'accent': c.accent, 'danger': c.danger}),
+        // Options, what is written, notices; their second lines; hints, counters, the receipt; a field's label in use, "retry".
+        ('card', c.card, {'ink': c.ink, 'inkSoft': c.inkSoft, 'muted': c.muted, 'accent': c.accent}),
+        // The option chosen; a button in a notice, also under the pointer.
+        ('accentSoft', c.accentSoft, {'ink': c.ink, 'accent': c.accent, 'accentInk': c.accentInk}),
+        ('accent', c.accent, {'onAccent': c.onAccent}),
+        ('dangerContainer', c.dangerContainer, {'onDangerContainer': c.onDangerContainer}),
+      ]) {
+        for (final MapEntry(key: textName, value: text) in texts.entries) {
+          final ratio = [
+            for (final t in under(text))
+              for (final g in under(ground)) _contrast(t, g),
+          ].reduce(math.min);
           debugPrint('$name $textName on marked $groundName: ${ratio.toStringAsFixed(2)}');
           expect(ratio, greaterThanOrEqualTo(4.5), reason: '$name $textName on $groundName');
         }
       }
+    }
+  });
+
+  group('painted', () {
+    const box = ValueKey('shot');
+
+    // The test font's letters are boxes: next to nothing of the second edge would show beside them.
+    setUpAll(loadLayoutFonts);
+
+    Future<ByteData> shoot(WidgetTester tester) async {
+      final shot = tester.renderObject<RenderRepaintBoundary>(find.byKey(box));
+      return (await tester.runAsync(() async => (await shot.toImage()).toByteData()))!;
+    }
+
+    /// By how many levels of 255 the pixels that differ are lighter in [a] than in [b] (below 0: darker), with their number.
+    Map<int, int> differ(ByteData a, ByteData b, {required Rect within}) {
+      const width = 800; // Of a test's window.
+      final by = <int, int>{};
+      for (var y = within.top.ceil(); y < within.bottom.floor(); y++) {
+        for (var x = within.left.ceil(); x < within.right.floor(); x++) {
+          final i = (y * width + x) * 4 + 1;
+          final d = a.getUint8(i) - b.getUint8(i);
+          if (d != 0) by[d] = (by[d] ?? 0) + 1;
+        }
+      }
+      return by;
+    }
+
+    /// How many pixels are lighter or darker by 10 levels or more.
+    int seen(Map<int, int> by) => by.entries.where((e) => e.key.abs() >= 10).fold(0, (n, e) => n + e.value);
+
+    for (final (name, themeOf) in [('light', AppTheme.light), ('dark', AppTheme.dark)]) {
+      /// [child] on a paper marked [text], photographed.
+      Future<ByteData> paper(WidgetTester tester, String? text, Widget child, {Uint8List? png}) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [mediaBytesProvider('f1').overrideWith((_) => png ?? Uint8List(0))],
+            child: MaterialApp(
+              theme: themeOf(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: RepaintBoundary(
+                  key: box,
+                  child: PaperWatermark(text: text, child: child),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _load(tester);
+        return shoot(tester);
+      }
+
+      testWidgets('$name: the ink shows on the paper', (tester) async {
+        final page = ColoredBox(color: themeOf().extension<AppColors>()!.paper, child: const SizedBox.expand());
+        final by = differ(await paper(tester, 'B123', page), await paper(tester, null, page), within: Offset.zero & const Size(800, 600));
+        debugPrint('$name: on the paper ${by.keys.reduce(math.min)}..${by.keys.reduce(math.max)}, ${seen(by)} pixels by 10 or more');
+        expect(by.keys.every((d) => d.isNegative == (name == 'light')), isTrue);
+        // About 50 marks of four letters, ten pixels in each letter.
+        expect(seen(by), greaterThan(2000));
+      });
+
+      for (final (kind, picture) in const [
+        (
+          'a picture',
+          Align(
+            alignment: Alignment.topLeft,
+            child: MediaImage(fileId: 'f1', height: 200),
+          ),
+        ),
+        (
+          'an option’s small picture',
+          Align(
+            alignment: Alignment.topLeft,
+            child: MediaImage(fileId: 'f1', height: 40),
+          ),
+        ),
+        ('a hotspot’s picture', HotspotImage(fileId: 'f1', zoomable: false)),
+      ]) {
+        testWidgets('$name: $kind carries a mark that shows on any colour, while its paper does', (tester) async {
+          final pixels = <String, int>{};
+          for (final (colour, v) in [('white', 255), ('mid-grey', 128), ('black', 0)]) {
+            final png = (await tester.runAsync(() => _png(Color.fromARGB(255, v, v, v))))!;
+            final marked = await paper(tester, 'B123', picture, png: png);
+            final image = find.byType(Image);
+            final at = tester.getRect(image);
+            // The very same widget below: only its dependency on the mark tells it.
+            final lifted = await paper(tester, null, picture, png: png);
+            expect(_mark, findsNothing);
+            expect(tester.getRect(image), at);
+            pixels[colour] = seen(differ(marked, lifted, within: at));
+            await tester.pumpWidget(const SizedBox());
+          }
+          debugPrint('$name, $kind, pixels by 10 or more: $pixels');
+          // The smallest picture has room for the text about once; every letter has 20 or so.
+          expect(pixels.values.reduce(math.min), greaterThan(80));
+          expect(pixels.values.reduce(math.min), greaterThan(pixels.values.reduce(math.max) / 3));
+        });
+      }
+    }
+  });
+
+  testWidgets('a picture’s mark goes and comes back with the paper’s alone, and the picture stays', (tester) async {
+    final png = (await tester.runAsync(_png))!;
+    final text = ValueNotifier<String?>('B123');
+    addTearDown(text.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: ValueListenableBuilder(
+          valueListenable: text,
+          // Not built again: only the mark it stands under changes.
+          child: const Column(
+            children: [
+              MediaImage(fileId: 'f1', height: 48),
+              HotspotImage(fileId: 'f1'),
+            ],
+          ),
+          builder: (_, text, child) => PaperWatermark(text: text, child: child!),
+        ),
+      ),
+      overrides: [mediaBytesProvider('f1').overrideWith((_) => png)],
+    );
+    await _load(tester);
+    final images = [for (final e in find.byType(Image).evaluate()) (e, tester.getRect(find.byWidget(e.widget)))];
+    expect(images, hasLength(2));
+    for (final next in ['B123', null, 'B456']) {
+      text.value = next;
+      await tester.pump();
+      // The paper's and one over each picture.
+      expect(_mark, next == null ? findsNothing : findsNWidgets(3));
+      expect([for (final e in find.byType(Image).evaluate()) (e, tester.getRect(find.byWidget(e.widget)))], images);
+    }
+  });
+
+  testWidgets('a picture that is on no paper, or on one without a mark, carries none', (tester) async {
+    final png = (await tester.runAsync(_png))!;
+    for (final onPaper in [true, false]) {
+      const picture = Column(
+        children: [
+          MediaImage(fileId: 'f1', height: 48),
+          HotspotImage(fileId: 'f1'),
+        ],
+      );
+      await pumpApp(
+        tester,
+        Scaffold(body: onPaper ? const PaperWatermark(text: null, child: picture) : picture),
+        overrides: [mediaBytesProvider('f1').overrideWith((_) => png)],
+      );
+      await _load(tester);
+      expect(find.byType(Image), findsNWidgets(2));
+      expect(_mark, findsNothing);
+      if (!onPaper) expect(find.byType(PaperWatermark), findsNothing);
+      await tester.pumpWidget(const SizedBox());
     }
   });
 

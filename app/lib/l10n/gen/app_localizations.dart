@@ -23378,7 +23378,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorWhyPaste.
   ///
   /// In zh, this message translates to:
-  /// **'貼上的文字並非在本考卷複製。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。'**
+  /// **'貼上或拖放的文字並非來自本考卷。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。'**
   String get examMonitorWhyPaste;
 
   /// No description provided for @examMonitorWhyFullscreenExit.
