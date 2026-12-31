@@ -5,6 +5,7 @@ import { AppError } from '../lib/errors';
 import { getOriginConfig, isAllowedOrigin } from '../lib/origins';
 import { setWebSession } from '../lib/session';
 import type { RequestMeta } from '../services/admin/audit';
+import type { RelyingParty } from '../services/accounts/passkeys';
 import type { ClientKind, IssuedSession } from '../services/accounts/sessions';
 import { examSessionJson } from '../services/seb/examScope';
 import { loadMe, type Me, type UserRow } from '../services/accounts/users';
@@ -13,6 +14,13 @@ export function requestMeta(c: Context<AppEnv>): RequestMeta {
   const ua = c.req.header('User-Agent');
   const ip = c.req.header('CF-Connecting-IP');
   return { ...(ip !== undefined ? { ip } : {}), ...(ua !== undefined ? { ua } : {}) };
+}
+
+/** The local relying party: the page's origin — the Origin header when it is allowed (the Admin dev server), else this request's own. */
+export function relyingParty(c: Context<AppEnv>): RelyingParty {
+  const header = c.req.header('Origin');
+  const origin = header && originAllowed(c) ? header : new URL(c.req.url).origin;
+  return { rpID: new URL(origin).hostname, origin };
 }
 
 /** Origin header ∈ {the Worker's own origin} ∪ APP_ORIGINS. */

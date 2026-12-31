@@ -195,3 +195,44 @@ describe('how the session was signed in (local accounts)', () => {
     expect(await errCode(await remove(await admin({ passkey: true, linked: 'school' })))).toBe('auth.errPasskeyLast');
   });
 });
+
+describe('confirming identity with a local passkey', () => {
+  const answer = (challenge_id: string, id: string) => ({
+    provider: 'passkey',
+    challenge_id,
+    response: { id, response: { clientDataJSON: 'x', authenticatorData: 'y', signature: 'z' } },
+  });
+  const challenge = async (h: Record<string, string>) =>
+    (await (await call('POST', '/auth/reauth/passkey/options', { headers: h })).json<{ challenge_id: string }>()).challenge_id;
+
+  it('opens a fresh session that has passed the second step, once per challenge', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const h = await bearer(admin);
+    const cred = `cred-${uuidv7()}`;
+    stubVerifiers(cred);
+    await register(h, cred);
+    const id = await challenge(h);
+    const res = await call('POST', '/auth/reauth', { headers: h, body: answer(id, cred) });
+    expect(res.status).toBe(200);
+    const fresh = { Authorization: `Bearer ${(await res.json<{ access_token: string }>()).access_token}` };
+    expect((await call('GET', '/admin/overview', { headers: fresh })).status).toBe(200);
+    const again = { ...(await bearer(admin)) };
+    expect(await errCode(await call('POST', '/auth/reauth', { headers: again, body: answer(id, cred) }))).toBe('auth.errPasskeyChallenge');
+  });
+
+  it('is only the account’s own: another’s passkey is refused and none is offered without one', async () => {
+    const [me, other] = [await createUser(), await createUser()];
+    const mine = `cred-${uuidv7()}`;
+    stubVerifiers(mine);
+    await register(await bearer(me), mine);
+    const theirs = `cred-${uuidv7()}`;
+    stubVerifiers(theirs);
+    await register(await bearer(other), theirs);
+    const h = await bearer(me);
+    const res = await call('POST', '/auth/reauth', { headers: h, body: answer(await challenge(h), theirs) });
+    expect(await errCode(res)).toBe('auth.errPasskeyInvalid');
+    expect(await errCode(await call('POST', '/auth/reauth/passkey/options', { headers: await bearer(await createUser()) }))).toBe(
+      'auth.errSecondFactorEnrolRequired',
+    );
+  });
+});

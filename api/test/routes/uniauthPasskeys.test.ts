@@ -1,6 +1,8 @@
 import { d1 } from '../pg';
 /** With AUTH_BACKEND=uniauth the passkeys are UniAuth's; UniCou lists, renames, removes and adds them through the RPC. */
 import { describe, expect, it, vi } from 'vitest';
+import { toBase64Url } from '../../src/lib/crypto';
+import { POLICY } from '../../src/lib/policy';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
 import { configDocument } from '../../src/routes/system';
 import { APP_ORIGIN, call, errCode, testEnv } from '../helpers/app';
@@ -106,6 +108,86 @@ describe('passkeys with UniAuth accounts', () => {
     const stale = await bearer(user, { authTime: Math.floor(Date.now() / 1000) - 86_400 });
     expect(await errCode(await call('DELETE', '/me/passkeys/k1', { headers: stale, env }))).toBe('auth.errRecentSignInRequired');
     expect(deletePasskey).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('confirming identity with a passkey (UniAuth accounts)', () => {
+  const clientData = (from: string) => toBase64Url(new TextEncoder().encode(JSON.stringify({ type: 'webauthn.get', origin: from })));
+  const assertion = (from: string) => ({
+    id: 'cred',
+    rawId: 'cred',
+    type: 'public-key',
+    response: { clientDataJSON: clientData(from), authenticatorData: 'a', signature: 's' },
+  });
+
+  it('takes a challenge from UniAuth and has it check the answer on the origin it ran on', async () => {
+    const user = await createUser();
+    const passkeyLoginOptions = vi.fn().mockResolvedValue(ok({ challengeId: 'c9', options: { challenge: 'x' } }));
+    const reauthProof = vi.fn().mockResolvedValue(ok({ user: { id: user.id, emailVerified: true, tokenVersion: 0 } }));
+    const env = withAuth({ passkeyLoginOptions, reauthProof });
+    const headers = await bearer(user);
+    const options = await call('POST', '/auth/reauth/passkey/options', { headers, env });
+    expect(await options.json()).toEqual({ challenge_id: 'c9', options: { challenge: 'x' } });
+
+    const android = 'android:apk-key-hash:bvzWYVGyKkFg1rz6ALT7HyakTKxLmxivOEOmzzTt_Wk';
+    for (const [sent, signed, expected] of [
+      [origin, APP_ORIGIN, APP_ORIGIN],
+      [{}, android, android],
+      [{}, 'https://cycleuni.com', 'https://cycleuni.com'],
+      // Without a browser, a web origin in the signed data is not taken for one: UniAuth compares and refuses.
+      [{}, 'https://evil.example', 'https://cycleuni.com'],
+    ] as const) {
+      reauthProof.mockClear();
+      const res = await call('POST', '/auth/reauth', {
+        headers: { ...(await bearer(user)), ...sent },
+        browser: false,
+        env,
+        body: { provider: 'passkey', challenge_id: 'c9', response: assertion(signed) },
+      });
+      expect(res.status).toBe(200);
+      expect(reauthProof).toHaveBeenCalledWith({
+        userId: user.id,
+        proof: { type: 'passkey', challengeId: 'c9', response: assertion(signed), origin: expected },
+      });
+    }
+  });
+
+  it('refuses another account’s passkey and a foreign page, and keeps the session', async () => {
+    const user = await createUser();
+    const reauthProof = vi.fn().mockResolvedValue({ ok: false, code: 'auth.errPasskeyFailed', status: 401 });
+    const env = withAuth({ reauthProof });
+    const body = { provider: 'passkey', challenge_id: 'c9', response: assertion(APP_ORIGIN) };
+    const headers = { ...(await bearer(user)), ...origin };
+    expect(await errCode(await call('POST', '/auth/reauth', { headers, env, body }))).toBe('auth.errPasskeyInvalid');
+    expect((await call('GET', '/me', { headers })).status).toBe(200);
+    // Refused ones count, as wrong passwords do.
+    const limited = { ...env, RATE_LIMIT_IN_TEST: '1' };
+    for (let i = 0; i < POLICY.REAUTH_FAIL_LIMIT.limit; i++) await call('POST', '/auth/reauth', { headers, env: limited, body });
+    reauthProof.mockClear();
+    expect((await call('POST', '/auth/reauth', { headers, env: limited, body })).status).toBe(429);
+    expect(reauthProof).not.toHaveBeenCalled();
+    const foreign = { ...(await bearer(user)), Origin: 'https://evil.example' };
+    expect((await call('POST', '/auth/reauth', { headers: foreign, env, body })).status).toBe(403);
+    expect(reauthProof).not.toHaveBeenCalled();
+  });
+
+  it('adds a passkey from the apps, which send no Origin', async () => {
+    const user = await createUser();
+    const passkeyRegistrationOptions = vi.fn().mockResolvedValue(ok({ challengeId: 'c1', options: {} }));
+    const verifyPasskeyRegistration = vi.fn().mockResolvedValue(ok({ id: 'k1', name: 'Phone' }));
+    const env = withAuth({ passkeyRegistrationOptions, verifyPasskeyRegistration });
+    const headers = await bearer(user);
+    expect((await call('POST', '/me/passkeys/register/options', { headers, env, browser: false })).status).toBe(200);
+    expect(passkeyRegistrationOptions).toHaveBeenCalledWith({ userId: user.id, origin: 'https://cycleuni.com' });
+    const android = 'android:apk-key-hash:K-pj-ecQSGlCY8HTUmU9QZpQT0Et9TZhmvg1KtEkRRU';
+    const res = await call('POST', '/me/passkeys/register/verify', {
+      headers,
+      env,
+      browser: false,
+      body: { challenge_id: 'c1', response: { id: 'cred', response: { clientDataJSON: clientData(android) } } },
+    });
+    expect(res.status).toBe(201);
+    expect(verifyPasskeyRegistration).toHaveBeenCalledWith(expect.objectContaining({ origin: android }));
   });
 });
 

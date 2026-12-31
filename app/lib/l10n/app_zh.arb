@@ -3421,6 +3421,7 @@
   "reauthIntro": "此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。",
   "accountWindowBlocked": "瀏覽器已封鎖登入視窗。請允許本站開啟彈出式視窗，再試一次。",
   "accountWindowDone": "你可以關閉此視窗。",
+  "reauthSchoolPassword": "學校密碼",
   "reauthConfirm": "驗證",
   "reauthNoMethod": "此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。",
   "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
@@ -3753,6 +3754,7 @@
   "err_auth_errSchoolAccountMismatch": "此 Email 的帳號已連結同校的另一個校務帳號，請聯絡學校管理員",
   "err_auth_errSchoolEmailTaken": "此 Email 已有 UniCou 帳號，請使用原有的登入方式登入",
   "err_auth_errSchoolSsoUnavailable": "這所學校目前沒有開放校務帳號登入",
+  "err_auth_errSchoolUnreachable": "學校的系統沒有回應，請稍後再試",
   "err_auth_errSchoolSsoFailed": "校務帳號登入未完成，請再試一次",
   "err_auth_errSchoolSsoNoEmail": "學校未提供 Email，無法登入。請聯絡學校管理員。",
   "err_auth_errSchoolHandoffInvalid": "登入已逾時，請以校務帳號重新登入",
@@ -6406,6 +6408,7 @@
     }
   },
   "slidesDeleteMessage": "頁面圖片將立即刪除且無法復原。已建立的題目與作答紀錄仍保留於題庫。",
+  "liveSlidePicture": "這一題的投影片",
   "slidesUsage": "這門課已用 {used} MB，上限 {quota} MB",
   "@slidesUsage": {
     "placeholders": {
@@ -7566,7 +7569,6 @@
   "safetyReplyRemoved": "這則留言已刪除",
   "safetyOpenTopic": "前往討論",
   "passkeysTitle": "通行密鑰",
-  "passkeysIntro": "通行密鑰存放於 CycleUni 帳號。可在此重新命名或移除；如需新增，請前往帳號中心。",
   "passkeysEmpty": "尚未註冊通行密鑰",
   "passkeyCreated": "建立於 {date}",
   "passkeyLastUsed": "上次使用 {date}",
@@ -7577,7 +7579,11 @@
   "passkeyRemove": "移除",
   "passkeyRenamed": "已重新命名通行密鑰",
   "passkeyRemoved": "已移除通行密鑰",
-  "passkeyAddInCenter": "新增通行密鑰",
+  "passkeyAdd": "新增通行密鑰",
+  "passkeyAdded": "已新增通行密鑰",
+  "reauthPasskey": "使用通行密鑰",
+  "err_client_errPasskeyUnavailable": "這裡無法使用通行密鑰，請改用其他方式，例如帳號中心。",
+  "err_client_errPasskeyExists": "這個裝置已經有這個帳號的通行密鑰。",
   "@passkeyCreated": {
     "placeholders": {
       "date": {

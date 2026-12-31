@@ -82,11 +82,14 @@ import { readQuestionFile, sendTemplate } from './questionFile';
 import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
 import { keepImages } from '../services/activities/imageRetention';
 import { exportQti } from '../services/activities/qti/export';
+import { questionPageRead, studentPage } from '../services/slides/slides';
+import { slidesOn } from './slides';
 import { examEntry, examEntryRead } from '../services/exams/entry';
 
 const signedInHandIn = signedInWith((db, _userId, c) => handInRead(db, c.req.param('aid') ?? ''));
 const signedInViewed = signedInWith((db, userId, c) => viewedRead(db, c.req.param('aid') ?? '', userId));
 const signedInMine = signedInWith((db, userId, c) => myResponseRead(db, c.req.param('aid') ?? '', userId));
+const signedInSlide = signedInWith((db, _userId, c) => questionPageRead(db, c.req.param('aid') ?? ''));
 const signedInToOpen = signedInWith((db, _userId, c) => activityToOpenRead(db, c.req.param('aid') ?? ''));
 const signedInExamEntry = signedInWith((db, userId, c) => {
   const id = aidParam.safeParse(c.req.param()).data;
@@ -572,6 +575,11 @@ export const activityRoutes = new Hono<AppEnv>()
   .get('/:aid/my-response', signedInMine.guard, validate('param', aidParam), byActivity(['student']), releasedForAi, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId, signedInMine.of(c)));
+  })
+  // SDD §22.51.3: the slide page a question was asked on, asked for after the question is shown.
+  .get('/:aid/slide', signedInSlide.guard, slidesOn, validate('param', aidParam), byActivity(['student']), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await studentPage(c.env, signedInSlide.of(c), getAuth(c).userId, getCourse(c).studentHistory));
   })
   .get('/:aid/stats', signedInActivity.guard, validate('param', aidParam), byActivity(MEMBER), closedStatsCache, async (c) => {
     c.header('Cache-Control', 'private, no-store');

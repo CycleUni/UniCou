@@ -144,11 +144,15 @@ final class ExamProtection: NSObject, FlutterStreamHandler {
   }
 }
 
-/// Sign in with a CycleUni passkey (lib/shared/auth/passkey_offer.dart): the system's sheet when
-/// the sign-in page opens, and only if this device has one (iOS 16+). Needs the associated domain webcredentials:cycleuni.com, or iOS offers nothing.
+/// CycleUni passkeys (iOS 16+). `get` / `cancel`: the system's sheet when the sign-in page opens, and only if this
+/// device has one (lib/shared/auth/passkey_offer.dart). `create` / `use`: adding one and confirming one's identity
+/// (lib/shared/auth/passkeys_native.dart), where a failure is an error: "cancelled", "exists" or "unavailable". All need
+/// the associated domain webcredentials:cycleuni.com, or iOS offers nothing.
 final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
   private var controller: ASAuthorizationController?
   private var reply: FlutterResult?
+  /// A `create` or `use` the person asked for: its failures are answered as errors.
+  private var deliberate = false
 
   init(messenger: FlutterBinaryMessenger) {
     super.init()
@@ -156,12 +160,80 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
       .setMethodCallHandler { [weak self] call, result in
         switch call.method {
         case "get": self?.get(call.arguments as? String, result)
+        case "available":
+          if #available(iOS 16.0, *) { result(true) } else { result(false) }
+        case "create": self?.create(call.arguments as? String, result)
+        case "use": self?.use(call.arguments as? String, result)
         case "cancel":
           self?.cancel()
           result(nil)
         default: result(FlutterMethodNotImplemented)
         }
       }
+  }
+
+  private static func object(_ json: String?) -> [String: Any]? {
+    guard let data = json?.data(using: .utf8) else { return nil }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+  }
+
+  private static func descriptors(_ list: Any?) -> [Data] {
+    (list as? [[String: Any]] ?? []).compactMap { ($0["id"] as? String).flatMap(decode) }
+  }
+
+  /// WebAuthn's creation options in, its registration answer out (both JSON).
+  private func create(_ json: String?, _ result: @escaping FlutterResult) {
+    cancel()
+    guard #available(iOS 16.0, *), let options = Self.object(json),
+      let rpId = (options["rp"] as? [String: Any])?["id"] as? String,
+      let user = options["user"] as? [String: Any],
+      let userID = (user["id"] as? String).flatMap(Self.decode),
+      let name = user["name"] as? String,
+      let challenge = (options["challenge"] as? String).flatMap(Self.decode)
+    else {
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+      return
+    }
+    let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpId)
+      .createCredentialRegistrationRequest(challenge: challenge, name: name, userID: userID)
+    request.userVerificationPreference = .required
+    if #available(iOS 17.4, *) {
+      request.excludedCredentials = Self.descriptors(options["excludeCredentials"])
+        .map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0) }
+    }
+    perform(request, result)
+  }
+
+  /// As `get`, but asked for: the sheet also offers another device's passkey.
+  private func use(_ json: String?, _ result: @escaping FlutterResult) {
+    cancel()
+    guard #available(iOS 16.0, *), let options = Self.object(json),
+      let rpId = options["rpId"] as? String,
+      let challenge = (options["challenge"] as? String).flatMap(Self.decode)
+    else {
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+      return
+    }
+    let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpId)
+      .createCredentialAssertionRequest(challenge: challenge)
+    request.userVerificationPreference = .required
+    request.allowedCredentials = Self.descriptors(options["allowCredentials"])
+      .map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0) }
+    perform(request, result)
+  }
+
+  private func perform(_ request: ASAuthorizationRequest, _ result: @escaping FlutterResult) {
+    let next = ASAuthorizationController(authorizationRequests: [request])
+    next.delegate = self
+    next.presentationContextProvider = self
+    controller = next
+    reply = result
+    deliberate = true
+    next.performRequests()
+  }
+
+  private func fail(_ code: String) {
+    finish(deliberate ? FlutterError(code: code, message: nil, details: nil) : nil)
   }
 
   /// WebAuthn's request options in, its answer out (both JSON); nil when no passkey was chosen.
@@ -183,17 +255,18 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
     next.presentationContextProvider = self
     controller = next
     reply = result
+    deliberate = false
     // No passkey here: it fails at once and shows nothing.
     next.performRequests(options: .preferImmediatelyAvailableCredentials)
   }
 
   private func cancel() {
     let old = controller
-    finish(nil)
+    fail("cancelled")
     if #available(iOS 16.0, *) { old?.cancel() }
   }
 
-  private func finish(_ answer: String?) {
+  private func finish(_ answer: Any?) {
     let reply = self.reply
     self.reply = nil
     controller = nil
@@ -202,7 +275,13 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
     guard controller === self.controller else { return }
-    guard let c = authorization.credential as? ASAuthorizationPublicKeyCredentialAssertion else { return finish(nil) }
+    if let c = authorization.credential as? ASAuthorizationPublicKeyCredentialRegistration {
+      let id = Self.encode(c.credentialID)
+      var response = ["clientDataJSON": Self.encode(c.rawClientDataJSON)]
+      if let attestation = c.rawAttestationObject { response["attestationObject"] = Self.encode(attestation) }
+      return answer(id, response)
+    }
+    guard let c = authorization.credential as? ASAuthorizationPublicKeyCredentialAssertion else { return fail("unavailable") }
     let id = Self.encode(c.credentialID)
     var response = [
       "clientDataJSON": Self.encode(c.rawClientDataJSON),
@@ -210,6 +289,10 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
       "signature": Self.encode(c.signature),
     ]
     if let user = c.userID as Data?, !user.isEmpty { response["userHandle"] = Self.encode(user) }
+    answer(id, response)
+  }
+
+  private func answer(_ id: String, _ response: [String: String]) {
     let answer: [String: Any] = [
       "id": id, "rawId": id, "type": "public-key", "response": response, "clientExtensionResults": [String: Any](),
     ]
@@ -219,8 +302,10 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
     guard controller === self.controller else { return }
-    if (error as? ASAuthorizationError)?.code != .canceled { NSLog("Passkeys not offered: %@", error.localizedDescription) }
-    finish(nil)
+    let code = (error as? ASAuthorizationError)?.code
+    if code != .canceled { NSLog("Passkeys not offered: %@", error.localizedDescription) }
+    // 1006: matchedExcludedCredential (iOS 18), a passkey for this account is here already.
+    fail(code == .canceled ? "cancelled" : code?.rawValue == 1006 ? "exists" : "unavailable")
   }
 
   func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {

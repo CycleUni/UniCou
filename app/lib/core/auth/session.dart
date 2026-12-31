@@ -239,6 +239,16 @@ class SessionService {
     'password': ?password,
   }, withClient: false);
 
+  /// `POST /auth/reauth/passkey/options`: what a passkey of this account signs to confirm it.
+  Future<PasskeyChallenge> passkeyReauthChallenge() => apiCall(() async {
+    final data = (await _api.dio.post<Map<String, dynamic>>('/auth/reauth/passkey/options')).data!;
+    return (id: data['challenge_id'] as String, options: Map<String, dynamic>.from(data['options'] as Map));
+  });
+
+  /// The same as [reauthenticate], with a passkey's answer to [passkeyReauthChallenge].
+  Future<void> reauthenticateWithPasskey({required String challengeId, required Map<String, dynamic> response}) =>
+      _startSession('/auth/reauth', {'provider': 'passkey', 'challenge_id': challengeId, 'response': response}, withClient: false);
+
   /// The same with a new sign-in on CycleUni's page (shared accounts): its one-time code (PKCE), and the redirect URI the trip used.
   Future<void> reauthenticateAtAccountCenter({required String code, required String verifier, required String redirectUri}) =>
       _startSession('/auth/reauth', {

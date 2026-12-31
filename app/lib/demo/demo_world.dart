@@ -1805,6 +1805,8 @@ class DemoWorld {
     // The open sheet's code is DemoBackend's; a closed one has none.
 
     // Activities.
+    // The demo has no slides: its GET /config says they are off.
+    'GET /activities/:id/slide': (_) => (200, {'url': null}),
     'GET /activities/:id/item-analysis': (r) => _activity(r.p[0]) == null ? _missing : (200, _itemAnalysis(r.p[0])),
     'GET /activities/:id/answer-patterns': (_) => (
       200,
@@ -2126,6 +2128,9 @@ class DemoWorld {
     'POST /auth/logout-all',
     'POST /auth/reauth',
     'POST /auth/passkey/options',
+    'POST /auth/reauth/passkey/options',
+    'POST /me/passkeys/register/options',
+    'POST /me/passkeys/register/verify',
     'POST /auth/passkey',
   };
 

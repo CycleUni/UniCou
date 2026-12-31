@@ -85,6 +85,8 @@ export const ERROR_CODES = {
   'auth.errSchoolSsoUnavailable': 404,
   /** The school's provider refused, the flow expired or was replayed, or its answer did not verify. */
   'auth.errSchoolSsoFailed': 401,
+  /** AUTH_BACKEND=uniauth: the school whose password UniAuth checks did not answer. Not a wrong password. */
+  'auth.errSchoolUnreachable': 503,
   /** The school's provider did not say who signed in (no subject or e-mail in its answer). */
   'auth.errSchoolSsoNoEmail': 422,
   /** The native app's one-time sign-in code is unknown, used, expired, or not for this verifier. */

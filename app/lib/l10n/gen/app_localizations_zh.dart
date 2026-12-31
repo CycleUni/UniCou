@@ -5490,6 +5490,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountWindowDone => '你可以關閉此視窗。';
 
   @override
+  String get reauthSchoolPassword => '學校密碼';
+
+  @override
   String get reauthConfirm => '驗證';
 
   @override
@@ -5964,6 +5967,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errSchoolSsoUnavailable => '這所學校目前沒有開放校務帳號登入';
+
+  @override
+  String get err_auth_errSchoolUnreachable => '學校的系統沒有回應，請稍後再試';
 
   @override
   String get err_auth_errSchoolSsoFailed => '校務帳號登入未完成，請再試一次';
@@ -9940,6 +9946,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get slidesDeleteMessage => '頁面圖片將立即刪除且無法復原。已建立的題目與作答紀錄仍保留於題庫。';
 
   @override
+  String get liveSlidePicture => '這一題的投影片';
+
+  @override
   String slidesUsage(String used, String quota) {
     return '這門課已用 $used MB，上限 $quota MB';
   }
@@ -11341,9 +11350,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get passkeysTitle => '通行密鑰';
 
   @override
-  String get passkeysIntro => '通行密鑰存放於 CycleUni 帳號。可在此重新命名或移除；如需新增，請前往帳號中心。';
-
-  @override
   String get passkeysEmpty => '尚未註冊通行密鑰';
 
   @override
@@ -11380,7 +11386,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get passkeyRemoved => '已移除通行密鑰';
 
   @override
-  String get passkeyAddInCenter => '新增通行密鑰';
+  String get passkeyAdd => '新增通行密鑰';
+
+  @override
+  String get passkeyAdded => '已新增通行密鑰';
+
+  @override
+  String get reauthPasskey => '使用通行密鑰';
+
+  @override
+  String get err_client_errPasskeyUnavailable => '這裡無法使用通行密鑰，請改用其他方式，例如帳號中心。';
+
+  @override
+  String get err_client_errPasskeyExists => '這個裝置已經有這個帳號的通行密鑰。';
 
   @override
   String liveShowAllResponses(int n) {

@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/account_center/account_center.dart';
+import 'package:unicou_app/shared/auth/passkeys.dart';
 import 'package:unicou_app/shared/school_sso/school_sso.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
+import '../../helpers/fake_passkeys.dart';
 import 'account_test.dart' show scrollTo;
 
 const _config = AppConfig(accountCenterUrl: 'https://cycleuni.com/account/', googleEnabled: true, appleEnabled: true);
@@ -130,6 +132,117 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('reauth-dialog'), findsOneWidget);
     expect(find.byType(UButton).hitTestable(), findsWidgets);
+  });
+
+  Future<FakeApi> schoolApi({bool checkable = true, FakeResponse Function()? reauth}) => signedInApi({
+    'GET /me/identities': (o) async => json({
+      'identities': [
+        {'provider': 'sso', 'email': 's1@school.edu'},
+      ],
+      'has_password': false,
+      if (checkable) 'school_password': {'email': 's1@school.edu'},
+    }),
+    'POST /auth/logout-all': (o) async =>
+        o.headers['Authorization'] == 'Bearer at2' ? const FakeResponse(204) : FakeResponse.error(401, 'auth.errRecentSignInRequired'),
+    'POST /auth/reauth': (o) async => reauth?.call() ?? json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()}),
+  });
+
+  testWidgets('a school whose password can be checked: its field, under the school address', (tester) async {
+    var down = true;
+    final api = await schoolApi(
+      reauth: () => down
+          ? FakeResponse.error(503, 'auth.errSchoolUnreachable')
+          : json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()}),
+    );
+    await openDialog(tester, api);
+    expect(tester.widget<Text>(key('reauth-email')).data, 's1@school.edu');
+    expect(find.text('學校密碼'), findsOneWidget);
+    expect(key('account-center-button'), findsNothing);
+    await tester.enterText(key('reauth-password'), 'school-pw');
+    await tester.tap(key('reauth-sso'));
+    await tester.pumpAndSettle();
+    // Not a wrong password: said in words, and the dialog stays.
+    expect(find.text('學校的系統沒有回應，請稍後再試'), findsOneWidget);
+    down = false;
+    await tester.tap(key('reauth-sso'));
+    await tester.pumpAndSettle();
+    expect(key('reauth-dialog'), findsNothing);
+    expect(bodyOf(api.calls('POST', '/auth/reauth').last), {'provider': 'sso', 'password': 'school-pw'});
+  });
+
+  testWidgets('a school that signs in on its own page: CycleUni\'s page, no password field', (tester) async {
+    await openDialog(tester, await schoolApi(checkable: false));
+    expect(key('reauth-password'), findsNothing);
+    expect(key('reauth-none'), findsNothing);
+    await tester.tap(key('account-center-button'));
+    await tester.pump();
+    expect(opened.single, ('https://cycleuni.com/account/', null));
+  });
+
+  Future<(FakeApi, FakePasskeys)> withPasskey(
+    WidgetTester tester, {
+    FakePasskeys? device,
+    bool registered = true,
+    FakeResponse Function()? reauth,
+  }) async {
+    final api = await staleApi(linked: [], password: false, reauth: reauth);
+    api.routes['GET /me/passkeys'] = (o) async => json({
+      'results': [
+        if (registered) {'id': 'k1', 'name': 'Phone', 'created_at': 1, 'last_used_at': null},
+      ],
+    });
+    api.routes['POST /auth/reauth/passkey/options'] = (o) async => json({
+      'challenge_id': 'c7',
+      'options': {'challenge': 'abc'},
+    });
+    final used = device ?? FakePasskeys();
+    await openDialog(tester, api, extra: [...web, passkeyDeviceProvider.overrideWithValue(used)]);
+    return (api, used);
+  }
+
+  testWidgets('a passkey confirms: the sheet answers the challenge and the action goes on', (tester) async {
+    final (api, device) = await withPasskey(tester);
+    // The only way offered here: not the account center as well.
+    expect(key('account-center-button'), findsNothing);
+    expect(key('reauth-none'), findsNothing);
+    await tester.tap(key('reauth-passkey'));
+    await tester.pumpAndSettle();
+    expect(device.asked.single.$1, 'get');
+    expect(device.asked.single.$2, {'challenge': 'abc'});
+    expect(bodyOf(api.calls('POST', '/auth/reauth').single), {
+      'provider': 'passkey',
+      'challenge_id': 'c7',
+      'response': {'id': 'cred'},
+    });
+    expect(key('reauth-dialog'), findsNothing);
+  });
+
+  testWidgets('a closed sheet, a refused passkey and a device that cannot', (tester) async {
+    final device = FakePasskeys(answer: null);
+    final (api, _) = await withPasskey(tester, device: device, reauth: () => FakeResponse.error(401, 'auth.errPasskeyInvalid'));
+    await tester.tap(key('reauth-passkey'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/auth/reauth'), isEmpty);
+    device.answer = {'id': 'cred'};
+    await tester.tap(key('reauth-passkey'));
+    await tester.pumpAndSettle();
+    expect(key('reauth-dialog'), findsOneWidget);
+    expect(find.descendant(of: key('reauth-dialog'), matching: key('error-banner')), findsOneWidget);
+    device.error = PasskeyDevice.unavailable;
+    await tester.tap(key('reauth-passkey'));
+    await tester.pumpAndSettle();
+    // Said in words, and CycleUni's page is the way.
+    expect(find.text('這裡無法使用通行密鑰，請改用其他方式，例如帳號中心。'), findsOneWidget);
+    expect(key('account-center-button'), findsOneWidget);
+  });
+
+  testWidgets('no passkey button without a passkey, or where the device cannot use one', (tester) async {
+    await withPasskey(tester, registered: false);
+    expect(key('reauth-passkey'), findsNothing);
+    expect(key('account-center-button'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await withPasskey(tester, device: FakePasskeys(here: false));
+    expect(key('reauth-passkey'), findsNothing);
   });
 
   testWidgets('no password, or a password that is not enough: CycleUni\'s page itself', (tester) async {

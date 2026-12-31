@@ -1,9 +1,8 @@
 /** /api/v1/me/passkeys and /me/second-factor (SDD §22.16): register passkeys and pass the second step. */
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
-import { type Context, Hono } from 'hono';
+import { Hono } from 'hono';
 import * as z from 'zod';
 import type { AppEnv } from '../env';
-import { getOriginConfig, isAllowedOrigin } from '../lib/origins';
 import { getAuth, requireAuth, requireRecentSignIn, signedInWith } from '../middleware/auth';
 import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit } from '../middleware/rateLimit';
@@ -25,18 +24,9 @@ import {
   secondFactorOptions,
   verifyRegistration,
   verifySecondFactor,
-  type RelyingParty,
 } from '../services/accounts/passkeys';
 import { AppError } from '../lib/errors';
-import { requestMeta } from './helpers';
-
-/** The page's origin: the Origin header when it is allowed (the Admin dev server), else this request's own. */
-function relyingParty(c: Context<AppEnv>): RelyingParty {
-  const cfg = getOriginConfig(c.env);
-  const header = c.req.header('Origin');
-  const origin = header && !(cfg instanceof Error) && isAllowedOrigin(header, c.req.raw, cfg) ? header : new URL(c.req.url).origin;
-  return { rpID: new URL(origin).hostname, origin };
-}
+import { relyingParty, requestMeta } from './helpers';
 
 // The browser's WebAuthn JSON is checked by the verifier; here only its shape and size.
 const webauthnJson = z.record(z.string(), z.unknown()).refine((v) => JSON.stringify(v).length <= 16_384, 'common.validation.invalid_type');

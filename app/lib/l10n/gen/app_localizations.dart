@@ -10127,6 +10127,12 @@ abstract class AppLocalizations {
   /// **'你可以關閉此視窗。'**
   String get accountWindowDone;
 
+  /// No description provided for @reauthSchoolPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校密碼'**
+  String get reauthSchoolPassword;
+
   /// No description provided for @reauthConfirm.
   ///
   /// In zh, this message translates to:
@@ -10978,6 +10984,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這所學校目前沒有開放校務帳號登入'**
   String get err_auth_errSchoolSsoUnavailable;
+
+  /// No description provided for @err_auth_errSchoolUnreachable.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校的系統沒有回應，請稍後再試'**
+  String get err_auth_errSchoolUnreachable;
 
   /// No description provided for @err_auth_errSchoolSsoFailed.
   ///
@@ -18179,6 +18191,12 @@ abstract class AppLocalizations {
   /// **'頁面圖片將立即刪除且無法復原。已建立的題目與作答紀錄仍保留於題庫。'**
   String get slidesDeleteMessage;
 
+  /// No description provided for @liveSlidePicture.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一題的投影片'**
+  String get liveSlidePicture;
+
   /// No description provided for @slidesUsage.
   ///
   /// In zh, this message translates to:
@@ -20615,12 +20633,6 @@ abstract class AppLocalizations {
   /// **'通行密鑰'**
   String get passkeysTitle;
 
-  /// No description provided for @passkeysIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'通行密鑰存放於 CycleUni 帳號。可在此重新命名或移除；如需新增，請前往帳號中心。'**
-  String get passkeysIntro;
-
   /// No description provided for @passkeysEmpty.
   ///
   /// In zh, this message translates to:
@@ -20681,11 +20693,35 @@ abstract class AppLocalizations {
   /// **'已移除通行密鑰'**
   String get passkeyRemoved;
 
-  /// No description provided for @passkeyAddInCenter.
+  /// No description provided for @passkeyAdd.
   ///
   /// In zh, this message translates to:
   /// **'新增通行密鑰'**
-  String get passkeyAddInCenter;
+  String get passkeyAdd;
+
+  /// No description provided for @passkeyAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已新增通行密鑰'**
+  String get passkeyAdded;
+
+  /// No description provided for @reauthPasskey.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用通行密鑰'**
+  String get reauthPasskey;
+
+  /// No description provided for @err_client_errPasskeyUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'這裡無法使用通行密鑰，請改用其他方式，例如帳號中心。'**
+  String get err_client_errPasskeyUnavailable;
+
+  /// No description provided for @err_client_errPasskeyExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個裝置已經有這個帳號的通行密鑰。'**
+  String get err_client_errPasskeyExists;
 
   /// No description provided for @liveShowAllResponses.
   ///

@@ -382,8 +382,11 @@ export async function uniauthSignInMethods(env: Env, userId: string) {
   const r = await callAuth(() => env.UNICOU_AUTH.getAuthState({ userId }), { name: 'getAuthState', retries: READ_RETRIES });
   if (!r.ok && r.code === 'common.errNotFound') return { identities: [], has_password: false };
   const { user, identities } = unwrapAuth(r);
+  // No CycleUni password, but a school account whose password UniAuth can check: the same field asks for that one.
+  const school = user.hasPassword ? undefined : identities.find((i) => i.provider === 'sso' && i.schoolPassword === true);
   return {
     identities: identities.map((i) => ({ provider: i.provider, email: i.email, created_at: i.createdAt })),
     has_password: user.hasPassword,
+    ...(school === undefined ? {} : { school_password: { email: school.email } }),
   };
 }

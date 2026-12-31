@@ -262,6 +262,10 @@
       "status": 404
     },
     {
+      "code": "auth.errSchoolUnreachable",
+      "status": 503
+    },
+    {
       "code": "auth.errSecondFactorEnrolRequired",
       "status": 403
     },

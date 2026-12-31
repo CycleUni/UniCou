@@ -81,6 +81,12 @@ class SlidesRepository {
     );
   });
 
+  /// The page a question was asked on, for a student (a signed 5-minute URL); null: none to show.
+  Future<String?> questionPage(String activityId) => apiCall(() async {
+    final j = (await _api.dio.get<Map<String, dynamic>>('/activities/$activityId/slide')).data!;
+    return j['url'] as String?;
+  });
+
   Future<String> create(String courseId, String title, List<SlidePageImage> pages) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$courseId/slides',

@@ -450,6 +450,8 @@ class _Security extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (center.isNotEmpty) ...[_AccountCenter(url: center), const SizedBox(height: 12)],
+        // Local accounts: shown where this device can make one (the browser).
+        if (center.isEmpty && (ref.watch(passkeyAvailableProvider).value ?? false)) const PasskeysSection(onAdd: null),
         const McpConnectionsSection(),
         _LogoutAll(),
         const SizedBox(height: 12),

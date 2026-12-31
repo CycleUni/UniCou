@@ -6,6 +6,7 @@
  * The admin second step (/me/second-factor) is not proxied: with UniAuth accounts the gate is how the session signed in.
  */
 import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
+import { fromBase64Url } from '../../lib/crypto';
 import type { Context } from 'hono';
 import type { AppEnv } from '../../env';
 import { getOriginConfig, isAllowedOrigin } from '../../lib/origins';
@@ -28,10 +29,32 @@ export function passkeyOrigin(c: C): string {
 }
 
 /**
+ * The origin a passkey ceremony runs on. A browser says it (the Origin header, checked as above). The iOS and Android apps
+ * send none: Android signs at its certificate (`android:apk-key-hash:…`, said in what was signed), iOS at CycleUni's own
+ * origin. UniAuth takes only the ones it has registered, and checks what was signed against it.
+ */
+export function ceremonyOrigin(c: C, clientDataJSON?: unknown): string {
+  if (c.req.header('Origin') !== undefined) return passkeyOrigin(c);
+  return appPasskeyOrigin(clientDataJSON) ?? new URL(c.env.ACCOUNT_CENTER_URL?.trim() || 'https://cycleuni.com/account/').origin;
+}
+
+/** The origin an Android app signed, to be passed on; anything else (iOS signs CycleUni's own) is left out. */
+export function appPasskeyOrigin(clientDataJSON: unknown): string | undefined {
+  if (typeof clientDataJSON !== 'string') return undefined;
+  try {
+    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(clientDataJSON))) as { origin?: unknown } | null;
+    const origin = data?.origin;
+    return typeof origin === 'string' && origin.startsWith('android:apk-key-hash:') ? origin.slice(0, 256) : undefined;
+  } catch {
+    return undefined; // UniAuth refuses what cannot be read
+  }
+}
+
+/**
  * UniAuth has its own code for a failed ceremony; UniCou's clients know it as auth.errPasskeyInvalid. (The
  * foreign code is not written out whole: UniCou's error-code check reads every such literal as one of its own.)
  */
-const isCeremonyFailure = (code: string): boolean =>
+export const isCeremonyFailure = (code: string): boolean =>
   // UniAuth's own code, compared (not thrown) here, so it is not an entry of ERROR_CODES.
   code === ['auth.err', 'PasskeyFailed'].join('');
 
@@ -55,7 +78,7 @@ export async function uniauthListPasskeys(c: C, userId: string) {
 
 export async function uniauthPasskeyRegistrationOptions(c: C, userId: string) {
   const r = passkeyResult(
-    await callAuth(() => c.env.UNICOU_AUTH.passkeyRegistrationOptions({ userId, origin: passkeyOrigin(c) }), {
+    await callAuth(() => c.env.UNICOU_AUTH.passkeyRegistrationOptions({ userId, origin: ceremonyOrigin(c) }), {
       name: 'passkeyRegistrationOptions',
     }),
   );
@@ -76,7 +99,7 @@ export async function uniauthVerifyPasskeyRegistration(
           userId,
           challengeId: body.challenge_id,
           response: body.response,
-          origin: passkeyOrigin(c),
+          origin: ceremonyOrigin(c, (body.response as { response?: { clientDataJSON?: unknown } }).response?.clientDataJSON),
           name: name ? name : undefined,
           locale,
         }),

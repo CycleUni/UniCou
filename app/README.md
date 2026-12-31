@@ -77,7 +77,7 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 
 ### 通行密鑰
 
-登入頁由系統提供 CycleUni 的通行密鑰（`docs/02-SDD.md` §22.39）。系統要先在 `cycleuni.com` 上看到這個 App，沒設定好時只是不出現，其他登入方式照常。
+登入頁由系統提供 CycleUni 的通行密鑰（`docs/02-SDD.md` §22.39）。系統要先在 `cycleuni.com` 上看到這個 App，沒設定好時登入頁只是不出現，其他登入方式照常；在 App 內新增通行密鑰與用它確認身分則會說明無法使用（帳號中心照常）。
 
 - **iOS**：Apple Developer › Identifiers › `com.cycleuni.unicou` 開啟 **Associated Domains**，否則簽章會失敗（`Runner.entitlements` 有 `webcredentials:cycleuni.com`）。`https://cycleuni.com/.well-known/apple-app-site-association` 由 UniAuth 提供。
 - **Android**：把 Play Console › 應用程式完整性 › 應用程式簽署金鑰的 **SHA-256 指紋**填到 UniAuth 的兩處（UniAuth `docs/04-deployment.md` §10.2）。不是上傳金鑰的指紋；自己裝的測試版用另一把金鑰，要另外加一筆。

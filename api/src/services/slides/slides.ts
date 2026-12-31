@@ -1,11 +1,15 @@
 /**
  * Slides with live questions (SDD §22.51.3). The teacher's browser renders a PDF to page images and uploads them;
- * the PDF never reaches the server. Course staff only. Nothing here is on the answering path: no Durable Object,
+ * the PDF never reaches the server. Course staff only, except that a student sees the one page a question was asked
+ * on. Nothing here is on the answering path: no Durable Object,
  * no broadcast; "ask on this page" is the ordinary quick question plus a row saying which page it was asked on.
  */
 import { notifyCourseChanged } from '../live/liveClient';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
-import { activities, courses, createDb, runBatch, writtenRows } from '../../db';
+import { activities, courses, createDb, runBatch, writtenRows, type Database } from '../../db';
+import { read, type Read } from '../../db/read';
+import { sebSettings } from '../../db/seb';
+import { isLive } from '../../durable-objects/live/policies/keyLock';
 import { slideDecks, slidePages, slideQuestions } from '../../db/slides';
 import type { Env } from '../../env';
 import { readCapped } from '../../lib/body';
@@ -112,17 +116,19 @@ export async function putPage(env: Env, courseId: string, deckId: string, page: 
   return { page, ready };
 }
 
+/** A signed 5-minute URL of one page, for the one user it is issued to. */
+async function pageUrl(env: Env, userId: string, deck: string, page: number): Promise<string> {
+  const ttl = POLICY.DOWNLOAD_TOKEN_TTL / 1000;
+  const token = await signJwt(env.SECRET_KEY, 'download', userId, { deck, page } satisfies PageToken, { ttlSeconds: ttl });
+  return `/api/v1/slides/pages/${deck}/${page}?t=${token}`;
+}
+
 /** A deck to present: a signed 5-minute URL per page, and the questions asked on each. */
 export async function getDeck(env: Env, courseId: string, deckId: string, userId: string) {
   const d = await mustDeck(env, courseId, deckId);
   if (d.readyAt === null) throw new AppError('common.errNotFound');
-  const ttl = POLICY.DOWNLOAD_TOKEN_TTL / 1000;
   const pages = await Promise.all(
-    Array.from({ length: d.pageCount }, async (_, i) => {
-      const page = i + 1;
-      const token = await signJwt(env.SECRET_KEY, 'download', userId, { deck: deckId, page } satisfies PageToken, { ttlSeconds: ttl });
-      return { page, url: `/api/v1/slides/pages/${deckId}/${page}?t=${token}` };
-    }),
+    Array.from({ length: d.pageCount }, async (_, i) => ({ page: i + 1, url: await pageUrl(env, userId, deckId, i + 1) })),
   );
   const questions = await createDb(env.UNICOU_DB)
     .select({ page: slideQuestions.pageNo, activity_id: activities.id, title: activities.title, status: activities.status })
@@ -130,7 +136,49 @@ export async function getDeck(env: Env, courseId: string, deckId: string, userId
     .innerJoin(activities, eq(activities.id, slideQuestions.activityId))
     .where(and(eq(slideQuestions.deckId, deckId), isNull(activities.deletedAt)))
     .orderBy(asc(slideQuestions.pageNo), asc(slideQuestions.createdAt));
-  return { id: d.id, title: d.title, page_count: d.pageCount, pages, questions, expires_in: ttl };
+  return { id: d.id, title: d.title, page_count: d.pageCount, pages, questions, expires_in: POLICY.DOWNLOAD_TOKEN_TTL / 1000 };
+}
+
+interface QuestionPage {
+  deck: string;
+  page: number;
+  status: string;
+  seb: string | null;
+  tat: string | null;
+}
+
+/** The page a question was asked on, read with the sign-in check. */
+export const questionPageRead = (db: Database, activityId: string): Read<QuestionPage | null> =>
+  read(
+    [
+      db
+        .select({
+          deck: slideQuestions.deckId,
+          page: slideQuestions.pageNo,
+          status: activities.status,
+          seb: sebSettings.mode,
+          tat: sebSettings.tatMode,
+        })
+        .from(slideQuestions)
+        .innerJoin(
+          activities,
+          and(eq(activities.id, slideQuestions.activityId), eq(activities.kind, 'quick'), isNull(activities.deletedAt)),
+        )
+        .leftJoin(sebSettings, eq(sebSettings.activityId, slideQuestions.activityId))
+        .where(eq(slideQuestions.activityId, activityId))
+        .limit(1),
+    ],
+    ([rows]) => rows[0] ?? null,
+  );
+
+/**
+ * What a student sees of the slides: the one page the question was asked on, only while they may see the question
+ * (as `getActivityFor`), and never for one that needs Safe Exam Browser. Null otherwise: most questions have none.
+ */
+export async function studentPage(env: Env, at: QuestionPage | null, userId: string, studentHistory: boolean) {
+  const visible = at !== null && (isLive(at.status) || (at.status === 'closed' && studentHistory));
+  const seb = at !== null && ((at.seb ?? 'off') !== 'off' || (at.tat ?? 'off') !== 'off');
+  return { url: visible && !seb ? await pageUrl(env, userId, at.deck, at.page) : null };
 }
 
 /** The bytes behind a signed page URL. Credentials are optional, but when sent they must be the user it was issued to. */
@@ -185,12 +233,13 @@ export async function askOnPage(
   const d = await mustDeck(env, courseId, deckId);
   if (d.readyAt === null || page > d.pageCount) throw new AppError('common.errNotFound');
   const input = quickBody.parse({ type, title: `${d.title.slice(0, 80)} · p.${page}` });
-  const { activity, replayed } = await createQuick(env, courseId, actorId, input, idemKey, meta);
-  await createDb(env.UNICOU_DB)
-    .insert(slideQuestions)
-    .values({ activityId: activity.id, deckId, pageNo: page, createdAt: now() })
-    .onConflictDoNothing();
-  return { activity, replayed };
+  // Bound before it opens: a student's page asks for the picture as soon as the question shows.
+  return createQuick(env, courseId, actorId, input, idemKey, meta, undefined, async (activityId) => {
+    await createDb(env.UNICOU_DB)
+      .insert(slideQuestions)
+      .values({ activityId, deckId, pageNo: page, createdAt: now() })
+      .onConflictDoNothing();
+  });
 }
 
 /** Pages first, then rows: a failure leaves a deck that can be deleted again, never orphaned objects. */

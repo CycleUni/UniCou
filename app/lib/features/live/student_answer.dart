@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/lock_screen/lock_screen_questions.dart';
@@ -54,6 +55,7 @@ import '../question_types/numeric_answer.dart';
 import '../question_types/ordering_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
+import '../slides/slide_picture.dart';
 import 'class_feedback.dart';
 import 'pulse.dart';
 import 'qa_wall.dart';
@@ -1122,6 +1124,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 ),
               ),
             const SizedBox(height: 16),
+            // Only a quick question can have been asked on a slide (SDD §22.51.3).
+            if (kind == 'quick' && ref.watch(appConfigProvider).slidesEnabled) QuestionSlide(activityId: _aid),
             for (var i = 0; i < items.length; i++) ...[
               if (i > 0) const RuleDivider(height: 32),
               if (isSet) ?PartHeading.above(items, i),

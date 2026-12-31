@@ -109,12 +109,20 @@ export interface UniAuthRpc {
   exchangeCode(input: { code: string; codeVerifier: string; redirectUri: string }): Promise<UniAuthResult<UniAuthExchange>>;
   /** At refresh rotation. UniCou compares `tokenVersion` with the one the session started with. */
   checkSession(input: { userId: string }): Promise<UniAuthResult<UniAuthSessionCheck>>;
-  getAuthState(input: {
-    userId: string;
-  }): Promise<UniAuthResult<{ user: UniAuthUser; identities: { provider: string; email: string | null; createdAt: number }[] }>>;
+  getAuthState(input: { userId: string }): Promise<
+    UniAuthResult<{
+      user: UniAuthUser;
+      /** `schoolPassword`: a school account whose password `reauthProof` accepts from a person with no password there. */
+      identities: { provider: string; email: string | null; createdAt: number; schoolPassword?: true }[];
+    }>
+  >;
   reauthProof(input: {
     userId: string;
-    proof: { type: 'password'; password: string } | { type: 'google' | 'apple'; credential: string; nonce?: string | undefined };
+    proof:
+      | { type: 'password'; password: string }
+      | { type: 'google' | 'apple'; credential: string; nonce?: string | undefined }
+      /** Options from `passkeyLoginOptions`; `origin`: where the ceremony ran. */
+      | { type: 'passkey'; challengeId: string; response: unknown; origin: string };
   }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
   /** The account's language; the name and the rest of the profile are changed in the account center only. */
   setLocale(input: { userId: string; locale: 'zh-TW' | 'zh-HK' | 'en' }): Promise<UniAuthResult<UniAuthSetLocaleResult>>;

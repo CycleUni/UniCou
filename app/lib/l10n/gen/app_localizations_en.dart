@@ -5643,6 +5643,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountWindowDone => 'You can close this window now.';
 
   @override
+  String get reauthSchoolPassword => 'School password';
+
+  @override
   String get reauthConfirm => 'Verify';
 
   @override
@@ -6123,6 +6126,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errSchoolSsoUnavailable => 'School sign-in is not available at this school';
+
+  @override
+  String get err_auth_errSchoolUnreachable => 'Your school\'s system is not responding. Try again later';
 
   @override
   String get err_auth_errSchoolSsoFailed => 'School sign-in did not finish. Please try again';
@@ -10261,6 +10267,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'The page images are deleted at once. Questions already asked, and their answers, stay in the question bank.';
 
   @override
+  String get liveSlidePicture => 'The slide for this question';
+
+  @override
   String slidesUsage(String used, String quota) {
     return 'This course uses $used MB of $quota MB';
   }
@@ -11719,10 +11728,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passkeysTitle => 'Passkeys';
 
   @override
-  String get passkeysIntro =>
-      'Your passkeys are kept in your CycleUni account. Rename or remove them here; add new ones in the account center.';
-
-  @override
   String get passkeysEmpty => 'No passkeys yet';
 
   @override
@@ -11759,7 +11764,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passkeyRemoved => 'Passkey removed';
 
   @override
-  String get passkeyAddInCenter => 'Add a passkey';
+  String get passkeyAdd => 'Add a passkey';
+
+  @override
+  String get passkeyAdded => 'Passkey added';
+
+  @override
+  String get reauthPasskey => 'Use a passkey';
+
+  @override
+  String get err_client_errPasskeyUnavailable => 'Passkeys can\'t be used here. Use another way, such as the account center.';
+
+  @override
+  String get err_client_errPasskeyExists => 'This device already has a passkey for your account.';
 
   @override
   String liveShowAllResponses(int n) {

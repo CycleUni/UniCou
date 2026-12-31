@@ -73,6 +73,35 @@ describe('what stays UniCou’s with UniAuth accounts', () => {
     expect((await call('POST', '/auth/logout-all', { headers, env: e })).status).toBe(204);
   });
 
+  it('names the school account whose password confirms a person with no CycleUni password, and takes that password', async () => {
+    const user = await createUser();
+    const headers = await bearer(user);
+    const school = { provider: 'sso', email: 's1@school.edu', createdAt: 5, schoolPassword: true };
+    const answer = (hasPassword: boolean, identity: object) =>
+      vi.fn().mockResolvedValue({ ok: true, data: { user: { id: user.id, hasPassword }, identities: [identity] } });
+    const get = async (getAuthState: ReturnType<typeof answer>) =>
+      (await call('GET', '/me/identities', { headers, env: uniauth({ UNICOU_AUTH: { getAuthState } as unknown as UniAuthRpc }) })).json();
+    expect(await get(answer(false, school))).toMatchObject({ has_password: false, school_password: { email: 's1@school.edu' } });
+    // Their own CycleUni password comes first, and a school that signs in on its own page offers no field here.
+    expect(await get(answer(true, school))).not.toHaveProperty('school_password');
+    expect(await get(answer(false, { ...school, schoolPassword: undefined }))).not.toHaveProperty('school_password');
+
+    for (const [code, status] of [
+      ['auth.errSchoolUnreachable', 503],
+      ['common.errThrottled', 429],
+    ] as const) {
+      const reauthProof = vi.fn().mockResolvedValue({ ok: false, code, status });
+      const res = await call('POST', '/auth/reauth', {
+        headers,
+        env: uniauth({ UNICOU_AUTH: { reauthProof } as unknown as UniAuthRpc }),
+        body: { provider: 'sso', password: 'school-password' },
+      });
+      expect(res.status).toBe(status);
+      expect(await res.json()).toMatchObject({ error: { code } });
+      expect(reauthProof).toHaveBeenCalledWith({ userId: user.id, proof: { type: 'password', password: 'school-password' } });
+    }
+  });
+
   it('an account UniAuth does not have (a school sign-in) has no methods to offer', async () => {
     const getAuthState = vi.fn().mockResolvedValue({ ok: false, code: 'common.errNotFound', status: 404 });
     const res = await call('GET', '/me/identities', {

@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/l10n/date_text.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/auth/passkeys.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -29,8 +31,8 @@ class PasskeyItem {
   final int? lastUsedAt;
 }
 
-/// Passkeys with UniAuth accounts: they live at CycleUni, UniCou lists, renames and removes them (as UniBooks does);
-/// adding one needs a browser with Related Origin Requests, so the app sends the person to the account center.
+/// The account's passkeys, from either backend (`/me/passkeys`): with UniAuth accounts they live at CycleUni and UniCou
+/// proxies to it (as UniBooks does); local ones are UniCou's own.
 class PasskeysRepository {
   PasskeysRepository(this._api);
   final ApiClient _api;
@@ -41,6 +43,18 @@ class PasskeysRepository {
       for (final r in (res.data?['results'] as List<dynamic>? ?? const [])) PasskeyItem.fromJson(Map<String, dynamic>.from(r as Map)),
     ];
   });
+
+  /// Make one on this device and keep it. False when the person gave it up. Needs a recent sign-in: the API client asks
+  /// for one and sends the call again.
+  Future<bool> add(PasskeyDevice device) async {
+    final asked = await apiCall(() async => (await _api.dio.post<Map<String, dynamic>>('/me/passkeys/register/options')).data!);
+    final response = await device.create(Map<String, dynamic>.from(asked['options'] as Map));
+    if (response == null) return false;
+    await apiCall(
+      () => _api.dio.post<void>('/me/passkeys/register/verify', data: {'challenge_id': asked['challenge_id'], 'response': response}),
+    );
+    return true;
+  }
 
   Future<void> rename(String id, String name) =>
       apiCall(() => _api.dio.patch<void>('/me/passkeys/${Uri.encodeComponent(id)}', data: {'name': name}));
@@ -55,13 +69,18 @@ final passkeysProvider = FutureProvider.autoDispose<List<PasskeyItem>>(
   retry: noRetry,
 );
 
-/// Settings › security (UniAuth accounts): the passkey list. A failed load shows nothing (the account center row next to
-/// it still leads to the passkeys).
+/// Whether this device can make and use the account's passkeys (else the account center is the way, where there is one).
+final passkeyAvailableProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(passkeyDeviceProvider).available(shared: ref.watch(appConfigProvider).accountCenterUrl.isNotEmpty),
+  retry: noRetry,
+);
+
+/// Settings › security: the passkeys, and adding one. A failed load shows its error with a retry.
 class PasskeysSection extends ConsumerStatefulWidget {
   const PasskeysSection({super.key, required this.onAdd});
 
-  /// Opens the account center, where passkeys are added.
-  final VoidCallback onAdd;
+  /// Opens the account center, where a passkey is added when this device cannot; null with local accounts.
+  final VoidCallback? onAdd;
 
   @override
   ConsumerState<PasskeysSection> createState() => _PasskeysSectionState();
@@ -70,6 +89,32 @@ class PasskeysSection extends ConsumerStatefulWidget {
 class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
   bool _busy = false;
   Object? _error;
+
+  /// Adding one here failed for good: the account center from now on.
+  bool _cannot = false;
+
+  Future<void> _add() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final added = await ref.read(passkeysRepositoryProvider).add(ref.read(passkeyDeviceProvider));
+      if (!added) return;
+      ref.invalidate(passkeysProvider);
+      if (mounted) showToast(context, l10n.passkeyAdded);
+    } on AppError catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e;
+          _cannot = e.code == PasskeyDevice.unavailable && widget.onAdd != null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _run(Future<void> Function() action, String done) async {
     setState(() {
@@ -115,6 +160,7 @@ class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final passkeys = ref.watch(passkeysProvider);
+    final here = (ref.watch(passkeyAvailableProvider).value ?? false) && !_cannot;
     String when(int ms) => dateText(l10n, DateTime.fromMillisecondsSinceEpoch(ms));
     return Column(
       key: const ValueKey('passkeys'),
@@ -124,10 +170,7 @@ class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Text(l10n.passkeysTitle, style: theme.textTheme.titleMedium),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Text(l10n.passkeysIntro, style: theme.textTheme.bodyMedium),
-        ),
+        const SizedBox(height: 12),
         if (passkeys.isLoading && !passkeys.hasValue)
           const Padding(
             padding: EdgeInsets.all(16),
@@ -180,15 +223,16 @@ class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: ErrorBanner(error: _error),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: UObjectRow(
-            key: const ValueKey('passkey-add'),
-            leading: const Icon(AppIcons.plus),
-            title: Text(l10n.passkeyAddInCenter),
-            onTap: widget.onAdd,
+        if (here || widget.onAdd != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: UObjectRow(
+              key: const ValueKey('passkey-add'),
+              leading: const Icon(AppIcons.plus),
+              title: Text(l10n.passkeyAdd),
+              onTap: here ? (_busy ? null : _add) : widget.onAdd,
+            ),
           ),
-        ),
       ],
     );
   }

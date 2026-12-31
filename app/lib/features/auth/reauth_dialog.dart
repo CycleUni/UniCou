@@ -7,15 +7,18 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/router.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/account_center/account_center.dart';
 import '../../shared/apple/apple_sign_in.dart';
 import '../../shared/auth/id_credential.dart';
+import '../../shared/auth/passkeys.dart';
 import '../../shared/auth/sign_in_widgets.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/school_sso/school_sso.dart';
 import '../../shared/ui/ui.dart';
+import 'passkeys_section.dart';
 import 'sign_in_methods.dart';
 
 /// Asks the user to prove who they are again; true once the session was renewed.
@@ -32,8 +35,8 @@ final reauthPromptProvider = Provider<ReauthPrompt>(
   },
 );
 
-/// "Confirm your identity": Apple or Google (when linked and offered on this device) or the school SSO password. None → sign out
-/// and back in is the only way.
+/// "Confirm your identity": Apple or Google (when linked and offered on this device), the account's password, or, for a
+/// person with none, the password of a school account that CycleUni can check. None → sign out and back in is the only way.
 class ReauthDialog extends ConsumerStatefulWidget {
   const ReauthDialog({super.key});
 
@@ -105,6 +108,17 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     );
   }
 
+  /// The system's or the browser's own sheet, on a challenge for this account.
+  Future<void> _passkey() => _run(() async {
+    final session = ref.read(sessionProvider);
+    final device = ref.read(passkeyDeviceProvider);
+    final asked = await session.passkeyReauthChallenge();
+    final response = await device.get(asked.options);
+    if (response == null) return false;
+    await session.reauthenticateWithPasskey(challengeId: asked.id, response: response);
+    return true;
+  });
+
   Future<void> _sso() {
     if (_password.text.isEmpty) return Future.value();
     return _run(() => ref.read(sessionProvider).reauthenticate(provider: 'sso', password: _password.text).then((_) => true));
@@ -131,11 +145,23 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     final m = methods.value;
     final google = googleReady && (m?.providers.contains('google') ?? false);
     final apple = appleReady && (m?.providers.contains('apple') ?? false);
-    final sso = m?.hasPassword ?? false;
-    // The password has its field below; the page is for an account without one, or one whose password is not enough.
+    final school = m?.schoolPasswordEmail;
+    // The same field for both: UniAuth asks the school when the account has no password of its own.
+    final sso = (m?.hasPassword ?? false) || school != null;
+    // Offered to an account that has one, on a device that can use it.
+    final able = ref.watch(passkeyAvailableProvider);
+    final own = (able.value ?? false) ? ref.watch(passkeysProvider) : null;
+    final passkey = own?.value?.isNotEmpty ?? false;
+    // Not waiting for the device's answer: the other ways work meanwhile, and this button appears when it comes.
+    final loading = methods.isLoading || (own != null && own.isLoading);
+    // The password has its field below; the page is for an account without one, or one whose password (or passkey, here)
+    // is not enough.
     final error = _error;
-    final account = center && (!sso || (error is AppError && error.code == 'auth.errSecondFactorRequired'));
-    final buttons = apple || google || account;
+    final account =
+        center &&
+        ((!sso && !passkey) ||
+            (error is AppError && (error.code == 'auth.errSecondFactorRequired' || error.code == PasskeyDevice.unavailable)));
+    final buttons = apple || google || account || passkey;
     return UDialog(
       key: const ValueKey('reauth-dialog'),
       title: Text(l10n.reauthTitle),
@@ -148,7 +174,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
           children: [
             Text(l10n.reauthIntro, style: theme.textTheme.bodyMedium),
             const SizedBox(height: 16),
-            if (methods.isLoading)
+            if (loading)
               const Center(child: USpinner())
             else if (methods.hasError)
               ErrorBanner(error: methods.error, onRetry: () => ref.invalidate(signInMethodsProvider))
@@ -166,12 +192,29 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
                 onCredential: _credential,
                 onError: (e) => setState(() => _error = e),
               ),
+              if (passkey) ...[
+                if (apple || google || account) const SizedBox(height: 8),
+                UButton.secondary(
+                  key: const ValueKey('reauth-passkey'),
+                  icon: AppIcons.keyRound,
+                  iconAtStart: true,
+                  expand: true,
+                  onPressed: _busy ? null : _passkey,
+                  label: Text(l10n.reauthPasskey),
+                ),
+              ],
               if (buttons && sso) const SizedBox(height: 16),
               if (sso) ...[
-                // With shared accounts it is the CycleUni password, not a school one.
-                SsoFormHeading(title: config.accountCenterUrl.isEmpty ? l10n.ssoFormTitle : l10n.accountSignInTitle),
-                const SizedBox(height: 12),
-                Text(email, key: const ValueKey('reauth-email'), style: theme.textTheme.bodySmall),
+                // With shared accounts it is the CycleUni password, not a school one; the school one says so on its field.
+                if (school == null) ...[
+                  SsoFormHeading(title: config.accountCenterUrl.isEmpty ? l10n.ssoFormTitle : l10n.accountSignInTitle),
+                  const SizedBox(height: 12),
+                ],
+                Text(
+                  school == null || school.isEmpty ? email : school,
+                  key: const ValueKey('reauth-email'),
+                  style: theme.textTheme.bodySmall,
+                ),
                 const SizedBox(height: 12),
                 UTextField(
                   key: const ValueKey('reauth-password'),
@@ -182,7 +225,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
                   textInputAction: TextInputAction.go,
                   autofillHints: const [AutofillHints.password],
                   onSubmitted: (_) => _sso(),
-                  label: l10n.fieldPassword,
+                  label: school == null ? l10n.fieldPassword : l10n.reauthSchoolPassword,
                   error: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
                 ),
               ],
@@ -195,7 +238,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
       ),
       // Cancel and the password's Verify share the action row (Google verifies from its own button above).
       actions: [
-        if (!methods.isLoading && !buttons && !sso)
+        if (!loading && !buttons && !sso)
           UButton.quiet(key: const ValueKey('reauth-sign-out'), onPressed: _signOut, label: Text(l10n.signInAgain)),
         UButton.quiet(
           key: const ValueKey('reauth-cancel'),

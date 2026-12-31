@@ -168,20 +168,22 @@ export async function secondFactorOptions(env: Env, rp: RelyingParty, userId: st
   return { challenge_id: await saveChallenge(env, userId, 'verify', options.challenge), options };
 }
 
-/** Answer the challenge with one of the user's passkeys: this sign-in session has passed the second step. */
-export async function verifySecondFactor(
+/**
+ * Check an answer to a `verify` challenge against this user's passkeys (the challenge is spent). Answers the write that
+ * notes the use, for the caller's batch (in an object: a query is a thenable, and returning it alone would run it).
+ */
+export async function checkAssertion(
   env: Env,
   rp: RelyingParty,
-  auth: { userId: string; familyId: string },
+  userId: string,
   input: { challenge_id: string; response: AuthenticationResponseJSON },
-  meta: RequestMeta,
-): Promise<{ verified_until: number }> {
-  const challenge = await takeChallenge(env, input.challenge_id, auth.userId, 'verify');
+) {
+  const challenge = await takeChallenge(env, input.challenge_id, userId, 'verify');
   const db = createDb(env.UNICOU_DB);
   const [pk] = await db
     .select()
     .from(userPasskeys)
-    .where(and(eq(userPasskeys.id, input.response.id), eq(userPasskeys.userId, auth.userId)))
+    .where(and(eq(userPasskeys.id, input.response.id), eq(userPasskeys.userId, userId)))
     .limit(1);
   if (pk === undefined) throw new AppError('auth.errPasskeyInvalid');
   let result;
@@ -203,14 +205,25 @@ export async function verifySecondFactor(
     throw new AppError('auth.errPasskeyInvalid');
   }
   if (!result.verified) throw new AppError('auth.errPasskeyInvalid');
+  const used = db
+    .update(userPasskeys)
+    .set({ counter: result.authenticationInfo.newCounter, lastUsedAt: now() })
+    .where(eq(userPasskeys.id, pk.id));
+  return { used };
+}
+
+/** Answer the challenge with one of the user's passkeys: this sign-in session has passed the second step. */
+export async function verifySecondFactor(
+  env: Env,
+  rp: RelyingParty,
+  auth: { userId: string; familyId: string },
+  input: { challenge_id: string; response: AuthenticationResponseJSON },
+  meta: RequestMeta,
+): Promise<{ verified_until: number }> {
+  const { used } = await checkAssertion(env, rp, auth.userId, input);
+  const db = createDb(env.UNICOU_DB);
   const t = now();
-  await runBatch(db, [
-    db.update(userPasskeys).set({ counter: result.authenticationInfo.newCounter, lastUsedAt: t }).where(eq(userPasskeys.id, pk.id)),
-    db
-      .insert(sessionSecondFactors)
-      .values({ familyId: auth.familyId, userId: auth.userId, verifiedAt: t, method: 'passkey' })
-      .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt: t, method: 'passkey' } }),
-  ]);
+  await runBatch(db, [used, secondFactorInsert(db, auth, { at: t, method: 'passkey' })]);
   await audit(env, { actorId: auth.userId, action: 'auth.second_factor', targetType: 'refresh_family', targetId: auth.familyId, ...meta });
   return { verified_until: t + POLICY.SECOND_FACTOR_TTL };
 }

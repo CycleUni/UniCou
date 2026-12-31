@@ -1,6 +1,6 @@
 /**
  * Slides with live questions (SDD §22.51.3): /api/v1/courses/{cid}/slides* (course staff) and the signed page
- * images. The whole module answers 404 unless the SLIDES_ENABLED var is "1".
+ * images (a student gets the URL of one page from GET /activities/{aid}/slide, routes/activities.ts). The whole module answers 404 unless the SLIDES_ENABLED var is "1".
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import * as z from 'zod';
@@ -17,7 +17,7 @@ import { askOnPage, createDeck, deleteDeck, getDeck, listDecks, putPage, servePa
 import { requestMeta } from './helpers';
 import { presentedViewer } from './uploads';
 
-const enabled: MiddlewareHandler<AppEnv> = async (c, next) => {
+export const slidesOn: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!slidesEnabled(c.env)) throw new AppError('common.errNotFound');
   await next();
 };
@@ -47,14 +47,14 @@ const askBody = z.strictObject({ type: z.enum(['single', 'multi', 'text'], 'acti
 const rawBody = Object.assign(async (_c: unknown, next: () => Promise<void>) => next(), { [Symbol.for('unicou.validates')]: 'json' });
 
 export const courseSlideRoutes = new Hono<AppEnv>()
-  .get('/:cid/slides', requireAuth(), enabled, validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/slides', requireAuth(), slidesOn, validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listDecks(c.env, getCourse(c).courseId));
   })
   .post(
     '/:cid/slides',
     requireAuth(),
-    enabled,
+    slidesOn,
     validate('param', params.cid),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -65,7 +65,7 @@ export const courseSlideRoutes = new Hono<AppEnv>()
   .put(
     '/:cid/slides/:deckId/pages/:page',
     requireAuth(),
-    enabled,
+    slidesOn,
     validate('param', pageParam),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -76,14 +76,14 @@ export const courseSlideRoutes = new Hono<AppEnv>()
       return c.json(await putPage(c.env, getCourse(c).courseId, p.deckId, p.page, c.req.raw), 201);
     },
   )
-  .get('/:cid/slides/:deckId', requireAuth(), enabled, validate('param', deckParam), requireCourseRole(STAFF), async (c) => {
+  .get('/:cid/slides/:deckId', requireAuth(), slidesOn, validate('param', deckParam), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await getDeck(c.env, getCourse(c).courseId, c.req.valid('param').deckId, getAuth(c).userId));
   })
   .delete(
     '/:cid/slides/:deckId',
     requireAuth(),
-    enabled,
+    slidesOn,
     validate('param', deckParam),
     requireCourseRole(STAFF),
     platformRateLimit('slides', '30/min'),
@@ -96,7 +96,7 @@ export const courseSlideRoutes = new Hono<AppEnv>()
   .post(
     '/:cid/slides/:deckId/pages/:page/questions',
     requireAuth(),
-    enabled,
+    slidesOn,
     validate('param', pageParam),
     requireCourseRole(STAFF),
     requireActiveCourse(),
@@ -123,7 +123,7 @@ export const courseSlideRoutes = new Hono<AppEnv>()
 /** Authenticated by the signed URL (image loaders send no credentials), like /files. */
 export const slideFileRoutes = new Hono<AppEnv>().get(
   '/pages/:deckId/:page',
-  enabled,
+  slidesOn,
   validate('param', z.object({ deckId: uuid, page: pageNo })),
   validate('query', z.object({ t: z.string().min(1).max(4096) })),
   async (c) => {

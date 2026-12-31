@@ -305,6 +305,7 @@ export const EN = {
     'Some courses meet in periods the new table does not have. Adjust those courses’ meeting times first.',
   'Email 或密碼錯誤。': 'Wrong email or password.',
   '此帳號已停用或停權。': 'This account is disabled or banned.',
+  '學校的系統沒有回應，請稍後再試。': 'Your school\'s system is not responding. Try again later.',
   '請先在 App 中同意最新的服務條款與隱私權政策。': 'Accept the latest Terms of Service and Privacy Policy in the app first.',
   '條款已更新，請在 App 中重新同意。': 'The terms have been updated; accept them again in the app.',
   '為了安全，請重新登入後再執行此操作。': 'For your security, sign in again before doing this.',

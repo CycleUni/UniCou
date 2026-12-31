@@ -158,6 +158,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
   { method: 'POST', path: '/api/v1/auth/reauth', expect: authed, body: () => ({ provider: 'sso', password: PW }) },
+  // Nobody in the matrix has a passkey (local accounts offer only one's own).
+  { method: 'POST', path: '/api/v1/auth/reauth/passkey/options', expect: { ...all(403), anon: 401 } },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   // teacher applications (SDD §22.33)
@@ -553,6 +555,7 @@ export const ROUTES: Row[] = [
     headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/my-response', expect: courseStudentOnly },
+  { method: 'GET', path: '/api/v1/activities/:aid/slide', expect: courseStudentOnly }, // { url: null } without a page
   { method: 'GET', path: '/api/v1/activities/:aid/exam-entry', expect: courseStudentOnly },
   // students only after `revealed` → 403 live.errNotRevealed in this fixture
   { method: 'GET', path: '/api/v1/activities/:aid/stats', expect: staff },

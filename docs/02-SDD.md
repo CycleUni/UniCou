@@ -1017,7 +1017,8 @@ erDiagram
 | POST | `/auth/refresh` | refresh token | 簽章正確（含已過期）的 token：30/min per refresh family（binding，查 D1 前判斷）；無法歸屬的 token（偽造、格式錯、舊 `SECRET_KEY`）：binding:6000/min per IP（`AUTH_IP_LIMIT`） | 60 秒寬限 | C-AUTH-01 |
 | POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
 | POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
-| POST | `/auth/reauth` | auth | 10/min per user；DO fail:5/15分 | — | 重新驗證身分（Google／Apple／校園 SSO 密碼；共用帳號為 `account_center`＋一次性代碼，見 §22.39，App 見 §22.91），換發 auth_time 為現在的新工作階段 |
+| POST | `/auth/reauth` | auth | 10/min per user；DO fail:5/15分 | — | 重新驗證身分（Google／Apple／校園 SSO 密碼／通行密鑰 `{provider: "passkey", challenge_id, response}`；共用帳號為 `account_center`＋一次性代碼，見 §22.39，App 見 §22.91），換發 auth_time 為現在的新工作階段 |
+| POST | `/auth/reauth/passkey/options` | auth | 10/min per user（passkey） | — | 給通行密鑰簽的 challenge：`{challenge_id, options}`（§22.39）。`local` 模式只列本人的通行密鑰，沒有時 403 `auth.errSecondFactorEnrolRequired` |
 | POST | `/auth/rebind` | pub | login-ip；DO fail:5/15分（per 帳號） | — | Google／Apple 登入衝突後更換綁定：`{rebind_token, proof, client}`，`proof` 同 `/auth/reauth`（帳號現有的登入方式），成功即換綁並登入 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
@@ -1136,6 +1137,7 @@ erDiagram
 | POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |
 | POST | `/activities/{aid}/submission` | M（題組、考卷整份交卷，body ≤ 256KB） | 10/min per user | **必填** | S-EXAM-01、T-QST-11 |
 | GET | `/activities/{aid}/my-response` | M（依 10.6 路由：結算完成前問 DO） | R | — | S-LIVE-04、S-LIVE-05、S-LIVE-09、S-EXAM-02 |
+| GET | `/activities/{aid}/slide` | S（選修學生） | — | — | §22.51.3：出題那一頁的簽名網址 `{url}`，沒有就是 `{url:null}`；`SLIDES_ENABLED` 關閉時 404 |
 | GET | `/activities/{aid}/exam-entry` | 課程學生（看不到的考卷 404，同 `GET /activities/{aid}`；不經 SEB 門檻，不含題目） | R；不快取 | — | S-EXAM-01 考前確認頁（22.92） |
 | GET | `/activities/{aid}/stats` | S（M 只在 revealed 後取得分布）；結算完成前問 DO，`closed` 後讀 D1＋Edge 快取 | R | — | T-LIVE-04、T-LIVE-05 |
 | GET | `/activities/{aid}/responses?item=&cursor=` | S（匿名題去識別）；路由同上 | R | — | T-LIVE-06、T-LIVE-10、T-LIVE-11 |
@@ -2949,7 +2951,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 表（migration 0001）：`user_passkeys`（credential id、公鑰、counter、transports、名稱）；`webauthn_challenges`（單次使用，5 分鐘，讀取即刪除）；`session_second_factors`（family 通過的時間；`method`（migration 0016）：`passkey`＝通過本地通行密鑰，`sign_in`＝登入本身不是用密碼）。
 - `GET /me/passkeys`、`POST /me/passkeys/register/options|verify`（需最近登入，最多 10 把）、`DELETE /me/passkeys/{id}`（`ADMIN_PASSKEY_REQUIRED=1` 時，管理員要先連結 Google 或 Apple（且本站有開放該登入方式）才能刪最後一把，否則 409 `auth.errPasskeyLast`；只連結學校帳號不算，學校隨時可能停用）。
 - `POST /me/second-factor/options|verify`：以自己的 passkey 回答挑戰，該工作階段 `SECOND_FACTOR_TTL`（12 小時）內視為通過。
-- Google、Apple、學校登入成功時記為 `sign_in`，同樣 12 小時；token 輪替不影響。換綁登入方式時，以 Google／Apple 證明才記，以密碼證明不記。`POST /auth/reauth` 以 Google／Apple 確認會重新記時間；以密碼確認則沿用原本的 `sign_in` 紀錄與時間，本地通行密鑰的紀錄不沿用（要再驗證一次）。
+- Google、Apple、學校登入成功時記為 `sign_in`，同樣 12 小時；token 輪替不影響。換綁登入方式時，以 Google／Apple 證明才記，以密碼證明不記。`POST /auth/reauth` 以 Google／Apple 確認會重新記時間；以密碼確認則沿用原本的 `sign_in` 紀錄與時間，本地通行密鑰的紀錄不沿用（要再驗證一次）；以本地通行密鑰確認（§22.39）則新的工作階段記為 `passkey`。
 - `/admin/*` 掛 `requireSecondFactor()`：
 
   | 登入方式 | `"0"` | `"1"` |
@@ -4089,10 +4091,11 @@ App：
 - **refresh 查核**：每次輪替呼叫 `checkSession`（逾時 5 秒）。`locked`、`deleted`、`not_found`、`emailVerified=false`、`tokenVersion` 與該 session 開始時不同（改密碼、重設密碼、信箱主人確認接管）→ 撤銷整個 refresh family（稽核 `auth.refresh_uniauth_revoked`）。`deleted` 而且 UniAuth 明說是本人刪除（`deletion: 'account'`）時，另外執行與 `account.deleted` 事件相同的刪除（事件遺失時的補救，`services/accounts/uniauthDeletion.ts`）；刪除失敗回 503、不撤銷，下次 refresh 再試。`deletion` 是 `'merged'`（已併入另一個帳號，資料屬於留下的帳號）、沒有這個欄位（舊版 UniAuth）或不認得的值時只撤銷。版本記在 `refresh_tokens.auth_token_version`（每個 session 各自記，不是使用者列）。學校 SSO 帳號 UniAuth 不認得且從未記錄版本者照常。查核成功時順便更新鏡像的姓名、Email、語言、使用者名稱（UniAuth 的語言多一個 `zh-HK`，UniCou 沒有港式中文，鏡像存成 `zh-TW`，見 `lib/uniauth.ts` 的 `localeHere`；登入、`PATCH /me` 同樣處理）；`consentsOutdated` 時刪掉本地同意紀錄。
 - **UniAuth 答得慢**（資料庫剛從休眠醒來時多等 1 秒以上）：自己的讀取完成後最多再等 `UNIAUTH_REFRESH_WAIT`（0.2 秒）。還沒有答案，而且上次成功查核在下一項的寬限時數內，就先輪替；答案在回應送出後處理（`confirmLate`）：要撤銷就撤銷整個 family，剛發出的權杖下一個請求就失效；沒問題則更新 `auth_checked_at`，姓名等變更寫進鏡像。沒有得到答案時不更新查核時間，所以連續答不出來仍受寬限時數限制。沒查核過或超過寬限時數的 session 一律等到有答案。
 - **UniAuth 連不上**：fail-open，自 `auth_checked_at`（上次成功查核）起 `UNIAUTH_CHECK_GRACE_HOURS`（預設 6）內照常輪替；超過回 503 `common.errUnavailable`，不發新權杖但也不撤銷 session，UniAuth 恢復後同一個 refresh token 照常輪替（放了一夜的分頁剛好在故障時醒來，不會被登出）。
-- **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後以密碼確認的新 session 沿用原本的兩步驟驗證紀錄與時間，以 Google／Apple 確認則重新記錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行密鑰」的帳號回 403 `auth.errSecondFactorRequired`。
+- **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後以密碼確認的新 session 沿用原本的兩步驟驗證紀錄與時間，以 Google／Apple 確認則重新記錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行密鑰」的帳號回 403 `auth.errSecondFactorRequired`。沒有 CycleUni 密碼、但學校帳號的密碼可由 UniAuth 查驗的人（UniAuth `docs/18`），`GET /me/identities` 多回 `school_password: {email}`，確認身分的對話框以同一個密碼欄位（標為「學校密碼」，上方是學校帳號的 Email）收學校密碼，送出的格式與密碼相同（`provider: "sso"`）；學校沒回應回 503 `auth.errSchoolUnreachable`，次數太多回 429 `common.errThrottled`。學校在自己頁面登入的人沒有這個欄位，經 CycleUni 的頁面確認。App 本來就沒有變更密碼的畫面（在帳號中心做）。
 - **網頁版的「確認身分」**（`reauth_dialog.dart`）：按鈕與登入頁是同一個元件（`ProviderSignInButtons`）。按下後在**另一個小視窗**開 CycleUni 登入頁（`prompt=login`，PKCE），原頁面與等待中的操作不動。小視窗回到 `/login?code&state`（`state` 以 `app.window.` 開頭）時，`main` 不啟動 App，只用 `BroadcastChannel` 把代碼交回原頁並關閉；COOP 會切斷 `window.opener`，也因此無法得知使用者直接關掉視窗，所以對話框全程可操作。原頁以 `{provider: "account_center", code, code_verifier, redirect_uri}` 呼叫 `POST /auth/reauth`；伺服器向 UniAuth 兌換後，必須是同一個帳號，且 `ctx.authTime` 在 `POLICY.REAUTH_CODE_MAX_AGE`（5 分鐘）內。CycleUni 登入頁也能輸入密碼，所以兩步驟驗證只依 `ctx.amr` 認定。`/auth/rebind` 不接受這種證明。密碼仍可直接在對話框輸入。
 - **授權碼登入**：`POST /auth/uniauth/exchange {code, code_verifier, redirect_uri, client, device_label?}`，回應同登入（新帳號 201）；`local` 模式 404；授權碼無效 400 `auth.errSignInCodeInvalid`。管理後台登入頁的「用 CycleUni 帳號登入」走 `<account_center_url>authorize`（PKCE、`prompt=login`）再呼叫它。
 - **登入後回來的網址**：App、管理後台與 MCP 共用 `https://<站台>/auth/callback`（`api/src/lib/signInCallback.ts`，在 `run_worker_first`），UniAuth 只需要登記這一個。發起登入的一方在 `state` 前面加上自己的名字，這個入口依名字轉（302）到寫死的位置：`app.` → `/login`、`admin.` → `/admin/login/`、`mcp.` → `/mcp/callback`；只帶 `code`、`error`、`state`。認不得的 `state` 轉到 `/login`，不帶登入碼。它不保存也不驗證任何東西：PKCE 與 `state` 的比對仍由發起的一方做，換碼時的 `redirect_uri` 就是這個共用網址。新增登入來源時只改這裡，不用改 UniAuth。舊版網頁仍會用原本三個網址，等它們不再使用才從 UniAuth 移除。熱重載開發（8080、4321）沒有這個入口，要測 CycleUni 登入請用 `npm start`（8787），並在本機 UniAuth 登記 `http://localhost:8787/auth/callback`。
+- **在 App 內新增通行密鑰、用通行密鑰確認身分**：帳號頁安全區的「新增通行密鑰」在裝置做得到時就地完成（`/me/passkeys/register/options|verify`，需最近登入），確認身分的對話框對「有通行密鑰且裝置能用」的帳號多一顆「使用通行密鑰」（`POST /auth/reauth/passkey/options` → `POST /auth/reauth {provider: "passkey"}`）；`uniauth` 模式由 UniAuth `passkeyRegistrationOptions`／`verifyPasskeyRegistration`／`passkeyLoginOptions`／`reauthProof {type: "passkey"}` 處理，`local` 模式用本地通行密鑰（確認身分後新的工作階段同時通過兩步驟驗證）。「做得到」＝網頁：瀏覽器支援 WebAuthn 的 JSON 輔助函式，`uniauth` 模式還要 `getClientCapabilities().relatedOrigins`；iOS 16 以上、Android 9 以上，且只有 `uniauth` 模式；桌面 App 沒有。origin：瀏覽器用 `Origin` 標頭；App 沒有這個標頭，Android 用簽章內容裡的 `android:apk-key-hash:…`，iOS 是帳號中心的來源，允不允許都由 UniAuth 決定。失敗（例如 Android 的簽章指紋還沒登記，UniAuth `docs/04` §10.2）用文字說明（`client.errPasskeyUnavailable`／`client.errPasskeyExists`），新增改到帳號中心、確認身分改用其他方式；使用者自己關掉不顯示任何訊息。原生端是同一段 `PasskeySignIn`（`available`／`create`／`use`），網頁是 `app/lib/shared/auth/passkeys_web.dart`。
 - **App 的通行密鑰登入（iOS／Android）**：沒有專用按鈕，由系統提供。登入頁開啟時 App 取得 challenge（`POST /auth/passkey/options`）交給系統：iOS 16 以上在 Email 欄位的鍵盤上方建議（欄位標為 username；按「CycleUni 帳號登入」展開表單時游標直接進欄位），Android 9 以上在裝置有通行密鑰時跳出系統視窗，每次開啟登入頁最多一次。選了就送 `POST /auth/passkey {challenge_id, response, client: "native", device_label?}`，回應同登入（新帳號 201）；`local` 模式 404。開啟兩步驟驗證的帳號也能直接登入，並算管理員第二道驗證。UniAuth 的 `signInWithPasskey` 做全部驗證；UniCou 只在 `clientDataJSON.origin` 是 `android:apk-key-hash:…` 時把它當 `origin` 轉送，允不允許由 UniAuth 決定。沒有通行密鑰、使用者關掉、系統太舊或任何取得失敗都不顯示訊息，其他登入方式照常。原生端是自己的小程式（`AppDelegate.swift`／`PasskeySignIn.kt` 的 `PasskeySignIn`、`app/lib/shared/auth/passkey_offer.dart`），沒有用套件。要先完成的設定見 `app/README.md`「通行密鑰」。
 - **顯示 CycleUni 登入狀態（FedCM，僅網頁）**：登入頁開啟時請瀏覽器顯示目前在 cycleuni.com 登入的帳號，按一下就登入，不離開頁面。UniAuth 是身分提供者（UniAuth `docs/02-rpc-api.md` §4.5），回傳的就是授權碼，走同一個 `POST /auth/uniauth/exchange`。只是多一種選擇：Chrome／Edge 132 以上才有；瀏覽器不支援、沒有人登入、使用者關掉或任何失敗都不顯示錯誤，原本的按鈕（轉址）照常可用。`mediation: required`：一定要使用者按下，登出後不會自動登入。按了別的登入方式或離開頁面就收掉視窗。CSP `connect-src` 由 `ACCOUNT_CENTER_URL` 的來源決定（`app/tool/gen_headers.dart`）。
 - **管理員兩步驟驗證**（修訂 22.16）：`ADMIN_PASSKEY_REQUIRED="1"` 時，session 必須來自密碼以外的登入（通行密鑰、Google、Apple、學校；`exchangeCode`、`signInWithIdToken`、`rebind` 的 `ctx.amr` 有 `pwd` 以外的方式，12 小時內；2026-12-22 使用者決定），token 輪替後仍算。只用密碼或超過 12 小時回 403 `auth.errSecondFactorRequired`＋`via: "account_center"`，後台導向登入頁並說明；`"0"` 時不要求。UniCou 本地 passkey 不看，`/me/second-factor/*` 回 409 `auth.errManagedByAccountCenter`；`/me/passkeys*` 轉給 UniAuth。上線順序與緊急解除見 `runbook-launch.md` §10。
@@ -4632,18 +4635,23 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 | `GET /slides/pages/{deckId}/{page}?t=` | 5 分鐘簽名網址；帶了登入憑證時必須是簽給同一人 |
 | `POST /courses/{cid}/slides/{deckId}/pages/{page}/questions` | `{type:"single"\|"multi"\|"text"}`，可帶 `Idempotency-Key` → 既有的快速出題（立即開放），回 Activity，並記下頁碼 |
 | `DELETE /courses/{cid}/slides/{deckId}` | 立即刪除圖片與資料列；出過的題目與作答留在題庫 |
+| `GET /activities/{aid}/slide` | 只給選修學生 → `{url}`：出這一題的那一頁的 5 分鐘簽名網址（簽給本人）；沒有就是 `{url:null}` |
 
 **資料**：`slide_decks`、`slide_pages`、`slide_questions`（0130）；圖片在 `UNICOU_R2_FILES` 的 `slides/{course}/{deck}/{page}`。清理排程刪掉超過 24 小時未傳完的與已刪除課程的投影片（每次最多 20 份）。
 
-**不在作答熱路徑上**：沒有新的 Durable Object 方法或廣播；學生端的作答流程完全沒變。
+**學生看到的那一頁**：從投影片出的題目，學生的作答頁在題目上方顯示那一頁的小圖，按下放大、可縮放。只有那一頁，學生沒有投影片或頁面的清單。只在學生看得到這一題時給網址（進行中；關閉後限課程開放學生查看已結束活動），題目有 SEB／Trust Token 設定、投影片已刪除或開關關閉時不給。測驗與互評不會從投影片出題。頁碼在題目開放**之前**就記下，學生一看到題目就問得到。
 
-**SEB（§22.45）**：投影片路由只給教職員，學生沒有任何路徑拿得到頁面圖；出題只能建立快速題，碰不到考卷。
+**不在作答熱路徑上**：沒有新的 Durable Object 方法或廣播，也沒有每個學生的寫入。App 在題目顯示**之後**另外問一次（只有快速題、而且開關開著時；全班分散在 3 秒內），一個敘述（搭登入查詢）；作答不等它，問不到就只顯示題目。
+
+**SEB（§22.45）**：投影片路由只給教職員；學生只有上面那一條，只拿得到快速題所在的那一頁，需要 SEB 的題目一律不給。出題只能建立快速題，碰不到考卷。
 
 **App**：即時分頁上方的「投影片提問」→ `/courses/{cid}/live/slides`（上傳前要勾授權確認、可刪除、顯示用量）→ `…/slides/{deckId}` 全螢幕投影。下方直接列出上一頁、下一頁、出單選題、出複選題、出簡答題；開放中換成已作答人數、停止作答、看結果；停止後可公布答案。方向鍵與簡報筆翻頁。「看結果」疊在投影片上打開，返回時仍是全螢幕（投影平台改為最後一個投影頁關閉才退出）。
 
-**還沒做**：學生端的頁面縮圖與放大（P1-11「要做」第二點的後半）；學期末自動提醒刪除（只在頁面上寫一句）。P1-11 的驗收（轉圖時間、300 人推題 p95、旗標開關的壓測、教師試用）都還沒量。
+**不做**：學期末自動提醒刪除（只在頁面上寫一句）。
 
-**測試**：`api/test/routes/slides.test.ts`、授權矩陣；App `test/features/slides/slides_test.dart`（轉圖以假的代替）。轉圖本身只用兩頁的樣本在瀏覽器裡、套正式的 CSP 手動跑過。
+**還沒做**：P1-11 的驗收（轉圖時間、300 人推題 p95、旗標開關的壓測、教師試用）都還沒量。
+
+**測試**：`api/test/routes/slides.test.ts`、授權矩陣；App `test/features/slides/slides_test.dart`（轉圖以假的代替）、`question_slide_test.dart`（學生端）。轉圖本身只用兩頁的樣本在瀏覽器裡、套正式的 CSP 手動跑過。
 
 ### 22.52 錯題間隔複習、交錯排程、考試倒數、課堂報告（P1-4、P2-18、P1-22、P2-5、P2-7；migration 0001_init.sql）
 

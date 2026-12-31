@@ -83,6 +83,64 @@ describe('slides', () => {
     expect((await call('GET', `/courses/${lc.cid}/slides/${id}`, { headers })).status).toBe(403);
   });
 
+  it('a student sees the page their question was asked on, and only that one, only while they may see it', async () => {
+    const lc = await liveCourse(2);
+    const other = await liveCourse(1);
+    const id = await ready(lc);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const h = await bearer(s1);
+    const key = crypto.randomUUID();
+    const askPage2 = () =>
+      call('POST', `/courses/${lc.cid}/slides/${id}/pages/2/questions`, {
+        body: { type: 'single' },
+        headers: { ...lc.staffHeaders, 'Idempotency-Key': key },
+      });
+    const activity = await (await askPage2()).json<{ id: string }>();
+    expect((await askPage2()).status).toBe(200);
+    const slide = async (aid = activity.id, headers = h, over?: Record<string, string>) =>
+      call('GET', `/activities/${aid}/slide`, { headers, ...(over ? { env: testEnv(over) } : {}) });
+    const urlOf = async (aid = activity.id) => (await (await slide(aid)).json<{ url: string | null }>()).url;
+
+    const url = ((await urlOf()) ?? '').replace('/api/v1', '');
+    expect(url).toMatch(new RegExp(`^/slides/pages/${id}/2\\?t=`));
+    expect((await call('GET', url)).status).toBe(200);
+    expect((await call('GET', url, { headers: h })).status).toBe(200);
+    // Theirs alone, and for that page alone.
+    expect((await call('GET', url, { headers: await bearer(s2) })).status).not.toBe(200);
+    expect((await call('GET', url.replace(`/${id}/2?`, `/${id}/1?`))).status).not.toBe(200);
+
+    // Staff have the deck; someone outside the course has nothing; neither does a question asked without a page.
+    expect((await slide(activity.id, lc.staffHeaders)).status).toBe(403);
+    expect((await slide(activity.id, await bearer(other.students[0] as { id: string }))).status).toBe(404);
+    const quick = await call('POST', `/courses/${lc.cid}/quick`, { headers: lc.staffHeaders, body: { type: 'single' } });
+    expect(await urlOf((await quick.json<{ id: string }>()).id)).toBeNull();
+    expect((await slide(activity.id, h, { SLIDES_ENABLED: '0' })).status).toBe(404);
+
+    // Behind Safe Exam Browser: not here.
+    await d1
+      .prepare(`INSERT INTO seb_settings (activity_id, mode, verify, updated_by, updated_at) VALUES (?, 'required', 'either', ?, 1)`)
+      .bind(activity.id, lc.teacher.id)
+      .run();
+    expect(await urlOf()).toBeNull();
+    await d1.prepare(`DELETE FROM seb_settings WHERE activity_id = ?`).bind(activity.id).run();
+
+    // As the question itself: after it closes only where the course keeps closed activities for students.
+    const status = (to: string) => d1.prepare(`UPDATE activities SET status = ?, flushed_at = 1 WHERE id = ?`).bind(to, activity.id).run();
+    await status('closed');
+    expect(await urlOf()).not.toBeNull();
+    await d1.prepare(`UPDATE courses SET student_history_enabled = 0 WHERE id = ?`).bind(lc.cid).run();
+    expect(await urlOf()).toBeNull();
+    await status('ready');
+    expect(await urlOf()).toBeNull();
+    await status('open');
+    expect(await urlOf()).not.toBeNull();
+
+    // The deck deleted: the question stays, without a picture.
+    expect((await call('DELETE', `/courses/${lc.cid}/slides/${id}`, { headers: lc.staffHeaders })).status).toBe(204);
+    expect(await urlOf()).toBeNull();
+    expect((await call('GET', url)).status).not.toBe(200);
+  });
+
   it('hard limits: pages, page size, deck size, rights, course quota; the bytes must match what was declared', async () => {
     const lc = await liveCourse(0);
     expect((await create(lc, deckBody(POLICY.SLIDES_PAGES_MAX + 1))).status).toBe(400);

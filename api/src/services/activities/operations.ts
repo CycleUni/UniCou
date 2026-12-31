@@ -92,12 +92,15 @@ export async function createQuick(
   meta: RequestMeta,
   /** `quickRead` when the caller has just read it. */
   known?: ReturnType<ReturnType<typeof quickRead>['of']>,
+  /** What must be there before anyone sees the question (the slide page it was asked on); safe to run twice. */
+  beforeOpen?: (activityId: string) => Promise<void>,
 ): Promise<{ activity: ReturnType<typeof toActivityJson>; replayed: boolean }> {
   const db = createDb(env.UNICOU_DB);
   const hash = idemKey === undefined ? null : await sha256Hex(JSON.stringify({ courseId, input }));
   const replay = async (hit: QuickIdem) => {
     if (hit.course_id !== courseId || hit.idem_hash !== hash) throw new AppError('common.errIdempotencyMismatch');
     if (hit.deleted_at !== null) throw new AppError('common.errNotFound');
+    await beforeOpen?.(hit.id);
     if (hit.status === 'ready') await openActivity(env, hit.id, {});
     return {
       activity: toActivityJson(await loadActivity(env, hit.id), 'staff', { locale: await localeOf(env, actorId) }),
@@ -158,6 +161,7 @@ export async function createQuick(
     throw e;
   }
   const { id } = created.row;
+  await beforeOpen?.(id);
   await openActivity(env, id, {}, created, opening);
   return {
     activity: toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) }),

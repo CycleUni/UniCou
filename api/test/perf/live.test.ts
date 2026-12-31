@@ -8,6 +8,9 @@ import { setQueryProbe } from '../../src/db';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { answer, clock, createQuestion, drainAlarms, liveCourse, opt, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { noHints } from '../helpers/statements';
+
+noHints();
 
 const APP = { 'X-UniCou-App': 'web/9.9.9' };
 /** The Home nudge leaves 250 ms after the change (CourseLive HOME_NUDGE_DELAY_MS), in a scope of its own. */
@@ -61,6 +64,7 @@ describe('statements of the live area', () => {
     await budget('open (later)', 4, 200, staff(lc, 'POST', `/activities/${next.id}/open`));
     await budget('answer', 1, 200, () => answer(s1, q, { options: [opt(q, 'B')] }));
     await budget('my-response (live)', 1, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
+    await budget('slide page (live)', 1, 200, () => call('GET', `${a}/slide`, { headers: mine }));
     await budget('stats (live)', 1, 200, staff(lc, 'GET', `${a}/stats`));
     await budget('responses (live)', 2, 200, staff(lc, 'GET', `${a}/responses`));
     await budget('reveal (live)', 2, 200, staff(lc, 'PATCH', `${a}/live`, { revealed: true }));

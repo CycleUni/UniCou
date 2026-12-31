@@ -37,20 +37,23 @@ export const uniauthExchangeBody = z.strictObject({
   device_label: deviceLabel,
 });
 
+/** A passkey's answer to a challenge (WebAuthn's AuthenticationResponseJSON): the verifier reads it; here only its outline and size. */
+const passkeyAssertion = z.looseObject({
+  id: z.string().min(1).max(1024),
+  response: z.looseObject({
+    clientDataJSON: z.string().min(1).max(8192),
+    authenticatorData: z.string().min(1).max(8192),
+    signature: z.string().min(1).max(8192),
+  }),
+});
+
 /**
  * POST /auth/passkey (the apps): the answer to the challenge of POST /auth/passkey/options, as WebAuthn's
  * AuthenticationResponseJSON. UniAuth checks it; here only its outline and size.
  */
 export const passkeySignInBody = z.strictObject({
   challenge_id: z.string().min(1).max(128),
-  response: z.looseObject({
-    id: z.string().min(1).max(1024),
-    response: z.looseObject({
-      clientDataJSON: z.string().min(1).max(8192),
-      authenticatorData: z.string().min(1).max(8192),
-      signature: z.string().min(1).max(8192),
-    }),
-  }),
+  response: passkeyAssertion,
   client: z.literal('native', 'auth.validation.invalidClient'),
   device_label: deviceLabel,
 });
@@ -73,6 +76,7 @@ const accountProof = [
  */
 export const reauthBody = z.discriminatedUnion('provider', [
   ...accountProof,
+  z.object({ provider: z.literal('passkey'), challenge_id: z.string().min(1).max(128), response: passkeyAssertion }),
   z.object({
     provider: z.literal('account_center'),
     code: z.string().min(1).max(512),

@@ -30,6 +30,7 @@ const MESSAGES: Record<string, Msg> = {
   'courses.validation.periodsMeetingOutOfRange': '部分課程的上課時段不在新的節次表中，請先調整其上課時間。',
   'auth.errInvalidCredentials': 'Email 或密碼錯誤。',
   'auth.errAccountDisabled': '此帳號已停用或停權。',
+  'auth.errSchoolUnreachable': '學校的系統沒有回應，請稍後再試。',
   'auth.errTermsRequired': '請先在 App 中同意最新的服務條款與隱私權政策。',
   'auth.errTermsOutdated': '條款已更新，請在 App 中重新同意。',
   'auth.errRecentSignInRequired': '為了安全，請重新登入後再執行此操作。',

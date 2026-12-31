@@ -1,5 +1,6 @@
 /** /api/v1/auth/* (SDD §9.2, accounts). */
-import { Hono, type MiddlewareHandler } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import type * as z from 'zod';
 import type { AppEnv } from '../env';
 import { cookieValues } from '../lib/cookies';
 import { AppError } from '../lib/errors';
@@ -32,12 +33,21 @@ import {
   rebindIdentity,
   uniauthCodeSignIn,
 } from '../services/accounts/auth';
+import { secondFactorOptions } from '../services/accounts/passkeys';
+import { ceremonyOrigin } from '../services/accounts/uniauthPasskeys';
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { passwordSignInEnabled, uniauthEnabled } from '../services/accounts/uniauth';
 import { normaliseEmail } from '../services/accounts/users';
-import { assertClientAllowed, requestMeta, sessionResponse } from './helpers';
+import { assertClientAllowed, relyingParty, requestMeta, sessionResponse } from './helpers';
 
 type Ctx = Parameters<typeof clientIp>[0];
+
+/** A passkey also needs where its ceremony ran; UniAuth knows its own relying party id. */
+function reauthInput(c: Context<AppEnv>, body: z.output<typeof reauthBody>) {
+  if (body.provider !== 'passkey') return body;
+  const where = uniauthEnabled(c.env) ? { rpID: '', origin: ceremonyOrigin(c, body.response.response.clientDataJSON) } : relyingParty(c);
+  return { ...body, where };
+}
 const byIp = (c: Ctx) => `ip:${clientIp(c)}`;
 
 /**
@@ -247,13 +257,20 @@ export const authRoutes = new Hono<AppEnv>()
     },
   )
 
+  // The challenge a passkey answers in POST /auth/reauth. Local passkeys: only the account's own (none: the app does not offer it).
+  .post('/reauth/passkey/options', requireAuth({ pendingTerms: true }), platformRateLimit('passkey', '10/min'), noBody(), async (c) =>
+    c.json(
+      uniauthEnabled(c.env) ? await passkeySignInOptions(c.env) : await secondFactorOptions(c.env, relyingParty(c), getAuth(c).userId),
+    ),
+  )
+
   // Step-up: prove again who you are; answers a new session (auth_time = now) that replaces the one in use.
   .post('/reauth', requireAuth({ pendingTerms: true }), platformRateLimit('reauth', '10/min'), validate('json', reauthBody), async (c) => {
     const auth = getAuth(c);
     const { session, user } = await reauthenticate(
       c.env,
       { userId: auth.userId, familyId: auth.family },
-      c.req.valid('json'),
+      reauthInput(c, c.req.valid('json')),
       requestMeta(c),
     );
     return sessionResponse(c, session, user);

@@ -8,7 +8,6 @@ import { callAuth } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, userIdentities, users, runBatch } from '../../db';
 import { readTogether, runRead } from '../../db/read';
-import { fromBase64Url } from '../../lib/crypto';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -20,14 +19,15 @@ import { writeTogether } from '../../lib/writeTogether';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
 import { applySchoolIdentity } from './schoolIdentity';
 import { assertEmailVerified, mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
-import { secondFactorInsert, secondFactorRead, type SecondFactor } from './passkeys';
-import { passkeyResult } from './uniauthPasskeys';
+import { checkAssertion, secondFactorInsert, secondFactorRead, type RelyingParty, type SecondFactor } from './passkeys';
+import { appPasskeyOrigin, isCeremonyFailure, passkeyResult } from './uniauthPasskeys';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKindRead, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -554,6 +554,14 @@ export async function rebindIdentity(
 export type ReauthInput =
   { provider: 'google' | 'apple'; credential: string; nonce?: string | undefined } | { provider: 'sso'; password: string };
 
+/** A passkey of the account, answering a challenge of POST /auth/reauth/passkey/options on the page or app at [where]. */
+export interface PasskeyProof {
+  provider: 'passkey';
+  challenge_id: string;
+  response: { id: string; response: { clientDataJSON: string } };
+  where: RelyingParty;
+}
+
 /**
  * [proof] is one of [user]'s own sign-in methods: its password (`sso`), or a fresh Google / Apple token of an
  * identity linked to it. A failure counts against [guard].
@@ -577,12 +585,37 @@ async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, gu
   }
 }
 
+/** A passkey of the account, AUTH_BACKEND=local. A refused one counts against [guard]; its use is noted. */
+async function proveWithPasskey(env: Env, user: UserRow, input: PasskeyProof, guard: { fail: () => Promise<unknown> }): Promise<void> {
+  try {
+    const { used } = await checkAssertion(env, input.where, user.id, {
+      challenge_id: input.challenge_id,
+      response: input.response as unknown as AuthenticationResponseJSON,
+    });
+    await used;
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'auth.errPasskeyInvalid') await guard.fail();
+    throw e;
+  }
+}
+
 /**
  * The same proof, checked by UniAuth (AUTH_BACKEND=uniauth: the mirror row has no password and no identities). Answers
  * the account's token version, which the new session records.
  */
-async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, guard: { fail: () => Promise<unknown> }): Promise<number> {
-  const r = await callAuth(() => env.UNICOU_AUTH.reauthProof({ userId: user.id, proof: uniauthProof(input) }), { name: 'reauthProof' });
+async function proveWithUniauth(
+  env: Env,
+  user: UserRow,
+  input: ReauthInput | PasskeyProof,
+  guard: { fail: () => Promise<unknown> },
+): Promise<number> {
+  const proof =
+    input.provider === 'passkey'
+      ? { type: 'passkey' as const, challengeId: input.challenge_id, response: input.response, origin: input.where.origin }
+      : uniauthProof(input);
+  const r = await callAuth(() => env.UNICOU_AUTH.reauthProof({ userId: user.id, proof }), { name: 'reauthProof' });
+  // A passkey UniAuth refuses (another account's, or a ceremony that does not check out) counts like a wrong password.
+  if (!r.ok && input.provider === 'passkey' && isCeremonyFailure(r.code)) await guard.fail();
   if (!r.ok && r.code === 'auth.errIdTokenInvalid') {
     throw new AppError(input.provider === 'apple' ? 'auth.errAppleTokenInvalid' : 'auth.errGoogleTokenInvalid');
   }
@@ -590,7 +623,7 @@ async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, gua
     await guard.fail();
     if (input.provider !== 'sso') throw new AppError('auth.errReauthWrongAccount');
   }
-  const { user: au } = unwrapAuth(r);
+  const { user: au } = passkeyResult(r);
   if (au.id !== user.id) throw new AppError('auth.errReauthWrongAccount');
   assertEmailVerified(au);
   return au.tokenVersion;
@@ -638,7 +671,7 @@ async function proveWithUniauthCode(env: Env, user: UserRow, input: AccountCente
 export async function reauthenticate(
   env: Env,
   auth: { userId: string; familyId: string },
-  input: ReauthInput | AccountCenterProof,
+  input: ReauthInput | PasskeyProof | AccountCenterProof,
   meta: RequestMeta,
 ): Promise<SessionResult> {
   const guard = outcomeGuard(env, 'reauth-fail', POLICY.REAUTH_FAIL_LIMIT, auth.userId);
@@ -660,12 +693,19 @@ export async function reauthenticate(
   if (input.provider === 'account_center') {
     if (!uniauthEnabled(env)) throw new AppError('auth.errSignInCodeInvalid');
     ({ tokenVersion: authTokenVersion, proven } = await proveWithUniauthCode(env, user, input, guard));
-  } else if (uniauthEnabled(env)) authTokenVersion = await proveWithUniauth(env, user, input, guard);
-  else await proveAccountOwner(env, user, input, guard);
+  } else if (uniauthEnabled(env)) {
+    authTokenVersion = await proveWithUniauth(env, user, input, guard);
+    if (input.provider === 'passkey') proven = now();
+  } else if (input.provider === 'passkey') {
+    await proveWithPasskey(env, user, input, guard);
+    proven = now();
+  } else await proveAccountOwner(env, user, input, guard);
   // Anything but a password proves the session anew. After a password it keeps what it was opened with, at its old time; a local
   // passkey step is not kept (it is asked again in the new session).
   const kept = before !== null && (uniauthEnabled(env) || before.method === 'sign_in') ? before : null;
-  const factor: SecondFactor | null = proven === undefined ? kept : { at: proven, method: 'sign_in' };
+  // A local passkey is the second step itself; anything else is recorded as how this session was opened.
+  const method = input.provider === 'passkey' && !uniauthEnabled(env) ? 'passkey' : 'sign_in';
+  const factor: SecondFactor | null = proven === undefined ? kept : { at: proven, method };
   const session = await issueSession(env, user.id, user.token_version, kind ?? 'native', {
     ...(authTokenVersion === undefined ? {} : { authTokenVersion }),
     also: (tx, s) => [
@@ -791,21 +831,6 @@ async function uniauthIdToken(
   );
   const { user, created, me } = await mirrorSignIn(env, res);
   return { ...(await startUniauthSession(env, user, res.user, provider, input, meta, created, provenAt(res.ctx))), me };
-}
-
-/**
- * The origin an app's passkey ceremony reports, for UniAuth's check of it: an Android app reports its own signing
- * certificate, which must be registered for UniCou there; iOS reports https://cycleuni.com, which is the default. This only
- * picks which of the origins UniAuth allows is expected: UniAuth compares it with the signed data and refuses any other.
- */
-function appPasskeyOrigin(clientDataJSON: string): string | undefined {
-  try {
-    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(clientDataJSON))) as { origin?: unknown } | null;
-    const origin = data?.origin;
-    return typeof origin === 'string' && origin.startsWith('android:apk-key-hash:') ? origin.slice(0, 256) : undefined;
-  } catch {
-    return undefined; // UniAuth refuses what cannot be read
-  }
 }
 
 /** POST /auth/passkey/options: a challenge any passkey of CycleUni may answer (waits 10 minutes, works once). */

@@ -46,9 +46,9 @@ void main() {
     final world = DemoBackend().world;
     final both = world.routes.keys.where(DemoWorld.refused.contains);
     expect(both, isEmpty, reason: 'answered and refused at once');
-    // Sign-in and the account itself, this device's push, secure browsers, slide decks, and files a server makes.
+    // Sign-in and the account itself (a new passkey is made by the device and checked by the server), this device's push, secure browsers, slide decks, and files a server makes.
     final kinds = RegExp(
-      r'^\w+ (/auth/|/me$|/me/(data-export|teacher-application|teacher-invite/open|push-tokens)|/activities/:id/(seb|take-a-test|live-activity)/|'
+      r'^\w+ (/auth/|/me$|/me/(passkeys/register|data-export|teacher-application|teacher-invite/open|push-tokens)|/activities/:id/(seb|take-a-test|live-activity)/|'
       r'/courses/:cid/(slides|gradebook/(inspect|preflight|fill)|question-exports/qti))',
     );
     expect(DemoWorld.refused.where((r) => !kinds.hasMatch(r)), isEmpty);
