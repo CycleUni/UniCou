@@ -124,7 +124,8 @@ export const examActivityRoutes = new Hono<AppEnv>()
     return c.json(await answerPatterns(c.env, activityOf(c)));
   })
   // T-EXAM-09 / S-EXAM-03 (SDD §22.28): the student's App reports leaving the paper and the devices that
-  // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
+  // opened it, only while the exam is open; just after the end a refused report still leaves its per-question activity.
+  // Batched (weak network) and idempotent per client event id.
   .post(
     '/:aid/monitor-events',
     signedInActivityRow.guard,

@@ -6,11 +6,25 @@ import { d1 } from '../pg';
  * Object write: staff see them on their next reload), and the SEB page's standard level is the monitor's switch.
  */
 import { env } from 'cloudflare:workers';
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
 import { processExport } from '../../src/services/exports/exports';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { advance, connect, drainAlarms, hello, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import {
+  advance,
+  clock,
+  connect,
+  drainAlarms,
+  failD1,
+  hello,
+  liveCourse,
+  playQuestion,
+  unitPhase,
+  type LiveCourse,
+  type Question,
+} from '../helpers/live';
 
 const ITEMS = [{ type: 'single', prompt: 'Q', points: 1, options: [{ label: 'a', is_correct: true }, { label: 'b' }] }];
 
@@ -291,6 +305,7 @@ describe('records of the exam page protection', () => {
     expect(await errCode(await report(s1, q.id, body(2)))).toBe('exam.errStaleRun');
     expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
     await drainAlarms(lc.stub);
+    advance(POLICY.EXAM_MONITOR_POST_SUBMIT_GRACE + 1);
     expect(await errCode(await report(s1, q.id, body(1)))).toBe('exam.errMonitorClosed');
     const rows = await d1.prepare(`SELECT device_id FROM exam_item_activity WHERE activity_id = ?`).bind(q.id).all();
     expect(rows.results).toEqual([]);
@@ -512,5 +527,281 @@ describe('the SEB page’s standard level is the monitor (0154)', () => {
       headers: lc.staffHeaders,
     });
     expect(await errCode(r)).toBe('live.errNotEditable');
+  });
+});
+
+describe('the last activity of a paper whose time is over', () => {
+  const MIN = 60_000;
+  const GRACE = POLICY.EXAM_MONITOR_POST_SUBMIT_GRACE;
+  interface Exam {
+    id: string;
+    items: { id: string; options: { id: string }[] }[];
+  }
+
+  async function play(lc: LiveCourse, exam: Record<string, unknown> = {}, over: Record<string, unknown> = {}): Promise<Exam> {
+    const res = await call('POST', `/courses/${lc.cid}/activities`, {
+      body: { kind: 'exam', title: 'Quiz', items: ITEMS, exam: { monitor: true, ...exam }, ...over },
+      headers: lc.staffHeaders,
+    });
+    expect(res.status).toBe(201);
+    const q = await res.json<Exam>();
+    await playQuestion(lc, q as unknown as Question);
+    return q;
+  }
+  const enter = async (s: TestUser, q: Exam) => {
+    expect((await call('GET', `/activities/${q.id}`, { headers: await bearer(s) })).status).toBe(200);
+  };
+  const answers = (q: Exam) => [{ item_id: q.items[0]?.id, answer: { options: [q.items[0]?.options[0]?.id] } }];
+  const handIn = async (s: TestUser, q: Exam) => {
+    const res = await call('POST', `/activities/${q.id}/submission`, {
+      body: { answers: answers(q) },
+      headers: { ...(await bearer(s)), 'Idempotency-Key': crypto.randomUUID() },
+    });
+    expect(res.status).toBe(200);
+  };
+  const close = async (lc: LiveCourse, q: Exam) => {
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+  };
+  const totals = (q: Exam, ms = 700) => ({ id: `i${ms}`, kind: 'items', at: 1, items: [{ item_id: q.items[0]?.id, ms, changes: 2 }] });
+  /** Without reading the paper first, as its time is over. Null = taken, else why not. */
+  const send = async (s: TestUser, q: Exam, body: Record<string, unknown> = {}) => {
+    const res = await call('POST', `/activities/${q.id}/monitor-events`, {
+      body: { device_id: 'd', run_no: 1, events: [totals(q)], ...body },
+      headers: await bearer(s),
+    });
+    return res.status === 200 ? null : errCode(res);
+  };
+  /** Whose activity is stored, with its time. */
+  const kept = async (q: Exam) =>
+    Object.fromEntries(
+      (
+        await d1
+          .prepare(`SELECT user_id, total_ms FROM exam_item_activity WHERE activity_id = ?`)
+          .bind(q.id)
+          .all<{ user_id: string; total_ms: number }>()
+      ).results.map((r) => [r.user_id, r.total_ms]),
+    );
+  /** What the purge of a settled run removes. */
+  const purge = async (lc: LiveCourse, q: Exam) => {
+    const row = await d1.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first();
+    expect(row).toEqual({ status: 'closed' });
+    await runInDurableObject(lc.stub, (_i, state) => {
+      for (const t of ['live_submissions', 'live_answers']) state.storage.sql.exec(`DELETE FROM ${t} WHERE activity_id = ?`, q.id);
+      state.storage.sql.exec(`DELETE FROM live_units WHERE unit_id = ?`, q.id);
+    });
+    await evictDurableObject(lc.stub);
+    expect(await unitPhase(lc.stub, q.id)).toBeNull();
+  };
+  async function two(exam: Record<string, unknown> = {}, over: Record<string, unknown> = {}) {
+    const lc = await liveCourse(2);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    return { lc, a, b, q: await play(lc, exam, over) };
+  }
+
+  it('is stored and still refused when the class time is over, handed in or not', async () => {
+    const { lc, a, b, q } = await two({}, { duration_sec: 600 });
+    await enter(a, q);
+    await enter(b, q);
+    advance(5 * MIN);
+    await handIn(a, q);
+    advance(5 * MIN + 2000);
+    await drainAlarms(lc.stub, { until: clock() });
+    expect(await unitPhase(lc.stub, q.id)).not.toBe('open');
+    for (const s of [a, b]) expect(await send(s, q)).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700, [b.id]: 700 });
+  });
+
+  it.each([
+    ['without a limit', {}],
+    ['before its time was over', { duration_sec: 3600 }],
+  ])('is stored and still refused when the teacher ended the exam %s, handed in or not', async (_name, over) => {
+    const { lc, a, b, q } = await two({}, over);
+    await enter(a, q);
+    await enter(b, q);
+    advance(5 * MIN);
+    await handIn(a, q);
+    advance(2 * MIN);
+    await close(lc, q);
+    expect(await send(a, q)).toBe('exam.errMonitorClosed');
+    await drainAlarms(lc.stub);
+    expect(await send(b, q)).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700, [b.id]: 700 });
+  });
+
+  it('is stored and still refused when their own time is over while others write', async () => {
+    const { lc, a, b, q } = await two({ timing: 'personal' }, { duration_sec: 600 });
+    await enter(a, q);
+    advance(5 * MIN);
+    await enter(b, q);
+    advance(5 * MIN + 10_000);
+    expect(await send(a, q)).toBe('exam.errMonitorClosed');
+    expect(await send(b, q)).toBeNull();
+    expect(await kept(q)).toEqual({ [a.id]: 700, [b.id]: 700 });
+    expect(await unitPhase(lc.stub, q.id)).toBe('open');
+    // Ending the exam gives a paper whose time was over no new grace.
+    advance(MIN);
+    await close(lc, q);
+    expect(await send(a, q, { events: [totals(q, 900)] })).toBe('exam.errMonitorClosed');
+    expect(await send(b, q, { events: [totals(q, 900)] })).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700, [b.id]: 900 });
+  });
+
+  it('is stored with the refusal of a paper handed in earlier only once their own time is over', async () => {
+    const { a, b, q } = await two({ timing: 'personal' }, { duration_sec: 600 });
+    await enter(a, q);
+    advance(5 * MIN);
+    await enter(b, q);
+    await handIn(a, q);
+    advance(2 * MIN);
+    expect(await send(a, q)).toBe('exam.errMonitorSubmitted');
+    expect(await kept(q)).toEqual({});
+    advance(3 * MIN + 10_000);
+    expect(await send(a, q)).toBe('exam.errMonitorSubmitted');
+    expect(await kept(q)).toEqual({ [a.id]: 700 });
+  });
+
+  it('is stored when the class ended while a student with extra time writes on', async () => {
+    const lc = await liveCourse(2);
+    const [a = lc.teacher, b = lc.teacher] = lc.students;
+    const q = await play(lc, {}, { duration_sec: 600 });
+    const extra = await call('PUT', `/activities/${q.id}/windows/${b.id}`, {
+      body: { extra_sec: 600, reason: 'accommodation' },
+      headers: lc.staffHeaders,
+    });
+    expect(extra.status).toBe(200);
+    await enter(a, q);
+    await enter(b, q);
+    advance(10 * MIN + 10_000);
+    await drainAlarms(lc.stub, { until: clock() });
+    expect(await unitPhase(lc.stub, q.id)).toBe('open');
+    expect(await send(a, q)).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700 });
+  });
+
+  it.each([['class'], ['personal']])('is stored when the course’s object no longer holds the closed exam (%s time)', async (timing) => {
+    const { lc, a, b, q } = await two(timing === 'personal' ? { timing } : {}, { duration_sec: 3600 });
+    await enter(a, q);
+    await enter(b, q);
+    advance(5 * MIN);
+    await handIn(a, q);
+    await close(lc, q);
+    await drainAlarms(lc.stub);
+    await purge(lc, q);
+    for (const s of [a, b]) expect(await send(s, q)).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700, [b.id]: 700 });
+    advance(GRACE);
+    expect(await send(a, q, { events: [totals(q, 900)] })).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700, [b.id]: 700 });
+  });
+
+  it('counts from the student’s own end also when the closed exam is no longer held', async () => {
+    const { lc, a, b, q } = await two({ timing: 'personal' }, { duration_sec: 600 });
+    await enter(a, q);
+    advance(5 * MIN);
+    await enter(b, q);
+    advance(5 * MIN + GRACE + 1000);
+    await close(lc, q);
+    await drainAlarms(lc.stub);
+    await purge(lc, q);
+    for (const s of [a, b]) expect(await send(s, q)).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [b.id]: 700 });
+  });
+
+  it('is stored after a make-up the teacher ended early, long after the class', async () => {
+    const lc = await liveCourse(1);
+    const [a = lc.teacher] = lc.students;
+    const q = await play(lc, {}, { duration_sec: 600 });
+    await close(lc, q);
+    await drainAlarms(lc.stub);
+    const from = clock() + 5 * MIN;
+    const window = await call('PUT', `/activities/${q.id}/windows/${a.id}`, {
+      body: { makeup_starts_at: from, makeup_ends_at: from + 60 * MIN, reason: 'leave' },
+      headers: lc.staffHeaders,
+    });
+    expect(window.status).toBe(200);
+    advance(5 * MIN + 1000);
+    await enter(a, q);
+    advance(MIN);
+    await close(lc, q);
+    expect(await send(a, q)).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700 });
+    // No column has the end of a make-up closed early: the moment it settled stands in.
+    await drainAlarms(lc.stub);
+    await purge(lc, q);
+    expect(await send(a, q, { events: [totals(q, 900)] })).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 900 });
+    advance(GRACE + 1);
+    expect(await send(a, q, { events: [totals(q, 1100)] })).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 900 });
+  });
+
+  it('is all that is taken of a mixed report', async () => {
+    const { lc, a, q } = await two();
+    await enter(a, q);
+    expect(await send(a, q, { events: [{ id: 'w', kind: 'away', at: 500 }] })).toBeNull();
+    const rows = async () =>
+      Promise.all(
+        ['exam_monitor_events', 'exam_monitor_signals', 'exam_monitor_beats'].map(
+          async (t) => (await d1.prepare(`SELECT * FROM ${t} WHERE activity_id = ?`).bind(q.id).all()).results,
+        ),
+      );
+    await close(lc, q);
+    await drainAlarms(lc.stub);
+    const before = await rows();
+    const code = await send(a, q, {
+      events: [
+        { id: 'o', kind: 'open', at: 900 },
+        { id: 'l', kind: 'leave', left_at: 1000, returned_at: 9000 },
+        { id: 'p', kind: 'clipboard', action: 'paste', at: 5000 },
+        { id: 'b', kind: 'beat', at: 6000 },
+        totals(q, 300),
+        totals(q),
+        { id: 'x', kind: 'items', at: 1, items: [{ item_id: 'nope', ms: 9000, changes: 1 }] },
+      ],
+    });
+    expect(code).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700 });
+    expect(await rows()).toEqual(before);
+  });
+
+  it('is not stored once the grace is over', async () => {
+    const { lc, a, q } = await two();
+    await enter(a, q);
+    await close(lc, q);
+    advance(GRACE);
+    expect(await send(a, q)).toBe('exam.errMonitorClosed');
+    advance(1);
+    expect(await send(a, q, { events: [totals(q, 900)] })).toBe('exam.errMonitorClosed');
+    expect(await kept(q)).toEqual({ [a.id]: 700 });
+  });
+
+  it('is not stored for another run, without a paper, or without the monitor', async () => {
+    const { lc, a, b, q } = await two();
+    const off = await play(lc, { monitor: false });
+    await enter(a, q);
+    await enter(a, off);
+    for (const x of [q, off]) await close(lc, x);
+    expect(await send(a, q, { run_no: 2 })).toBe('exam.errStaleRun');
+    expect(await send(b, q)).toBe('exam.errMonitorClosed');
+    expect(await send(a, off)).toBe('exam.errMonitorOff');
+    await drainAlarms(lc.stub);
+    await purge(lc, q);
+    expect(await send(b, q)).toBe('exam.errMonitorClosed');
+    expect([await kept(q), await kept(off)]).toEqual([{}, {}]);
+  });
+
+  it('is refused the same when it cannot be stored', async () => {
+    const { lc, a, q } = await two();
+    await enter(a, q);
+    await close(lc, q);
+    let tried = false;
+    failD1((_op, sql) => {
+      const hit = /insert into "exam_item_activity"/i.test(sql);
+      tried ||= hit;
+      return hit;
+    });
+    expect(await send(a, q)).toBe('exam.errMonitorClosed');
+    expect(tried).toBe(true);
+    expect(await kept(q)).toEqual({});
   });
 });

@@ -10,6 +10,7 @@
  * - Only for an exam with proctoring on (409 exam.errMonitorOff) and only while it is `open`
  *   (409 exam.errMonitorClosed); the App drops what it still holds on either. A report for another run (`run_no`) is refused
  *   (409 exam.errStaleRun); one from a student without a paper is answered and stored nowhere (a refusal stops the App).
+ *   Just after the end the per-question activity of a refused report is still stored ({@link keepLastActivity}).
  * - The server's receive time is what counts; the client's times are kept for reference only. A leave's
  *   length is the difference of the two client times (clock skew cancels out), clamped to how long the exam
  *   has been open; longer than POLICY.EXAM_MONITOR_SUSPICIOUS_MS (5 s) is suspicious (D-07).
@@ -410,10 +411,89 @@ export async function beatWithDraft(
   }
 }
 
+/** Which of the reported questions are on this exam's paper. */
+const paperItemsStmt = (db: Database, activityId: string, body: MonitorEventsBody) =>
+  db
+    .select({ id: activityItems.id })
+    .from(activityItems)
+    .where(
+      and(
+        eq(activityItems.activityId, activityId),
+        inList(
+          activityItems.id,
+          body.events.flatMap((e) => (e.kind === 'items' ? e.items.map((i) => i.item_id) : [])),
+        ),
+      ),
+    );
+
+/** Each `items` event carries the device's totals: of several in one report the highest stands. An unknown question is left out. */
+function latestActivity(body: MonitorEventsBody, paperItems: readonly { id: string }[]): ItemActivityInput[] | null {
+  const onPaper = new Set(paperItems.map((i) => i.id));
+  let best: { items: ItemActivityInput[]; ms: number; changes: number } | null = null;
+  for (const e of body.events) {
+    if (e.kind !== 'items') continue;
+    const items = e.items.filter((i) => onPaper.has(i.item_id));
+    const ms = items.reduce((n, i) => n + i.ms, 0);
+    const changes = items.reduce((n, i) => n + i.changes, 0);
+    if (items.length > 0 && (best === null || ms > best.ms || (ms === best.ms && changes > best.changes))) best = { items, ms, changes };
+  }
+  return best?.items ?? null;
+}
+
+/**
+ * When the time of a student with a paper of this run ended, by the server's clock; null = no paper, not over, or not known.
+ * The course's object knows it: their own last moment, or the close for everybody if that came first. Once it no longer holds
+ * the exam, the closed row tells it. Only the early close of a make-up is in no column: there the moment it settled stands in.
+ */
+async function timeOverAt(env: Env, db: Database, r: ActivityRow, userId: string, t: number): Promise<number | null> {
+  const st = unwrap(await liveStub(env, r.course_id).examWindowFor({ courseId: r.course_id, activityId: r.id, userId }));
+  if (!st.gone) {
+    if (st.run_no !== r.run_no || st.status === null || (st.open && st.closed_at === null)) return null;
+    const ends = [st.last_moment, st.closed_at].filter((x) => x !== null);
+    return ends.length === 0 ? null : Math.min(...ends);
+  }
+  if (r.status !== 'closed') return null;
+  const [[paper], windows] = await runBatch(db, [
+    db
+      .select({ started_at: submissions.startedAt })
+      .from(submissions)
+      .where(and(eq(submissions.activityId, r.id), eq(submissions.runNo, r.run_no), eq(submissions.userId, userId)))
+      .limit(1),
+    activeWindows(db, r),
+  ]);
+  if (paper === undefined) return null;
+  const personal = personalOf(
+    r,
+    windows.find((w) => w.user_id === userId),
+  );
+  return writableSpans(r, personal, t, ownTimeOf(r, paper.started_at)).findLast((s) => s.from <= t)?.to ?? null;
+}
+
+/**
+ * The per-question activity of a report refused because the student's time is over: the App sends its last totals only then,
+ * so for EXAM_MONITOR_POST_SUBMIT_GRACE after that end they are stored. Best effort: the report is refused either way.
+ */
+async function keepLastActivity(env: Env, r: ActivityRow, userId: string, body: MonitorEventsBody): Promise<void> {
+  if (!body.events.some((e) => e.kind === 'items')) return;
+  try {
+    const db = createDb(env.UNICOU_DB);
+    const t = now();
+    const end = await timeOverAt(env, db, r, userId, t);
+    if (end === null || t - end > POLICY.EXAM_MONITOR_POST_SUBMIT_GRACE) return;
+    const items = latestActivity(body, await paperItemsStmt(db, r.id, body));
+    if (items === null) return;
+    await storeItemActivity(db, { activityId: r.id, runNo: r.run_no, userId, deviceId: body.device_id }, items, t);
+  } catch (e) {
+    log('warn', { msg: 'exam.last_activity_failed', activity_id: r.id, err: String(e) });
+  }
+}
+
 /**
  * POST /activities/{aid}/monitor-events (a student of the course). Stores new `leave` / `multi_device` /
  * `device` rows (duplicates ignored; a leave known already is corrected in its row) and signals, then pushes the leaves, second devices and `away` to staff. Returns how
  * many events were newly stored; a beat and a leave still open are not counted, nor is an `items` event, though its totals are stored.
+ * Up to POLICY.EXAM_MONITOR_POST_SUBMIT_GRACE after the student's time ended, the `items` of a report are stored although it is
+ * refused (409 exam.errMonitorClosed / exam.errMonitorSubmitted); nothing else in it is.
  */
 export async function recordMonitorEvents(
   env: Env,
@@ -423,8 +503,16 @@ export async function recordMonitorEvents(
 ): Promise<{ stored: number; suspicious_after_ms: number }> {
   const nothing = { stored: 0, suspicious_after_ms: POLICY.EXAM_MONITOR_SUSPICIOUS_MS };
   if (r.kind === 'exam' && body.run_no !== undefined && body.run_no !== r.run_no) throw new AppError('exam.errStaleRun');
-  assertMonitorable(r);
-  const st = await assertMonitorWindow(env, r, userId);
+  let st: Awaited<ReturnType<typeof assertMonitorWindow>>;
+  try {
+    assertMonitorable(r);
+    st = await assertMonitorWindow(env, r, userId);
+  } catch (e) {
+    // The App sends its last totals once the time is over, when the paper is on its way: they are kept, the refusal stands.
+    if (e instanceof AppError && (e.code === 'exam.errMonitorClosed' || e.code === 'exam.errMonitorSubmitted'))
+      await keepLastActivity(env, r, userId, body);
+    throw e;
+  }
   if (st === null) return nothing;
   const db = createDb(env.UNICOU_DB);
   const t = now();
@@ -457,7 +545,6 @@ export async function recordMonitorEvents(
   }
   /** A leave the release before kept under the App's own id: the retry of one is no second leave. */
   const ownIds = body.events.flatMap((e) => (e.kind === 'leave' ? [`leave:${e.id}`] : []));
-  const reported = body.events.flatMap((e) => (e.kind === 'items' ? e.items : []));
   const scope = and(eq(examMonitorEvents.activityId, r.id), eq(examMonitorEvents.runNo, r.run_no), eq(examMonitorEvents.userId, userId));
   const signalScope = and(
     eq(examMonitorSignals.activityId, r.id),
@@ -501,19 +588,7 @@ export async function recordMonitorEvents(
           or(isNull(examMonitorEvents.durationMs), inList(examMonitorEvents.clientId, [...keys.values(), ...ownIds])),
         ),
       ),
-    // Which of the reported questions are on this exam's paper.
-    db
-      .select({ id: activityItems.id })
-      .from(activityItems)
-      .where(
-        and(
-          eq(activityItems.activityId, r.id),
-          inList(
-            activityItems.id,
-            reported.map((i) => i.item_id),
-          ),
-        ),
-      ),
+    paperItemsStmt(db, r.id, body),
   ]);
   const room = POLICY.EXAM_MONITOR_MAX_PER_USER - (counted[0]?.n ?? 0) - (countedSignals[0]?.n ?? 0);
   const openFor = r.opened_at === null ? MAX_LEAVE_MS : Math.max(0, t - r.opened_at);
@@ -601,17 +676,7 @@ export async function recordMonitorEvents(
     rows.push({ ...base, id: deviceRowId, kind: 'device', clientId: `device:${body.device_id}`, deviceId: body.device_id });
   }
   rows.unshift(...leaves.values());
-  // Each event carries the device's totals: of several in one report the highest stands. An unknown question is left out.
-  const onPaper = new Set(paperItems.map((i) => i.id));
-  let activity: { items: ItemActivityInput[]; ms: number; changes: number } | null = null;
-  for (const e of body.events) {
-    if (e.kind !== 'items') continue;
-    const items = e.items.filter((i) => onPaper.has(i.item_id));
-    const ms = items.reduce((n, i) => n + i.ms, 0);
-    const changes = items.reduce((n, i) => n + i.changes, 0);
-    if (items.length > 0 && (activity === null || ms > activity.ms || (ms === activity.ms && changes > activity.changes)))
-      activity = { items, ms, changes };
-  }
+  const activity = latestActivity(body, paperItems);
   // The per-student cap counts the multi-device row too; the device row is kept first when room is short, signals last.
   const roomForRows = Math.max(0, room - (deviceRowId === null ? 0 : 1));
   let used = 0;
@@ -700,7 +765,7 @@ export async function recordMonitorEvents(
         );
     if (inserts.length === 0) inserts.push(raw(seen));
     if (activity !== null)
-      inserts.push(storeItemActivity(db, { activityId: r.id, runNo: r.run_no, userId, deviceId: body.device_id }, activity.items, t));
+      inserts.push(storeItemActivity(db, { activityId: r.id, runNo: r.run_no, userId, deviceId: body.device_id }, activity, t));
     const out = (await runBatch(db, inserts)) as unknown[][];
     stored = out.slice(0, nEvents).flat() as typeof stored;
     ended = out.slice(nEvents, nEnded).flat() as typeof ended;
