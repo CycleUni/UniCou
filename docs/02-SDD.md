@@ -875,7 +875,7 @@ erDiagram
 | radius_m | INTEGER；預設 `ATT_GPS_RADIUS_M`（100），教師可在建立或開放時逐張設定，範圍 `ATT_GPS_RADIUS_MIN_M`～`ATT_GPS_RADIUS_MAX_M`（50～500，建議值；以 zod 驗證，DB 只放寬鬆的 `CHECK (radius_m BETWEEN 10 AND 5000)` 防呆）。開放後不可修改（D-03） |
 | scheduled_open_at | 排程（T-ATT-09） |
 | opened_at, closes_at, closed_at | 伺服器時間；`closes_at = opened_at + (on_time+late) 分`（上限 `ATT_WINDOW_MAX_MIN`，同時是點名單的硬上限） |
-| close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝rev ≥ 1 的紀錄筆數：結算時由 DO 的筆數寫入，之後每次寫入已結束的點名單（含人工點名）都一起更新 |
+| close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝rev ≥ 1 的紀錄筆數：結算時由 DO 的筆數寫入，之後每次寫入已結束的點名單（含人工點名）都一起更新。更早之前沒計入的修改由 migration 0041 重數一次補正，每日一致性檢查也看人工點名單 |
 | schedule_id NULL | |
 | show_on_home INTEGER | 預設 1；0＝開放中不列入學生的 `GET /me/home`（學生要點開課程才看得到），staff 首頁不受影響；任何狀態皆可切換；由排程展開的點名單繼承排程的值（migration 0001，22.10） |
 | created_by, created_at, deleted_at | |

@@ -3270,6 +3270,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gpsMapInside => '範圍內';
 
   @override
+  String get gpsMapReview => '疑似場外或其他異常';
+
+  @override
   String gpsMapDistance(int n) {
     return '距中心 $n 公尺';
   }

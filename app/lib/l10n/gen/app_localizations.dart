@@ -6173,6 +6173,12 @@ abstract class AppLocalizations {
   /// **'範圍內'**
   String get gpsMapInside;
 
+  /// No description provided for @gpsMapReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'疑似場外或其他異常'**
+  String get gpsMapReview;
+
   /// No description provided for @gpsMapDistance.
   ///
   /// In zh, this message translates to:

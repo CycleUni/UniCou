@@ -1844,6 +1844,7 @@
   "gpsMapPurged": "定位資料已超過保留期限，已清除",
   "gpsMapNoCenter": "這張點名單沒有中心點，無法顯示地圖",
   "gpsMapInside": "範圍內",
+  "gpsMapReview": "疑似場外或其他異常",
   "gpsMapDistance": "距中心 {n} 公尺",
   "@gpsMapDistance": {
     "placeholders": {

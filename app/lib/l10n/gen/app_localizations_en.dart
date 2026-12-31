@@ -3351,6 +3351,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gpsMapInside => 'Inside';
 
   @override
+  String get gpsMapReview => 'Possibly off-site or another sign';
+
+  @override
   String gpsMapDistance(int n) {
     return '$n m from the center';
   }
