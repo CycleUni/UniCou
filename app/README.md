@@ -46,7 +46,7 @@ flutter analyze && flutter test
 **建置設定（同 UniBooks）**：沒有 App 自己的設定檔。`dart run tool/defines.dart` 從 `api/wrangler.jsonc` 的 vars 讀公開值（本機再疊上 `api/.dev.vars`），寫成 `build/dart-defines.json`：
 - `API_BASE`：Web 建置一律空字串（同源，Worker 自己提供 App）；原生 App 用 `SITE_ORIGIN`（手機沒有頁面 origin，必須知道伺服器網址）。正式的 `SITE_ORIGIN` 是 `https://unicou.app`；空著時原生正式建置會直接報錯提醒。
 
-原生正式版一律用 `tool/build_native.sh android|ios`，見下方「上架打包」。
+原生正式版一律用 `tool/build_native.sh android|ios|macos`，見下方「上架打包」。
 
 用瀏覽器直接跑開發版（`flutter run -d web-server --web-port 8080 --dart-define-from-file=build/dart-defines.json`，先跑 `dart run tool/defines.dart`）時請固定使用 8080：本機 API 的 `APP_ORIGINS` 只允許 `http://localhost:8080`，其他 port 會因 CORS 顯示「離線」。
 
@@ -61,6 +61,7 @@ flutter analyze && flutter test
 ```bash
 tool/build_native.sh android   # build/app/outputs/bundle/release/app-release.aab，上傳 Play Console
 tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect（要在 Mac 上、有 Xcode 與簽章團隊）
+tool/build_native.sh macos     # build/macos/pkg/*.pkg，上傳 App Store Connect（同上）
 ```
 
 腳本做的事：
@@ -70,6 +71,7 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 - 設 `UNICOU_STORE_BUILD=1`：Android 少了上傳金鑰或 `google-services.json` 會停止；iOS 的 Release 建置少了 `GoogleService-Info.plist` 也會停止（不會默默做出沒有推播的版本）。
 - iOS 加上 `FIREBASE_ANALYTICS_WITHOUT_ADID=true`：Firebase Analytics 改用不含廣告識別碼（IDFA）的版本。和下一項一樣，只在命令列建置時生效，打包後會檢查 archive 裡沒有 `ASIdentifierManager`。
 - iOS 加上 `BYPASS_PERMISSION_LOCATION_ALWAYS=1`：geolocator 不帶「永遠允許定位」的程式，否則 Apple 會因缺少對應說明退件（ITMS-90683）。這個變數只在命令列建置時生效，**不要直接在 Xcode 按 Archive**；腳本打包後會檢查 archive 裡沒有 `requestAlwaysAuthorization`，有的話請 `flutter clean` 後重跑。
+- macOS 先封存，再向 Apple 取得憑證與描述檔、匯出簽好的 `.pkg`，最後由 `tool/check_macos_pkg.sh` 檢查：安裝檔有簽章、團隊正確、App Sandbox 開啟、不能被除錯、含描述檔、同時支援 Intel 與 Apple 晶片。同樣用不含廣告識別碼的 Firebase Analytics（桌面 App 不會啟動 Firebase）。
 - Android 另外產生 R8 的 `build/app/outputs/mapping/release/mapping.txt`，請和 aab 一起上傳到 Play Console（App bundle explorer › Downloads），外掛的 Java／Kotlin 堆疊才看得懂。
 
 ### 桌面 App（macOS、Windows）
@@ -92,7 +94,7 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 
 ### 雲端打包（GitHub Actions）
 
-**發布 GitHub Release 就會打包並上傳兩個平台**（`.github/workflows/release-native.yml`）：Android 進 Play 的內部測試，iOS 進 TestFlight。不會自動送審，也不會公開：之後在 Play Console 把版本推到封閉測試或正式版，在 App Store Connect 選建置版本送審。
+**發布 GitHub Release 就會打包並上傳三個平台**（`.github/workflows/release-native.yml`）：Android 進 Play 的內部測試，iOS 與 macOS 進 TestFlight。三個平台各自執行，一個失敗不影響其他。macOS 第一次上傳前要先在 App Store Connect 加上 macOS 平台（[`docs/runbook-launch.md`](../docs/runbook-launch.md) §13）。不會自動送審，也不會公開：之後在 Play Console 把版本推到封閉測試或正式版，在 App Store Connect 選建置版本送審。
 
 1. 要發布的內容先合併到 `main`。**不用改版本號的檔案。**
 2. GitHub › Releases › Draft a new release，標籤填新版本（例如 `v1.0.1`），Target 選 `main`，按 Publish release。App 的版本就是標籤，建置編號是這個 workflow 的執行次數，會自動增加。標籤格式不對，或 commit 不在 `main`，會在打包前就停止。草稿和勾了 pre-release 的不會觸發。
@@ -100,14 +102,14 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 
 `pubspec.yaml` 的 `version` 只決定**網頁版**（合併到 `main` 就部署，當時還沒有 Release）和本機建置的版本。平常不用跟著改；只有把 `api/wrangler.jsonc` 的 `MIN_APP_VERSION` 或 `JOIN_STUDENT_NO_MIN_APP_VERSION` 調高時，要一起改到至少一樣高，否則網頁版會被當成舊版擋下。忘了改時正式網頁建置會失敗並提醒。
 
-也可以手動只跑一個平台：Actions 頁籤 › `release-native` › Run workflow，可以從標籤或分支執行，選 `android`（只產出 `.aab`，不上傳）或 `ios`（會上傳 TestFlight）。產物：`android-release`（`.aab`、`mapping.txt`、Dart 符號）、`ios-release`（`.ipa`、Dart 符號）。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
+也可以手動只跑一個平台：Actions 頁籤 › `release-native` › Run workflow，可以從標籤或分支執行，選 `android`（只產出 `.aab`，不上傳）、`ios` 或 `macos`（後兩者會上傳 TestFlight）。產物：`android-release`（`.aab`、`mapping.txt`、Dart 符號）、`ios-release`（`.ipa`、Dart 符號）、`macos-release`（`.pkg`、Dart 符號）。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
 
 | Secret | 內容 |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` | 上傳金鑰（`base64 -i upload-keystore.jks`）與它的密碼、別名 |
 | `GOOGLE_SERVICES_JSON_BASE64` | `android/app/google-services.json` 的 base64 |
 | `GOOGLE_SERVICE_INFO_PLIST_BASE64` | `ios/Runner/GoogleService-Info.plist` 的 base64 |
-| `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8_BASE64` | App Store Connect › 使用者與存取 › 整合 › 金鑰 建立的 API 金鑰（角色要 Admin，App Manager 不能雲端簽章），`.p8` 的 base64 |
+| `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8_BASE64` | iOS 與 macOS 共用：App Store Connect › 使用者與存取 › 整合 › 金鑰 建立的 API 金鑰（角色要 Admin，App Manager 不能雲端簽章），`.p8` 的 base64 |
 | `PLAY_SERVICE_ACCOUNT_JSON` | 只有發布 Release 時需要：Google Cloud 服務帳戶的 JSON 金鑰全文（不用轉 base64）。該專案要啟用 Google Play Android Developer API，並在 Play Console › 使用者與權限 邀請這個服務帳戶，只給 UniCou 的「將應用程式發布到測試群組」權限 |
 
 每次上傳的版本，記得把 artifact 裡的符號資料夾下載留存（GitHub 預設 90 天後刪除）。
