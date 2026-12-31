@@ -11,7 +11,7 @@
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 KV、R2、Queue 與 DLQ；資料庫是 Neon，先依 `database.md` 建好資料庫與 Hyperdrive 設定 `unicou`）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
-- [ ] 原生 App 上架：準備 Android 上傳金鑰與 `app/android/key.properties`、兩個 Firebase 設定檔，以 `app/tool/build_native.sh android|ios` 打包，並保留每個版本的 `app/symbols/`（清單見 `app/README.md`「上架打包」）
+- [ ] 原生 App 上架：準備 Android 上傳金鑰與 `app/android/key.properties`、兩個 Firebase 設定檔，以 `app/tool/build_native.sh android|ios|macos` 打包，並保留每個版本的 `app/symbols/`（清單見 `app/README.md`「上架打包」）
 - [ ] Play 正式版：個人開發者帳號要先跑封閉測試，**至少 12 位測試人員連續 14 天**保持加入，期滿才能申請正式版存取權（內部測試不算；見 `app/README.md`「Play 正式版前的封閉測試」），時程至少預留兩週加審核
 
 ## 2. Secrets
@@ -253,13 +253,16 @@ BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build macos --release --dart-define-
 # build/macos/Build/Products/Release/UniCou.app
 ```
 
-用 Swift Package Manager，不需要 CocoaPods。專案內是 ad-hoc 簽章，只能在自己的 Mac 上試；同一台 Mac 裝過團隊簽章的同名 App 時，第一次開啟會詢問是否存取其他 App 的資料。要給別人用，需要你先做：
+用 Swift Package Manager，不需要 CocoaPods。專案內是 ad-hoc 簽章，只能在自己的 Mac 上試；同一台 Mac 裝過團隊簽章的同名 App 時，第一次開啟會詢問是否存取其他 App 的資料。
 
-1. **簽章**：Xcode 開 `app/macos/Runner.xcworkspace` › Runner › Signing & Capabilities 選 Team。
-2. **二選一**：
-   - 直接下載：Apple Developer 建立 *Developer ID Application* 憑證，開啟 Hardened Runtime，以 `xcrun notarytool submit … --wait` 公證，再 `xcrun stapler staple UniCou.app`。
-   - Mac App Store：在 App Store Connect 的 UniCou 加上 macOS 平台，用 Xcode 封存上傳。上架後填 `APP_STORE_URL`，更新提示才有按鈕。
-3. 發佈前決定要不要改用 data protection keychain（要 provisioning profile；上線後再改，使用者要重新登入一次）。
+**上架 Mac App Store**：發布 GitHub Release 時，`release-native` 會和 iOS 一起打包、簽章並上傳到 App Store Connect（也可以在 Actions 手動選 `macos`）；用 iOS 那三個 `ASC_*` secrets，不需要另外的憑證檔。不會自動送審。第一次要先做：
+
+1. App Store Connect › UniCou › Add Platform 加上 **macOS**（角色要 Account Holder、Admin 或 App Manager）。沒做之前 macOS 的上傳會失敗，Android 與 iOS 不受影響。上傳過建置版本後，這個平台就不能移除。
+2. 先手動執行一次 `release-native`，選 `macos`，確認簽章與上傳成功。**雲端簽章能不能簽 `.pkg` 還沒有實際驗證**：若匯出時說缺少 Mac Installer Distribution 憑證，改為自行建立該憑證、存成 secret，並在匯出前匯入 runner 的鑰匙圈。
+3. 公開上架前決定要不要改用 data protection keychain（要 provisioning profile；上線後再改，使用者要重新登入一次）。
+4. 用 TestFlight 在 Mac 上做完下面的實機確認，填好 macOS 的描述與螢幕截圖，再選建置版本送審。上架後會取代 Mac App Store 上的 iPad 版，現有使用者會轉到這一版。
+
+**不經 App Store 直接下載**：Apple Developer 建立 *Developer ID Application* 憑證，在 Xcode（`app/macos/Runner.xcworkspace` › Runner › Signing & Capabilities）選 Team，開啟 Hardened Runtime，以 `xcrun notarytool submit … --wait` 公證，再 `xcrun stapler staple UniCou.app`。
 
 第一次在 Mac 實機要確認：登入（瀏覽器完成後回到 App）與重開後仍是登入狀態、選單列與快捷鍵、從 Finder 拖曳檔案到匯入題目／匯入名單／繳交作業、存檔後「在 Finder 中顯示」、貼上剪貼簿圖片、關閉再開的視窗位置、投影全螢幕與保持螢幕開啟、書寫工具在討論區改寫後文字正確而在考試頁沒有出現。
 
