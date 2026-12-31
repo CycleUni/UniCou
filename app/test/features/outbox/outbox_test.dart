@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/storage/local_store.dart';
+import 'package:unicou_app/core/storage/page_cache.dart';
 import 'package:unicou_app/features/exam/exam_answer_view.dart';
 import 'package:unicou_app/features/outbox/outbox.dart';
 
@@ -321,6 +323,58 @@ void main() {
     expect(_keys(api, '/activities/q1/submission'), ['0192f0a0-0000-7000-8000-000000000001']);
     expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
     await _close(tester);
+  });
+
+  group('opened on the saved account, before the server has confirmed it', () {
+    /// Two hand-ins of s1 are waiting on the device, and s1's account is saved.
+    Future<void> left(_Server server) async {
+      final one = _left(endsAt: server.endsAt);
+      SharedPreferences.setMockInitialValues({
+        ...one,
+        'uc.v1.u.s1.outbox.q2': (one.values.single as String).replaceAll('"q1"', '"q2"').replaceAll('000001"', '000002"'),
+      });
+      await PageCache(const LocalStore(), DateTime.now).write('s1', CacheEntry.account, meJson(id: 's1', role: 'student'));
+    }
+
+    Iterable<String> sent(FakeApi api) => [
+      for (final r in api.requests)
+        if (r.path.startsWith('/activities/')) '${r.method} ${r.path}',
+    ];
+
+    testWidgets('no connection: both stay queued, and go out once the check gets through', (tester) async {
+      final server = _Server();
+      await left(server);
+      var online = false;
+      final api = await server.api({'GET /me': (o) async => online ? json(meJson(id: 's1', role: 'student')) : _down()});
+      await _bootHome(tester, api);
+      expect(sent(api), isEmpty);
+      for (final id in ['q1', 'q2']) {
+        expect(jsonDecode((await _stored('uc.v1.u.s1.outbox.$id'))!), containsPair('state', 'waiting'));
+      }
+      online = true;
+      await tester.pump(outboxRetryDelays.first * 2);
+      await pumpFrames(tester);
+      expect(_keys(api, '/activities/q1/submission'), ['0192f0a0-0000-7000-8000-000000000001']);
+      expect(await _stored('uc.v1.u.s1.outbox.q1'), isNull);
+      await _close(tester);
+      await tester.pump(const Duration(minutes: 1));
+    });
+
+    testWidgets("somebody else answers: neither is sent as theirs, and both wait for s1's next sign-in", (tester) async {
+      final server = _Server();
+      await left(server);
+      final answer = Completer<FakeResponse>();
+      final api = await server.api({'GET /me': (o) => answer.future});
+      await _bootHome(tester, api);
+      answer.complete(json(meJson(id: 's2', role: 'student')));
+      await pumpFrames(tester);
+      await tester.pump(const Duration(minutes: 2));
+      expect(sent(api), isEmpty);
+      expect(await _stored('uc.v1.u.s1.outbox.q1'), isNotNull);
+      expect(await _stored('uc.v1.u.s1.outbox.q2'), isNotNull);
+      await _close(tester);
+      await tester.pump(const Duration(minutes: 1));
+    });
   });
 
   testWidgets('the server already has it (response lost, results since stored): shown as delivered, not sent again', (tester) async {

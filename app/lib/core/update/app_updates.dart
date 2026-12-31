@@ -69,8 +69,12 @@ class AppUpdates extends Notifier<AppUpdateStatus> {
   RouteMemory? _memory;
   bool _asked = false;
 
+  /// Kept past a new router (another account took over): Play says only once that the download is done.
+  bool _ready = false;
+
   @override
   AppUpdateStatus build() {
+    listenSelf((_, next) => _ready = next.ready);
     final router = ref.watch(routerProvider);
     if (keepsLastRoute(ref.watch(platformCapabilitiesProvider))) {
       final memory = _memory = RouteMemory(ref, router);
@@ -86,7 +90,7 @@ class AppUpdates extends Notifier<AppUpdateStatus> {
         play?.onDownloaded = null;
       });
     }
-    return (required: isBelowMinVersion(ref.watch(appHeaderProvider), ref.watch(appConfigProvider).minAppVersion), ready: false);
+    return (required: isBelowMinVersion(ref.watch(appHeaderProvider), ref.watch(appConfigProvider).minAppVersion), ready: _ready);
   }
 
   static const _calm = {Routes.home, Routes.courses, Routes.questions, Routes.timetable};

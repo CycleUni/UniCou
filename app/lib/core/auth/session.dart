@@ -11,11 +11,17 @@ import '../../shared/auth/id_credential.dart';
 import '../../shared/auth/passkey_offer.dart';
 import '../activity/activity_monitor.dart' show connectivityChangesProvider;
 import '../network/api_client.dart';
+import '../network/interceptors/refresh.dart';
+import '../network/interceptors/session_gate.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
 import '../push/push_service.dart';
 import '../storage/local_store.dart';
+import '../storage/page_cache.dart';
 import 'auth_state.dart';
+import 'exam_login.dart';
+
+export 'exam_login.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6). [examEnded]: an exam-only session
 /// (Safe Exam Browser sign-in) is over, and the "exam over, leave SEB" page shows instead of the login. [signOutOwed]:
@@ -58,16 +64,6 @@ class AccountNoticeController extends Notifier<AccountNotice?> {
   void unsaid() => state = (said: false, notice: null);
 }
 
-/// The one-time sign-in code an exam's start URL carries inside Safe Exam Browser or Take a Test (`?exam_login=`,
-/// docs/05-seb-api.md §4). Read from the address the app was opened at, before the router rewrites it.
-final examLoginCodeProvider = Provider<String?>((ref) => null);
-
-/// The code in [opened], when the app was opened with one.
-String? examLoginCodeIn(Uri opened) {
-  final code = opened.queryParameters['exam_login'];
-  return code == null || code.isEmpty ? null : code;
-}
-
 /// Session lifecycle (M1-F02, SDD §16.6): bootstrap, sign-in, sign-out and the refresh-failure logout.
 final sessionProvider = Provider<SessionService>((ref) {
   final service = SessionService(ref);
@@ -97,6 +93,10 @@ final owedSignOutProvider = Provider<void>((ref) {
 /// remove, still open the session. Of the browser, not of a person: it says nothing about whose session it was.
 const _signOutOwedKey = StoreKey.global('sign_out_owed');
 
+/// How long a sign-out waits for the check of a restored account, whose renewed token it needs to reach the server. Tests
+/// shorten it.
+Duration checkBeforeSignOutLimit = const Duration(seconds: 5);
+
 class SessionService {
   SessionService(this._ref);
 
@@ -109,6 +109,8 @@ class SessionService {
   TokenStore get _store => _ref.read(tokenStoreProvider);
   AuthController get _auth => _ref.read(authStateProvider.notifier);
   LocalStore get _local => _ref.read(localStoreProvider);
+  PageCache get _cache => _ref.read(pageCacheProvider);
+  SessionGate get _gate => _ref.read(sessionGateProvider);
 
   /// The session is in cookies this App cannot remove by itself; every other client forgets its tokens.
   bool get _cookies => _store.clientKind == ClientKind.web;
@@ -124,7 +126,8 @@ class SessionService {
     return run;
   }
 
-  /// App start. Throws (network / 5xx) so the splash can offer a retry — an outage is not a logout.
+  /// App start. With an account saved on this device: signed in as that one at once, and the server is asked in the background
+  /// ([_restore]). Otherwise throws (network / 5xx) so the splash can offer a retry — an outage is not a logout.
   ///  - nothing stored (native without refresh, same-origin web without `uc_session`) → login;
   ///  - native without a usable access token → refresh, whose answer carries the account: no `/me`;
   ///  - otherwise `GET /me`, with one refresh when the access token has already expired or been revoked.
@@ -151,36 +154,172 @@ class SessionService {
       return _signedOut();
     }
     if (!await _store.mayHaveSession()) return _signedOut();
+    if (await _restore()) return;
+    final json = await _askAccount();
+    if (json == null) return _signedOut();
+    // The documents may have changed since this account last accepted them: still signed in, the router shows /consent.
+    _enter(_account(json), json);
+  }
+
+  /// The account as the server has it: the answer of a refresh or `GET /me`. Null when it holds no session; network and 5xx
+  /// errors are thrown.
+  ///
+  /// [check]: asked for a restored account ([_confirm]), which may be left meanwhile. Nothing is then sent or stored any more.
+  Future<Map<String, dynamic>?> _askAccount({int? check}) async {
+    void stillAsked() {
+      if (check != null && check != _check) throw const AppError.network();
+    }
+
     var refreshed = false;
     if (_store.clientKind != ClientKind.web && _store.accessToken == null) {
       final t = await _api.refreshSession();
-      if (t == null) return _signedOut();
-      if (t.user != null) return _auth.set(_account(t.user!));
+      if (t == null || t.user != null) return t?.user;
       refreshed = true;
     }
     while (true) {
+      stillAsked();
       try {
-        final res = await _api.dio.get<Map<String, dynamic>>('/me');
+        // For a restored account this method does the one refresh itself: the interceptor would end the session on its own.
+        final res = await _api.dio.get<Map<String, dynamic>>(
+          '/me',
+          options: ownRequest({if (check != null) RefreshInterceptor.noRefresh: true}),
+          cancelToken: check == null ? null : _asking,
+        );
+        stillAsked();
         // Cookie web after a reload with a still-valid access cookie: no refresh happened, so the store has
         // no expiry yet. Record that this run holds a session (the exact expiry is unknown; the cookie's
         // Max-Age governs), so a later expired cookie is refreshed instead of surfacing as an error.
         if (_store.clientKind == ClientKind.web && _store.accessExpiresAt == null) {
           await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
         }
-        final me = _account(res.data!);
-        // The documents changed since this account last accepted them: still signed in, the router shows /consent.
-        _auth.set(me);
-        return;
+        return res.data!;
       } on DioException catch (e) {
         final err = ApiClient.errorOf(e);
         if (err.status != 401 && err.status != 403) rethrow;
-        if (refreshed || err.status == 403) return _signedOut();
+        if (refreshed || err.status == 403) return null;
+        stillAsked();
         final t = await _api.refreshSession();
-        if (t == null) return _signedOut();
-        if (t.user != null) return _auth.set(_account(t.user!));
+        if (t == null || t.user != null) return t?.user;
         refreshed = true;
       }
     }
+  }
+
+  /// Moves with every sign-in and every way out: the answer to a check started before is not about this session.
+  int _check = 0;
+
+  /// Cancels the check under way; null while there is none.
+  CancelToken? _asking;
+
+  /// The session is being left: whatever the check under way answers says nothing about the next one. Its requests are
+  /// cancelled too, because on the cookie web an answer acts by itself: a refused refresh clears the browser's cookies, whoever's
+  /// they are by then. What the server has already answered can still arrive; nothing here can take that back.
+  void _dropCheck() {
+    _check++;
+    final asking = _asking;
+    if (asking == null) return;
+    _asking = null;
+    asking.cancel();
+    _api.cancelRefresh();
+  }
+
+  /// A sign-out is under way: the check may still renew the token it needs, but signs nobody in.
+  bool _leaving = false;
+
+  /// Signs in with the account saved on this device, before the server has confirmed the session. Every other request waits at
+  /// the gate until it has ([_confirm], started here). False = not possible, or not allowed: the server is asked first.
+  Future<bool> _restore() async {
+    // For an exam the cache is off as a whole ([pageCacheProvider]).
+    final id = await _cache.loadOwner();
+    final copy = id == null ? null : _cache.read(id, CacheEntry.account);
+    if (copy == null) return false;
+    final SignedIn me;
+    try {
+      me = SignedIn.fromJson(copy.data);
+    } on Object {
+      return false;
+    }
+    if (me.userId != id || !me.termsAccepted || me.examSession != null) return false;
+    _gate.hold(() => _confirm(me.userId));
+    _auth.set(me);
+    // By itself, not only when a page asks for something. A failure is told to whoever waits.
+    _gate.pass().ignore();
+    return true;
+  }
+
+  /// Asks the server about the restored account [userId]; run by the gate, which opens when this returns and stays held when
+  /// it throws. Not [_inTurn]: a sign-out keeps its turn while it waits for this.
+  Future<void> _confirm(String userId) async {
+    // Counted per run: a way out that failed halfway leaves the gate held, and the next request must be able to check again.
+    final check = ++_check;
+    final asking = _asking = CancelToken();
+    void stillAsked() {
+      if (check != _check || _leaving) throw const AppError.network();
+    }
+
+    final Map<String, dynamic>? json;
+    final SignedIn? me;
+    try {
+      json = await _askAccount(check: check);
+      me = json == null ? null : SignedIn.fromJson(json);
+    } on Object {
+      // Not a sign-out: the saved account stays, and the next request asks again.
+      if (check == _check) _ref.read(accountNoticeProvider.notifier).unsaid();
+      rethrow;
+    } finally {
+      if (identical(_asking, asking)) _asking = null;
+    }
+    // Leaving, and it is still their session: what the sign-out sends may go out.
+    if (check == _check && _leaving && me?.userId == userId) return;
+    stillAsked();
+    if (json == null || me == null) return _sessionEnded();
+    if (me.userId != userId) {
+      // Someone else signed in on this browser. The gate stays held until the first one's data is gone; [_enter] then drops
+      // their requests in the same moment as the account changes.
+      await _clearLocalData(userId: userId, keepExamDrafts: true);
+      await _wipeIfDeleted(userId);
+      stillAsked();
+    }
+    final notice = _ref.read(accountNoticeProvider.notifier);
+    json.containsKey('site_notice') ? notice.heard(json) : notice.unsaid();
+    _enter(me, json);
+  }
+
+  /// [me] is signed in, as [json] of the server says: the one place an account comes in or replaces another.
+  void _enter(SignedIn me, Map<String, dynamic> json) {
+    final before = _ref.read(authStateProvider);
+    final same = before is SignedIn && before.userId == me.userId;
+    _check++;
+    before is SignedIn && !same ? _gate.drop() : _gate.open();
+    if (me.examSession != null || !_cache.enabled) {
+      // Nothing is kept for an exam, and whoever was here before is not here now.
+      unawaited(_cache.clear());
+    } else {
+      // Takes the cache over from whoever had it, or after a sign-out; without it the write is dropped.
+      if (!same) unawaited(_cache.load(me.userId));
+      _keep(me, json);
+    }
+    _auth.set(me);
+  }
+
+  /// Keeps the account for the next start. An exam-only session is never kept.
+  void _keep(SignedIn me, Map<String, dynamic> json) {
+    if (me.examSession == null) unawaited(_cache.write(me.userId, CacheEntry.account, json));
+  }
+
+  /// A newer answer about the account that is signed in; one that comes after a sign-out or for someone else is dropped.
+  void _renew(SignedIn me, Map<String, dynamic> json) {
+    final now = _ref.read(authStateProvider);
+    if (now is! SignedIn || now.userId != me.userId) return;
+    _keep(me, json);
+    _auth.set(me);
+  }
+
+  /// The last step of every way out. Requests of the account that leaves are not sent after this.
+  void _leave() {
+    _check++;
+    _ref.read(authStateProvider) is SignedIn ? _gate.drop() : _gate.open();
+    _auth.set(const SignedOut());
   }
 
   bool _examLoginTried = false;
@@ -285,7 +424,7 @@ class SessionService {
           'dismiss_hint': ?dismissHint,
         },
       );
-      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+      _renew(SignedIn.fromJson(res.data!), res.data!);
     } on DioException catch (e) {
       throw ApiClient.errorOf(e);
     }
@@ -299,9 +438,10 @@ class SessionService {
     final before = _ref.read(authStateProvider);
     if (before is! SignedIn) return;
     try {
-      final me = _account((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+      final json = (await _api.dio.get<Map<String, dynamic>>('/me')).data!;
+      final me = _account(json);
       final now = _ref.read(authStateProvider);
-      if (now is SignedIn && now.userId == me.userId) _auth.set(me.copyWith(welcome: now.welcome && me.role == GlobalRole.student));
+      if (now is SignedIn) _renew(me.copyWith(welcome: now.welcome && me.role == GlobalRole.student), json);
     } on DioException {
       // Offline or the session ended (that path signs out on its own).
     }
@@ -318,9 +458,10 @@ class SessionService {
     if (last != null && DateTime.now().difference(last) < const Duration(minutes: 1)) return;
     _lastSync = DateTime.now();
     try {
-      final me = SignedIn.fromJson((await _api.dio.post<Map<String, dynamic>>('/me/sync')).data!);
+      final json = (await _api.dio.post<Map<String, dynamic>>('/me/sync')).data!;
+      final me = SignedIn.fromJson(json);
       final now = _ref.read(authStateProvider);
-      if (now is SignedIn && now.userId == me.userId) _auth.set(me.copyWith(welcome: now.welcome && me.role == GlobalRole.student));
+      if (now is SignedIn) _renew(me.copyWith(welcome: now.welcome && me.role == GlobalRole.student), json);
     } on DioException {
       // Offline or the session ended (that path signs out on its own).
     }
@@ -357,21 +498,23 @@ class SessionService {
 
   /// `POST /me/terms` for a sign-in that has not accepted the current version yet: the login page says signing in
   /// is agreeing. `version` is the one the account carries; on `auth.errTermsOutdated` (bumped in between) the
-  /// account is re-read and the new version sent once. Throws AppErrors.
-  Future<SignedIn> _acceptTerms(SignedIn me) async {
+  /// account is re-read and the new version sent once. Answers the account's JSON. Throws AppErrors.
+  Future<Map<String, dynamic>> _acceptTerms(SignedIn me) async {
     for (var attempt = 0; ; attempt++) {
       try {
         final res = await _api.dio.post<Map<String, dynamic>>('/me/terms', data: {'version': me.termsVersion});
-        return SignedIn.fromJson(res.data!);
+        return res.data!;
       } on DioException catch (e) {
         final err = ApiClient.errorOf(e);
         if (err.code != 'auth.errTermsOutdated' || attempt > 0) throw err;
+        final Map<String, dynamic> json;
         try {
-          me = _account((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+          json = (await _api.dio.get<Map<String, dynamic>>('/me')).data!;
+          me = _account(json);
         } on DioException {
           throw err;
         }
-        if (me.termsAccepted) return me;
+        if (me.termsAccepted) return json;
       }
     }
   }
@@ -384,12 +527,13 @@ class SessionService {
     if (me is! SignedIn) return;
     try {
       final res = await _api.dio.post<Map<String, dynamic>>('/me/terms', data: {'version': me.termsVersion});
-      _auth.set(SignedIn.fromJson(res.data!));
+      _renew(SignedIn.fromJson(res.data!), res.data!);
     } on DioException catch (e) {
       final err = ApiClient.errorOf(e);
       if (err.code == 'auth.errTermsOutdated') {
         try {
-          _auth.set(_account((await _api.dio.get<Map<String, dynamic>>('/me')).data!));
+          final json = (await _api.dio.get<Map<String, dynamic>>('/me')).data!;
+          _renew(_account(json), json);
         } on DioException {
           // The page keeps the old version; the next try answers 409 again and re-reads.
         }
@@ -405,11 +549,14 @@ class SessionService {
     if (current is! SignedIn || !current.termsAccepted) return;
     SignedIn me;
     try {
-      me = _account((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+      final json = (await _api.dio.get<Map<String, dynamic>>('/me')).data!;
+      me = _account(json);
+      _keep(me, json);
     } on DioException {
       me = current;
     }
-    if (_ref.read(authStateProvider) is! SignedIn) return;
+    final now = _ref.read(authStateProvider);
+    if (now is! SignedIn || now.userId != me.userId) return;
     // `GET /me` may still say accepted for a moment (replica lag); the 403 is what counts.
     _auth.set(me.termsAccepted ? me.copyWith(termsAccepted: false) : me);
   }
@@ -418,30 +565,68 @@ class SessionService {
   /// the family expires on its own; the cookie web owes it the sign-out ([finishSignOut]).
   Future<void> logout() async {
     final me = _ref.read(authStateProvider);
-    await _inTurn(() async {
-      // Written down first: the page may be closed or reloaded before the answer. Without storage it is not owed.
-      final kept = _cookies && await _local.setBool(_signOutOwedKey, true);
-      // While the session still authenticates the DELETE (C-FBK-01).
-      await _unregisterPush();
-      final done = await _sendSignOut();
-      if (kept && done) await _local.remove(_signOutOwedKey);
-      await _store.clear();
-      await _clearLocalData(userId: me is SignedIn ? me.userId : null);
-      _ref.read(sessionNoticeProvider.notifier).show(kept && !done ? SessionNotice.signOutOwed : SessionNotice.signedOut);
-      _auth.set(const SignedOut());
-    });
+    _leaving = true;
+    try {
+      await _inTurn(() async {
+        // Written down first: the page may be closed or reloaded before the answer. Without storage it is not owed.
+        final kept = _cookies && await _local.setBool(_signOutOwedKey, true);
+        final answered = !_gate.held || await _checkBeforeSignOut();
+        // While the session still authenticates the DELETE (C-FBK-01).
+        await _unregisterPush();
+        final done = await _sendSignOut(renew: answered);
+        if (kept && done) await _local.remove(_signOutOwedKey);
+        _dropCheck();
+        await _store.clear();
+        await _clearLocalData(userId: me is SignedIn ? me.userId : null);
+        _ref.read(sessionNoticeProvider.notifier).show(kept && !done ? SessionNotice.signOutOwed : SessionNotice.signedOut);
+        _leave();
+      });
+    } on Object {
+      // Still signed in after all: the real check again, in place of the one that was given up.
+      if (_gate.held && me is SignedIn && _isSignedIn(me.userId)) _gate.hold(() => _confirm(me.userId));
+      rethrow;
+    } finally {
+      _leaving = false;
+    }
+  }
+
+  /// Signed out before the restored account was confirmed. A phone's token has usually run out by then and the check is
+  /// renewing it, so the sign-out waits for that, for [checkBeforeSignOutLimit] at most. False = no answer in that time: the
+  /// check and its refresh are cancelled, and the sign-out is sent without trying another refresh.
+  ///
+  /// When the check gets nowhere, the gate stays shut for this account, so that taking the device off its notifications fails at
+  /// once. The sign-out request itself does not pass the gate and may take as long as any request.
+  Future<bool> _checkBeforeSignOut() async {
+    var answered = true;
+    try {
+      await _gate.pass().timeout(checkBeforeSignOutLimit);
+      return true;
+    } on TimeoutException {
+      answered = false;
+    } on Object {
+      // Refused, somebody else's, or no connection.
+    }
+    _dropCheck();
+    _gate.hold(() async => throw const AppError.network());
+    return answered;
   }
 
   /// `POST /auth/logout`. True once the server holds no such session: it ended it, or knows none (401).
-  Future<bool> _sendSignOut() async {
+  ///
+  /// [renew] false: no refresh is tried, so on the cookie web a 401 leaves open whether the session is still there.
+  Future<bool> _sendSignOut({bool renew = true}) async {
     // The access cookie is gone within minutes, the refresh cookie that brings the session back only after weeks. So a
     // 401 counts only after a refresh was refused too, which the refresh interceptor tries for a run that holds a session.
     if (_cookies && _store.accessExpiresAt == null) await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
     try {
-      await _api.dio.post<void>('/auth/logout', data: const <String, Object?>{});
+      await _api.dio.post<void>(
+        '/auth/logout',
+        data: const <String, Object?>{},
+        options: ownRequest({if (!renew) RefreshInterceptor.noRefresh: true}),
+      );
       return true;
     } on DioException catch (e) {
-      return ApiClient.errorOf(e).status == 401;
+      return ApiClient.errorOf(e).status == 401 && (renew || !_cookies);
     }
   }
 
@@ -481,14 +666,16 @@ class SessionService {
     await _store.clear();
     await _clearLocalData(userId: me is SignedIn ? me.userId : null);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
-    _auth.set(const SignedOut());
+    _leave();
   }
 
   /// `DELETE /me` (SDD §22.15): the account and its personal data go; then signed out here. Throws on refusal
   /// (`auth.errDeleteOwnsCourses`, `auth.errRecentSignInRequired`) with nothing changed.
   Future<void> deleteAccount() async {
-    await _unregisterPush();
     final me = _ref.read(authStateProvider);
+    await _unregisterPush();
+    // That may have waited for the check of a restored account, which found someone else: never delete theirs.
+    if (me is SignedIn && !_isSignedIn(me.userId)) throw const AppError.network();
     await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
     // The account is gone: its pending sends go with it, unlike a plain sign-out (D13).
@@ -496,12 +683,17 @@ class SessionService {
     // The account is gone: so are its own settings on this device (class reminders, an unfinished course copy).
     if (me is SignedIn) await _ref.read(localStoreProvider).clearUser(me.userId);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
-    _auth.set(const SignedOut());
+    _leave();
+  }
+
+  bool _isSignedIn(String userId) {
+    final now = _ref.read(authStateProvider);
+    return now is SignedIn && now.userId == userId;
   }
 
   /// What stays on the device after the user leaves: the signed-in person's own local data goes, whatever the way out
   /// (sign-out, sign-out everywhere, account deletion, a session that ended on its own): the session scope
-  /// ([LocalStore.clearSession]) and, unless [keepExamDrafts], the exam drafts.
+  /// ([LocalStore.clearSession], and the saved pages also in memory) and, unless [keepExamDrafts], the exam drafts.
   ///
   /// [keepExamDrafts] is for a session that ended on its own (expired refresh): a student mid-exam who is sent back
   /// to sign-in must find the answers they typed. Drafts are keyed by user, so nobody else can open them, and the
@@ -512,6 +704,9 @@ class SessionService {
   /// and sent — when that same user signs in again; settled entries are pruned here. Account deletion passes
   /// [keepPendingOutbox] false.
   Future<void> _clearLocalData({String? userId, bool keepExamDrafts = false, bool keepPendingOutbox = true}) async {
+    // At once in memory, so an answer still on its way is not written any more. Its storage has a queue of its own; clearSession
+    // below removes the same entries, so nothing here waits for that queue for long.
+    final pages = _cache.clear();
     try {
       final uid =
           userId ??
@@ -543,6 +738,8 @@ class SessionService {
     } on Object {
       // Best effort: signing out must not fail on storage.
     }
+    // A write that had begun may still have landed after clearSession.
+    await pages.timeout(PageCache.loadLimit, onTimeout: () {});
     try {
       // Pictures of the last person's course must not show to the next one.
       PaintingBinding.instance.imageCache.clear();
@@ -572,10 +769,12 @@ class SessionService {
       await _store.save(SessionTokens.fromJson(data));
       // The cookies are the new session's now: a sign-out sent from here on would end that one.
       if (_cookies) await _local.remove(_signOutOwedKey);
-      var me = SignedIn.fromJson(Map<String, dynamic>.from(data['user'] as Map));
+      var json = Map<String, dynamic>.from(data['user'] as Map);
+      var me = SignedIn.fromJson(json);
       if (!me.termsAccepted) {
         try {
-          me = await _acceptTerms(me);
+          json = await _acceptTerms(me);
+          me = SignedIn.fromJson(json);
         } on Object {
           // Not accepted, so not signed in: the form shows the error and the next try starts over.
           await _store.clear();
@@ -587,7 +786,7 @@ class SessionService {
       if (res.statusCode == 201 && me.role == GlobalRole.student && me.teacherApplication.status == TeacherApplicationStatus.none) {
         me = me.copyWith(welcome: true);
       }
-      _auth.set(me);
+      _enter(me, json);
     } on DioException catch (e) {
       throw ApiClient.errorOf(e);
     }
@@ -621,21 +820,25 @@ class SessionService {
 
   Future<void> _signedOut() async {
     final me = _ref.read(authStateProvider);
+    _dropCheck();
     await _store.clear();
     final uid = me is SignedIn ? me.userId : null;
     await _clearLocalData(userId: uid, keepExamDrafts: true);
     await _wipeIfDeleted(uid);
-    _auth.set(const SignedOut());
+    _leave();
   }
 
   Future<void> _sessionEnded() async {
     final me = _ref.read(authStateProvider);
     if (me is! SignedIn) return;
+    _dropCheck();
     await _store.clear();
     await _clearLocalData(userId: me.userId, keepExamDrafts: true);
     await _wipeIfDeleted(me.userId);
+    // Signed out by hand meanwhile: that has said so already.
+    if (!_isSignedIn(me.userId)) return;
     _ref.read(sessionNoticeProvider.notifier).show(me.examSession == null ? SessionNotice.ended : SessionNotice.examEnded);
-    _auth.set(const SignedOut());
+    _leave();
   }
 
   /// `POST /seb/short-login` (docs/05-seb-api.md §4.3): the short code a student types inside the exam browser, from

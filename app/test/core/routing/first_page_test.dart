@@ -46,6 +46,21 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('phones: held while a saved account is read, for at most 300 ms', (tester) async {
+    final binding = WidgetsBinding.instance;
+    await tester.pumpWidget(const SizedBox());
+    binding.resetFirstFrameSent();
+    final api = FakeApi({'GET /me': (o) => Completer<FakeResponse>().future});
+    await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+    await tester.pumpWidget(ProviderScope(overrides: api.overrides(), child: const UniCouApp()));
+    expect(find.byType(SplashPage), findsOneWidget);
+    expect(binding.sendFramesToEngine, isFalse);
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(binding.sendFramesToEngine, isFalse);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(binding.sendFramesToEngine, isTrue);
+  });
+
   testWidgets('the launch screen is held until it is released, at the latest after five seconds', (tester) async {
     final binding = WidgetsBinding.instance;
     await tester.pumpWidget(const SizedBox());

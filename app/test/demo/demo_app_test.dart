@@ -10,6 +10,7 @@ import 'package:unicou_app/app.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/realtime/live_connection.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/core/storage/page_cache.dart';
 import 'package:unicou_app/demo/demo_app.dart';
 import 'package:unicou_app/demo/demo_backend.dart';
 import 'package:unicou_app/shared/forms/error_banner.dart';
@@ -177,6 +178,13 @@ void main() {
     expect(c.read(authStateProvider), isA<SignedIn>());
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('the demo keeps no pages on the device', (tester) async {
+    final (c, _) = await boot(tester, const {});
+    expect(c.read(authStateProvider), isA<SignedIn>());
+    expect(c.read(pageCacheProvider).enabled, isFalse);
+    expect((await SharedPreferences.getInstance()).getKeys().where((k) => k.contains('page_cache')), isEmpty);
   });
 
   test('the live channel is the in-memory one', () {

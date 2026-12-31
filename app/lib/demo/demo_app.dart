@@ -15,6 +15,9 @@ import '../core/network/token_store.dart';
 import '../core/network/token_stores.dart';
 import '../core/platform/projector_window.dart';
 import '../core/realtime/live_controller.dart';
+import '../core/storage/local_store.dart';
+import '../core/storage/page_cache.dart';
+import '../core/time/clock.dart';
 import '../features/attendance/scan_camera.dart';
 import '../features/exam/try_exam.dart';
 import '../features/seb/seb_lock.dart';
@@ -79,6 +82,8 @@ Future<Widget> demoApp(
           onSessionEnded: () => ref.read(sessionEndedProvider.notifier).signal(),
         ),
       ),
+      // Starts over on every load, and has nobody whose pages to keep.
+      pageCacheProvider.overrideWith((ref) => PageCache(ref.watch(localStoreProvider), ref.watch(clockProvider), enabled: false)),
       liveConnectorProvider.overrideWithValue(backend.connect),
       sessionProvider.overrideWith(DemoSession.new),
       openCalendarSubscriptionProvider.overrideWithValue((_) async => false),

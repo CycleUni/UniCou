@@ -24,6 +24,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   }
   // Deferred parts (`deferred as`) load on real time; inside a widget test's fake time the first load never finishes.
   // Sign-out wipes local exam drafts through SharedPreferences, which never answers in a test without a mock store.
+  // Every test is a device of its own: an account saved by the one before would open the App.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   SharedPreferences.setMockInitialValues({});
   // Reads that a class-wide push spreads over a few seconds happen at once here (a test sets its own wait).
   liveFetchDelay = () => Duration.zero;

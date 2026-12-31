@@ -8,6 +8,7 @@ import '../platform/capabilities.dart';
 import 'api_base.dart';
 import 'api_client.dart';
 import 'cookie_hints_stub.dart' if (dart.library.js_interop) 'cookie_hints_web.dart';
+import 'interceptors/session_gate.dart';
 import 'token_store.dart';
 import 'token_stores.dart';
 
@@ -48,11 +49,15 @@ class TermsRequired extends Notifier<int> {
   void signal() => state++;
 }
 
+/// Held by the session while an account restored from this device waits for the server's word (`SessionService`).
+final sessionGateProvider = Provider<SessionGate>((ref) => SessionGate());
+
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(
     appHeader: ref.watch(appHeaderProvider),
     baseUrl: apiBaseUrl(Env.apiBase, Uri.base),
     store: ref.watch(tokenStoreProvider),
+    gate: ref.watch(sessionGateProvider),
     onSessionEnded: () => ref.read(sessionEndedProvider.notifier).signal(),
     onTermsRequired: () => ref.read(termsRequiredProvider.notifier).signal(),
     onReauthRequired: () => ref.read(reauthPromptProvider)(),

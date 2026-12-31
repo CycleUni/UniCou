@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/seb/exam_browser.dart';
+import '../auth/exam_login.dart';
 import '../time/clock.dart';
 import 'local_store.dart';
 
@@ -145,7 +147,7 @@ class PageCache {
   final LocalStore _store;
   final DateTime Function() _clock;
 
-  /// False: nothing is read or written (the demo). [remove] and [clear] still work.
+  /// False: nothing is read or written (the demo, and wherever an exam is taken). [remove] and [clear] still work.
   final bool enabled;
 
   String? _userId;
@@ -373,4 +375,12 @@ class PageCache {
       _storage = (_storage ?? Future<void>.value()).then((_) => operation()).catchError((Object _) {});
 }
 
-final pageCacheProvider = Provider<PageCache>((ref) => PageCache(ref.watch(localStoreProvider), ref.watch(clockProvider)));
+/// Off inside an exam browser and when the App was opened with an exam sign-in code: an exam is for whoever that says, never
+/// for whoever was here last, and leaves nothing behind.
+final pageCacheProvider = Provider<PageCache>(
+  (ref) => PageCache(
+    ref.watch(localStoreProvider),
+    ref.watch(clockProvider),
+    enabled: !ref.watch(examBrowserProvider) && ref.watch(examLoginCodeProvider) == null,
+  ),
+);

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../errors/app_error.dart';
 import 'retry_policy.dart';
 
 /// How a client authenticates (SDD §6.2, §16.6). Sent as `client` on sign-in.
@@ -45,13 +46,40 @@ abstract class TokenStore {
   Future<void> save(SessionTokens tokens);
 
   /// One refresh round trip on [raw] (a Dio without the refresh interceptor). Returns null when the
-  /// session is gone (revoked / expired), else what the server answered (already stored).
+  /// session is gone (revoked / expired), else what the server answered (already stored). An answer that comes after a
+  /// sign-out or a new sign-in is about a session this store no longer holds: it stores nothing and fails like the network.
   Future<SessionTokens?> refresh(Dio raw);
 
   /// Cheap pre-check for app start: could a session exist at all?
   Future<bool> mayHaveSession();
 
   Future<void> clear();
+}
+
+/// Keeps the answer of a refresh from reaching a store that was cleared or given another session meanwhile.
+mixin LateRefresh implements TokenStore {
+  int _changes = 0;
+
+  /// To be called first thing by [save] and [clear]; the answer tells whether this is still the latest change.
+  bool Function() changing() {
+    final mine = ++_changes;
+    return () => mine == _changes;
+  }
+
+  /// Runs [ask] and stores its answer, unless the store changed while it was out.
+  Future<SessionTokens?> storeRefreshed(Future<SessionTokens?> Function() ask) async {
+    final before = _changes;
+    final t = await ask();
+    if (before != _changes) {
+      throw DioException.connectionError(
+        requestOptions: RequestOptions(path: '/auth/refresh'),
+        reason: 'the session changed',
+        error: const AppError.network(),
+      );
+    }
+    if (t != null) await save(t);
+    return t;
+  }
 }
 
 /// Waits before trying a refresh again after a 503 (UniAuth or the database waking up). Tests shorten them.

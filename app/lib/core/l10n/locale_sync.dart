@@ -48,7 +48,7 @@ final localeSyncProvider = Provider<void>((ref) {
   }
 
   ref.listen<AuthState>(authStateProvider, (prev, next) {
-    if (next is! SignedIn || prev is SignedIn) return;
+    if (next is! SignedIn || (prev is SignedIn && prev.userId == next.userId)) return;
     final pref = ref.read(languageProvider);
     final server = next.locale;
     if (systemLanguageOnly) {
