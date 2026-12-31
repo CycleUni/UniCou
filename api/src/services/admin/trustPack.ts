@@ -274,10 +274,7 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     },
     {
       category: t('刪除單一活動時會清除的部分', 'What is cleared when a single activity is deleted'),
-      items: t(
-        '考試監控事件與紀錄、SEB 頁面紀錄、免登入訪客與其作答',
-        'Exam monitoring events and records, SEB page records, guests and their answers',
-      ),
+      items: t('考試監控事件與紀錄、SEB 頁面紀錄', 'Exam monitoring events and records, SEB page records'),
       retention: t('下一次每日清理時移除（資料量大時分批）。', 'Removed at the next daily cleanup (in batches when the volume is large).'),
       source: t('jobs/deletedData.ts、jobs/cleanup.ts', 'jobs/deletedData.ts, jobs/cleanup.ts'),
     },
@@ -412,7 +409,10 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     },
     {
       category: t('免登入訪客', 'Guests without an account'),
-      items: t('公開作答的訪客與其暱稱', 'Guests answering publicly and their nicknames'),
+      items: t(
+        '公開作答的訪客與其暱稱（公開作答尚未開放）',
+        'Guests answering publicly and their nicknames (public answering is not available yet)',
+      ),
       retention: t(
         `從未作答者 ${days(t, POLICY.GUEST_RETENTION)}後刪除；有作答者保留到活動或課程被刪除。`,
         `Guests who never answered are deleted after ${days(t, POLICY.GUEST_RETENTION)}; those who answered are kept until the activity or course is deleted.`,

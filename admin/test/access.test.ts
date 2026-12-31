@@ -9,6 +9,7 @@ import {
   pageOpen,
   PAGES,
   schoolsFor,
+  signInHref,
   staffHref,
   switchHref,
   withSchool,
@@ -85,6 +86,7 @@ describe('the school in the address', () => {
     expect(pageOf('/admin/settings/periods/', '/admin')).toBe('settings/periods');
     expect(pageOf('/admin/', '/admin')).toBe('');
     expect(staffHref('https://cycleuni.com/account/', 'TW-NTU')).toBe('https://cycleuni.com/account/admin/school-staff?school=TW-NTU');
+    expect(signInHref('https://cycleuni.com/account/', 'TW-NTU')).toBe('https://cycleuni.com/account/admin/school-sign-in?school=TW-NTU');
   });
 });
 

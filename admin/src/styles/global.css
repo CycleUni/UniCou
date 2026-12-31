@@ -183,6 +183,8 @@ td.actions .btn + .btn { margin-left: 8px; }
 .dlg::backdrop { background: rgb(0 0 0 / 0.45); }
 .dlg p { white-space: pre-line; margin: 0 0 14px; }
 .dlg .form { display: grid; gap: 12px; }
+/* a long label stays beside its box */
+.dlg label.row { flex-wrap: nowrap; }
 .check-field { display: grid; gap: 2px; }
 .help-text { font-size: 12px; margin: 0; line-height: 1.45; }
 #toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 20; }

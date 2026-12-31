@@ -97,3 +97,7 @@ export const switchHref = (pathname: string, school: string | null): string => w
 /** UniAuth's page of a school's sign-in and administrators; [center] is `account_center_url`, ending in `/`. */
 export const staffHref = (center: string, uniauthId: string): string =>
   `${new URL('admin/school-staff', center).href}?school=${encodeURIComponent(uniauthId)}`;
+
+/** UniAuth's page of a school's sign-in settings, as [staffHref]. */
+export const signInHref = (center: string, uniauthId: string): string =>
+  `${new URL('admin/school-sign-in', center).href}?school=${encodeURIComponent(uniauthId)}`;

@@ -27,6 +27,7 @@ import Layout from '../layouts/Layout.astro';
   import { api, BASE, remember, type AdminSchool } from '../lib/api';
   import { t } from '../lib/i18n';
   import { bootstrap } from '../lib/shell';
+  import { editTeacherRules } from '../lib/teacherRules';
   import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, promptDialog, toast } from '../lib/ui';
 
   await bootstrap();
@@ -60,7 +61,7 @@ import Layout from '../layouts/Layout.astro';
               s.registry ? null : ' ',
               s.registry ? null : h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, t('重新命名')),
               s.teacher_rules ? ' ' : null,
-              s.teacher_rules ? h('button', { class: 'btn small', onclick: () => editShared(s) }, t('主檔與教師規則')) : null,
+              s.teacher_rules ? h('button', { class: 'btn small', onclick: () => editTeacherRules(s, { link: true, saved: load }) }, t('主檔與教師規則')) : null,
               ' ',
               h('button', { class: 'btn small danger', onclick: (e: Event) => void remove(s, e.currentTarget as HTMLButtonElement) }, t('刪除')),
             ),
@@ -120,66 +121,6 @@ import Layout from '../layouts/Layout.astro';
       r.active ? null : h('span', {}, ' ', badge(t('主檔已停用'), 'muted')),
       s.teacher_rules.auto_approve_staff_domain ? h('span', {}, ' ', badge(t('教職員網域自動核准'), 'brick')) : null,
     );
-  }
-
-  /** Which registry school this is, and who becomes a teacher there without a reviewer. */
-  function editShared(s: AdminSchool) {
-    const rules = s.teacher_rules;
-    if (!rules) return;
-    const dlg = h('dialog', { class: 'dlg' });
-    const close = () => {
-      dlg.close();
-      dlg.remove();
-    };
-    const link = h('input', { type: 'text', maxlength: 36, value: s.registry?.id ?? '', placeholder: 'TW-NTU' }) as HTMLInputElement;
-    const bySso = h('input', { type: 'checkbox' }) as HTMLInputElement;
-    bySso.checked = rules.staff_affiliations === null || rules.staff_affiliations.length > 0;
-    const values = h('input', { type: 'text', value: (rules.staff_affiliations ?? []).join(', '), placeholder: 'faculty, teacher, 教師' }) as HTMLInputElement;
-    const byDomain = h('input', { type: 'checkbox' }) as HTMLInputElement;
-    byDomain.checked = rules.auto_approve_staff_domain;
-    byDomain.disabled = !rules.can_auto_approve_by_domain;
-    const form = h(
-      'form',
-      { class: 'form', method: 'dialog' },
-      h('label', { class: 'f' }, t('CycleUni 學校代碼（清空＝解除對應）'), link),
-      h('label', { class: 'row' }, bySso, t('校園帳號登入的身分別是教師時，自動成為教師')),
-      h('label', { class: 'f' }, t('代表教師的身分值（以逗號分隔，留空＝預設值）'), values),
-      h('label', { class: 'row' }, byDomain, t('教職員信箱網域的教師申請自動核准')),
-      h(
-        'p',
-        { class: 'muted' },
-        rules.can_auto_approve_by_domain
-          ? t('僅在學生無法取得這些網域的信箱時開啟（學生網域：{domain}）。', { domain: s.registry?.student_email_domain ?? '' })
-          : t('主檔未設定此學校的學生專用網域，無法僅依信箱區分教師與學生。'),
-      ),
-      h(
-        'div',
-        { class: 'row end' },
-        h('button', { class: 'btn', type: 'button', onclick: close }, t('取消')),
-        h('button', { class: 'btn primary', type: 'submit' }, t('儲存')),
-      ),
-    );
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      void guarded(form.querySelector<HTMLButtonElement>('button[type=submit]'), async () => {
-        const code = link.value.trim().toUpperCase() || null;
-        const relinked = code !== (s.registry?.id ?? null);
-        if (relinked) await api('PUT', `/admin/schools/${s.id}/uniauth`, { uniauth_id: code });
-        const list = values.value.split(/[,，]/).map((v) => v.trim()).filter(Boolean);
-        await api('PUT', `/admin/schools/${s.id}/teacher-rules`, {
-          // The domain rule was chosen for the school it was linked to before.
-          auto_approve_staff_domain: !relinked && byDomain.checked,
-          staff_affiliations: !bySso.checked ? [] : list.length > 0 ? list : null,
-        });
-        close();
-        toast(t('已儲存'));
-        await load();
-      });
-    });
-    dlg.append(h('h3', { class: 'm-lead' }, s.name), form);
-    dlg.addEventListener('cancel', close);
-    document.body.append(dlg);
-    dlg.showModal();
   }
 
   $<HTMLButtonElement>('#registry-sync').addEventListener('click', (e) =>

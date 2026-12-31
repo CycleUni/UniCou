@@ -18,6 +18,7 @@ import Layout from '../layouts/Layout.astro';
     <label id="no-school-field" class="row" hidden><input name="no_school" type="checkbox" />未選學校（不在清單中）</label>
     <label class="f">搜尋<input name="q" type="search" placeholder="申請人姓名或 Email" /></label>
     <button class="btn primary" type="submit">搜尋</button>
+    <button id="rules" class="btn" type="button" hidden>教師規則</button>
   </form>
   <div class="table-wrap">
     <table class="applications">
@@ -31,9 +32,10 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, ApiError, qs, type AdminTeacherApplication, type Page } from '../lib/api';
+  import { api, ApiError, qs, type AdminSchool, type AdminTeacherApplication, type Page } from '../lib/api';
   import { t, type Msg } from '../lib/i18n';
-  import { bootstrap, refreshCounts } from '../lib/shell';
+  import { accountCenter, bootstrap, refreshCounts } from '../lib/shell';
+  import { editTeacherRules } from '../lib/teacherRules';
   import { $, badge, clear, confirmDialog, fmtTime, guarded, h, pager, roleLabel, toast } from '../lib/ui';
 
   type App = AdminTeacherApplication;
@@ -59,6 +61,22 @@ import Layout from '../layouts/Layout.astro';
   const { access, school } = await bootstrap();
   // Applications naming no school are the platform's, among all schools.
   $('#no-school-field').hidden = !access.platform || school !== null;
+
+  // The chosen school's teacher rules; only shared accounts have them (SDD §22.42).
+  const rulesButton = $<HTMLButtonElement>('#rules');
+  if (school !== null) void accountCenter().then((center) => (rulesButton.hidden = center === ''));
+  rulesButton.addEventListener('click', async () => {
+    let chosen: AdminSchool | undefined;
+    await guarded(rulesButton, async () => {
+      // Read on each opening. The route has no school in its path, so lib/api.ts leaves the choice to us.
+      const { results } = await api<{ results: AdminSchool[] }>('GET', `/admin/schools${qs({ school_id: school ?? undefined })}`);
+      chosen = results.find((s) => s.id === school);
+    });
+    if (!chosen) return;
+    // Where closing the dialog returns the keyboard.
+    rulesButton.focus();
+    editTeacherRules(chosen);
+  });
 
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');

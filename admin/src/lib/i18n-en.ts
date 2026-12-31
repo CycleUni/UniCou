@@ -568,6 +568,8 @@ export const EN = {
     'Schools are synced from the CycleUni school registry. Class periods, roster integration and the teacher rules are UniCou’s own settings and a sync never overwrites them. You can still add a school the registry does not have.',
   '立即從 CycleUni 同步': 'Sync from CycleUni now',
   '主檔與教師規則': 'Registry and teacher rules',
+  '教師規則': 'Teacher rules',
+  '在 CycleUni 設定校園登入': 'Set up school sign-in in CycleUni',
   '未對應學校主檔': 'Not in the school registry',
   '主檔已停用': 'Inactive in the registry',
   '教職員網域自動核准': 'Staff domain auto-approval',
