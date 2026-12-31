@@ -103,6 +103,8 @@ export interface McpConnection {
   locale: 'zh-TW' | 'en';
   /** Epoch seconds. */
   expiresAt: number;
+  /** The account's `token_version` in the ticket: kept beside the grant, so that "sign out everywhere" also takes it off the list. */
+  tokenVersion: number;
 }
 
 export type McpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

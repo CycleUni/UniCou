@@ -245,6 +245,10 @@ void main() {
         list = [];
         return json({'cancelled': 3});
       },
+      'POST /attendance-schedules/sc1/restore': (o) async {
+        list = [scheduleJson()];
+        return json({'restored': 3});
+      },
     });
     api.routes['GET /courses/c1/attendance-schedules'] = (o) async => json({'results': list});
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
@@ -256,6 +260,9 @@ void main() {
     expect(api.calls('DELETE', '/attendance-schedules/sc1'), hasLength(1));
     expect(find.text('已刪除排程，取消 3 張未開放的點名單'), findsOneWidget);
     expect(find.byKey(const ValueKey('schedules-empty')), findsOneWidget);
+    await tester.tap(find.text('復原'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('delete-schedule-sc1')), findsOneWidget);
   });
 
   testWidgets('history: a scheduled sheet shows when it will open', (tester) async {

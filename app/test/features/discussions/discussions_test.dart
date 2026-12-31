@@ -187,6 +187,55 @@ void main() {
     });
   });
 
+  group('undo a deletion', () {
+    testWidgets('a reply, then the topic itself', (tester) async {
+      var replies = [replyJson('r1', '心得')];
+      var topics = [topicJson('d1')];
+      final api = await staffApi({
+        'GET /courses/c1/discussions': (o) async => json({'results': topics, 'next_cursor': null}),
+        'GET /discussions/d1': (o) async => json(topicJson('d1', replyList: replies)),
+        'DELETE /discussions/d1/replies/r1': (o) async {
+          replies = [];
+          return const FakeResponse(204);
+        },
+        'POST /discussions/d1/replies/r1/restore': (o) async {
+          replies = [replyJson('r1', '心得')];
+          return json(replies.single);
+        },
+        'DELETE /discussions/d1': (o) async {
+          topics = [];
+          return const FakeResponse(204);
+        },
+        'POST /discussions/d1/restore': (o) async {
+          topics = [topicJson('d1')];
+          return json(topics.single);
+        },
+      });
+      await bootApp(tester, api, location: '/courses/c1/discussions');
+      await tester.tap(find.text('一分鐘心得'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('disc-reply-delete-r1'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('confirm-ok'));
+      await tester.pumpAndSettle();
+      expect(find.text('心得'), findsNothing);
+      await tester.tap(find.text('復原'));
+      await tester.pumpAndSettle();
+      expect(find.text('心得'), findsOneWidget);
+
+      await tester.tap(key('disc-menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('disc-delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('confirm-ok'));
+      await tester.pumpAndSettle();
+      expect(find.text('一分鐘心得'), findsNothing);
+      await tester.tap(find.text('復原'));
+      await tester.pumpAndSettle();
+      expect(find.text('一分鐘心得'), findsOneWidget);
+    });
+  });
+
   group('messages to the teacher', () {
     Map<String, Object?> thread({required bool open, List<Object> messages = const []}) => {
       'open': open,

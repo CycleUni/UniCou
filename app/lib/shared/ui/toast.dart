@@ -159,7 +159,8 @@ class _ToastRequest {
   final Key? key;
   OverlayEntry? entry;
 
-  bool sameAs(_ToastRequest other) => message == other.message && kind == other.kind && detail == other.detail;
+  /// Toasts keyed apart are not the same one (two deletions, each with its own "undo").
+  bool sameAs(_ToastRequest other) => message == other.message && kind == other.kind && detail == other.detail && key == other.key;
 }
 
 _ToastRequest? _current;

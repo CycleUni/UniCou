@@ -119,6 +119,7 @@ void main() {
       'POST /activities/q1/duplicate': (o) async => json(activityJson(id: 'q3', title: '1+1=? 複本'), 201),
       'GET /activities/q3': (o) async => json(activityJson(id: 'q3', title: '1+1=? 複本')),
       'DELETE /activities/q3': (o) async => const FakeResponse(204),
+      'POST /activities/q3/restore': (o) async => json(activityJson(id: 'q3', title: '1+1=? 複本')),
     });
     await bootApp(tester, api, location: '/courses/c1/activities', size: large);
     await tester.tap(find.byKey(const ValueKey('activity-q1')));
@@ -145,6 +146,11 @@ void main() {
     expect(api.calls('DELETE', '/activities/q3'), hasLength(1));
     expect(api.calls('GET', '/courses/c1/activities').length, listCalls + 1);
     expect(find.text('選擇左側題目，或新增一題'), findsOneWidget);
+
+    await tester.tap(find.text('復原'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q3/restore'), hasLength(1));
+    expect(api.calls('GET', '/courses/c1/activities').length, listCalls + 2);
   });
 
   testWidgets('photo answers: the date they are deleted, kept another year from the more menu', (tester) async {

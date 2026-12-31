@@ -19,6 +19,8 @@ import '../ai_changes/ai_mark.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
+import '../deleted/deleted_repository.dart' show DeletedKind;
+import '../deleted/deleted_undo.dart';
 import 'announcement_live.dart';
 import 'announcement_models.dart';
 import 'announcements_repository.dart';
@@ -166,19 +168,19 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
 
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
-    final toast = UToaster.of(context);
     if (!await confirm(context, title: l10n.annDelete, message: l10n.annDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) {
       return;
     }
     if (!mounted) return;
+    final notice = DeletedNotice.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await ref.read(announcementsRepositoryProvider).delete(widget.announcement.id);
+      notice.show(widget.courseId, DeletedKind.announcement, widget.announcement.id, message: l10n.annDeleted);
       if (!mounted) return;
-      toast.show(l10n.annDeleted);
       widget.onDeleted?.call();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);

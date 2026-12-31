@@ -23,6 +23,16 @@ describe('the store behind the OAuth library', () => {
     expect(await kv.get('a')).toBeNull();
   });
 
+  it('writes nothing back for a connection that was ended', async () => {
+    await kv.put('ended:u1:g1', '1', { expirationTtl: 60 });
+    for (const key of ['grant:u1:g1', 'token:u1:g1:t']) {
+      await kv.put(key, '{}');
+      expect(await kv.get(key)).toBeNull();
+    }
+    await kv.put('grant:u1:g2', '{}');
+    expect(await kv.get('grant:u1:g2')).toBe('{}');
+  });
+
   it('forgets what has expired, and the sweep removes it', async () => {
     await kv.put('ttl', 'v', { expirationTtl: 60 });
     await kv.put('at', 'v', { expiration: Math.floor(Date.now() / 1000) + 60 });

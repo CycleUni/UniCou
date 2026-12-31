@@ -4865,5 +4865,63 @@
   "tatUnlockedIt": "For IT staff",
   "tatUnlockedItPolicies": "If any step of the lock-down fails, Take a Test does not lock the PC at all. According to Microsoft, these Group Policies must not be configured:",
   "tatUnlockedItUac": "User Account Control: Run all administrators in Admin Approval Mode (must not be disabled)",
-  "tatUnlockedItLog": "Log (enable it first): Event Viewer > Applications and Services Logs > Microsoft > Windows > Management-SecureAssessment > Operational"
+  "tatUnlockedItLog": "Log (enable it first): Event Viewer > Applications and Services Logs > Microsoft > Windows > Management-SecureAssessment > Operational",
+  "deletedTitle": "Recently deleted",
+  "deletedEmpty": "Nothing was deleted in the last 30 days",
+  "deletedToast": "Deleted",
+  "deletedUndo": "Undo",
+  "deletedRestore": "Restore",
+  "deletedRestored": "Restored",
+  "deletedKindReply": "Reply",
+  "deletedRestoreItem": "Restore \"{title}\"",
+  "@deletedRestoreItem": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deletedDaysLeft": "{n, plural, =1{1 day left} other{{n} days left}}",
+  "@deletedDaysLeft": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpConnections": "AI tool connections",
+  "mcpConnectedAt": "Connected {time}",
+  "@mcpConnectedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpLastUsed": "Last used {time}",
+  "@mcpLastUsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDisconnect": "Disconnect",
+  "mcpDisconnectItem": "Disconnect {name}",
+  "@mcpDisconnectItem": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDisconnectConfirm": "\"{name}\" will no longer be able to use your account.",
+  "@mcpDisconnectConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDisconnected": "Disconnected"
 }

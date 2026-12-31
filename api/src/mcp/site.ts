@@ -4,6 +4,7 @@
  * Everything is on the site's own address: <SITE_ORIGIN>/mcp for the AI app, the sign-in and consent pages below it, and the two
  * documents OAuth clients look for under /.well-known. The same paths are in wrangler.jsonc's `run_worker_first`.
  */
+import { endConnection, ownConnections } from '../../../mcp-server/src/connections';
 import type { McpEnv } from '../../../mcp-server/src/env';
 import { serveMcpSite } from '../../../mcp-server/src/index';
 import type { Env } from '../env';
@@ -41,4 +42,13 @@ export async function mcpSite(request: Request, env: Env, ctx: ExecutionContext)
   // Without the site's address there is nothing to bind tokens to, so no MCP server either.
   if (!isMcpPath(new URL(request.url).pathname) || !env.SITE_ORIGIN) return null;
   return serveMcpSite(request, mcpEnv(env, ctx, new URL(env.SITE_ORIGIN).origin), ctx);
+}
+
+/** The account page's list of connections, and ending one. Without the site's address there is no MCP server, so there are none. */
+export async function mcpConnections(env: Env, ctx: ExecutionContext, userId: string, tokenVersion: number) {
+  return env.SITE_ORIGIN ? ownConnections(mcpEnv(env, ctx, new URL(env.SITE_ORIGIN).origin), userId, tokenVersion) : [];
+}
+
+export async function endMcpConnection(env: Env, ctx: ExecutionContext, userId: string, id: string): Promise<boolean> {
+  return env.SITE_ORIGIN ? endConnection(mcpEnv(env, ctx, new URL(env.SITE_ORIGIN).origin), userId, id) : false;
 }

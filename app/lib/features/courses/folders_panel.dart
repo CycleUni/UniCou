@@ -9,6 +9,8 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/error_view.dart';
+import '../deleted/deleted_repository.dart' show DeletedKind;
+import '../deleted/deleted_undo.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -78,7 +80,12 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
     )) {
       return;
     }
-    await _run(() => _repo.deleteFolder(folder.id));
+    if (!mounted) return;
+    final notice = DeletedNotice.of(context);
+    await _run(() async {
+      await _repo.deleteFolder(folder.id);
+      notice.show(widget.courseId, DeletedKind.folder, folder.id);
+    });
   }
 
   /// Order, name and removal of a chapter: a button each, one menu in a narrow card (four buttons left the name no room).

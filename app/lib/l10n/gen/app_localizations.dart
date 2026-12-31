@@ -24304,6 +24304,102 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational'**
   String get tatUnlockedItLog;
+
+  /// No description provided for @deletedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近刪除'**
+  String get deletedTitle;
+
+  /// No description provided for @deletedEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'30 天內沒有刪除任何東西'**
+  String get deletedEmpty;
+
+  /// No description provided for @deletedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除'**
+  String get deletedToast;
+
+  /// No description provided for @deletedUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原'**
+  String get deletedUndo;
+
+  /// No description provided for @deletedRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原'**
+  String get deletedRestore;
+
+  /// No description provided for @deletedRestored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已復原'**
+  String get deletedRestored;
+
+  /// No description provided for @deletedKindReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'回覆'**
+  String get deletedKindReply;
+
+  /// No description provided for @deletedRestoreItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原「{title}」'**
+  String deletedRestoreItem(String title);
+
+  /// No description provided for @deletedDaysLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩 {n} 天'**
+  String deletedDaysLeft(int n);
+
+  /// No description provided for @mcpConnections.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 工具連線'**
+  String get mcpConnections;
+
+  /// No description provided for @mcpConnectedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 連接'**
+  String mcpConnectedAt(String time);
+
+  /// No description provided for @mcpLastUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'最後使用 {time}'**
+  String mcpLastUsed(String time);
+
+  /// No description provided for @mcpDisconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'中斷連線'**
+  String get mcpDisconnect;
+
+  /// No description provided for @mcpDisconnectItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'中斷「{name}」的連線'**
+  String mcpDisconnectItem(String name);
+
+  /// No description provided for @mcpDisconnectConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{name}」之後無法再使用你的帳號。'**
+  String mcpDisconnectConfirm(String name);
+
+  /// No description provided for @mcpDisconnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已中斷連線'**
+  String get mcpDisconnected;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

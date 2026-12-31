@@ -8,6 +8,8 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../ai_changes/ai_mark.dart';
+import '../deleted/deleted_repository.dart' show DeletedKind;
+import '../deleted/deleted_undo.dart';
 import 'attendance_repository.dart';
 import 'records_list.dart';
 
@@ -41,9 +43,11 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
     final ok = await confirm(context, title: l10n.attDelete, message: l10n.attDeleteConfirm, confirmLabel: l10n.delete, destructive: true);
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    final notice = DeletedNotice.of(context);
     try {
       await ref.read(attendanceRepositoryProvider).delete(widget.attendanceId);
+      notice.show(widget.courseId, DeletedKind.attendance, widget.attendanceId);
       if (!mounted) return;
       if (widget.embedded) {
         widget.onDeleted?.call();

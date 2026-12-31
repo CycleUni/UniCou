@@ -1036,6 +1036,8 @@ erDiagram
 | GET | `/users/@{username}` | pub（選擇性登入） | 60/min | — | 公開個人頁與可見的課表（22.13） |
 | PUT | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等（PUT） | C-FBK-01 |
 | DELETE | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等 | C-FBK-01 |
+| GET | `/me/mcp-connections` | auth | 30/min | — | 本人的 AI 工具連線；docs/11 §2.4 |
+| DELETE | `/me/mcp-connections/{id}` | auth | 30/min | 不是自己的或不存在回 404 | 中斷一個連線；docs/11 §2.4 |
 | GET | `/notifications?course_id=&read=&cursor=` | auth | R | — | 通知中心（自己的列；`read`＝all／unread／read） |
 | GET | `/notifications/preferences` | auth | R | — | 通知偏好 |
 | PUT | `/notifications/preferences` | auth（body `{push_enabled}`） | 30/min | 天然冪等 | |
@@ -1060,6 +1062,7 @@ erDiagram
 | DELETE | `/courses/{cid}/periods` | S | 60/min | 天然冪等 | 清除課程節次表，回落學校預設→內建（22.10） |
 | PATCH | `/courses/{cid}` | S（需 `rev`） | 60/min | 樂觀鎖 | T-CRS-02、T-CRS-06、T-CRS-08 |
 | DELETE | `/courses/{cid}` | O＋近期登入 | 10/min | — | T-CRS-05（封存中的課程也可刪除） |
+| GET | `/courses/{cid}/deleted?cursor=` | S；封存回 409 `courses.errArchived` | 60/min | — | 30 天內刪除的項目；22.113 |
 | POST | `/courses/{cid}/archive` | O | 60/min | 天然冪等（已封存回 200、內容不變） | 封存課程（22.11），回課程物件 |
 | POST | `/courses/{cid}/unarchive` | O | 60/min | 天然冪等 | 取消封存（22.11），回課程物件 |
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
@@ -6555,3 +6558,11 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **名稱**：組名用涵蓋內容的一個詞；「學生與成績」例外，因為只寫「學生」時，教師會到「評量」找成績。教師的「即時」改為「課堂互動」（學生仍為「即時」），「名單」改為「學生名單」，課程的「統計」改為「作答統計」。提到位置的說明文字（新手引導、常見問題、遙控、作業成績提示）一併更新。
 
 **測試**：`app/test/features/courses/course_groups_test.dart`、`course_hub_test.dart`、`course_badges_test.dart`、`invite_reminder_test.dart`、`app/test/features/stats/stats_test.dart`。
+
+### 22.113 復原誤刪：刪除後的「復原」與「最近刪除」（migration 0042_deleted_list.sql）
+
+- **刪除後**：App 刪除題目、作業、點名單、點名排程、資料夾、公告、討論主題與回覆後，訊息帶「復原」，呼叫既有的 `POST …/restore`，清單不必重新載入。
+- **最近刪除**：課程設定 › 最近刪除（教職員；封存的課程不顯示）。`GET /courses/{cid}/deleted` 一句 `UNION ALL`（部分索引 `ix_*_deleted`）列出 30 天內可還原的項目：`{kind, id, parent_id, title, deleted_at, expires_at, deleted_by}`，cursor 分頁。`deleted_by` 取自稽核紀錄，沒有記錄（資料夾）為 null。排程取消的點名單併入排程、開放時間已過的未開放點名單、主題已刪除的回覆不列。
+- **還原回來的與沒回來的**：同各還原路由（9.2）。作業與題目的成績回來、通知不重發；原本排定開放的題目回到 `ready`；公告的附件與已讀紀錄不回來；資料夾不存在的題目列在未分類。
+- **測試**：`api/test/routes/deletedList.test.ts`、`app/test/features/deleted/deleted_test.dart`。
+

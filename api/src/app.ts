@@ -58,6 +58,7 @@ import { courseRoutes, folderRoutes } from './routes/courses';
 import { publicRoutes } from './routes/public';
 import { historyRoutes } from './routes/history';
 import { taRoutes } from './routes/tas';
+import { mcpConnectionRoutes } from './routes/mcpConnections';
 import { meRoutes } from './routes/me';
 import { aiChangeRoutes } from './routes/aiChanges';
 import { groupRoutes, memberRoutes, rosterImportRoutes } from './routes/members';
@@ -115,6 +116,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/users', userRoutes);
   api.route('/me', identityRoutes);
   api.route('/me', passkeyRoutes);
+  api.route('/me/mcp-connections', mcpConnectionRoutes);
   api.route('/courses', courseRoutes);
   api.route('/public', publicRoutes);
   api.route('/courses', memberRoutes);

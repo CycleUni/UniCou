@@ -5,7 +5,8 @@ import type { Env } from '../../src/env';
 import worker from '../../src/index';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
 import { testEnv } from '../helpers/app';
-import { addMember, createCourse, createUser, type TestUser } from '../helpers/fixtures';
+import { addMember, bearer, createCourse, createUser, type TestUser } from '../helpers/fixtures';
+import { d1 } from '../pg';
 
 const SITE = 'https://unicou.app';
 const MCP = `${SITE}/mcp`;
@@ -76,7 +77,7 @@ describe('a whole connection, through the real gateway', () => {
         }),
     }) as unknown as UniAuthRpc; // prettier-ignore
 
-  async function connect(env: Env, scopes: string[]): Promise<string> {
+  async function connect(env: Env, scopes: string[]) {
     const form = (o: Record<string, string>) => new URLSearchParams(o);
     const redirect = 'http://127.0.0.1:9/cb';
     const registration = { redirect_uris: [redirect], client_name: 'Test tool', token_endpoint_auth_method: 'none' };
@@ -111,7 +112,7 @@ describe('a whole connection, through the real gateway', () => {
     });
     grant.set('code_verifier', verifier);
     const tokens = await send(`${MCP}/oauth/token`, { method: 'POST', body: grant }, env);
-    return (await tokens.json<{ access_token: string }>()).access_token;
+    return { ...(await tokens.json<{ access_token: string; refresh_token: string }>()), client_id };
   }
 
   it('a TA of one course and student of another: the role held in each course counts', async () => {
@@ -120,7 +121,7 @@ describe('a whole connection, through the real gateway', () => {
     await addMember(assisted, me, 'ta');
     await addMember(attended, me, 'student');
     const env = siteEnv({ UNICOU_AUTH: uniauth(me), MCP_DCR_ENABLED: '1' });
-    const token = await connect(env, ['student:read', 'teacher:read', 'teacher:students']);
+    const { access_token: token } = await connect(env, ['student:read', 'teacher:read', 'teacher:students']);
 
     const call = async (name: string, args: object) => {
       const headers = {
@@ -142,5 +143,61 @@ describe('a whole connection, through the real gateway', () => {
     for (const id of [assisted, attended]) expect(mine.text).toContain(id);
     expect((await call('list_students', { course_id: assisted })).refused).toBe(false);
     expect(await call('list_students', { course_id: attended })).toMatchObject({ refused: true });
+  });
+
+  it('the account page lists one’s own connections and ends one at once, for both tokens', async () => {
+    const [me, other] = [await createUser(), await createUser()];
+    const env = siteEnv({ UNICOU_AUTH: uniauth(me), MCP_DCR_ENABLED: '1' });
+    const first = await connect(env, ['student:read']);
+    const second = await connect(env, ['student:read']);
+    const list = async (who: TestUser) => {
+      const res = await send(`${SITE}/api/v1/me/mcp-connections`, { headers: await bearer(who) }, env);
+      expect(res.status, await res.clone().text()).toBe(200);
+      return (
+        await res.json<{ results: { id: string; name: string; connected_at: number; last_used_at: number; permissions: unknown[] }[] }>()
+      ).results;
+    };
+    const end = async (who: TestUser, id: string) =>
+      (await send(`${SITE}/api/v1/me/mcp-connections/${id}`, { method: 'DELETE', headers: await bearer(who) }, env)).status;
+    const ping = async (token: string) => {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-11-25',
+      };
+      return (await send(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) }, env)).status;
+    };
+
+    const mine = await list(me);
+    expect(mine).toHaveLength(2);
+    expect(mine[0]).toMatchObject({
+      name: 'Test tool',
+      permissions: [{ scope: 'student:read', label: { en: 'Courses, assignments and announcements' } }],
+    });
+    expect(Math.abs((mine[0]?.last_used_at ?? 0) - (mine[0]?.connected_at ?? 0))).toBeLessThan(60_000);
+    expect(await list(other)).toEqual([]);
+    expect(await end(other, mine[0]?.id ?? '')).toBe(404);
+    expect([await ping(first.access_token), await ping(second.access_token)]).toEqual([200, 200]);
+
+    for (const c of mine) expect(await end(me, c.id)).toBe(204);
+    expect(await end(me, mine[0]?.id ?? '')).toBe(404);
+    expect(await list(me)).toEqual([]);
+    for (const c of [first, second]) {
+      expect(await ping(c.access_token)).toBe(401);
+      const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: c.refresh_token, client_id: c.client_id });
+      const res = await send(`${MCP}/oauth/token`, { method: 'POST', body }, env);
+      expect(await res.json()).toMatchObject({ error: 'invalid_grant' });
+    }
+  });
+
+  it('“sign out everywhere” also takes a connection off the list', async () => {
+    const me = await createUser();
+    const env = siteEnv({ UNICOU_AUTH: uniauth(me), MCP_DCR_ENABLED: '1' });
+    await connect(env, ['student:read']);
+    await d1.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').bind(me.id).run();
+    const headers = await bearer({ ...me }, { tv: 1 });
+    const res = await send(`${SITE}/api/v1/me/mcp-connections`, { headers }, env);
+    expect(await res.json()).toEqual({ results: [] });
   });
 });

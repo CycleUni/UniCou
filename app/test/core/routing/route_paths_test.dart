@@ -85,6 +85,7 @@ const expectedPaths = <String>{
   '/courses/:cid/roster',
   '/courses/:cid/roster/enrolment',
   '/courses/:cid/roster/groups',
+  '/courses/:cid/settings/deleted',
   '/courses/:cid/roster/import',
   '/courses/:cid/roster/tas',
   '/courses/:cid/settings',

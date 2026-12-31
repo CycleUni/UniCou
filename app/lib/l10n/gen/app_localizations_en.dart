@@ -13858,4 +13858,65 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tatUnlockedItLog =>
       'Log (enable it first): Event Viewer > Applications and Services Logs > Microsoft > Windows > Management-SecureAssessment > Operational';
+
+  @override
+  String get deletedTitle => 'Recently deleted';
+
+  @override
+  String get deletedEmpty => 'Nothing was deleted in the last 30 days';
+
+  @override
+  String get deletedToast => 'Deleted';
+
+  @override
+  String get deletedUndo => 'Undo';
+
+  @override
+  String get deletedRestore => 'Restore';
+
+  @override
+  String get deletedRestored => 'Restored';
+
+  @override
+  String get deletedKindReply => 'Reply';
+
+  @override
+  String deletedRestoreItem(String title) {
+    return 'Restore \"$title\"';
+  }
+
+  @override
+  String deletedDaysLeft(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n days left', one: '1 day left');
+    return '$_temp0';
+  }
+
+  @override
+  String get mcpConnections => 'AI tool connections';
+
+  @override
+  String mcpConnectedAt(String time) {
+    return 'Connected $time';
+  }
+
+  @override
+  String mcpLastUsed(String time) {
+    return 'Last used $time';
+  }
+
+  @override
+  String get mcpDisconnect => 'Disconnect';
+
+  @override
+  String mcpDisconnectItem(String name) {
+    return 'Disconnect $name';
+  }
+
+  @override
+  String mcpDisconnectConfirm(String name) {
+    return '\"$name\" will no longer be able to use your account.';
+  }
+
+  @override
+  String get mcpDisconnected => 'Disconnected';
 }

@@ -13382,6 +13382,66 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tatUnlockedItLog => '記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational';
+
+  @override
+  String get deletedTitle => '最近刪除';
+
+  @override
+  String get deletedEmpty => '30 天內沒有刪除任何東西';
+
+  @override
+  String get deletedToast => '已刪除';
+
+  @override
+  String get deletedUndo => '復原';
+
+  @override
+  String get deletedRestore => '復原';
+
+  @override
+  String get deletedRestored => '已復原';
+
+  @override
+  String get deletedKindReply => '回覆';
+
+  @override
+  String deletedRestoreItem(String title) {
+    return '復原「$title」';
+  }
+
+  @override
+  String deletedDaysLeft(int n) {
+    return '剩 $n 天';
+  }
+
+  @override
+  String get mcpConnections => 'AI 工具連線';
+
+  @override
+  String mcpConnectedAt(String time) {
+    return '$time 連接';
+  }
+
+  @override
+  String mcpLastUsed(String time) {
+    return '最後使用 $time';
+  }
+
+  @override
+  String get mcpDisconnect => '中斷連線';
+
+  @override
+  String mcpDisconnectItem(String name) {
+    return '中斷「$name」的連線';
+  }
+
+  @override
+  String mcpDisconnectConfirm(String name) {
+    return '「$name」之後無法再使用你的帳號。';
+  }
+
+  @override
+  String get mcpDisconnected => '已中斷連線';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

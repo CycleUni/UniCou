@@ -16,6 +16,7 @@ import '../core/network/token_stores.dart';
 import '../core/platform/projector_window.dart';
 import '../core/realtime/live_controller.dart';
 import '../features/attendance/scan_camera.dart';
+import '../features/deleted/deleted_repository.dart';
 import '../features/exam/try_exam.dart';
 import '../features/seb/seb_lock.dart';
 import '../features/timetable/calendar_feed.dart';
@@ -68,6 +69,7 @@ Future<Widget> demoApp(
       appConfigProvider.overrideWithValue(AppConfig.fromJson(config! as Map<String, dynamic>)),
       // The session is in this page's memory only: a new window would open on the sign-in page.
       projectorWindowAvailableProvider.overrideWithValue(false),
+      restoreOfferedProvider.overrideWithValue(false),
       // There is no code to scan here, so no visitor is asked for their camera.
       attendanceCameraProvider.overrideWithValue(AttendanceCamera.none),
       tokenStoreProvider.overrideWithValue(store),

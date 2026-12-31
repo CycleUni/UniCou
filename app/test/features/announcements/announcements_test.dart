@@ -274,7 +274,10 @@ void main() {
 
     testWidgets('wide window: detail next to the list; delete removes it', (tester) async {
       final api = await staffApi(
-        {'DELETE /announcements/n1': (o) async => const FakeResponse(204, null)},
+        {
+          'DELETE /announcements/n1': (o) async => const FakeResponse(204, null),
+          'POST /announcements/n1/restore': (o) async => json(annJson('n1')),
+        },
         list: [
           annJson('n1', read: true),
           annJson('n2', title: '停課通知', read: true),
@@ -296,6 +299,11 @@ void main() {
       expect(find.byKey(const ValueKey('ann-n1')), findsNothing);
       expect(find.byKey(const ValueKey('ann-n2')), findsOneWidget);
       expect(find.text('已刪除公告'), findsOneWidget);
+      // The list is read again: the fake still holds the row.
+      await tester.tap(find.text('復原'));
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/announcements/n1/restore'), hasLength(1));
+      expect(find.byKey(const ValueKey('ann-n1')), findsOneWidget);
     });
 
     testWidgets('delete: leaving while the confirm dialog is open neither throws nor deletes', (tester) async {

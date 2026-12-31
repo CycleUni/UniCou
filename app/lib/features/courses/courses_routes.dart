@@ -22,6 +22,7 @@ import '../courses/course_setup_page.dart';
 import '../courses/course_shell.dart';
 import '../courses/hub_routes.dart';
 import '../courses/join_course_page.dart';
+import '../deleted/deleted_routes.dart';
 import '../discussions/discussions_routes.dart';
 import '../discussions/discussions_tab.dart';
 import '../exam/exam_list.dart';
@@ -111,6 +112,7 @@ final _tabRoutes = <String, List<RouteBase> Function(GlobalKey<NavigatorState>)>
   'announcements': announcementRoutes,
   'discussions': discussionRoutes,
   'attendance': attendanceRoutes,
+  'settings': deletedRoutes,
 };
 
 Widget _coursePage(BuildContext context, CourseTab tab, GoRouterState state) {

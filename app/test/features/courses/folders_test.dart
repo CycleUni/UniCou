@@ -123,6 +123,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.folders, isEmpty);
     expect(find.byKey(const ValueKey('folders-empty')), findsOneWidget);
+
+    api.routes['POST /folders/f1/restore'] = (o) async {
+      store.folders.add({'id': 'f1', 'name': 'A', 'sort': 0});
+      return json(store.folders.single);
+    };
+    await tester.tap(find.text('復原'));
+    await tester.pumpAndSettle();
+    expect(find.text('A'), findsOneWidget);
+    expect(find.byKey(const ValueKey('folders-empty')), findsNothing);
   });
 
   testWidgets('validation error from the server is shown', (tester) async {

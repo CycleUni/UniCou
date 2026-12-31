@@ -29,6 +29,8 @@ import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
 import '../courses/course_badges.dart';
 import '../courses/courses_repository.dart' show courseZoneProvider;
+import '../deleted/deleted_repository.dart' show DeletedKind;
+import '../deleted/deleted_undo.dart';
 import '../exam/exam_models.dart' show formatScore;
 import '../grades/grades_repository.dart';
 import 'assignment_grade_dialog.dart';
@@ -269,9 +271,11 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     final toast = UToaster.of(context);
     final notifier = ref.read(assignmentsProvider(widget.courseId).notifier);
     final repo = ref.read(assignmentsRepositoryProvider);
+    final notice = DeletedNotice.of(context);
+    final courseId = widget.courseId;
     notifier.remove(a.id);
     unawaited(
-      repo.delete(a.id).catchError((Object e) {
+      repo.delete(a.id).then((_) => notice.show(courseId, DeletedKind.assignment, a.id)).catchError((Object e) {
         notifier.restore(a);
         toast.showError(l10n, e);
       }),

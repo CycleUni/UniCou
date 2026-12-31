@@ -198,6 +198,8 @@ export const ROUTES: Row[] = [
   // Sign-in methods (SDD §22.15): behaviour in test/routes/identities.test.ts.
   { method: 'GET', path: '/api/v1/me/identities', expect: authed },
   // Passkeys (SDD §22.16): behaviour in test/routes/passkeys.test.ts.
+  { method: 'GET', path: '/api/v1/me/mcp-connections', expect: authed },
+  { method: 'DELETE', path: '/api/v1/me/mcp-connections/:gid', expect: { ...all(404), anon: 401 } },
   { method: 'GET', path: '/api/v1/me/passkeys', expect: authed },
   { method: 'POST', path: '/api/v1/me/passkeys/register/options', expect: authed },
   { method: 'POST', path: '/api/v1/me/passkeys/register/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
@@ -271,6 +273,7 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/courses/:cid/join-code', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/folders', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/deleted', expect: staff },
   { method: 'PATCH', path: '/api/v1/folders/:fid', expect: staff, body: () => ({ name: 'Ch2' }) },
   { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
   // Only what is deleted (mcp/content.test.ts).

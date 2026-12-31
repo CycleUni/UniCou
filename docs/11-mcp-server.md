@@ -65,6 +65,10 @@ AI 工具 ──▶  │ /mcp ───────────▶ mcp-server/ �
 - **啟動時就載入**：OAuth 與 MCP 函式庫、工具的 JSON Schema 都在 isolate 啟動時準備好，不等第一個 MCP 請求。啟動不計入任何請求的 CPU 時間；MCP 的請求又少又分散，幾乎每個都是新 isolate 的第一個，用到才 `import()` 會讓載入佔掉那個請求大部分的 CPU 時間。代價是每個 isolate 的啟動都變長（App 的也是），而且這些模組在載入時出錯會讓整個 Worker 無法啟動（部署時就會被擋下）。
 - **`global_fetch_strictly_public`**：OAuth 函式庫會抓 client 自己指定的網址（CIMD），這個旗標讓整個 Worker 的 `fetch()` 只走公開網路。
 
+### 2.4 本人的連線清單與逐一中斷
+
+設定 › 帳號安全列出自己的連線（`GET /me/mcp-connections`）：工具註冊的名稱（陌生人寫的字，只當文字顯示、過長截短）、連接時間、最後使用（refresh 到期時間減期限；沒有 refresh 的管理連線不知道）、同意頁上的權限文字。`DELETE /me/mcp-connections/{id}` 只能中斷自己的：先寫下已中斷的記號再撤銷授權，access 與 refresh token 立即失效，同時進行中的 refresh 也寫不回來（`mcp-server/src/connections.ts`、`store.ts`）。稽核 `auth.mcp_disconnect`。沒有連線時整區不顯示。AI 工具的連線不能呼叫這兩條路由。清單直接讀 OAuth 儲存中以本人為前綴的鍵，不需 migration。
+
 ## 3. API 端的把關（`api/src/mcp/`）
 
 1. **白名單**：`(scope, method, path)` 的組合不在 §4 就拒絕。做法同考試專用 session（`services/seb/examScope.ts`）：access JWT 多一個 `mcp` claim，在 `authenticate()` 判斷。

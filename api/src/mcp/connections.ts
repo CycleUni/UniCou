@@ -9,7 +9,7 @@ import { POLICY } from '../lib/policy';
 import { now, nowSeconds } from '../lib/time';
 import type { UniAuthExchange } from '../lib/uniauth';
 import { writeTogether } from '../lib/writeTogether';
-import { auditInsert } from '../services/admin/audit';
+import { auditInsert, type RequestMeta } from '../services/admin/audit';
 import { assertUsable, redeemUniauthCode } from '../services/accounts/auth';
 import { adminTwoStepRequired, secondFactorInsert } from '../services/accounts/passkeys';
 import { uniauthEnabled } from '../services/accounts/uniauth';
@@ -36,7 +36,10 @@ const no = (code: McpErrorCode) => ({ ok: false as const, code });
 
 async function connection(env: Env, user: UserRow, t: TicketExtra, exp: number): Promise<McpResult<McpConnection>> {
   const ticket = await signTicket(env, user.id, t, exp);
-  return { ok: true, data: { ticket, userId: user.id, displayName: user.display_name, locale: user.locale, expiresAt: exp } };
+  return {
+    ok: true,
+    data: { ticket, userId: user.id, displayName: user.display_name, locale: user.locale, expiresAt: exp, tokenVersion: t.tv },
+  };
 }
 
 const heldRolesStmt = (db: Database, userId: string) =>
@@ -147,6 +150,17 @@ export async function openConnection(
   );
   await writeTogether(db, writes);
   return connection(env, user, { gid, scopes, tv: user.token_version, at: who.at, st: started, ua: who.ua }, exp);
+}
+
+/** The person ended a connection on their account page (routes/mcpConnections.ts). */
+export async function recordDisconnect(env: Env, userId: string, grantId: string, meta: RequestMeta): Promise<void> {
+  await auditInsert(createDb(env.UNICOU_DB), {
+    actorId: userId,
+    action: 'auth.mcp_disconnect',
+    targetType: 'mcp_grant',
+    targetId: grantId,
+    ...meta,
+  });
 }
 
 interface CheckUser {

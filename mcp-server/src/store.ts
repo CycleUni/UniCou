@@ -48,6 +48,9 @@ export class OAuthStore extends DurableObject {
 
   /** False when today's anonymous writes are used up; nothing is stored then. */
   async put(key: string, value: string, expiresAt: number | null): Promise<boolean> {
+    // A refresh that was under way while its connection was ended must not write it back (connections.ts). Dropped, not refused.
+    const owner = /^(?:grant|token):([^:]+:[^:]+)/.exec(key)?.[1];
+    if (owner !== undefined && this.get(`ended:${owner}`) !== null) return true;
     if (ANONYMOUS_PREFIXES.some((prefix) => key.startsWith(prefix)) && !this.spendAnonymous()) return false;
     this.sql.exec(
       'INSERT INTO entries (key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at',

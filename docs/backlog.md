@@ -53,7 +53,6 @@
 | 項目 | 缺什麼 |
 |---|---|
 | 登入返回網址（SDD §22.39） | UniCou 端已不再使用舊網址；這一版部署後，從 UniAuth 的 `CLIENT_REDIRECT_URIS` 移除 `/login`、`/admin/login/`、`/mcp/callback` |
-| MCP | 逐一中斷連線的畫面（目前只能「登出所有裝置」） |
 | 通行密鑰 | Android 需要 Play 應用程式簽署金鑰的 SHA-256 指紋（UniAuth `docs/04-deployment.md` §10.2）；在 App 內新增、用通行密鑰「確認身分」未做 |
 | P1-24 成績更正 | 版本快照、學生的逐題依據、結構化申訴 |
 | P1-11 投影片提問 | 學生端的頁面預覽（功能預設關閉） |

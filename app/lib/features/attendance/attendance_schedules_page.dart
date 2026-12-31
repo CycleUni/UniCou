@@ -20,6 +20,8 @@ import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseZoneProvider;
+import '../deleted/deleted_repository.dart' show DeletedKind;
+import '../deleted/deleted_undo.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -174,12 +176,13 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
       _error = null;
     });
     notifier.remove(s.id);
+    final notice = DeletedNotice.of(context);
     unawaited(
       ref
           .read(attendanceRepositoryProvider)
           .deleteSchedule(s.id)
           .then((n) {
-            toast.show(l10n.attScheduleDeleted(n));
+            notice.show(widget.courseId, DeletedKind.schedule, s.id, message: l10n.attScheduleDeleted(n));
             if (mounted) unawaited(_upcoming.reload());
           })
           .catchError((Object e) {

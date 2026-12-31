@@ -40,8 +40,8 @@ List<String> pagesFor({required bool student}) {
   return [...all['both'] as List, ...all[student ? 'student' : 'teacher'] as List].cast<String>();
 }
 
-/// A closed sheet has no code screen, and the demo's course has no slides.
-const notInDemo = {'/courses/:cid/attendance/:atid/code', '/courses/:cid/live/slides/:sid'};
+/// A closed sheet has no code screen, the demo's course has no slides, and nothing deleted in it can be restored.
+const notInDemo = {'/courses/:cid/attendance/:atid/code', '/courses/:cid/live/slides/:sid', '/courses/:cid/settings/deleted'};
 
 /// The first lines of cards that a button beside them pushed down: they start where a card's text does (16, at most 20 px).
 Iterable<String> _lowTitles() sync* {

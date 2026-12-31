@@ -1291,6 +1291,10 @@ class DemoWorld {
     'GET /me/passkeys': (_) => (200, {'results': _passkeys}),
     'PATCH /me/passkeys/:id': (r) => _edit(_passkeys, r),
     'DELETE /me/passkeys/:id': (r) => _drop(_passkeys, r.p[0]),
+    // Nothing is connected to the demo, so there is nothing to end.
+    'GET /me/mcp-connections': (_) => (200, {'results': <Object>[]}),
+    'DELETE /me/mcp-connections/:id': (_) => _missing,
+    'GET /courses/:cid/deleted': (_) => (200, {'results': <Object>[], 'next_cursor': null}),
     'GET /me/blocks': (_) => (200, {'results': _blocks}),
     'DELETE /me/blocks/:id': (r) => _drop(_blocks, r.p[0], key: 'user_id'),
     'POST /me/live/ticket': (_) => (200, ticket),

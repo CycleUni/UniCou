@@ -8936,5 +8936,63 @@
   "tatUnlockedIt": "給資訊人員",
   "tatUnlockedItPolicies": "任一鎖定步驟失敗時，Take a Test 不會套用任何鎖定。依 Microsoft 文件，請勿設定下列群組原則：",
   "tatUnlockedItUac": "User Account Control: Run all administrators in Admin Approval Mode（不可停用）",
-  "tatUnlockedItLog": "記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational"
+  "tatUnlockedItLog": "記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational",
+  "deletedTitle": "最近刪除",
+  "deletedEmpty": "30 天內沒有刪除任何東西",
+  "deletedToast": "已刪除",
+  "deletedUndo": "復原",
+  "deletedRestore": "復原",
+  "deletedRestored": "已復原",
+  "deletedKindReply": "回覆",
+  "deletedRestoreItem": "復原「{title}」",
+  "@deletedRestoreItem": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deletedDaysLeft": "剩 {n} 天",
+  "@deletedDaysLeft": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpConnections": "AI 工具連線",
+  "mcpConnectedAt": "{time} 連接",
+  "@mcpConnectedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpLastUsed": "最後使用 {time}",
+  "@mcpLastUsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDisconnect": "中斷連線",
+  "mcpDisconnectItem": "中斷「{name}」的連線",
+  "@mcpDisconnectItem": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDisconnectConfirm": "「{name}」之後無法再使用你的帳號。",
+  "@mcpDisconnectConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDisconnected": "已中斷連線"
 }

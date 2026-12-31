@@ -15,6 +15,8 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
+import '../deleted/deleted_repository.dart' show DeletedKind;
+import '../deleted/deleted_undo.dart';
 import '../safety/safety_repository.dart';
 import '../safety/safety_widgets.dart';
 import 'discussion_models.dart';
@@ -70,9 +72,11 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
         )) {
           return;
         }
-        if (await _run(() => _repo.delete(t.id)) && mounted) {
-          UToaster.of(context).show(l10n.discDeleted);
-          context.pop();
+        if (!mounted) return;
+        final notice = DeletedNotice.of(context);
+        if (await _run(() => _repo.delete(t.id))) {
+          notice.show(widget.courseId, DeletedKind.discussion, t.id, message: l10n.discDeleted);
+          if (mounted) context.pop();
         }
     }
   }
@@ -96,7 +100,12 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
     )) {
       return;
     }
-    if (await _run(() => _repo.deleteReply(widget.topicId, r.id))) _reload();
+    if (!mounted) return;
+    final notice = DeletedNotice.of(context);
+    if (await _run(() => _repo.deleteReply(widget.topicId, r.id))) {
+      notice.show(widget.courseId, DeletedKind.reply, r.id, parentId: widget.topicId);
+      _reload();
+    }
   }
 
   Future<bool> _reply(String text, String idempotencyKey) async {

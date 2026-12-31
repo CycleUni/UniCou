@@ -27,6 +27,7 @@ import '../schools/school_settings.dart';
 import '../timetable/calendar_feed.dart';
 import '../timetable/class_reminders.dart';
 import 'account_settings.dart';
+import 'mcp_connections_section.dart';
 import 'passkeys_section.dart';
 import 'teacher_application.dart';
 
@@ -449,6 +450,7 @@ class _Security extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (center.isNotEmpty) ...[_AccountCenter(url: center), const SizedBox(height: 12)],
+        const McpConnectionsSection(),
         _LogoutAll(),
         const SizedBox(height: 12),
         if (center.isEmpty) const _DeleteAccount() else _DeleteInAccountCenter(url: center),

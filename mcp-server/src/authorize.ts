@@ -7,6 +7,7 @@ import {
 } from '@cloudflare/workers-oauth-provider';
 import { hasAdminScope, kindOfScope, MCP_SCOPES, type McpErrorCode, type McpKind, type McpScope } from '../../api/src/mcp/contract';
 import type { Env } from './env';
+import type { GrantMetadata } from './connections';
 import { ask, log } from './gateway';
 import { localeOf, type Locale } from './i18n';
 import { oauth, type Props } from './oauth';
@@ -242,12 +243,13 @@ async function connect(
   const opened = await ask(env.API.open({ identity, scopes, clientName, clientIp }));
   if (!opened.ok) return refused(localeOf(request), opened.code, back, headers);
 
-  const { ticket, locale, expiresAt } = opened.data;
+  const { ticket, locale, expiresAt, tokenVersion } = opened.data;
   const roles = [...new Set(scopes.map(kindOfScope))];
   const { redirectTo } = await helpers.completeAuthorization({
     request: approved,
     userId,
-    metadata: { roles },
+    // Readable without the token: what the account page lists (connections.ts).
+    metadata: { roles, clientName, tv: tokenVersion } satisfies GrantMetadata,
     scope: approved.scope,
     props: { ticket, kinds, admin: hasAdminScope(scopes), userId, locale, expiresAt } satisfies Props,
   });

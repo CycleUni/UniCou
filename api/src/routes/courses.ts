@@ -57,6 +57,8 @@ import {
   updateFolder,
 } from '../services/courses/courses';
 import { courseOfDeleted } from '../services/courses/membership';
+import { listDeleted } from '../services/courses/deleted';
+import { pageQuery } from '../lib/cursor';
 import { AppError } from '../lib/errors';
 import { requestMeta } from './helpers';
 
@@ -378,6 +380,21 @@ export const courseRoutes = new Hono<AppEnv>()
 
   .get('/:cid/folders', signedInFolders.guard, validate('param', params.cid), requireCourseRole(MEMBER), (c) =>
     c.json({ results: signedInFolders.of(c) }),
+  )
+
+  // What was deleted in the last 30 days, for whoever may put it back.
+  .get(
+    '/:cid/deleted',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('courses-deleted', '60/min'),
+    validate('query', pageQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await listDeleted(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('query')));
+    },
   )
 
   .post(

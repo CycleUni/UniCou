@@ -104,6 +104,39 @@ final filesOverride = filesPickerFnProvider.overrideWithValue(
 
 void main() {
   group('staff', () {
+    testWidgets('delete offers undo, which brings the row back', (tester) async {
+      var list = [hwJson('h1')];
+      final api = await staffApi({
+        'DELETE /assignments/h1': (o) async {
+          list = [];
+          return const FakeResponse(204);
+        },
+        'POST /assignments/h1/restore': (o) async {
+          list = [hwJson('h1')];
+          return json(list.single);
+        },
+        'GET /assignments/h1/submissions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+      });
+      api.routes['GET /courses/c1/assignments'] = (o) async => json({'results': list, 'next_cursor': null});
+      await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900));
+      await tester.tap(find.text('作業一'));
+      await tester.pumpAndSettle();
+      final more = find.byKey(const ValueKey('hw-more'));
+      if (more.evaluate().isNotEmpty) {
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const ValueKey('hw-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(find.text('作業一'), findsNothing);
+      await tester.tap(find.text('復原'));
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/assignments/h1/restore'), hasLength(1));
+      expect(find.text('作業一'), findsOneWidget);
+    });
+
     testWidgets('create: title, deadline, an uploaded attachment, publish', (tester) async {
       Map<String, dynamic>? created;
       final tickets = <Map<String, dynamic>>[];

@@ -155,6 +155,7 @@ void main() {
     final api = await signedInApi({
       ...attendanceRoutes(records: [recordJson('u1')]),
       'DELETE /attendance/a1': (o) async => const FakeResponse(204),
+      'POST /attendance/a1/restore': (o) async => json(sheetJson(id: 'a1')),
     });
     await bootApp(tester, api, location: '/courses/c1/attendance/a1');
     await tester.tap(find.byKey(const ValueKey('delete-sheet')));
@@ -162,6 +163,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/attendance/a1'), hasLength(1));
+    await tester.tap(find.text('復原'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/attendance/a1/restore'), hasLength(1));
+    expect(find.text('已復原'), findsOneWidget);
   });
 
   testWidgets('summary: totals table, sortable; CSV export is saved', (tester) async {

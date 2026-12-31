@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
@@ -12,6 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../deleted/deleted_repository.dart';
 import '../onboarding/data_badge.dart';
 import 'course_archive.dart';
 import 'course_copy_card.dart';
@@ -72,6 +74,16 @@ class CourseSettingsPage extends ConsumerWidget {
           FoldersPanel(courseId: courseId),
           StudentAccessCard(course: c),
           CopyActivitiesCard(courseId: courseId),
+          if (!c.isArchived && ref.watch(restoreOfferedProvider))
+            UCard(
+              child: UListRow(
+                key: const ValueKey('recently-deleted'),
+                leading: const Icon(AppIcons.history),
+                title: Text(AppLocalizations.of(context).deletedTitle),
+                trailing: const Icon(AppIcons.chevronRight),
+                onTap: () => context.push('/courses/$courseId/settings/deleted'),
+              ),
+            ),
           if (CopyCourseCard.visibleFor(c, auth)) CopyCourseCard(course: c),
           if (!c.isArchived) ArchiveCourseCard(course: c),
           DeleteCourseCard(course: c),

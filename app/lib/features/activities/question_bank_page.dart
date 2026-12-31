@@ -28,6 +28,8 @@ import '../ai_changes/ai_changes_repository.dart' show listenAiUndone;
 import '../ai_changes/ai_mark.dart';
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
+import '../deleted/deleted_repository.dart' show DeletedKind;
+import '../deleted/deleted_undo.dart';
 import '../exam/exam_actions.dart';
 import '../exam/exam_open.dart';
 import '../exam/exam_windows.dart' show examClassEndOf;
@@ -737,8 +739,11 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     if (!await confirm(context, title: l10n.actDelete, message: l10n.actDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) {
       return;
     }
+    if (!mounted) return;
+    final notice = DeletedNotice.of(context);
     await _run(() async {
       await ref.read(activitiesRepositoryProvider).delete(a.id);
+      notice.show(widget.courseId, DeletedKind.activity, a.id);
       widget.onDeleted();
     });
   }
