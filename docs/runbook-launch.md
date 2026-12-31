@@ -255,10 +255,10 @@ BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build macos --release --dart-define-
 
 用 Swift Package Manager，不需要 CocoaPods。專案內是 ad-hoc 簽章，只能在自己的 Mac 上試；同一台 Mac 裝過團隊簽章的同名 App 時，第一次開啟會詢問是否存取其他 App 的資料。
 
-**上架 Mac App Store**：發布 GitHub Release 時，`release-native` 會和 iOS 一起打包、簽章並上傳到 App Store Connect（也可以在 Actions 手動選 `macos`）；用 iOS 那三個 `ASC_*` secrets，不需要另外的憑證檔。不會自動送審。第一次要先做：
+**上架 Mac App Store**：發布 GitHub Release 時，`release-native` 會和 iOS 一起打包、簽章並上傳到 App Store Connect（也可以在 Actions 手動選 `macos`）；用 iOS 那三個 `ASC_*` secrets，不需要另外的憑證檔。不會自動送審。目前狀態與公開上架前要做的事：
 
-1. App Store Connect › UniCou › Add Platform 加上 **macOS**（角色要 Account Holder、Admin 或 App Manager）。沒做之前 macOS 的上傳會失敗，Android 與 iOS 不受影響。上傳過建置版本後，這個平台就不能移除。
-2. 先手動執行一次 `release-native`，選 `macos`，確認簽章與上傳成功。**雲端簽章能不能簽 `.pkg` 還沒有實際驗證**：若匯出時說缺少 Mac Installer Distribution 憑證，改為自行建立該憑證、存成 secret，並在匯出前匯入 runner 的鑰匙圈。
+1. App Store Connect 的 UniCou 已加上 **macOS** 平台（2026-12-31）。已經上傳過建置版本，這個平台不能再移除。
+2. 雲端簽章已實際驗證（2026-12-31，1.0.0 建置編號 6）：App 與 `.pkg` 都由 `ASC_*` 金鑰簽好並上傳成功。
 3. 公開上架前決定要不要改用 data protection keychain（要 provisioning profile；上線後再改，使用者要重新登入一次）。
 4. 用 TestFlight 在 Mac 上做完下面的實機確認，填好 macOS 的描述與螢幕截圖，再選建置版本送審。上架後會取代 Mac App Store 上的 iPad 版，現有使用者會轉到這一版。
 
