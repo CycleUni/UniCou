@@ -24737,6 +24737,18 @@ abstract class AppLocalizations {
   /// **'訪客 {n} 人'**
   String guestCount(int n);
 
+  /// No description provided for @guestQrLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'訪客作答的 QR code，代碼 {code}'**
+  String guestQrLabel(String code);
+
+  /// No description provided for @guestScan.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描 QR code 作答'**
+  String get guestScan;
+
   /// No description provided for @guestLinkCopy.
   ///
   /// In zh, this message translates to:

@@ -14,7 +14,10 @@ import 'guest_store.dart';
 /// Signed in on a device that answered as a guest: moves those answers to the account, by itself right after "sign in to
 /// keep this", else only when asked (a shared device must not hand them to the next person). Nothing otherwise.
 class GuestClaimNotice extends ConsumerStatefulWidget {
-  const GuestClaimNotice({super.key});
+  const GuestClaimNotice({super.key, this.onClaimed});
+
+  /// The answers are the account's now, and the tokens this device held are spent.
+  final VoidCallback? onClaimed;
 
   @override
   ConsumerState<GuestClaimNotice> createState() => _GuestClaimNoticeState();
@@ -60,9 +63,12 @@ class _GuestClaimNoticeState extends ConsumerState<GuestClaimNotice> {
       final left = await store.read();
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
-      if (results.contains('claimed')) showToast(context, l10n.guestClaimed);
       if (pending && asked) showToast(context, l10n.guestClaimLater);
       setState(() => _held = left);
+      if (results.contains('claimed')) {
+        showToast(context, l10n.guestClaimed);
+        widget.onClaimed?.call();
+      }
     } on Object catch (e) {
       if (mounted && asked) showToast(context, ErrorCodeMapper.describe(context, e), kind: UToastKind.error);
     } finally {

@@ -14104,6 +14104,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String guestQrLabel(String code) {
+    return 'QR code to answer as a guest, code $code';
+  }
+
+  @override
+  String get guestScan => 'Scan the QR code to answer';
+
+  @override
   String get guestLinkCopy => 'Copy guest link';
 
   @override

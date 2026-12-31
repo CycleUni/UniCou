@@ -9064,6 +9064,9 @@
   "guestAllow": "開放訪客作答",
   "guestCount": "訪客 {n} 人",
   "@guestCount": {"placeholders": {"n": {"type": "int"}}},
+  "guestQrLabel": "訪客作答的 QR code，代碼 {code}",
+  "@guestQrLabel": {"placeholders": {"code": {"type": "String"}}},
+  "guestScan": "掃描 QR code 作答",
   "guestLinkCopy": "複製訪客連結",
   "v_public_validation_nicknameChars": "暱稱含有不能使用的字元"
 }

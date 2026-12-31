@@ -295,6 +295,14 @@ class _GuestPageState extends ConsumerState<GuestPage> {
     _key = null;
   });
 
+  /// Claimed: a spent token asks for nothing more here. One whose question still runs stays, and so does its page.
+  Future<void> _claimed() async {
+    final record = _record;
+    // A code typed or scanned here is still to be joined.
+    if (record == null ? widget.code != null : (await _store.read()).any((r) => r.token == record.token)) return;
+    if (mounted) context.go(Routes.home);
+  }
+
   Future<void> _signIn() async {
     await _store.intendClaim();
     if (mounted) context.go('${Routes.login}?from=${Uri.encodeComponent(Routes.guest)}');
@@ -347,7 +355,16 @@ class _GuestPageState extends ConsumerState<GuestPage> {
       ],
       MathText(item.prompt, style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 12),
-      if (item.isChoice)
+      // Revealed: the votes say the options, the key and the own choice.
+      if (item.isChoice && stats != null)
+        VoteBars(
+          options: item.options,
+          counts: stats.optionCounts,
+          answered: stats.answeredCount,
+          showCorrect: true,
+          mine: view.mine.results.firstOrNull?.answer.options.toSet() ?? const {},
+        )
+      else if (item.isChoice)
         for (final (i, o) in item.options.indexed)
           OptionTile(
             key: ValueKey('guest-option-${o.id}'),
@@ -380,16 +397,6 @@ class _GuestPageState extends ConsumerState<GuestPage> {
           busy: _busy,
           onPressed: filled && (!sent || _edited) ? () => _send(item) : null,
           label: Text(sent ? l10n.liveSubmitRevision : l10n.liveSubmit),
-        ),
-      ],
-      if (item.isChoice && stats != null) ...[
-        const SizedBox(height: 24),
-        VoteBars(
-          options: item.options,
-          counts: stats.optionCounts,
-          answered: stats.answeredCount,
-          showCorrect: true,
-          mine: view.mine.results.firstOrNull?.answer.options.toSet() ?? const {},
         ),
       ],
     ];
@@ -425,7 +432,7 @@ class _GuestPageState extends ConsumerState<GuestPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const GuestClaimNotice(),
+                GuestClaimNotice(onClaimed: _claimed),
                 if (error != null && ErrorBanner.shows(error)) ...[ErrorBanner(error: error), const SizedBox(height: 12)],
                 if (error is AppError && error.fields.isNotEmpty)
                   for (final f in error.fields.values)

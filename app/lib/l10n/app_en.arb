@@ -4986,6 +4986,9 @@
   "guestAllow": "Let guests answer",
   "guestCount": "{n, plural, =1{1 guest} other{{n} guests}}",
   "@guestCount": {"placeholders": {"n": {"type": "int"}}},
+  "guestQrLabel": "QR code to answer as a guest, code {code}",
+  "@guestQrLabel": {"placeholders": {"code": {"type": "String"}}},
+  "guestScan": "Scan the QR code to answer",
   "guestLinkCopy": "Copy guest link",
   "v_public_validation_nicknameChars": "The nickname has characters that are not allowed"
 }

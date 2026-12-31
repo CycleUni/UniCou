@@ -136,6 +136,8 @@ void main() {
     api.live.last.push('activity.updated', seq: 2);
     await pumpFrames(tester);
     expect(find.text('答對了'), findsOneWidget);
+    expect(_key('bar-count-0'), findsOneWidget);
+    expect(_key('guest-option-o1'), findsNothing, reason: 'the votes say the options');
     await _leave(tester);
   });
 
@@ -214,7 +216,7 @@ void main() {
   Future<FakeApi> held(Routes claim) async {
     final store = GuestStore(const LocalStore(), DateTime.now);
     await store.add('t' * 43, 'q1', 'ABC123');
-    return signedInApi({'GET /home': (o) async => FakeResponse.error(500, 'common.errInternal'), ...claim});
+    return signedInApi({'GET /me/home': (o) async => FakeResponse.error(500, 'common.errInternal'), ...claim});
   }
 
   testWidgets('signed in later: asked first, then moved by the secret this device holds', (tester) async {
@@ -234,6 +236,27 @@ void main() {
     });
     expect(_key('guest-claim-notice'), findsNothing);
     expect(await GuestStore(const LocalStore(), DateTime.now).read(), isEmpty);
+    await _leave(tester);
+  });
+
+  testWidgets('the question on screen claimed: Home, and nothing more is asked with the spent token', (tester) async {
+    final api = await held({
+      ..._Server().routes,
+      'POST /me/guest-claims': (o) async => json({
+        'results': ['claimed'],
+      }),
+    });
+    await bootApp(tester, api, location: '/guest?code=ABC123', settle: false);
+    await pumpFrames(tester);
+    expect(find.text('Question q1'), findsOneWidget);
+    await tester.tap(_key('guest-claim'));
+    await pumpFrames(tester);
+    expect(find.text('Question q1'), findsNothing);
+    expect(api.calls('GET', '/me/home'), isNotEmpty);
+    int asked() => api.requests.where((r) => r.path.contains('/public/')).length;
+    final before = asked();
+    await tester.pump(const Duration(minutes: 2));
+    expect(asked(), before);
     await _leave(tester);
   });
 

@@ -13626,6 +13626,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String guestQrLabel(String code) {
+    return '訪客作答的 QR code，代碼 $code';
+  }
+
+  @override
+  String get guestScan => '掃描 QR code 作答';
+
+  @override
   String get guestLinkCopy => '複製訪客連結';
 
   @override

@@ -113,8 +113,8 @@ Future<void> showGuestCodeFullScreen(BuildContext context, {required String titl
               title: title.isEmpty ? null : title,
               child: ProjectorCodeLayout(
                 qrData: link.toString(),
-                qrLabel: l10n.projectorQrJoinLabel(code),
-                caption: l10n.projectorScanToJoin,
+                qrLabel: l10n.guestQrLabel(code),
+                caption: l10n.guestScan,
                 main: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -149,7 +149,7 @@ class GuestProjectorStrip extends ConsumerWidget {
       key: const ValueKey('guest-projector-strip'),
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        ProjectorQr(data: link.toString(), label: l10n.projectorQrJoinLabel(code), size: 112),
+        ProjectorQr(data: link.toString(), label: l10n.guestQrLabel(code), size: 112),
         const SizedBox(width: 16),
         Flexible(
           child: Column(
