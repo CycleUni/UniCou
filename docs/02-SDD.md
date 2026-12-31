@@ -2433,6 +2433,7 @@ app/
 
 ```
 dio
+ ├─ SessionGateInterceptor   以本機保存的帳號開啟、伺服器尚未確認時，其他請求在此等候（22.114）
  ├─ IdempotencyInterceptor   對標記 idempotent 的請求附 Idempotency-Key（由呼叫端產生並在重試時沿用）
  ├─ RefreshInterceptor       native：送出前若 access 已過期，先等同一個單飛 refresh（每個 token 最多試一次）；
  │                           401 auth.errTokenExpired → 單飛（single-flight）refresh → 重送原請求一次
@@ -2447,6 +2448,7 @@ dio
 - 登入 body 帶 `client: kIsWeb ? "web" : "native"`。
 - `API_BASE` 與目前頁面不同 origin 時，dio 走 CORS；所有自訂標頭（`Idempotency-Key`）都已在後端預檢允許清單內（6.8.2）。
 - refresh 單飛：同時多個 401 只發一次 refresh，其餘等待結果；refresh 失敗（`auth.errSessionRevoked`）→ 清除 token、導回登入並顯示「已在其他裝置登出或工作階段失效」。
+- 本機有上次的帳號時，先以該帳號開啟，下列的啟動檢查改在背景進行（22.114）；沒有時照下列順序，完成才離開啟動畫面。
 - 原生 App 啟動：有仍有效的 access → `GET /me`；否則有 refresh → refresh，回應的 `user`（與 `GET /me` 相同）直接當登入狀態，不再打 `/me`；Web 啟動：同源且無 `uc_session` → 直接顯示登入；其餘情況 `GET /me`（401 → 登入）。
 - 原生 App 不設 cookie jar，避免與 Bearer 混用（後端也會在有 Bearer 時忽略 cookie）。
 
@@ -2463,7 +2465,7 @@ dio
 - **不支援離線作答／簽到**：作答與簽到依賴伺服器時間（C-SYS-03），離線時按鈕停用並顯示「目前離線」。按下之後才斷線的送出意圖會保存並補送（22.47）。
 - **送出重試**：作答、交卷、簽到在呼叫端先產生 Idempotency-Key 並保存於 provider 狀態；網路錯誤或 5xx 時自動重試 3 次（1、2、4 秒），使用者手動重試也沿用同一 key；仍連不上時改由背景補送（22.47），是否逾時由伺服器收到時判定。
 - 作答草稿（S-EXAM-01；即時題目同樣適用，22.47）：以 userId + activityId 為 key（同一台裝置換帳號不互相覆蓋）、輸入停頓 400 ms 後才寫入（離開頁面、App 進背景與交卷前立即寫入）；寫入失敗要顯示警告而非吞掉；作答列顯示「已儲存 hh:mm」。考卷另以每 60 秒、換題（距上次 60 秒以上）、App 進背景及離開頁面時把草稿送到伺服器（22.70，盡力而為、不阻擋作答）。原規則：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
-- 唯讀資料（課程列表、題庫）只做記憶體快取（Riverpod `keepAlive` + 5 分鐘），不做持久化離線快取（A-18 之外不擴充）。
+- 首頁、課程列表、課表、課程外框與本人帳號在本機保存最後一次的內容，下次開啟先顯示、背景更新（22.114）。其他唯讀資料（題庫等）只在記憶體，不保存。
 - 429：讀 `retryAfter` 顯示倒數並暫停該操作。
 - 503 `common.errUnavailable`：不登出，顯示「服務暫時無法使用」並允許重試。
 
@@ -2673,7 +2675,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | A-15 | Web 推播 | P2 | 做（FCM web，使用者在設定按鈕開啟） | 見 14.2；設定值缺少時自動關閉 |
 | A-16 | xlsx 產生方式 | P2 | 自寫串流 SpreadsheetML＋fflate | 體積與記憶體考量 |
 | A-17 | 前端狀態管理 | 已定 | Riverpod | 16.2 |
-| A-18 | 前端離線快取 | P2 | 只做記憶體快取與交卷草稿 | 16.8 |
+| A-18 | 前端離線快取 | P2 | 首頁、課程列表、課表、課程外框的最後內容，與交卷草稿 | 16.8、22.114 |
 
 ---
 
@@ -6565,3 +6567,24 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - 同意條款頁維持 `FormCard`；重新驗證與改綁對話框不變。
 
 **測試**：`app/test/features/auth/login_frame_test.dart`、`app/test/features/onboarding/welcome_page_test.dart`、`app/test/shared/ui/untitled_pages_test.dart`。
+
+### 22.114 本機快取與背景更新（2026-12-31；不需 migration）
+
+設計見 `docs/superpowers/specs/2026-12-31-local-cache-design.md`。第二次開啟起，App 先顯示上次的內容，再於背景更新，不必等待轉圈。只改 App，API 不變。
+
+- **保存什麼**：本人帳號（`GET /me` 的內容，含姓名、email 與預設學號）、首頁的待辦與公告、課程列表、手動加入的課、開過的課程外框（標題、角色、上課時間等，不含加入碼）。只存允許清單內的欄位（`core/storage/page_cache.dart`），API 日後新增的欄位預設不存。
+- **不保存**：成績、考試、作答、名單、好友、學習進度、WebSocket ticket。首頁「進行中」的項目不從本機顯示；「今天的課」依現在的日期由保存的課表重算。
+- **限制**：14 天、最多 12 門課程、每筆 256 KB、合計 1 MB。過期、超過或無法讀取即視為沒有。存在 `LocalStore` 的 session 範圍，鍵含 user id，未加密；`GET /config` 不含個人資料，存在全域範圍。
+- **資料與顯示分開**：`homeProvider`、`coursesProvider`、`personalTimetableProvider`、`courseProvider` 仍只代表伺服器的回應；畫面讀 `shown…Provider`（伺服器的回應，沒有才用本機的）。會寫入或依權限行動的程式只讀前者；由本機內容畫出的管理按鈕在伺服器回應前停用。
+- **登入狀態**：啟動時直接以保存的帳號開啟，同時向伺服器確認。確認前，其他請求在 `SessionGate` 等候，整個啟動最多一次 refresh。
+  - 確認：放行。連不上或 5xx：等候的請求以網路錯誤失敗，下一個請求再次確認；不登出。
+  - 工作階段已結束：清除本機內容、導回登入並提示；考試草稿保留。
+  - 伺服器回答的是另一個帳號：前一個帳號的請求一律不送出，本機內容清除，整個頁面重建後從首頁開始。
+- **不使用的情況**：考試專用工作階段、考試瀏覽器內、以考試登入碼開啟、還欠伺服器一次登出、示範模式、尚未同意現行條款。
+- **離線**：連不上伺服器時保留內容，上方顯示「上次更新：時間」，下拉可重試。課程回 403／404 時刪除該課程的本機內容並顯示錯誤；退出或刪除課程時一併刪除。
+- **回到 App**：首頁、課表與開啟中的課程超過 5 分鐘未更新即重讀，內容留在畫面上；課程列表維持 1 分鐘。App 關閉時不在背景同步。
+- 登出、登出所有裝置、刪除帳號與工作階段失效都會清除本機內容。
+
+**已知限制**：共用瀏覽器上工作階段在別處結束時，確認完成前的片刻仍會看到上次的內容；登出可避免。
+
+**測試**：`app/test/core/storage/page_cache_test.dart`、`app/test/core/network/session_gate_test.dart`、`app/test/features/auth/session_restore_test.dart`、`account_switch_test.dart`、`saved_pages_switch_test.dart`，以及首頁、課程與課表的 `*_saved_test.dart`。
