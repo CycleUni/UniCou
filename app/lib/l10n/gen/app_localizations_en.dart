@@ -5028,7 +5028,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileLoginToAdd => 'Sign in to add friend';
 
   @override
-  String get profileThisIsYou => 'This is your profile';
+  String get profileSelfPrivate => 'This is your profile. Only you can see your timetable.';
+
+  @override
+  String get profileSelfFriends => 'This is your profile. Only your friends can see your timetable.';
+
+  @override
+  String get profileSelfPublic => 'This is your profile. Anyone with the link can see your timetable.';
 
   @override
   String get profileEditSettings => 'Edit settings';

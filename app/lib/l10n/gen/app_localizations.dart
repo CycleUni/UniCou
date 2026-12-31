@@ -9023,11 +9023,23 @@ abstract class AppLocalizations {
   /// **'登入後加入好友'**
   String get profileLoginToAdd;
 
-  /// No description provided for @profileThisIsYou.
+  /// No description provided for @profileSelfPrivate.
   ///
   /// In zh, this message translates to:
-  /// **'這是你的個人頁面'**
-  String get profileThisIsYou;
+  /// **'這是你的個人頁面。你的課表目前只有你看得到。'**
+  String get profileSelfPrivate;
+
+  /// No description provided for @profileSelfFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是你的個人頁面。你的課表目前只有好友看得到。'**
+  String get profileSelfFriends;
+
+  /// No description provided for @profileSelfPublic.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是你的個人頁面。任何取得連結的人都看得到你的課表。'**
+  String get profileSelfPublic;
 
   /// No description provided for @profileEditSettings.
   ///

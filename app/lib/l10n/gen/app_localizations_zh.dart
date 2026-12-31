@@ -4890,7 +4890,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileLoginToAdd => '登入後加入好友';
 
   @override
-  String get profileThisIsYou => '這是你的個人頁面';
+  String get profileSelfPrivate => '這是你的個人頁面。你的課表目前只有你看得到。';
+
+  @override
+  String get profileSelfFriends => '這是你的個人頁面。你的課表目前只有好友看得到。';
+
+  @override
+  String get profileSelfPublic => '這是你的個人頁面。任何取得連結的人都看得到你的課表。';
 
   @override
   String get profileEditSettings => '編輯設定';

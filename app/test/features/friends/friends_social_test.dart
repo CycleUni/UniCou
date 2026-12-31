@@ -348,10 +348,10 @@ void main() {
       expect(currentPath(c), '/login?from=${Uri.encodeComponent('/@lin.wei')}');
     });
 
-    testWidgets('signed out: a hidden week says so', (tester) async {
+    testWidgets('signed out: a hidden week is not mentioned', (tester) async {
       final api = FakeApi({'GET /users/@lin.wei': (o) async => json(profileJson(relationship: 'signedOut', timetable: false))});
       await bootApp(tester, api, location: '/@lin.wei', size: const Size(1280, 900), extra: extras());
-      expect(find.text('此使用者的課表未公開'), findsOneWidget);
+      expect(find.text('此使用者的課表未公開'), findsNothing);
       expect(find.byKey(const ValueKey('profile-timetable')), findsNothing);
       expect(find.text('登入後加入好友'), findsOneWidget);
     });
@@ -470,6 +470,8 @@ void main() {
       }, me: meWith());
       await bootApp(tester, api, location: '/@lin.wei', size: const Size(1280, 900), extra: extras());
       expect(find.text('好友'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('profile-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('profile-remove')));
       await tester.pumpAndSettle();
       expect(api.calls('DELETE', '/me/friends/$friendId'), isEmpty);
@@ -484,7 +486,7 @@ void main() {
         'GET /users/@lin.wei': (o) async => json(profileJson(relationship: 'self')),
       }, me: meWith());
       final c = await bootApp(tester, api, location: '/@lin.wei', size: const Size(1280, 900), extra: extras());
-      expect(find.text('這是你的個人頁面'), findsOneWidget);
+      expect(find.text('這是你的個人頁面。你的課表目前只有好友看得到。'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('profile-settings')));
       await tester.pumpAndSettle();
       expect(topPath(c), '/me/privacy');
