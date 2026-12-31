@@ -72,7 +72,7 @@ String homeDateLine(AppLocalizations l, DateTime own) => l.homeDate(own.month, o
 /// count: "no classes today" is said once, by the today section or the all-clear card below.
 String homeSummaryLine(AppLocalizations l, HomeSummary s) => [
   if (s.live.any((x) => x.role.isStaff || !x.done)) l.homeSummaryLive(s.live.where((x) => x.role.isStaff || !x.done).length),
-  if (s.today.isNotEmpty) l.homeSummaryClasses(s.today.length),
+  if (s.today.isNotEmpty && s.todayKnown) l.homeSummaryClasses(s.today.length),
   if (s.todo.isNotEmpty) l.homeSummaryTodo(s.todo.length),
   if (s.unreadCount > 0) l.homeSummaryUnread(s.unreadCount),
 ].join(' · ');

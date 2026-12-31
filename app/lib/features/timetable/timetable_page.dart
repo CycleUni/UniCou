@@ -19,6 +19,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
+import '../../shared/widgets/saved_copy.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../ai_changes/ai_change_pages.dart';
 import '../ai_changes/ai_changes_notice.dart';
@@ -27,12 +28,14 @@ import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import '../courses/meetings_editor.dart' show meetingLabel;
+import '../courses/shown_courses.dart';
 import '../periods/period_models.dart';
 import 'block_title.dart';
 import 'course_colors.dart';
 import 'friends.dart';
 import 'own_week.dart';
 import 'personal_timetable.dart';
+import 'shown_timetable.dart';
 import 'timetable_history.dart';
 import 'timetable_terms.dart';
 
@@ -48,10 +51,11 @@ class TimetableEntry {
 
   /// A class the user added by hand, shown like a course meeting (its "course" is synthesized: the title, the
   /// teacher as owner). A tap edits it instead of opening a course.
-  factory TimetableEntry.personal(PersonalEntry p) => TimetableEntry(
+  factory TimetableEntry.personal(PersonalEntry p, {bool readOnly = false}) => TimetableEntry(
     CourseSummary(id: 'personal:${p.id}', title: p.title, role: CourseRole.student, ownerName: p.teacher, meetings: [p.meeting]),
     p.meeting,
     personal: p,
+    readOnly: readOnly,
   );
 
   final CourseSummary course;
@@ -66,7 +70,8 @@ class TimetableEntry {
   /// The rest of a class that began the evening before.
   final bool afterMidnight;
 
-  /// A friend's entry: details only, never opens or edits anything.
+  /// Details only, never opens or edits anything: a friend's entry, and a hand-added class out of the copy, whose form would
+  /// write what it was back over what it is by now.
   final bool readOnly;
 
   /// Whether its course runs at [now] (the device's clock): the current term also has ones that begin later in it.
@@ -81,12 +86,18 @@ class TimetableEntry {
 
 /// Every meeting of [courses] and every [personal] entry, sorted by (weekday, first period, title). With [nowMs] the courses' are on
 /// the device's clock in that week; without it on their own. Hand-added classes are written on the clock of who added them.
-List<TimetableEntry> timetableEntries(List<CourseSummary> courses, [List<PersonalEntry> personal = const [], int? nowMs]) {
+/// [saved]: [personal] is out of the copy.
+List<TimetableEntry> timetableEntries(
+  List<CourseSummary> courses, [
+  List<PersonalEntry> personal = const [],
+  int? nowMs,
+  bool saved = false,
+]) {
   final entries = [
     for (final c in courses)
       for (final m in c.meetings)
         if (nowMs == null) TimetableEntry(c, m) else ...TimetableEntry.own(c, m, nowMs),
-    for (final p in personal) TimetableEntry.personal(p),
+    for (final p in personal) TimetableEntry.personal(p, readOnly: saved),
   ];
   // Periods of courses on other clocks say nothing about which is first.
   final byTime = entries.any((e) => e.inCourse != null);
@@ -244,9 +255,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final courses = ref.watch(coursesProvider);
+    final shown = ref.watch(shownTimetableCoursesProvider);
+    final courses = shown.value;
     // Hand-added classes; their failure never hides the courses.
-    final added = ref.watch(personalTimetableProvider);
+    final shownAdded = ref.watch(shownTimetableProvider);
+    final added = shownAdded.value;
     final personal = added.value?.entries ?? const <PersonalEntry>[];
     // Nothing to put back, or not known to be: no way into an empty history.
     final hasHistory = !added.hasError && (added.value?.hasHistory ?? false);
@@ -295,8 +308,18 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         : null;
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
     final friend = _friend == null ? null : ref.watch(friendsProvider).value?.friends.where((f) => f.userId == _friend).firstOrNull;
-    final shownCourses = archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a));
     bool nothing(List<CourseSummary> list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty);
+    final shownCourses = archived != null
+        ? archived.whenData((a) => mergeArchived(courses.value ?? const [], a))
+        // "No class times yet" is for the server to say, while it can still answer.
+        : shown.savedAt != null && !shown.offline && nothing(courses.requireValue)
+        ? const AsyncLoading<List<CourseSummary>>()
+        : courses;
+    // The older one, where both are out of the copy.
+    final savedAt = [
+      if (shown.offline) ?shown.savedAt,
+      if (live && shownAdded.offline) ?shownAdded.savedAt,
+    ].fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
     // The empty view has the same two buttons.
     final empty = shownCourses.hasValue && nothing(shownCourses.requireValue);
     return UPage(
@@ -353,6 +376,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
+            if (_friend == null && shownCourses.hasValue && savedAt != null) SavedCopyNote(savedAt),
             Expanded(
               child: _friend != null
                   ? _FriendWeek(
@@ -417,7 +441,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                 message: term == null ? l10n.timetableEarlierEmpty : l10n.timetableTermEmpty,
                               ),
                         data: (list) {
-                          final entries = timetableEntries(onWeek(list), own, nowMs);
+                          final entries = timetableEntries(onWeek(list), own, nowMs, shownAdded.savedAt != null);
                           if (!dayView) {
                             return _WeekGrid(
                               // Another term opens at its own first class.

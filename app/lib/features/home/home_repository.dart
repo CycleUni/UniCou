@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/storage/page_cache.dart';
 import '../../core/time/clock.dart';
 import '../courses/course_models.dart' show CourseSummary;
 import '../courses/courses_repository.dart' show broughtCoursesProvider, coursesProvider, knownCoursesProvider;
@@ -16,10 +19,13 @@ class HomeRepository {
   final ApiClient _api;
   final DateTime Function() _clock;
 
-  /// [courses]: the course list comes along (one request, not two).
-  Future<HomeSummary> get({bool courses = false}) => apiCall(() async {
+  /// [courses]: the course list comes along (one request, not two). [onAnswer] gets the answer as it was sent, once it is known
+  /// to be readable.
+  Future<HomeSummary> get({bool courses = false, void Function(Map<String, dynamic> json)? onAnswer}) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/me/home', queryParameters: courses ? const {'courses': '1'} : null);
-    return HomeSummary.fromJson(res.data ?? const {}, receivedAt: _clock().millisecondsSinceEpoch);
+    final summary = HomeSummary.fromJson(res.data ?? const {}, receivedAt: _clock().millisecondsSinceEpoch);
+    if (res.data case final json?) onAnswer?.call(json);
+    return summary;
   });
 }
 
@@ -73,7 +79,21 @@ class HomeController extends AsyncNotifier<HomeSummary> {
     final known = ref.read(knownCoursesProvider);
     final nowMs = ref.read(clockProvider)().millisecondsSinceEpoch;
     final again = userId != null && !courses && known != null && !allOnTaiwanTime(known, nowMs);
-    final answer = ref.watch(homeRepositoryProvider).get(courses: courses || again);
+    final cache = ref.read(pageCacheProvider);
+    final askedAt = ref.read(clockProvider)();
+    // For the next start (`shownHomeProvider`): what the server said, without what is changed in place afterwards. Not for a read
+    // that a newer one overtook.
+    void keep(Map<String, dynamic> json) {
+      if (userId == null || !ref.mounted) return;
+      unawaited(cache.write(userId, CacheEntry.home, json));
+      final list = json['courses'];
+      if (list is! Map) return;
+      // The course list may have been read by itself meanwhile, after something changed in it.
+      final newer = cache.read(userId, CacheEntry.courses)?.savedAt.isAfter(askedAt) ?? false;
+      if (!newer) unawaited(cache.write(userId, CacheEntry.courses, Map<String, dynamic>.from(list)));
+    }
+
+    final answer = ref.watch(homeRepositoryProvider).get(courses: courses || again, onAnswer: keep);
     // In place at once, not when it comes: a course joined meanwhile must be able to drop it.
     if (courses) {
       ref.read(broughtCoursesProvider)

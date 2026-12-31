@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/storage/page_cache.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -62,16 +65,21 @@ class TimetableVersion {
 /// The user's own classes, and whether any was edited or deleted that can still be put back: the history is offered only then.
 typedef OwnTimetable = ({List<PersonalEntry> entries, bool hasHistory});
 
+/// A `GET /me/timetable` answer, or the copy kept of one. A server that does not say yet may have something to put back.
+OwnTimetable ownTimetableFromJson(Map<String, dynamic>? json) =>
+    (entries: PersonalTimetableRepository._entries(json), hasHistory: json?['has_history'] as bool? ?? true);
+
 class PersonalTimetableRepository {
   PersonalTimetableRepository(this._api);
   final ApiClient _api;
 
-  /// With [withFriends] the answer also carries the friends list (`friends`), returned as the second value.
-  Future<(OwnTimetable, Map<String, dynamic>?)> listWithFriends() => apiCall(() async {
+  /// The answer also carries the friends list (`friends`), returned as the second value. [onAnswer] gets the answer as it was
+  /// sent, once it is known to be readable.
+  Future<(OwnTimetable, Map<String, dynamic>?)> listWithFriends({void Function(Map<String, dynamic> json)? onAnswer}) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/me/timetable', queryParameters: {'friends': '1'});
     final f = res.data?['friends'];
-    // A server that does not say yet may have something to put back.
-    final own = (entries: _entries(res.data), hasHistory: res.data?['has_history'] as bool? ?? true);
+    final own = ownTimetableFromJson(res.data);
+    if (res.data case final json?) onAnswer?.call(json);
     return (own, f is Map ? Map<String, dynamic>.from(f) : null);
   });
 
@@ -106,9 +114,17 @@ final personalTimetableRepositoryProvider = Provider((ref) => PersonalTimetableR
 
 /// The signed-in user's own entries; a different user starts from scratch.
 final personalTimetableProvider = FutureProvider<OwnTimetable>((ref) async {
-  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  final cache = ref.read(pageCacheProvider);
   // The friends list comes with it (the timetable page shows both): friendsProvider takes it instead of asking.
-  final (own, friends) = await ref.watch(personalTimetableRepositoryProvider).listWithFriends();
+  final (own, friends) = await ref
+      .watch(personalTimetableRepositoryProvider)
+      .listWithFriends(
+        onAnswer: (json) {
+          // For the next start (`shownTimetableProvider`). Not for a read that a newer one overtook.
+          if (userId != null && ref.mounted) unawaited(cache.write(userId, CacheEntry.timetable, json));
+        },
+      );
   if (friends != null && ref.mounted) ref.read(friendsSeedProvider.notifier).offer(FriendsState.fromJson(friends));
   return own;
 }, retry: noRetry);

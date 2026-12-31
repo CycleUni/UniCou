@@ -11,6 +11,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
+import '../../shared/widgets/saved_copy.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../auth/teacher_application.dart';
 import '../onboarding/welcome_page.dart';
@@ -23,6 +25,7 @@ import 'home_repository.dart';
 import 'home_sections.dart';
 import 'home_today.dart';
 import 'home_widgets.dart';
+import 'shown_home.dart';
 
 export 'home_sections.dart' show homeLiveRoute;
 
@@ -30,6 +33,7 @@ export 'home_sections.dart' show homeLiveRoute;
 /// announcements across every course, from one `GET /me/home`. Re-read when the server nudges over the
 /// Home live channel (something opened or closed in one of the courses, see [homeLiveProvider]), on pull to
 /// refresh, or when the visitor acts (an open item running out, mark all read, archiving a course).
+/// Until the first answer it draws the copy kept on this device ([shownHomeProvider]), if there is one.
 /// Switching tabs, refocusing the window or resuming the app shows the data already loaded.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -68,10 +72,14 @@ class _HomePageState extends ConsumerState<HomePage> {
     final l10n = AppLocalizations.of(context);
     // Kept open while Home is shown: nudges from any course reload the summary.
     ref.watch(homeLiveProvider);
-    final home = ref.watch(homeProvider);
+    final (value: home, :savedAt, :offline) = ref.watch(shownHomeProvider);
     final Widget body;
     if (home.hasValue) {
-      body = _HomeContent(summary: homeOnOwnClock(ref, home.requireValue), refreshFailed: home.hasError, onExpired: _onExpired);
+      // The same widgets for the copy and for the answer that replaces it, so the page stays where it is scrolled to.
+      final (summary, from) = savedAt == null
+          ? (homeOnOwnClock(ref, home.requireValue), null)
+          : homeOfCopy(ref, home.requireValue, savedAt);
+      body = _HomeContent(summary: summary, savedAt: from, offline: offline, refreshFailed: home.hasError, onExpired: _onExpired);
     } else {
       // Without the header there is still a way to the account page (and to signing out).
       final gutter = WindowSize.of(context).isCompact ? 16.0 : 24.0;
@@ -100,8 +108,20 @@ class _HomePageState extends ConsumerState<HomePage> {
 }
 
 class _HomeContent extends StatelessWidget {
-  const _HomeContent({required this.summary, required this.refreshFailed, required this.onExpired});
+  const _HomeContent({
+    required this.summary,
+    required this.savedAt,
+    required this.offline,
+    required this.refreshFailed,
+    required this.onExpired,
+  });
   final HomeSummary summary;
+
+  /// When the oldest copy drawn from was written; null for the server's answer.
+  final DateTime? savedAt;
+
+  /// A copy, and the server cannot be reached.
+  final bool offline;
   final bool refreshFailed;
   final VoidCallback onExpired;
 
@@ -117,6 +137,7 @@ class _HomeContent extends StatelessWidget {
       // After a restart this is the first page: what is still owed to the server (SDD §22.47).
       const OutboxNotices(padding: EdgeInsets.only(top: 12)),
       const StudyHomeCard(),
+      if (savedAt case final at? when offline) SavedCopyNote(at, padding: const EdgeInsets.only(top: 12)),
       if (refreshFailed)
         Padding(
           padding: const EdgeInsets.only(top: 16),
@@ -140,8 +161,20 @@ class _HomeContent extends StatelessWidget {
       const SizedBox(height: 16),
     ];
 
-    final allClear = s.live.isEmpty && s.today.isEmpty && s.todo.isEmpty && s.announcements.isEmpty;
-    if (allClear) {
+    final saved = savedAt != null;
+    final nothing = s.live.isEmpty && s.today.isEmpty && s.todo.isEmpty && s.announcements.isEmpty;
+    // "All clear" is for the server to say: a copy does not know what is open now.
+    if (nothing && saved && !offline) {
+      final two = WindowSize.of(context).showsTwoPanes;
+      return HomeFrame(
+        two: two,
+        children: [
+          ...top,
+          HomeSkeletonSections(two: two),
+        ],
+      );
+    }
+    if (nothing && !saved) {
       return HomeFrame(
         key: const ValueKey('home-one-column'),
         children: [
@@ -152,10 +185,17 @@ class _HomeContent extends StatelessWidget {
     }
 
     // Empty sections are left out; "today" keeps one short line so the day is never a blank.
-    final left = <Widget>[if (s.live.isNotEmpty) HomeLiveSection(summary: s, onExpired: onExpired), HomeTodaySection(summary: s)];
+    final left = <Widget>[
+      if (s.live.isNotEmpty) HomeLiveSection(summary: s, onExpired: onExpired),
+      if (s.today.isNotEmpty || s.todayKnown)
+        HomeTodaySection(summary: s)
+      else if (!offline)
+        // Not "no classes today" while there may be some: the place of the line until the server says.
+        const ExcludeSemantics(child: SkeletonBox(key: ValueKey('home-today-unknown'), height: 64)),
+    ];
     final right = <Widget>[
       if (s.todo.isNotEmpty) HomeTodoSection(summary: s),
-      if (s.announcements.isNotEmpty) HomeAnnouncementsSection(summary: s),
+      if (s.announcements.isNotEmpty) HomeAnnouncementsSection(summary: s, saved: saved),
     ];
     List<Widget> spaced(List<Widget> items) => [
       for (var i = 0; i < items.length; i++) ...[if (i > 0) gap, items[i]],
@@ -163,7 +203,7 @@ class _HomeContent extends StatelessWidget {
 
     Widget column(List<Widget> items) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(items));
     // One frame at every size, without a key: a fold or a rotation keeps the scroll position and the sections.
-    final two = WindowSize.of(context).showsTwoPanes && right.isNotEmpty;
+    final two = WindowSize.of(context).showsTwoPanes && right.isNotEmpty && left.isNotEmpty;
     return HomeFrame(
       two: two,
       children: [

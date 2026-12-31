@@ -16,10 +16,11 @@ import '../../shared/widgets/countdown.dart';
 import '../announcements/announcements_repository.dart';
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
-import '../courses/courses_repository.dart' show knownCoursesProvider;
+import '../courses/shown_courses.dart' show shownKnownCoursesProvider;
 import '../periods/period_models.dart' show minuteOfDay, periodRangeName;
 import '../timetable/course_colors.dart';
-import '../timetable/personal_timetable.dart' show personalTimetableProvider;
+import '../timetable/personal_timetable.dart' show OwnTimetable, personalTimetableProvider;
+import '../timetable/shown_timetable.dart';
 import '../timetable/timetable_page.dart' show TimetableEntry, showTimetableEntryDetails;
 import 'home_labels.dart';
 import 'home_models.dart';
@@ -299,7 +300,8 @@ class HomeTodaySection extends ConsumerWidget {
       key: const ValueKey('home-today'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HomeSectionHeader(title: l10n.homeTodayTitle, count: rows.length),
+        // Without the whole timetable there may be more than these: no count.
+        HomeSectionHeader(title: l10n.homeTodayTitle, count: summary.todayKnown ? rows.length : null),
         ...children,
       ],
     );
@@ -315,15 +317,24 @@ class _TimelineRow extends StatelessWidget {
   final int now;
   final bool hero;
 
-  /// The hand-added class's details sheet; the timetable if it is gone (deleted since the home loaded).
+  /// The hand-added class's details sheet; the timetable if it is gone (deleted since the home loaded). Without a connection the
+  /// details are those of the copy, which cannot be edited.
   Future<void> _openPersonal(BuildContext context) async {
-    final (:entries, hasHistory: _) = await ProviderScope.containerOf(context, listen: false).read(personalTimetableProvider.future);
-    final entry = entries.where((e) => e.id == row.meetingId).firstOrNull;
+    final container = ProviderScope.containerOf(context, listen: false);
+    OwnTimetable? own;
+    var saved = false;
+    try {
+      own = await container.read(personalTimetableProvider.future);
+    } on Object {
+      own = container.read(shownTimetableProvider).value.value;
+      saved = true;
+    }
+    final entry = own?.entries.where((e) => e.id == row.meetingId).firstOrNull;
     if (!context.mounted) return;
     if (entry == null) {
       context.go(Routes.timetable);
     } else {
-      await showTimetableEntryDetails(context, TimetableEntry.personal(entry));
+      await showTimetableEntryDetails(context, TimetableEntry.personal(entry, readOnly: saved));
     }
   }
 
@@ -526,7 +537,7 @@ class HomeTodoSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final now = ref.watch(clockProvider)();
-    final courses = ref.watch(knownCoursesProvider);
+    final courses = ref.watch(shownKnownCoursesProvider)?.courses;
     CourseZone zoneOf(String cid) => CourseZone.of(courses?.where((c) => c.id == cid).firstOrNull?.region);
     return Column(
       key: const ValueKey('home-todo'),
@@ -643,8 +654,11 @@ class _TodoRow extends StatelessWidget {
 
 /// Latest announcements across courses; unread ones bold with a dot. Callers leave it out when empty.
 class HomeAnnouncementsSection extends ConsumerStatefulWidget {
-  const HomeAnnouncementsSection({super.key, required this.summary});
+  const HomeAnnouncementsSection({super.key, required this.summary, this.saved = false});
   final HomeSummary summary;
+
+  /// Out of the copy: "mark all read" waits for the answer, or it would also mark what came since and was never shown.
+  final bool saved;
 
   @override
   ConsumerState<HomeAnnouncementsSection> createState() => _HomeAnnouncementsSectionState();
@@ -699,7 +713,7 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
               UIconButton(
                 key: const ValueKey('home-mark-all-read'),
                 tooltip: l10n.homeMarkAllRead,
-                onPressed: _busy ? null : _markAllRead,
+                onPressed: _busy || widget.saved ? null : _markAllRead,
                 icon: AppIcons.checkCheck,
               ),
           ],

@@ -9,6 +9,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
 import '../../core/realtime/course_changed.dart';
+import '../../core/storage/page_cache.dart';
 import '../../core/time/clock.dart';
 import '../../core/time/course_zone.dart';
 import '../activities/activity_models.dart';
@@ -17,6 +18,11 @@ import 'course_badges.dart';
 import 'course_copy.dart';
 import 'course_models.dart';
 import 'course_terms.dart';
+
+/// The rows of a `GET /courses` answer, or of the copy kept of one.
+List<CourseSummary> coursesFromJson(Map<String, dynamic>? body) => [
+  for (final r in (body?['results'] as List<dynamic>? ?? const [])) CourseSummary.fromJson(Map<String, dynamic>.from(r as Map)),
+];
 
 class CoursesRepository {
   CoursesRepository(this._api, [this._clock = DateTime.now]);
@@ -27,10 +33,13 @@ class CoursesRepository {
     for (final r in (body?['results'] as List<dynamic>? ?? const [])) Map<String, dynamic>.from(r as Map),
   ];
 
-  /// Active courses only (the server's default), which also feed the timetable.
-  Future<List<CourseSummary>> list() => apiCall(() async {
+  /// Active courses only (the server's default), which also feed the timetable. [onAnswer] gets the answer as it was sent, once
+  /// it is known to be readable.
+  Future<List<CourseSummary>> list({void Function(Map<String, dynamic> json)? onAnswer}) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/courses');
-    return _results(res.data).map(CourseSummary.fromJson).toList();
+    final list = coursesFromJson(res.data);
+    if (res.data case final json?) onAnswer?.call(json);
+    return list;
   });
 
   /// Archived courses, newest archived first (no pagination).
@@ -359,10 +368,16 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   final clock = ref.read(clockProvider);
   final freshness = ref.read(coursesFreshnessProvider);
   final brought = ref.read(broughtCoursesProvider);
+  final cache = ref.read(pageCacheProvider);
+  // For the next start (`shownCoursesProvider`). A list that comes with Home is kept by Home. Not for a read that a newer one overtook.
+  void keep(Map<String, dynamic> json) {
+    if (ref.mounted) unawaited(cache.write(userId, CacheEntry.courses, json));
+  }
+
   final coming = brought._take(userId);
   if (coming == null) {
     final at = clock();
-    final list = await repo.list();
+    final list = await repo.list(onAnswer: keep);
     if (ref.mounted) {
       freshness.recordRead(at);
       ref.read(knownCoursesProvider.notifier).read(list);
@@ -396,7 +411,7 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
     return list;
   }
   final readAt = clock();
-  final fetched = await repo.list();
+  final fetched = await repo.list(onAnswer: keep);
   if (ref.mounted) {
     freshness.recordRead(readAt);
     ref.read(knownCoursesProvider.notifier).read(fetched);

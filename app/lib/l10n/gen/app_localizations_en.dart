@@ -4741,6 +4741,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeRefreshFailed => 'Refresh failed. Showing previous data. Try again later.';
 
   @override
+  String savedCopyAt(String time) {
+    return 'Last updated: $time';
+  }
+
+  @override
   String weekdayFull(String day) {
     return '$day';
   }

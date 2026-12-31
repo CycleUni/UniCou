@@ -151,36 +151,26 @@ class HomeAllClear extends ConsumerWidget {
   }
 }
 
+Widget Function({double? width, double height, double radius}) _skeletonBlock(BuildContext context) {
+  final c = context.appColors;
+  return ({double? width, double height = 16, double radius = 2}) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    widthFactor: width == null ? null : 1,
+    child: Container(
+      width: width ?? double.infinity,
+      height: height,
+      decoration: BoxDecoration(color: c.line, borderRadius: BorderRadius.circular(radius)),
+    ),
+  );
+}
+
 /// Loading placeholder shaped like the page: header, a live card, a timeline and a list.
 class HomeSkeleton extends StatelessWidget {
   const HomeSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final c = context.appColors;
-    Widget block({double? width, double height = 16, double radius = 2}) => Align(
-      alignment: AlignmentDirectional.centerStart,
-      widthFactor: width == null ? null : 1,
-      child: Container(
-        width: width ?? double.infinity,
-        height: height,
-        decoration: BoxDecoration(color: c.line, borderRadius: BorderRadius.circular(radius)),
-      ),
-    );
-    Widget title() => Padding(padding: const EdgeInsets.only(bottom: 12), child: block(width: 120, height: 20));
-    Widget timelineRow() => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: block(height: 64, radius: AppRadius.object),
-    );
-    final left = [
-      title(),
-      block(height: 132, radius: AppRadius.object),
-      const SizedBox(height: homeSectionGap),
-      title(),
-      timelineRow(),
-      timelineRow(),
-    ];
-    final right = [title(), block(height: 168, radius: AppRadius.object)];
+    final block = _skeletonBlock(context);
     final header = [
       block(width: 96, height: 14),
       const SizedBox(height: 10),
@@ -196,8 +186,39 @@ class HomeSkeleton extends StatelessWidget {
         two: two,
         children: [
           ...header,
-          if (two)
-            Row(
+          HomeSkeletonSections(two: two),
+        ],
+      ),
+    );
+  }
+}
+
+/// The part of [HomeSkeleton] under the header.
+class HomeSkeletonSections extends StatelessWidget {
+  const HomeSkeletonSections({super.key, required this.two});
+  final bool two;
+
+  @override
+  Widget build(BuildContext context) {
+    final block = _skeletonBlock(context);
+    Widget title() => Padding(padding: const EdgeInsets.only(bottom: 12), child: block(width: 120, height: 20));
+    Widget timelineRow() => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: block(height: 64, radius: AppRadius.object),
+    );
+    final left = [
+      title(),
+      block(height: 132, radius: AppRadius.object),
+      const SizedBox(height: homeSectionGap),
+      title(),
+      timelineRow(),
+      timelineRow(),
+    ];
+    final right = [title(), block(height: 168, radius: AppRadius.object)];
+    return ExcludeSemantics(
+      key: const ValueKey('home-skeleton-sections'),
+      child: two
+          ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
@@ -209,13 +230,14 @@ class HomeSkeleton extends StatelessWidget {
                 ),
               ],
             )
-          else ...[
-            ...left,
-            const SizedBox(height: homeSectionGap),
-            ...right,
-          ],
-        ],
-      ),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...left,
+                const SizedBox(height: homeSectionGap),
+                ...right,
+              ],
+            ),
     );
   }
 }

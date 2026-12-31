@@ -8519,6 +8519,12 @@ abstract class AppLocalizations {
   /// **'更新失敗，目前顯示先前資料。請稍後再試。'**
   String get homeRefreshFailed;
 
+  /// Above the content kept on this device, while the server cannot be reached
+  ///
+  /// In zh, this message translates to:
+  /// **'上次更新：{time}'**
+  String savedCopyAt(String time);
+
   /// Weekday name from a one-character day (attWeekdayN)
   ///
   /// In zh, this message translates to:

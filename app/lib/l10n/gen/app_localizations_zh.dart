@@ -4610,6 +4610,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeRefreshFailed => '更新失敗，目前顯示先前資料。請稍後再試。';
 
   @override
+  String savedCopyAt(String time) {
+    return '上次更新：$time';
+  }
+
+  @override
   String weekdayFull(String day) {
     return '週$day';
   }
