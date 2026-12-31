@@ -9,6 +9,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/storage/page_cache.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -112,21 +113,37 @@ class PersonalTimetableRepository {
 
 final personalTimetableRepositoryProvider = Provider((ref) => PersonalTimetableRepository(ref.watch(apiClientProvider)));
 
+/// When the hand-added classes were last read, for a return to the App.
+final _timetableFreshnessProvider = Provider<PageFreshness<OwnTimetable>>((ref) {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  return PageFreshness();
+});
+
 /// The signed-in user's own entries; a different user starts from scratch.
 final personalTimetableProvider = FutureProvider<OwnTimetable>((ref) async {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   final cache = ref.read(pageCacheProvider);
-  // The friends list comes with it (the timetable page shows both): friendsProvider takes it instead of asking.
-  final (own, friends) = await ref
-      .watch(personalTimetableRepositoryProvider)
-      .listWithFriends(
-        onAnswer: (json) {
-          // For the next start (`shownTimetableProvider`). Not for a read that a newer one overtook.
-          if (userId != null && ref.mounted) unawaited(cache.write(userId, CacheEntry.timetable, json));
-        },
-      );
-  if (friends != null && ref.mounted) ref.read(friendsSeedProvider.notifier).offer(FriendsState.fromJson(friends));
-  return own;
+  final repo = ref.watch(personalTimetableRepositoryProvider);
+  final clock = ref.read(clockProvider);
+  final freshness = ref.watch(_timetableFreshnessProvider);
+  // Read again on return to the App once old; behind another tab, when it is next looked at.
+  final lifecycle = AppLifecycleListener(
+    onResume: () {
+      if (mayRefreshOnReturn(ref.read(authStateProvider)) && freshness.takeReturn(clock())) ref.invalidateSelf();
+    },
+  );
+  ref.onDispose(lifecycle.dispose);
+  return freshness.read(ref, clock(), () async {
+    // The friends list comes with it (the timetable page shows both): friendsProvider takes it instead of asking.
+    final (own, friends) = await repo.listWithFriends(
+      onAnswer: (json) {
+        // For the next start (`shownTimetableProvider`). Not for a read that a newer one overtook.
+        if (userId != null && ref.mounted) unawaited(cache.write(userId, CacheEntry.timetable, json));
+      },
+    );
+    if (friends != null && ref.mounted) ref.read(friendsSeedProvider.notifier).offer(FriendsState.fromJson(friends));
+    return own;
+  }, keeps: (_) => true);
 }, retry: noRetry);
 
 /// Why a class was refused (its time is taken, the timetable is full, the period is not in the table); null for any other error.

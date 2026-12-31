@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/notifications/local_notifier.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/storage/page_cache.dart';
 import 'package:unicou_app/features/courses/courses_repository.dart';
 import 'package:unicou_app/features/timetable/class_reminders.dart';
 import 'package:unicou_app/features/timetable/personal_timetable.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 
+import '../../helpers/app_return.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../../helpers/fake_local_notifier.dart';
@@ -217,6 +219,71 @@ void main() {
     );
     await pumpFrames(tester);
     expect(_key('timetable-block-personal:p1-p1'), findsOneWidget);
+  });
+
+  testWidgets('back after 4 minutes: no request; after 6: one GET /me/timetable, the page staying also when it fails', (tester) async {
+    var now = mondayMorning;
+    Completer<FakeResponse>? held;
+    final a = await api(
+      (o) async => json({
+        'results': [calculus],
+      }),
+      (o) async => held == null
+          ? json({
+              'entries': [_club('社團')],
+              'has_history': true,
+            })
+          : held.future,
+    );
+    await startOnCopy(tester, a, location: '/timetable', clock: () => now);
+    await pumpFrames(tester);
+    int asked() => a.calls('GET', '/me/timetable').length;
+    expect(asked(), 1);
+    now = now.add(const Duration(minutes: 4));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 1);
+
+    held = Completer<FakeResponse>();
+    now = now.add(const Duration(minutes: 2));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 2);
+    expect(_key('timetable-block-personal:p1-p1'), findsOneWidget);
+    expect(_key('skeleton'), findsNothing);
+    // Already under way: not asked for again.
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 2);
+    held.complete(FakeResponse.error(503, 'common.errInternal'));
+    await pumpFrames(tester);
+    expect(_key('timetable-block-personal:p1-p1'), findsOneWidget);
+    expect(_key('timetable-history-open'), findsOneWidget);
+    expect(find.byType(ErrorView), findsNothing);
+
+    held = null;
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 3, reason: 'a failed read counts as old');
+  });
+
+  testWidgets('a timetable behind another tab is read once, when it is opened again', (tester) async {
+    var now = mondayMorning;
+    final a = await api(
+      (o) async => json({
+        'results': [calculus],
+      }),
+      (o) async => json({'entries': <Object>[], 'has_history': false}),
+    );
+    final c = await startOnCopy(tester, a, location: '/timetable', clock: () => now);
+    await pumpFrames(tester);
+    c.read(routerProvider).go('/questions');
+    await pumpFrames(tester);
+    now = now.add(const Duration(minutes: 6));
+    leaveAndReturn(tester);
+    c.read(routerProvider).go('/timetable');
+    await pumpFrames(tester);
+    expect(a.calls('GET', '/me/timetable'), hasLength(2));
   });
 
   testWidgets('class reminders are not planned from a copy', (tester) async {

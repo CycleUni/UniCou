@@ -444,6 +444,10 @@ int startOfToday() {
   return DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
 }
 
+/// When each course was last read, for a return to the App while it is open (the course frame). Per person, and kept: signing out
+/// and in again as the same one does not read [courseProvider] again, so what is recorded here must stay.
+final courseFreshnessProvider = Provider.family<PageFreshness<CourseDetail>, (String?, String)>((ref, _) => PageFreshness());
+
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.
 final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
@@ -464,15 +468,25 @@ final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
     if (me != null && ref.mounted && forgotten[(me, cid)] == before) unawaited(cache.write(me, CacheEntry.course(cid), json));
   }
 
-  return ref.read(hintLedgerProvider((cid, 'course'))).during(() async {
-    try {
-      return await repo.get(cid, open: open, onAnswer: keep);
-    } on AppError catch (e) {
-      // Removed from the course, or it is gone: nothing of it stays on this device.
-      if ((e.status == 403 || e.status == 404) && me != null && ref.mounted) unawaited(cache.remove(me, CacheEntry.course(cid)));
-      rethrow;
-    }
-  });
+  // Removed from the course, or it is gone.
+  bool refused(Object e) => e is AppError && (e.status == 403 || e.status == 404);
+  return ref
+      .read(courseFreshnessProvider((me, cid)))
+      .read(
+        ref,
+        ref.read(clockProvider)(),
+        () => ref.read(hintLedgerProvider((cid, 'course'))).during(() async {
+          try {
+            return await repo.get(cid, open: open, onAnswer: keep);
+          } on AppError catch (e) {
+            // Nothing of it stays on this device.
+            if (refused(e) && me != null && ref.mounted) unawaited(cache.remove(me, CacheEntry.course(cid)));
+            rethrow;
+          }
+        }),
+        // A refusal is about the page itself and shows.
+        keeps: (e) => !refused(e),
+      );
 }, retry: noRetry);
 
 /// The signed-in person is no longer in [cid] (left, removed, deleted): its copy goes without waiting for a refused read. [read]:

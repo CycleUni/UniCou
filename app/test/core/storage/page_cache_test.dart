@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/storage/local_store.dart';
 import 'package:unicou_app/core/storage/page_cache.dart';
 
@@ -527,5 +528,12 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     expect(container.read(pageCacheProvider).enabled, isTrue);
+  });
+
+  test('a return reads nothing for a signed-out person or an exam-only session', () {
+    SignedIn account({ExamSession? exam}) => SignedIn(userId: 'u1', role: GlobalRole.student, displayName: 'S', examSession: exam);
+    expect(mayRefreshOnReturn(const SignedOut()), isFalse);
+    expect(mayRefreshOnReturn(account(exam: ExamSession.fromJson({'activity_id': 'a1', 'course_id': 'c1', 'ends_at': 1000}))), isFalse);
+    expect(mayRefreshOnReturn(account()), isTrue);
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/adaptive_scaffold.dart';
@@ -13,7 +14,9 @@ import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveStop;
 import '../../core/routing/routes.dart';
+import '../../core/storage/page_cache.dart' show mayRefreshOnReturn;
 import '../../core/theme/app_icons.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
@@ -93,6 +96,18 @@ final courseTabs = [
 /// A student's tabs kept as their own slot on a phone; everything else sits behind the hub slot.
 const _phonePrimary = ['live', 'attendance', 'assignments', 'exams', 'announcements', 'discussions'];
 
+/// Alive while the course's frame is: back in the App, the open course is read again once it is old.
+final _courseReturnProvider = Provider.autoDispose.family<void, String>((ref, cid) {
+  final lifecycle = AppLifecycleListener(
+    onResume: () {
+      final auth = ref.read(authStateProvider);
+      if (auth is! SignedIn || !mayRefreshOnReturn(auth)) return;
+      if (ref.read(courseFreshnessProvider((auth.userId, cid))).takeReturn(ref.read(clockProvider)())) ref.invalidate(courseProvider(cid));
+    },
+  );
+  ref.onDispose(lifecycle.dispose);
+});
+
 /// Course frame: title from the course, navigation by the course role: a student's tabs, or the staff's groups
 /// ([courseGroups]) with a strip for the pages of the open one. D26: until the role is known
 /// no tabs are shown (a skeleton holds their place), so the frame never flashes the staff tabs at a
@@ -113,6 +128,7 @@ class CourseShell extends ConsumerWidget {
     final course = ref.watch(courseProvider(courseId));
     final shown = ref.watch(shownCourseProvider(courseId));
     final drawn = shown.value.value;
+    ref.watch(_courseReturnProvider(courseId));
     // Without an answer yet (no connection when the course was opened): a pull or another tab asks again.
     void askAgain() {
       final now = ref.read(courseProvider(courseId));

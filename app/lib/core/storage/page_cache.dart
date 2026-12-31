@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/seb/exam_browser.dart';
+import '../auth/auth_state.dart';
 import '../auth/exam_login.dart';
+import '../config/env.dart';
 import '../time/clock.dart';
 import 'local_store.dart';
 
@@ -114,6 +116,63 @@ Map<String, dynamic> cacheable(String entry, Map<String, dynamic> json) {
       return _only(json, _timetableKeys);
     default:
       return entry.startsWith(CacheEntry._coursePrefix) ? _only(json, _courseKeys) : {};
+  }
+}
+
+/// A page older than this is read again when the person returns to the App.
+const pageResumeMaxAge = Duration(minutes: 5);
+
+/// Whether a return to the App may read anything: not for a signed-out person, a session for one exam alone, or the demo.
+bool mayRefreshOnReturn(AuthState auth) => !Env.demo && auth is SignedIn && auth.examSession == null;
+
+/// When one page was last read from the server in this run, so a return to the App reads it again only once it is old. In memory
+/// only: a copy on this device says nothing about it, and there is none when the cache is off or the entry too large.
+class PageFreshness<T> {
+  /// Null until a read succeeds, and again after one fails.
+  DateTime? _readAt;
+
+  /// What the last read came to, the value or the error, to give again.
+  Future<T> Function()? _last;
+  bool _started = false;
+  bool _reading = false;
+  bool _returned = false;
+
+  /// Whether a return at [now] is to read the page again; true marks the next [read] as that one. Never for a page nothing has
+  /// read, nor while a read is under way.
+  bool takeReturn(DateTime now) {
+    if (!_started || _reading) return false;
+    if (_readAt case final at?) {
+      final age = now.difference(at);
+      // Negative: the clock was set back, so the age is not known.
+      if (!age.isNegative && age <= pageResumeMaxAge) return false;
+    }
+    return _returned = true;
+  }
+
+  /// Runs [fetch], the provider's read begun at [at]. A read a return asked for that fails ends as the one before it did, value or
+  /// error, when [keeps] says so: what is on screen stays, and the next return tries again. A read a newer one overtook records
+  /// nothing.
+  Future<T> read(Ref ref, DateTime at, Future<T> Function() fetch, {bool Function(Object error)? keeps}) async {
+    final returned = _returned;
+    _returned = false;
+    _started = true;
+    _reading = true;
+    try {
+      final value = await fetch();
+      if (ref.mounted) {
+        _reading = false;
+        _readAt = at;
+        _last = () => Future.value(value);
+      }
+      return value;
+    } on Object catch (e, stack) {
+      if (!ref.mounted) rethrow;
+      _reading = false;
+      _readAt = null;
+      if (_last case final last? when returned && (keeps?.call(e) ?? false)) return last();
+      _last = () => Future.error(e, stack);
+      rethrow;
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/core/storage/local_store.dart';
 import 'package:unicou_app/core/storage/page_cache.dart';
@@ -10,6 +11,7 @@ import 'package:unicou_app/features/courses/courses_repository.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 
+import '../../helpers/app_return.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../../helpers/saved_pages.dart';
@@ -143,6 +145,139 @@ void main() {
     await pumpFrames(tester);
     expect(_key('course-forbidden'), findsOneWidget);
     expect(await _kept(), isNull);
+  });
+
+  testWidgets('back after 4 minutes: no request; after 6: one read of the open course, the page staying also when it fails', (
+    tester,
+  ) async {
+    var now = _at;
+    Completer<FakeResponse>? held;
+    final a = await api((o) async => held == null ? json(courseDetail(title: '課名')) : held.future);
+    await startOnCopy(tester, a, location: '/courses/c1/settings', clock: () => now);
+    await pumpFrames(tester);
+    int asked() => a.calls('GET', '/courses/c1').length;
+    expect(asked(), 1);
+    now = now.add(const Duration(minutes: 4));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 1);
+
+    held = Completer<FakeResponse>();
+    now = now.add(const Duration(minutes: 2));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 2);
+    expect(title(tester), '課名');
+    expect(_key('edit-course'), findsOneWidget);
+    expect(_key('skeleton'), findsNothing);
+    // Already under way: not asked for again.
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 2);
+    held.complete(FakeResponse.error(503, 'common.errInternal'));
+    await pumpFrames(tester);
+    expect(title(tester), '課名');
+    expect(_key('edit-course'), findsOneWidget);
+    expect(find.byType(ErrorView), findsNothing);
+
+    held = null;
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(asked(), 3, reason: 'a failed read counts as old');
+  });
+
+  testWidgets('a first read that failed counts as old: the return reads again at once', (tester) async {
+    await _saveCourse(courseDetail(title: '舊課名'));
+    var online = false;
+    final a = await api((o) async => online ? json(courseDetail(title: '新課名')) : offline(o));
+    await startOnCopy(tester, a, location: '/courses/c1/hub', clock: () => _at);
+    await pumpFrames(tester);
+    expect(title(tester), '舊課名');
+    online = true;
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(title(tester), '新課名');
+  });
+
+  testWidgets('back after being removed from the course: the refusal shows', (tester) async {
+    var now = _at;
+    var member = true;
+    final a = await api((o) async => member ? json(courseDetail()) : FakeResponse.error(403, 'common.errForbidden'));
+    await startOnCopy(tester, a, location: '/courses/c1/hub', clock: () => now);
+    await pumpFrames(tester);
+    member = false;
+    now = now.add(const Duration(minutes: 6));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(find.byType(ErrorView), findsOneWidget);
+    expect(await _kept(), isNull);
+  });
+
+  testWidgets('a refusal on screen stays when the next return fails', (tester) async {
+    var now = _at;
+    var answer = (RequestOptions o) async => json(courseDetail(title: '舊課名'));
+    final a = await api((o) => answer(o));
+    await startOnCopy(tester, a, location: '/courses/c1/hub', clock: () => now);
+    await pumpFrames(tester);
+    answer = (o) async => FakeResponse.error(403, 'common.errForbidden');
+    now = now.add(const Duration(minutes: 6));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(find.byType(ErrorView), findsOneWidget);
+    answer = (o) async => offline(o);
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(a.calls('GET', '/courses/c1'), hasLength(3));
+    expect(find.byType(ErrorView), findsOneWidget);
+    expect(find.text('舊課名'), findsNothing);
+  });
+
+  testWidgets('a failed re-read stays an error when the next return fails too', (tester) async {
+    var online = true;
+    final a = await api((o) async => online ? json(courseDetail()) : offline(o));
+    final c = await startOnCopy(tester, a, location: '/courses/c1/settings', clock: () => _at);
+    await pumpFrames(tester);
+    // What a saved edit does.
+    online = false;
+    c.invalidate(courseProvider('c1'));
+    await pumpFrames(tester);
+    expect(c.read(courseProvider('c1')).hasError, isTrue);
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(a.calls('GET', '/courses/c1'), hasLength(3));
+    expect(c.read(courseProvider('c1')).hasError, isTrue);
+  });
+
+  testWidgets('signed out and in again as the same account: a return still reads the course', (tester) async {
+    var now = _at;
+    final a = await api((o) async => json(courseDetail()));
+    final c = await startOnCopy(tester, a, location: '/courses/c1/hub', clock: () => now);
+    await pumpFrames(tester);
+    final me = c.read(authStateProvider);
+    c.read(authStateProvider.notifier).set(const SignedOut());
+    await pumpFrames(tester);
+    c.read(authStateProvider.notifier).set(me);
+    await pumpFrames(tester);
+    c.read(routerProvider).go('/courses/c1/hub');
+    await pumpFrames(tester);
+    final before = a.calls('GET', '/courses/c1').length;
+    now = now.add(const Duration(minutes: 6));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(a.calls('GET', '/courses/c1'), hasLength(before + 1));
+  });
+
+  testWidgets('a return reads no course that is not open', (tester) async {
+    var now = _at;
+    final a = await api((o) async => json(courseDetail()));
+    final c = await startOnCopy(tester, a, location: '/courses/c1/hub', clock: () => now);
+    await pumpFrames(tester);
+    c.read(routerProvider).go('/courses');
+    await pumpFrames(tester);
+    now = now.add(const Duration(minutes: 6));
+    leaveAndReturn(tester);
+    await pumpFrames(tester);
+    expect(a.calls('GET', '/courses/c1'), hasLength(1));
   });
 
   testWidgets('settings wait for the server\'s answer', (tester) async {

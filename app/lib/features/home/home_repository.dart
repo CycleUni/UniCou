@@ -61,6 +61,12 @@ final _homeDoneProvider = Provider<_HomeDoneLedger>((ref) {
   return _HomeDoneLedger();
 });
 
+/// When Home was last read, for a return to the App ([HomeLive]).
+final homeFreshnessProvider = Provider<PageFreshness<HomeSummary>>((ref) {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  return PageFreshness();
+});
+
 final homeProvider = AsyncNotifierProvider<HomeController, HomeSummary>(HomeController.new, retry: noRetry);
 
 class HomeController extends AsyncNotifier<HomeSummary> {
@@ -81,6 +87,7 @@ class HomeController extends AsyncNotifier<HomeSummary> {
     final again = userId != null && !courses && known != null && !allOnTaiwanTime(known, nowMs);
     final cache = ref.read(pageCacheProvider);
     final askedAt = ref.read(clockProvider)();
+    final freshness = ref.read(homeFreshnessProvider);
     // For the next start (`shownHomeProvider`): what the server said, without what is changed in place afterwards. Not for a read
     // that a newer one overtook.
     void keep(Map<String, dynamic> json) {
@@ -100,7 +107,7 @@ class HomeController extends AsyncNotifier<HomeSummary> {
         ..expect(userId, answer.then<List<CourseSummary>?>((s) => s.courses, onError: (Object _) => null))
         ..place(ref);
     }
-    final summary = await answer;
+    final summary = await freshness.read(ref, askedAt, () => answer);
     if (ref.mounted) {
       // The one reconcile of the course list's badges: the server's unread announcements per course.
       ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);
