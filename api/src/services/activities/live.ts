@@ -49,6 +49,7 @@ import { reasonStmt } from '../learning/explainSetting';
 import { confidenceStmt } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { imagesExpired } from './imageRetention';
+import { itemActivityOf } from '../exams/itemActivity';
 import { liveStub, notifyCourseChanged, refusedWith, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
@@ -892,6 +893,9 @@ export async function activityResponses(
   const groupNames = new Map(groupList.map((g) => [g.id, g.name]));
   const last = page.at(-1);
   const expired = await imagesExpired(env, r);
+  // Per-question activity: recorded for exams only, and like the names never shown for an anonymous activity.
+  const authorIds = [...new Set(page.map((p) => p.user_id))];
+  const activity = exam && !anonymous && page.length > 0 ? await itemActivityOf(db, id, r.run_no, authorIds) : null;
   return {
     source,
     phase: r.status,
@@ -908,6 +912,8 @@ export async function activityResponses(
         // Serialisation-layer de-identification (SDD §7 #37): no user id or name for anonymous items.
         ...(anonymous ? {} : { user_id: p.user_id }),
         ...(hideNames ? {} : { display_name: names.get(p.user_id) ?? null }),
+        active_ms: activity?.get(`${p.user_id}:${p.item_id}`)?.active_ms ?? null,
+        changes: activity?.get(`${p.user_id}:${p.item_id}`)?.changes ?? null,
         ...(group && !anonymous
           ? { group_id: p.group_id, group_name: p.group_id === null ? null : (groupNames.get(p.group_id) ?? null) }
           : {}),

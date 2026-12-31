@@ -28,13 +28,15 @@
  *   D1 batch when that insert brought the student's distinct devices to two or more, so two devices opening at
  *   the same moment cannot both miss it.
  * - Signals that are not a leave (migration 0001_init.sql: clipboard, fullscreen_exit, blur and the native App's multi_window /
- *   screenshot / recording, no_fullscreen, picker) go to exam_monitor_signals, folded by the App (`count`). A paste, leaving full screen and
- *   the native kinds are suspicious; copy, cut, a paste of the paper's own text, a blurred window, time outside full
- *   screen and time in UniCou's own picker are recorded only. None is pushed: a push is a Durable
+ *   screenshot / recording, no_fullscreen, picker, print, multi_screen) go to exam_monitor_signals, folded by the App (`count`). A paste or
+ *   drop, printing, leaving full screen and the native kinds are suspicious; copy, cut, a paste or drop of the paper's own text, a blurred
+ *   window, several screens, time outside full screen and time in UniCou's own picker are recorded only. None is pushed: a push is a Durable
  *   Object write, and staff re-read the whole log on the next push of any student (or their refresh), which shows them.
+ * - Per-question activity (`items`) is not an event: itemActivity.ts.
  */
 import { and, desc, eq, getTableColumns, isNull, ne, or, sql } from 'drizzle-orm';
 import {
+  activityItems,
   courseMembers,
   createDb,
   examMonitorBeats,
@@ -61,6 +63,7 @@ import { now } from '../../lib/time';
 import type { MonitorEventsBody, MonitorSignalInput } from '../../schemas/monitor';
 import { getActivityRow, isLive, makeupUsers, type ActivityRow } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
+import { storeItemActivity, type ItemActivityInput } from './itemActivity';
 import { withoutLimitsStmt } from './limits';
 import {
   beatRows,
@@ -89,7 +92,7 @@ export interface MonitorStudentRef {
 export interface MonitorEventJson extends MonitorStudentRef {
   id: string;
   kind: 'leave' | 'multi_device' | SignalKind;
-  /** clipboard: paste / copy / cut; no_fullscreen: unsupported (this browser has none); null otherwise. */
+  /** clipboard: paste / copy / cut / drop; no_fullscreen: unsupported (this browser has none); null otherwise. */
   action: (SignalRow['action'] & string) | null;
   /** A signal: how many the App folded into it; null for a leave or a second device. */
   count: number | null;
@@ -105,7 +108,7 @@ export interface MonitorEventJson extends MonitorStudentRef {
   no_return: boolean;
   /** After the hand-in, while revising: never suspicious, in no total. */
   after_submit: boolean;
-  /** A paste of what had been copied on this paper, as the App says. */
+  /** A paste or drop of what had been copied on this paper, as the App says. */
   internal: boolean;
   device_count: number | null;
   client: string | null;
@@ -177,12 +180,12 @@ export interface MonitorTotals {
 }
 
 /**
- * Paste, leaving full screen and the native App's kinds are suspicious; copy, cut, a paste of the paper's own text, a blurred
- * window, time outside full screen and time in UniCou's own picker never are.
+ * Paste, drop, printing, leaving full screen and the native App's kinds are suspicious; copy, cut, a paste or drop of the paper's
+ * own text, a blurred window, several screens, time outside full screen and time in UniCou's own picker never are.
  */
-const NEUTRAL_KINDS: readonly SignalKind[] = ['blur', 'no_fullscreen', 'picker'];
+const NEUTRAL_KINDS: readonly SignalKind[] = ['blur', 'no_fullscreen', 'picker', 'multi_screen'];
 export const signalSuspicious = (e: Pick<MonitorSignalInput, 'kind' | 'action' | 'internal'>): boolean =>
-  e.kind === 'clipboard' ? e.action === 'paste' && e.internal !== true : !NEUTRAL_KINDS.includes(e.kind);
+  e.kind === 'clipboard' ? (e.action === 'paste' || e.action === 'drop') && e.internal !== true : !NEUTRAL_KINDS.includes(e.kind);
 
 const MAX_LEAVE_MS = 24 * 3_600_000;
 
@@ -410,7 +413,7 @@ export async function beatWithDraft(
 /**
  * POST /activities/{aid}/monitor-events (a student of the course). Stores new `leave` / `multi_device` /
  * `device` rows (duplicates ignored; a leave known already is corrected in its row) and signals, then pushes the leaves, second devices and `away` to staff. Returns how
- * many events were newly stored; a beat and a leave still open are not counted.
+ * many events were newly stored; a beat and a leave still open are not counted, nor is an `items` event, though its totals are stored.
  */
 export async function recordMonitorEvents(
   env: Env,
@@ -454,6 +457,7 @@ export async function recordMonitorEvents(
   }
   /** A leave the release before kept under the App's own id: the retry of one is no second leave. */
   const ownIds = body.events.flatMap((e) => (e.kind === 'leave' ? [`leave:${e.id}`] : []));
+  const reported = body.events.flatMap((e) => (e.kind === 'items' ? e.items : []));
   const scope = and(eq(examMonitorEvents.activityId, r.id), eq(examMonitorEvents.runNo, r.run_no), eq(examMonitorEvents.userId, userId));
   const signalScope = and(
     eq(examMonitorSignals.activityId, r.id),
@@ -461,7 +465,7 @@ export async function recordMonitorEvents(
     eq(examMonitorSignals.userId, userId),
   );
   // The per-student cap counts events and signals together.
-  const [counted, countedSignals, known, [me], [noted], leaveRows] = await runBatch(db, [
+  const [counted, countedSignals, known, [me], [noted], leaveRows, paperItems] = await runBatch(db, [
     db
       .select({ n: sql<number>`count(*)` })
       .from(examMonitorEvents)
@@ -497,6 +501,19 @@ export async function recordMonitorEvents(
           or(isNull(examMonitorEvents.durationMs), inList(examMonitorEvents.clientId, [...keys.values(), ...ownIds])),
         ),
       ),
+    // Which of the reported questions are on this exam's paper.
+    db
+      .select({ id: activityItems.id })
+      .from(activityItems)
+      .where(
+        and(
+          eq(activityItems.activityId, r.id),
+          inList(
+            activityItems.id,
+            reported.map((i) => i.item_id),
+          ),
+        ),
+      ),
   ]);
   const room = POLICY.EXAM_MONITOR_MAX_PER_USER - (counted[0]?.n ?? 0) - (countedSignals[0]?.n ?? 0);
   const openFor = r.opened_at === null ? MAX_LEAVE_MS : Math.max(0, t - r.opened_at);
@@ -524,7 +541,7 @@ export async function recordMonitorEvents(
   let away: { at: number } | null = null;
   let back = false;
   for (const e of body.events) {
-    if (e.kind === 'beat') continue;
+    if (e.kind === 'beat' || e.kind === 'items') continue;
     if (e.kind === 'away') {
       away = { at: t };
       back = false;
@@ -584,6 +601,17 @@ export async function recordMonitorEvents(
     rows.push({ ...base, id: deviceRowId, kind: 'device', clientId: `device:${body.device_id}`, deviceId: body.device_id });
   }
   rows.unshift(...leaves.values());
+  // Each event carries the device's totals: of several in one report the highest stands. An unknown question is left out.
+  const onPaper = new Set(paperItems.map((i) => i.id));
+  let activity: { items: ItemActivityInput[]; ms: number; changes: number } | null = null;
+  for (const e of body.events) {
+    if (e.kind !== 'items') continue;
+    const items = e.items.filter((i) => onPaper.has(i.item_id));
+    const ms = items.reduce((n, i) => n + i.ms, 0);
+    const changes = items.reduce((n, i) => n + i.changes, 0);
+    if (items.length > 0 && (activity === null || ms > activity.ms || (ms === activity.ms && changes > activity.changes)))
+      activity = { items, ms, changes };
+  }
   // The per-student cap counts the multi-device row too; the device row is kept first when room is short, signals last.
   const roomForRows = Math.max(0, room - (deviceRowId === null ? 0 : 1));
   let used = 0;
@@ -671,6 +699,8 @@ export async function recordMonitorEvents(
             ON CONFLICT DO NOTHING`),
         );
     if (inserts.length === 0) inserts.push(raw(seen));
+    if (activity !== null)
+      inserts.push(storeItemActivity(db, { activityId: r.id, runNo: r.run_no, userId, deviceId: body.device_id }, activity.items, t));
     const out = (await runBatch(db, inserts)) as unknown[][];
     stored = out.slice(0, nEvents).flat() as typeof stored;
     ended = out.slice(nEvents, nEnded).flat() as typeof ended;
@@ -750,18 +780,22 @@ interface SignalTotals {
 const SIGNAL_ORDER: readonly string[] = [
   'clipboard:paste',
   'clipboard:paste:internal',
+  'clipboard:drop',
+  'clipboard:drop:internal',
   'clipboard:copy',
   'clipboard:cut',
+  'print',
   'fullscreen_exit',
   'blur',
   'no_fullscreen',
   'no_fullscreen:unsupported',
   'picker',
+  'multi_screen',
   'multi_window',
   'screenshot',
   'recording',
 ];
-/** The export's name of a signal: kind, action, and `internal` for a paste of the paper's own text. */
+/** The export's name of a signal: kind, action, and `internal` for a paste or drop of the paper's own text. */
 export const signalKey = (k: { kind: string; action: string | null; internal: boolean }) =>
   [k.kind, ...(k.action === null ? [] : [k.action]), ...(k.internal ? ['internal'] : [])].join(':');
 

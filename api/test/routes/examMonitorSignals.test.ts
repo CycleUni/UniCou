@@ -156,6 +156,184 @@ describe('proctoring signals (0154)', () => {
   });
 });
 
+describe('records of the exam page protection', () => {
+  const responsesOf = async (lc: LiveCourse, aid: string) =>
+    (
+      await (
+        await call('GET', `/activities/${aid}/responses`, { headers: lc.staffHeaders })
+      ).json<{ results: { user_id: string; item_id: string; active_ms: number | null; changes: number | null }[] }>()
+    ).results;
+
+  async function setup() {
+    const lc = await liveCourse(1);
+    const [s1 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    const paper = await (
+      await call('GET', `/activities/${q.id}`, { headers: await bearer(s1) })
+    ).json<{ items: { id: string; options: { id: string }[] }[] }>();
+    return { lc, s1, q, item: paper.items[0]?.id ?? '', option: paper.items[0]?.options[0]?.id ?? '' };
+  }
+  const items = (id: string, item: string, ms: number, changes: number) => ({
+    id,
+    kind: 'items',
+    at: 1,
+    items: [{ item_id: item, ms, changes }],
+  });
+  const handIn = async (s: TestUser, aid: string, item: string, option: string) => {
+    const res = await call('POST', `/activities/${aid}/submission`, {
+      body: { answers: [{ item_id: item, answer: { options: [option] } }] },
+      headers: { ...(await bearer(s)), 'Idempotency-Key': crypto.randomUUID() },
+    });
+    expect(res.status).toBe(200);
+  };
+
+  it('print and a drop are suspicious; several screens and an own drop are not', async () => {
+    const lc = await liveCourse(1);
+    const [s1 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    const res = await report(s1, q.id, {
+      device_id: 'd',
+      events: [
+        { id: 'p', kind: 'print', at: 1 },
+        { id: 'd1', kind: 'clipboard', action: 'drop', at: 2 },
+        { id: 'd2', kind: 'clipboard', action: 'drop', at: 3, internal: true },
+        { id: 'm', kind: 'multi_screen', at: 4 },
+      ],
+    });
+    expect(await res.json()).toMatchObject({ stored: 4 });
+    const rows = await d1
+      .prepare(`SELECT client_id, suspicious FROM exam_monitor_signals WHERE activity_id = ? ORDER BY id`)
+      .bind(q.id)
+      .all<{ client_id: string; suspicious: number }>();
+    expect(rows.results.map((r) => [r.client_id, r.suspicious])).toEqual([
+      ['p', 1],
+      ['d1', 1],
+      ['d2', 0],
+      ['m', 0],
+    ]);
+    const bad = await report(s1, q.id, { device_id: 'd', events: [{ id: 'x', kind: 'print', at: 1, duration_ms: 5 }] });
+    expect(bad.status).toBe(400);
+  });
+
+  it('per-question activity keeps the highest total of a device', async () => {
+    const { lc, s1, q, item, option } = await setup();
+    const before = await view(lc, q.id);
+    for (const [id, device, ms, changes] of [
+      ['a', 'dev-a', 5000, 2],
+      ['b', 'dev-a', 3000, 1],
+      ['c', 'dev-a', 9000, 3],
+      ['d', 'dev-b', 1000, 1],
+    ] as const) {
+      const res = await report(s1, q.id, { device_id: device, events: [items(id, item, ms, changes)] });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ stored: 0 });
+    }
+    const after = await view(lc, q.id);
+    expect(after.events).toEqual(before.events);
+    expect(after.students[0]?.signal_count).toBe(0);
+    await handIn(s1, q.id, item, option);
+    expect(await responsesOf(lc, q.id)).toEqual([expect.objectContaining({ item_id: item, active_ms: 10_000, changes: 4 })]);
+  });
+
+  it('activity does not count towards the cap', async () => {
+    const { lc, s1, q, item, option } = await setup();
+    await d1
+      .prepare(
+        `INSERT INTO exam_monitor_signals (activity_id, run_no, user_id, kind, client_id, device_id, at, count, suspicious, received_at)
+         SELECT ?, 1, ?, 'blur', 'full' || n, 'd', 1, 1, 0, 1 FROM generate_series(1, 500) n`,
+      )
+      .bind(q.id, s1.id)
+      .run();
+    await report(s1, q.id, { device_id: 'd', events: [items('i', item, 700, 1)] });
+    await handIn(s1, q.id, item, option);
+    expect(await responsesOf(lc, q.id)).toEqual([expect.objectContaining({ active_ms: 700, changes: 1 })]);
+  });
+
+  it('an unknown question id is left out', async () => {
+    const { lc, s1, q, item, option } = await setup();
+    const res = await report(s1, q.id, { device_id: 'd', events: [items('i', 'nope', 700, 1)] });
+    expect(res.status).toBe(200);
+    await handIn(s1, q.id, item, option);
+    expect(await responsesOf(lc, q.id)).toEqual([expect.objectContaining({ item_id: item, active_ms: null, changes: null })]);
+    const rows = await d1.prepare(`SELECT device_id FROM exam_item_activity WHERE activity_id = ?`).bind(q.id).all();
+    expect(rows.results).toEqual([]);
+  });
+
+  it('activity in one report with a leave, a signal and an away: each is stored as by itself', async () => {
+    const { lc, s1, q, item, option } = await setup();
+    const res = await report(s1, q.id, {
+      device_id: 'd',
+      events: [
+        items('i', item, 700, 2),
+        { id: 'l', kind: 'leave', left_at: 1_000, returned_at: 4_000 },
+        { id: 'p', kind: 'clipboard', action: 'paste', at: 5_000 },
+        { id: 'a', kind: 'away', at: 6_000 },
+      ],
+    });
+    expect(await res.json()).toMatchObject({ stored: 2 });
+    const leaves = await d1
+      .prepare(`SELECT left_at, duration_ms FROM exam_monitor_events WHERE activity_id = ? AND kind = 'leave' ORDER BY left_at`)
+      .bind(q.id)
+      .all();
+    expect(leaves.results).toEqual([
+      { left_at: 1_000, duration_ms: 3_000 },
+      { left_at: 6_000, duration_ms: null },
+    ]);
+    const signals = await d1.prepare(`SELECT client_id, suspicious FROM exam_monitor_signals WHERE activity_id = ?`).bind(q.id).all();
+    expect(signals.results).toEqual([{ client_id: 'p', suspicious: 1 }]);
+    await handIn(s1, q.id, item, option);
+    expect(await responsesOf(lc, q.id)).toEqual([expect.objectContaining({ active_ms: 700, changes: 2 })]);
+  });
+
+  it('activity is refused like the other events: another run, and after the close', async () => {
+    const { lc, s1, q, item } = await setup();
+    const body = (run_no: number) => ({ device_id: 'd', run_no, events: [items('i', item, 700, 1)] });
+    expect(await errCode(await report(s1, q.id, body(2)))).toBe('exam.errStaleRun');
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    await drainAlarms(lc.stub);
+    expect(await errCode(await report(s1, q.id, body(1)))).toBe('exam.errMonitorClosed');
+    const rows = await d1.prepare(`SELECT device_id FROM exam_item_activity WHERE activity_id = ?`).bind(q.id).all();
+    expect(rows.results).toEqual([]);
+  });
+
+  it('each student’s answers show their own activity', async () => {
+    const lc = await liveCourse(2);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    const paper = await (
+      await call('GET', `/activities/${q.id}`, { headers: await bearer(s1) })
+    ).json<{ items: { id: string; options: { id: string }[] }[] }>();
+    const item = paper.items[0]?.id ?? '';
+    for (const [s, ms, changes] of [
+      [s1, 700, 1],
+      [s2, 900, 3],
+    ] as const) {
+      await report(s, q.id, { device_id: 'd', events: [items('i', item, ms, changes)] });
+      await handIn(s, q.id, item, paper.items[0]?.options[0]?.id ?? '');
+    }
+    const results = await responsesOf(lc, q.id);
+    expect(Object.fromEntries(results.map((r) => [r.user_id, [r.active_ms, r.changes]]))).toEqual({
+      [s1.id]: [700, 1],
+      [s2.id]: [900, 3],
+    });
+  });
+
+  it('the activity of one report is checked: 1 to 100 questions, each once, in range', async () => {
+    const { s1, q, item } = await setup();
+    const one = { item_id: item, ms: 1, changes: 0 };
+    for (const list of [
+      [],
+      [one, one],
+      Array.from({ length: 101 }, (_, i) => ({ ...one, item_id: `i${i}` })),
+      [{ ...one, ms: 86_400_001 }],
+      [{ ...one, changes: 100_001 }],
+    ]) {
+      const res = await report(s1, q.id, { device_id: 'd', events: [{ id: 'i', kind: 'items', at: 1, items: list }] });
+      expect(res.status, JSON.stringify(list).slice(0, 80)).toBe(400);
+    }
+  });
+});
+
 describe('a student’s data export (0154)', () => {
   it('carries their own signals, SEB page events, per-question activity and rules of a closed exam', async () => {
     const lc = await liveCourse(2);

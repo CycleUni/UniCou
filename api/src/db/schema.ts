@@ -1479,7 +1479,7 @@ export const examMonitorSignals = pgTable(
     receivedAt: integer('received_at').notNull(),
     /** blur, no_fullscreen and picker: how long in all; null when the App did not say. */
     durationMs: integer('duration_ms'),
-    /** a paste of what was copied on this paper (1, else null), as the App says. */
+    /** a paste or drop of what was copied on this paper (1, else null), as the App says. */
     internal: integer('internal'),
     afterSubmit: integer('after_submit'),
   },
