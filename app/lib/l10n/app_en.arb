@@ -1154,6 +1154,7 @@
   "gpsMapPurged": "Positions were deleted after the retention period",
   "gpsMapNoCenter": "This sheet has no center, so there is no map",
   "gpsMapInside": "Inside",
+  "gpsMapReview": "Possibly off-site or another sign",
   "gpsMapDistance": "{n} m from the center",
   "gpsMapAccuracy": "Accuracy ±{n} m",
   "gpsMapMarkAbsent": "Mark absent",

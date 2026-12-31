@@ -147,6 +147,14 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/attendance/a1/map', size: _wide);
     expect(find.text('距中心 0 公尺 · 精度 ±10 公尺 · 裝置回報定位由軟體設定 · 同一裝置有多人簽到'), findsOneWidget);
+    // Inside the circle, but not as green as one with nothing to check.
+    Color? dot(String uid) => tester
+        .widget<CircleAvatar>(find.descendant(of: find.byKey(ValueKey('pin-$uid')), matching: find.byType(CircleAvatar)))
+        .backgroundColor;
+    final context = tester.element(find.byKey(const ValueKey('gps-map')));
+    expect(dot('u1'), gpsFlagColor(context, 'none'));
+    expect(dot('u2'), gpsFlagColor(context, 'out_of_range'));
+    expect(find.text('疑似場外或其他異常'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('pin-u2')));
     await tester.pumpAndSettle();
     expect(find.text('標示為已確認'), findsOneWidget);
@@ -154,6 +162,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(patch, {'rev': 1, 'gps_flag': 'confirmed'});
     expect(find.textContaining('定位由軟體設定'), findsNothing);
+    expect(dot('u2'), gpsFlagColor(context, 'confirmed'));
   });
 
   testWidgets('no positions yet / purged', (tester) async {

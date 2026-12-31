@@ -66,15 +66,27 @@ interface Mark {
   leave_type: string | null;
 }
 
+/** One letter per status in what the database sends for each student. */
+const CODE = { o: 'on_time', l: 'late', a: 'absent', v: 'leave' } as const satisfies Record<string, Status>;
+const codeOf = sql.raw(
+  `CASE ar.status ${Object.entries(CODE)
+    .map(([code, status]) => `WHEN '${status}' THEN '${code}'`)
+    .join(' ')} END`,
+);
+
 /**
  * Students x closed sheets (oldest first): what the table in the app (`attendanceMatrix`) and both files (`attendanceRows`) are
  * made of, so they cannot say different things. A null mark: no record, the student was not on the roster of that sheet.
+ *
+ * One row comes back per student, their sheets by number with a letter each (`1o,2a`), and not one per record: a large class has
+ * hundreds of thousands. The reads go out as one statement, so the numbers are those of the sheets read beside them.
  */
 async function attendanceTable(env: Env, courseId: string) {
   const db = createDb(env.UNICOU_DB);
-  const s = attendanceSessions;
-  const ar = attendanceRecords;
   const cm = courseMembers;
+  const numbered = sql`(SELECT s.id, s.title, s.mode, s.opened_at,
+      ROW_NUMBER() OVER (ORDER BY COALESCE(s.opened_at, s.created_at), s.id) AS n
+    FROM attendance_sessions s WHERE s.course_id = ${courseId} AND s.status = 'closed' AND s.deleted_at IS NULL) AS sh`;
   const { rows, in_progress } = await runRead(
     db,
     readTogether({
@@ -82,10 +94,14 @@ async function attendanceTable(env: Env, courseId: string) {
       rows: read(
         [
           db
-            .select({ id: s.id, title: s.title, mode: s.mode, opened_at: s.openedAt })
-            .from(s)
-            .where(closedOf(courseId))
-            .orderBy(sql`COALESCE(${s.openedAt}, ${s.createdAt})`, asc(s.id)),
+            .select({
+              id: sql<string>`sh.id`,
+              title: sql<string>`sh.title`,
+              mode: sql<string>`sh.mode`,
+              opened_at: sql<number | null>`sh.opened_at`,
+            })
+            .from(numbered)
+            .orderBy(sql`sh.n`),
           db
             .select({
               user_id: cm.userId,
@@ -93,29 +109,35 @@ async function attendanceTable(env: Env, courseId: string) {
               email: users.email,
               student_no: cm.studentNo,
               seat_no: cm.seatNo,
+              marks: sql<string | null>`m.marks`,
+              leave_types: sql<string | null>`m.leave_types`,
             })
             .from(cm)
             .innerJoin(users, eq(users.id, cm.userId))
+            .leftJoin(
+              sql`(SELECT ar.user_id, string_agg(sh.n || ${codeOf}, ',') AS marks,
+                     (json_object_agg(sh.n, ar.leave_type) FILTER (WHERE ar.status = 'leave' AND ar.leave_type IS NOT NULL))::text AS leave_types
+                   FROM ${numbered} JOIN attendance_records ar ON ar.attendance_id = sh.id
+                   GROUP BY ar.user_id) AS m`,
+              sql`m.user_id = ${cm.userId}`,
+            )
             .where(countedStudents(courseId))
             .orderBy(seatKey, asc(cm.userId)),
-          db
-            .select({ attendance_id: ar.attendanceId, user_id: ar.userId, status: ar.status, leave_type: ar.leaveType })
-            .from(ar)
-            .innerJoin(s, eq(s.id, ar.attendanceId))
-            .where(closedOf(courseId)),
         ],
-        ([sheets, students, records]) => ({ sheets, students, records }),
+        ([sheets, students]) => ({ sheets, students }),
       ),
     }),
   );
-  const records = new Map<string, Mark>(rows.records.map((r) => [`${r.attendance_id}:${r.user_id}`, r]));
-  const students = rows.students.map((student: StudentRow) => {
+  const students = rows.students.map(({ marks: coded, leave_types, ...student }) => {
     const totals: AttendanceCounts = { on_time: 0, late: 0, absent: 0, leave: 0 };
-    const marks = rows.sheets.map((sheet) => {
-      const mark = records.get(`${sheet.id}:${student.user_id}`) ?? null;
-      if (mark !== null) totals[mark.status] += 1;
-      return mark;
-    });
+    const reasons = leave_types === null ? {} : (JSON.parse(leave_types) as Record<string, string>);
+    const marks = rows.sheets.map((): Mark | null => null);
+    for (const one of coded?.split(',') ?? []) {
+      const n = Number(one.slice(0, -1));
+      const status = CODE[one.slice(-1) as keyof typeof CODE];
+      marks[n - 1] = { status, leave_type: reasons[n] ?? null };
+      totals[status] += 1;
+    }
     return { ...student, marks, totals };
   });
   return { in_progress, sheets: rows.sheets, students };
