@@ -171,7 +171,7 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 
 | 方法與路徑 | 對象 | 說明 |
 | --- | --- | --- |
-| `GET /activities/{aid}/seb/settings` | 教師、助教 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名）、`monitor`（§9） |
+| `GET /activities/{aid}/seb/settings` | 教師、助教 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名）、`monitor` 與 `student_rules`（§9） |
 | `PUT /activities/{aid}/seb/settings` | 教師、助教 | 內容與目前相同時不寫資料庫、不記稽核（只重新同步即時頻道）。`mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8）、`strict_nonce`（§2.7）、`ip_allow[]`（§2.8）、`monitor`（標準等級＝考卷的作答監控，不帶＝不變，§9）、`quit_password`、`proctor_password`（§5.2；兩者皆為不帶＝不變、`null`＝移除）。即時頻道沒收到新設定時回 503 `seb.liveSync`（§3） |
 | `PUT /activities/{aid}/seb/template` | 教師、助教 | `{ file: <base64 的 .seb>, password? }` |
 | `DELETE /activities/{aid}/seb/template` | 教師、助教 | 移除範本 |
@@ -185,6 +185,8 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定（`satisfied`、失敗時的 `reason`）、有哪些方式（`methods.seb`、`methods.take_a_test`）、`strict_nonce`、`open_book`（§7.1）；對學生計入失敗紀錄與額度（§2.6），`strict_nonce` 考試另帶 `X-UniCou-Seb-Nonce` 標頭（§2.7） |
 | `GET /activities/{aid}/seb/events` | 教師、助教 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
 | `PUT /activities/{aid}/seb/exempt/{uid}` | 教師、助教 | `{ exempt: boolean }` |
+| `PUT /activities/{aid}/exam-students/{uid}` | 教師、助教 | `{ no_limits: boolean }`：解除或恢復一位學生的頁面限制（§9）。考卷任何狀態都可以；不是課程有效學生回 404，不是考卷回 409 `exam.errNotExam` |
+| `PATCH /activities/{aid}/exam-limits` | 教師、助教 | 只收 `{ cover_on_blur: false }`：考試中為全班關閉「失去焦點時遮住題目」，不能再開啟（§9）。考卷不在 `open` 回 409 `common.errConflict`（`reason: exam.notOpen`） |
 
 ### 4.1 免重新登入（一次性登入代碼）
 
@@ -339,19 +341,22 @@ Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間�
 
 標準等級不再有 SEB 頁自己的「瀏覽器行為記錄」：它就是 UniCou 的作答監控（SDD §22.28／§22.30／§22.68），網頁、Android 與 iOS App 都適用，不需安裝任何程式，與考試編輯頁的「作答監控」是同一個開關、同一張告知卡、同一個儀表板與匯出欄位。原本的 `browser_checks`、`seb_settings.browser_json`、`POST /activities/{aid}/seb/browser-events` 與 `seb_events` 的 `browser.*` 原因都已移除（尚未部署，不保留相容）；伺服器不讀也不存 User-Agent 作為監控資料。必須使用 SEB 或 Take a Test 的考試例外：擋下與放行的紀錄（`seb_events.user_agent`）保留瀏覽器字串，供老師查明為何被擋；它不是監控資料，但保存期限相同，都留到考卷或課程被刪除後的下一次每日清理。
 
-- **設定**：`PUT /activities/{aid}/seb/settings` 的 `monitor: { enabled, fullscreen }`（選填；沒給就不動）寫入考卷的 `settings_json.monitor` 與 `monitor_fullscreen`（`fullscreen` 只在 `enabled` 時為真）。只在考卷 `draft`／`ready` 時寫入（與考試編輯頁相同的鎖定）；考卷開放後不改監控，SEB 的其他設定照常儲存。寫入時考卷 `rev + 1`，考試編輯頁下次儲存會看到新版本。`GET …/seb/settings` 回 `monitor: { enabled, fullscreen, locked }`（不是考卷時為 `null`）。`GET …/seb/status` 不再帶監控資訊，考卷頁從考卷本身的 `exam.monitor`／`exam.monitor_fullscreen` 得知。
-- **記錄什麼**：見 SDD §22.68（離開作答畫面、多裝置、裝置類型；網頁的貼上／複製／剪下、視窗失焦與不在全螢幕的時間、離開全螢幕；監控資料是否完整；App 的分割畫面、截圖、螢幕錄影或投放）。豁免名單只影響 SEB 的金鑰檢查，不影響作答監控。
-- **App 設定頁**：等級選「標準」以上時顯示「作答監控」一節（說明與「網頁作答時要求全螢幕」開關）；考卷已開放時開關停用並說明。等級是 App 的預設組合（見下），由 `monitor.enabled` 與 SEB／Take a Test 的模式推回。
+- **設定**：`PUT /activities/{aid}/seb/settings` 的 `monitor: { enabled, fullscreen, cover_on_blur?, watermark? }`（整個選填；沒給就不動）寫入考卷的 `settings_json.monitor`、`monitor_fullscreen`、`cover_on_blur`（失去焦點時遮住題目）與 `watermark`（浮水印）。`fullscreen` 只在 `enabled` 時為真；後兩者沒給就保留原值，關閉監控時也保留，但不生效。只在考卷 `draft`／`ready` 時寫入（與考試編輯頁相同的鎖定）；考卷開放後不改監控，SEB 的其他設定照常儲存。寫入時考卷 `rev + 1`，考試編輯頁下次儲存會看到新版本。`GET …/seb/settings` 回 `monitor: { enabled, fullscreen, cover_on_blur, watermark, locked, can_uncover }`（不是考卷時為 `null`；前四項在監控關閉時都是 `false`；`can_uncover` 為考試中、監控開啟且遮住題目開啟，也就是現在可以為全班關閉）。`GET …/seb/status` 不再帶監控資訊，考卷頁從考卷本身的 `exam.monitor`／`exam.monitor_fullscreen` 得知。
+- **記錄什麼**：見 SDD §22.68（離開作答畫面、多裝置、裝置類型；網頁的貼上／複製／剪下、視窗失焦與不在全螢幕的時間、離開全螢幕；監控資料是否完整；App 的分割畫面、截圖、螢幕錄影或投放），以及 SDD §22.113（網頁的列印、拖放文字、多個螢幕；每題大約的作答時間與修改次數）。豁免名單只影響 SEB 的金鑰檢查，不影響作答監控。
+- **不受限制的學生**：`GET …/seb/settings` 的 `student_rules: [{ user_id, display_name, no_limits }]` 只列目前已解除限制的課程有效學生，以 `PUT /activities/{aid}/exam-students/{uid}` 加入或移除。解除全螢幕、遮住題目與浮水印；紀錄與空白列印照常。與 SEB 的豁免名單各自獨立。
+- **App 設定頁**：等級選「標準」以上時顯示「作答監控」一節（說明，以及「網頁作答時要求全螢幕」「失去焦點時遮住題目」「浮水印」三個開關）與「不受限制的學生」；考卷已開放時開關停用並說明，只有「失去焦點時遮住題目」還可以關閉（立即生效，不需儲存）。等級是 App 的預設組合（見下），由 `monitor.enabled` 與 SEB／Take a Test 的模式推回。
 
-限制：所有紀錄來自學生自己的裝置，修改過的用戶端可以不送、少送或偽造，所以只是供教師參考的紀錄，不阻擋作答，也不構成證明；第二台裝置、用手機拍螢幕、旁邊有人都偵測不到。
+限制：所有紀錄來自學生自己的裝置，修改過的用戶端可以不送、少送或偽造，遮住題目、浮水印與空白列印也一樣可以移除，所以紀錄只供教師參考，不構成證明，也不會自動扣分或交卷；截圖（網頁與電腦版 App）、第二台裝置、用手機拍螢幕、旁邊有人都偵測不到。
 
 ### 安全等級（App 的預設組合，伺服器不儲存等級）
+
+預設組合只在老師選取等級時套用；已儲存的考卷保持原本的設定。例外：要求 SEB 或 Take a Test 而作答監控仍關閉的考卷，下次在設定頁儲存時會開啟監控與這兩項。
 
 | 等級 | 內容 |
 |---|---|
 | 關閉 | 不限制 |
-| 標準 | 只開作答監控（§9） |
-| 完整 | 必須使用 SEB 或 Take a Test，保留作答監控；SEB 停用拼字檢查，Take a Test 停用文字建議 |
+| 標準 | 只開作答監控（§9），選取時一併開啟「失去焦點時遮住題目」與「浮水印」，可各自關閉 |
+| 完整 | 必須使用 SEB 或 Take a Test，保留作答監控與上述兩項（在 SEB 與 Take a Test 內不遮住題目，浮水印照常）；SEB 停用拼字檢查，Take a Test 停用文字建議 |
 | 嚴格 | 完整之上，SEB 再停用結束、上一頁／下一頁、重新整理，每次啟動清除 Cookie，並開啟作答監控的「網頁作答時要求全螢幕」；Take a Test 沒有更多可加的限制，不提供此級 |
 
 應用程式黑名單／白名單：`options.prohibited_processes`、`options.permitted_processes`（各最多 50 個名稱）。產生設定檔時寫入 SEB 的 `prohibitedProcesses`、`permittedProcesses`，並與範本原有的清單合併（同一程式不重複加入）。名稱規則：以 `.exe` 結尾視為 Windows 執行檔（`os` 1，填 `executable`）；形如 `com.example.App` 視為 macOS 程式識別碼（`os` 0，填 `identifier`）；其他視為 macOS 程序名稱（`os` 0，填 `executable`）。黑名單項目 `strongKill` 為真、白名單項目為假。尚未對照真實的 SEB 驗證，這些項目的實際比對行為以 SEB 為準；Take a Test 沒有這類設定。

@@ -261,8 +261,8 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     {
       category: t('刪除單一活動時會清除的部分', 'What is cleared when a single activity is deleted'),
       items: t(
-        '考試監控事件與紀錄、SEB 頁面紀錄、免登入訪客與其作答',
-        'Exam monitoring events and records, SEB page records, guests and their answers',
+        '考試監控事件與紀錄（含每題作答時間）、不受考試頁面限制的學生名單、SEB 頁面紀錄、免登入訪客與其作答',
+        'Exam monitoring events and records (including time per question), the list of students without exam page limits, SEB page records, guests and their answers',
       ),
       retention: t('下一次每日清理時移除（資料量大時分批）。', 'Removed at the next daily cleanup (in batches when the volume is large).'),
       source: t('jobs/deletedData.ts、jobs/cleanup.ts', 'jobs/deletedData.ts, jobs/cleanup.ts'),
@@ -306,16 +306,16 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     {
       category: t('考試監控事件', 'Exam monitoring events'),
       items: t(
-        '離開畫面時間、裝置與瀏覽器種類、裝置代號；貼上／複製／剪下、離開全螢幕、視窗失焦、不在全螢幕與使用檔案或相機選取視窗的時間與次數；監控資料是否中斷（不含瀏覽器字串與剪貼內容）。要求 SEB 或 Take a Test 的考試，另有進入檢查的紀錄，含瀏覽器字串',
-        'Times of leaving the screen, device and browser types, device identifiers; times and counts of paste/copy/cut, leaving full screen, window focus loss, time outside full screen and use of the file or camera picker; whether monitoring data is missing (not including browser strings or clipboard content). Exams that require SEB or Take a Test also keep a record of the entry checks, with the browser string',
+        '離開畫面時間、裝置與瀏覽器種類、裝置代號；貼上／複製／剪下／拖放文字、列印、使用多個螢幕、離開全螢幕、視窗失焦、不在全螢幕與使用檔案或相機選取視窗的時間與次數；每題大約的作答時間與修改次數；監控資料是否中斷（不含瀏覽器字串與剪貼、拖放的內容）。供教師判斷作答情形，不會自動扣分或交卷。另記錄教師解除考試頁面限制的學生（由誰設定、何時，不含原因）。要求 SEB 或 Take a Test 的考試，另有進入檢查的紀錄，含瀏覽器字串',
+        'Times of leaving the screen, device and browser types, device identifiers; times and counts of paste/copy/cut/dropped text, printing, use of several screens, leaving full screen, window focus loss, time outside full screen and use of the file or camera picker; roughly how long is spent on each question and how often it is changed; whether monitoring data is missing (not including browser strings or what was pasted, copied or dropped). For the teacher to judge how the exam was taken; it never takes off points or hands in. Also the students a teacher lifts the exam page limits for (set by whom and when, not why). Exams that require SEB or Take a Test also keep a record of the entry checks, with the browser string',
       ),
       retention: t(
         '保留到該考卷或課程被刪除，於下一次每日清理時移除。',
         'Kept until the exam paper or course is deleted, then removed at the next daily cleanup.',
       ),
       source: t(
-        'db/schema.ts（exam_monitor_events、exam_monitor_signals、exam_monitor_beats）、db/seb.ts（seb_events）、jobs/deletedData.ts',
-        'db/schema.ts (exam_monitor_events, exam_monitor_signals, exam_monitor_beats), db/seb.ts (seb_events), jobs/deletedData.ts',
+        'db/schema.ts（exam_monitor_events、exam_monitor_signals、exam_monitor_beats、exam_item_activity、exam_student_rules）、db/seb.ts（seb_events）、jobs/deletedData.ts',
+        'db/schema.ts (exam_monitor_events, exam_monitor_signals, exam_monitor_beats, exam_item_activity, exam_student_rules), db/seb.ts (seb_events), jobs/deletedData.ts',
       ),
     },
     {
