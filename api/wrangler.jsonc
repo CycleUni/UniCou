@@ -162,6 +162,8 @@
       { "name": "UNICOU_RATE_LIMITER", "class_name": "RateLimiter" },
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
       { "name": "UNICOU_JOB_ALARM", "class_name": "JobAlarm" },
+      // One per school import run: its alarm does the run's steps (SDD §22.116).
+      { "name": "UNICOU_IMPORT_RUNNER", "class_name": "ImportRunner" },
       // The MCP server's grants, tokens (hashes only) and pending consents. Not KV: its daily writes are shared by the whole account
       // (mcp-server/src/store.ts).
       { "name": "UNICOU_MCP_OAUTH", "class_name": "OAuthStore" },
@@ -231,5 +233,6 @@
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock", "JobAlarm"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },
     { "tag": "v3", "new_sqlite_classes": ["OAuthStore"] },
+    { "tag": "v4", "new_sqlite_classes": ["ImportRunner"] },
   ],
 }

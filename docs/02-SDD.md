@@ -6647,3 +6647,17 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
   - 剩下的風險：知道代碼的人仍可用程式灌滿一題（最多 500 個假訪客，約 2 分鐘）。上限擋不住這件事；老師可關閉開關或重置題目，這些答案不進任何成績。目前不加 Turnstile，實際發生再評估。
   - 暱稱拒絕控制與不可見字元。訪客權杖只能用於 `/public/*`，且只綁一題；`/public/next` 只給同一課程目前開放訪客的題目。公開路由不讀 cookie，權杖放在標頭，跨站只放行 `APP_ORIGINS`。
 - **測試**：`api/test/routes/publicPlay.test.ts`、`api/test/jobs/cleanupSteps.test.ts`、授權矩陣；App `test/features/guest/`。
+
+### 22.116 校務資料匯入：暫存、檢查、逐課套用（migration 0046_school_import.sql）
+
+設計見 `docs/superpowers/specs/2026-12-31-school-import-design.md`。本節是第一步（只有後端）；後台頁面、學校 API 來源與上課時間是之後的步驟。舊的 `POST …/roster-sync` 與每日排程不變。
+
+- **資料**：`import_runs`、`import_rows`、`import_courses`、`import_sources`、`school_terms`。`import_sources` 目前是空的：現行設定仍讀寫 `school_roster_sources`，等改用新表的那一版由它的 migration 複製，才不會複製到過期的資料；`school_terms` 尚無編輯介面，匯入建立的課程還不帶學期日期。
+- **對應模組** `api/src/lib/importMapping.ts`：純函式、沒有任何 import，瀏覽器可直接引用同一份。固定的轉換清單；路徑段 `__proto__`、`prototype`、`constructor` 拒絕；設定的上限在 `MAPPING_LIMITS`，zod 版在 `schemas/imports.ts`。
+- **流程**：`collecting → checking → ready｜held → applying → done`，另有 `cancelled`、`failed`。每校同時只有一筆未完成的匯入（部分唯一索引）。`collecting`／`ready`／`held` 24 小時沒有動作即失效（每日清理取消；建立下一筆與套用時也即時判斷）。只有開始者能傳列與要求檢查；開始套用後不能取消。
+- **檢查**：單一交易、約 40 道固定的語句（連同 BEGIN、COMMIT 共 41 道），與資料量無關；用暫存表比對，只讀正式資料表、只鎖自己的 `import_runs` 列。規則與錯誤代碼與 `previewCourse` 相同，`test/services/importCheck.test.ts` 以同一批資料比對兩邊。交易內關閉 JIT。一列資料都不改變的課程標為 `unchanged`，套用時不碰；本學期有而檔案沒有的課程只回報（`missing`）。
+- **安全閘**（`held`）：檔案沒有任何列、缺少本學期的課程、任一課（匯入學生 10 人以上）移除超過 20%、全校移除超過 10%。被攔下的匯入要由人勾選接受（`accept_held`）才套用。常數在 `lib/policy.ts`（`SCHOOL_IMPORT_*`）。
+- **套用**：Durable Object `ImportRunner`（每筆一個），alarm 一次做一門課，租約與重試次數記在匯入列上（重試間隔遞增，5 次後 `failed`）。每課經現行的 `syncCourse`。套用當下的名單與檢查時不同時，以當下為準，但**只移除預覽列出的人**；其餘改回報 `schools.validation.rosterRemovalHeld`。步驟中斷後重做不會重複加入；中斷前已完成的加入可能不計入該課的結果數字。
+- **權限**：`unicou.school.import`；他校的匯入 404。只有本校網域可指定教師；平台管理員檢查的匯入（不受網域限制）只能由平台管理員套用。
+- **保存**：暫存列在匯入結束 14 天後刪除；本人刪除帳號時立即清空；刪除學校時整批刪除；清除課程時一併刪除該課的匯入結果列。
+- **測試**：`test/routes/admin.imports.test.ts`、`test/services/importCheck.test.ts`、`test/lib/importMapping.test.ts`、`test/perf/imports.test.ts`、授權矩陣。

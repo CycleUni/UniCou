@@ -663,6 +663,122 @@ export const schoolRosterSyncs = pgTable('school_roster_syncs', {
   createdAt: integer('created_at').notNull(),
 });
 
+/** School import (migration 0046, SDD §22.116): where rows come from. Empty until the console edits sources; school_roster_sources is in use until then. */
+export const importSources = pgTable('import_sources', {
+  id: text('id').primaryKey(),
+  schoolId: text('school_id')
+    .notNull()
+    .references(() => schools.id),
+  name: text('name').notNull(),
+  kind: text('kind', { enum: ['file', 'api'] }).notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  configJson: text('config_json').notNull(),
+  secretSealed: text('secret_sealed'),
+  term: text('term'),
+  autoApply: integer('auto_apply', { mode: 'boolean' }).notNull().default(false),
+  hour: integer('hour'),
+  lastRunAt: integer('last_run_at'),
+  updatedBy: text('updated_by'),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export type ImportRunStatus = 'collecting' | 'checking' | 'ready' | 'held' | 'applying' | 'done' | 'cancelled' | 'failed';
+
+export const importRuns = pgTable('import_runs', {
+  id: text('id').primaryKey(),
+  schoolId: text('school_id')
+    .notNull()
+    .references(() => schools.id),
+  sourceId: text('source_id'),
+  term: text('term').notNull(),
+  fileName: text('file_name'),
+  status: text('status').$type<ImportRunStatus>().notNull(),
+  expectedRows: integer('expected_rows').notNull(),
+  anyTeacher: integer('any_teacher', { mode: 'boolean' }).notNull().default(false),
+  heldJson: text('held_json'),
+  countsJson: text('counts_json'),
+  lease: text('lease'),
+  leaseUntil: integer('lease_until'),
+  attempts: integer('attempts').notNull().default(0),
+  error: text('error'),
+  createdBy: text('created_by').notNull(),
+  createdAt: integer('created_at').notNull(),
+  appliedBy: text('applied_by'),
+  appliedAt: integer('applied_at'),
+  endedAt: integer('ended_at'),
+  updatedAt: integer('updated_at').notNull(),
+  rowsPurged: integer('rows_purged', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const importRows = pgTable(
+  'import_rows',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => importRuns.id),
+    n: integer('n').notNull(),
+    courseCode: text('course_code').notNull(),
+    courseTitle: text('course_title').notNull(),
+    kind: text('kind', { enum: ['member', 'meeting'] })
+      .notNull()
+      .default('member'),
+    role: text('role', { enum: ['teacher', 'ta', 'student'] }),
+    email: text('email'),
+    name: text('name'),
+    studentNo: text('student_no'),
+    weekday: integer('weekday'),
+    periodFrom: text('period_from'),
+    periodTo: text('period_to'),
+    place: text('place'),
+    action: text('action', { enum: ['add', 'remove', 'error'] }),
+    error: text('error'),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.n] })],
+);
+
+export const importCourses = pgTable(
+  'import_courses',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => importRuns.id),
+    code: text('code').notNull(),
+    title: text('title').notNull(),
+    courseId: text('course_id'),
+    state: text('state', { enum: ['new', 'changed', 'unchanged', 'refused', 'missing'] }).notNull(),
+    seq: integer('seq').notNull(),
+    pos: integer('pos'),
+    added: integer('added').notNull().default(0),
+    removed: integer('removed').notNull().default(0),
+    changed: integer('changed').notNull().default(0),
+    imported: integer('imported').notNull().default(0),
+    rowErrors: integer('row_errors').notNull().default(0),
+    errorsJson: text('errors_json').notNull().default('[]'),
+    overShare: integer('over_share', { mode: 'boolean' }).notNull().default(false),
+    result: text('result', { enum: ['done', 'failed'] }),
+    resultAdded: integer('result_added'),
+    resultRemoved: integer('result_removed'),
+    resultErrors: integer('result_errors'),
+    resultError: text('result_error'),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.code] })],
+);
+
+/** A school's terms (migration 0046); the console that edits them comes with step 2 of the import design. */
+export const schoolTerms = pgTable(
+  'school_terms',
+  {
+    schoolId: text('school_id')
+      .notNull()
+      .references(() => schools.id),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    firstDay: text('first_day').notNull(),
+    lastDay: text('last_day').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.schoolId, t.code] })],
+);
+
 /** Deployment-wide settings set by platform admins (migration 0001); key `school.periods` = school period table. */
 export const platformSettings = pgTable('platform_settings', {
   key: text('key').primaryKey(),
@@ -1681,6 +1797,11 @@ export const userNotificationPrefs = pgTable('user_notification_prefs', {
 });
 
 export const allTables = {
+  importSources,
+  importRuns,
+  importRows,
+  importCourses,
+  schoolTerms,
   guests,
   exportJobs,
   gradeSchemes,

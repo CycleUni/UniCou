@@ -69,6 +69,8 @@ import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
 import { listRosterSyncs, previewRosterSync, syncRoster } from '../services/schools/rosterSync';
+import { applyRun, cancelRun, createRun, getRun, getRunCourse, listRuns, putRows, startCheck } from '../services/schools/imports/runs';
+import { applyImportBody, createImportBody, importCursorQuery, importParams, putImportRowsBody } from '../schemas/imports';
 import { secondFactorGate } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 import { getAdminReport, listAdminReports, stopReportedShare } from '../services/safety/adminReports';
@@ -608,6 +610,91 @@ export const adminRoutes = new Hono<AppEnv>()
       const row = await getRosterSource(c.env, schoolId);
       if (row === null) throw new AppError('common.errNotFound');
       return c.json(await runRosterSource(c.env, row));
+    },
+  )
+  // School imports (SDD §22.116): rows are staged under a run, checked, and applied course by course by the ImportRunner.
+  .post(
+    '/schools/:schoolId/imports',
+    adminRoute('unicou.school.import'),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-import', '60/min'),
+    validate('json', createImportBody),
+    async (c) => c.json(await createRun(c.env, c.req.valid('param').schoolId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  .put(
+    '/schools/:schoolId/imports/:runId/rows',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.run),
+    requireRecentSignIn(),
+    platformRateLimit('admin-roster-sync', '120/min'),
+    validate('json', putImportRowsBody, { limit: 'importRows' }),
+    async (c) => {
+      const { schoolId, runId } = c.req.valid('param');
+      return c.json(await putRows(c.env, schoolId, runId, getAuth(c).userId, c.req.valid('json').rows));
+    },
+  )
+  .post(
+    '/schools/:schoolId/imports/:runId/check',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.run),
+    requireRecentSignIn(),
+    platformRateLimit('admin-import', '60/min'),
+    noBody(),
+    async (c) => {
+      const { schoolId, runId } = c.req.valid('param');
+      return c.json(await startCheck(c.env, schoolId, runId, getAuth(c).userId, accessOf(c).platform));
+    },
+  )
+  .get('/schools/:schoolId/imports', adminRoute('unicou.school.import'), validate('param', params.schoolId), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ results: await listRuns(c.env, c.req.valid('param').schoolId) });
+  })
+  .get(
+    '/schools/:schoolId/imports/:runId',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.run),
+    validate('query', importCursorQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { schoolId, runId } = c.req.valid('param');
+      return c.json(await getRun(c.env, schoolId, runId, c.req.valid('query').cursor ?? 0));
+    },
+  )
+  .get(
+    '/schools/:schoolId/imports/:runId/courses/:code',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.course),
+    validate('query', importCursorQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { schoolId, runId, code } = c.req.valid('param');
+      return c.json(await getRunCourse(c.env, schoolId, runId, code, c.req.valid('query').cursor));
+    },
+  )
+  .post(
+    '/schools/:schoolId/imports/:runId/apply',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.run),
+    requireRecentSignIn(),
+    platformRateLimit('admin-import', '60/min'),
+    validate('json', applyImportBody, { optional: true }),
+    async (c) => {
+      const { schoolId, runId } = c.req.valid('param');
+      const actor = { id: getAuth(c).userId, platform: accessOf(c).platform };
+      return c.json(await applyRun(c.env, schoolId, runId, actor, c.req.valid('json').accept_held, requestMeta(c)));
+    },
+  )
+  .post(
+    '/schools/:schoolId/imports/:runId/cancel',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.run),
+    requireRecentSignIn(),
+    platformRateLimit('admin-import', '60/min'),
+    noBody(),
+    async (c) => {
+      const { schoolId, runId } = c.req.valid('param');
+      return c.json(await cancelRun(c.env, schoolId, runId, getAuth(c).userId, requestMeta(c)));
     },
   )
   // One school's class-period table; DELETE falls back to the platform default.

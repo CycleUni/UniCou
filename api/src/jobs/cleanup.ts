@@ -23,6 +23,8 @@ import {
   examMonitorSignals,
   exportJobs,
   guests,
+  importRows,
+  importRuns,
   learningAlerts,
   mergeRefusals,
   contentReports,
@@ -44,6 +46,7 @@ import {
   type Database,
   runBatch,
   writtenRows,
+  rowsOf,
 } from '../db';
 import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
@@ -52,7 +55,8 @@ import { savedRosterLive } from '../services/roster/savedRoster';
 import { POLICY } from '../lib/policy';
 import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
-import { DAY, now } from '../lib/time';
+import { DAY, HOUR, now } from '../lib/time';
+import { wakeRunner } from '../services/schools/imports/runs';
 import { PUSH_TOKEN_STALE } from '../services/notify/push';
 import { purgeExpiredInvitations, renewActiveCourseInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
@@ -101,6 +105,10 @@ export interface CleanupReport {
   mergeRefusals: number;
   /** School roster sync summaries past ROSTER_SYNC_RETENTION (addresses of the rows that failed). */
   rosterSyncs: number;
+  /** School imports: runs left unfinished, now cancelled; staged rows deleted; runs whose step was lost, woken again. */
+  importsCancelled: number;
+  importRows: number;
+  importsWoken: number;
   /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
   reports: number;
   timetable: number;
@@ -168,6 +176,22 @@ async function purgeBefore(db: Database, table: PgTable, where: SQL | undefined,
   );
   const n = writtenRows(res);
   return { n, more: n >= limit };
+}
+
+/**
+ * School imports (SDD §22.116): a run left collecting, ready or held for SCHOOL_IMPORT_UNFINISHED_TTL is cancelled, and one that should be
+ * working but has not moved for an hour is handed to its runner again.
+ */
+async function tidyImports(env: Env, db: Database, t: number): Promise<{ cancelled: number; woken: number }> {
+  const stale = await db.execute(sql`UPDATE ${importRuns} SET status = 'cancelled', ended_at = ${t}, updated_at = ${t}
+    WHERE status IN ('collecting', 'ready', 'held') AND updated_at <= ${t - POLICY.SCHOOL_IMPORT_UNFINISHED_TTL}`);
+  const lost = await rowsOf<{ id: string }>(
+    db,
+    sql`SELECT id FROM ${importRuns} WHERE status IN ('checking', 'applying') AND updated_at <= ${t - HOUR}
+      AND (lease_until IS NULL OR lease_until <= ${t}) LIMIT ${POLICY.CRON_BATCH_LIMIT}`,
+  );
+  for (const run of lost) await wakeRunner(env, run.id);
+  return { cancelled: writtenRows(stale), woken: lost.length };
 }
 
 /**
@@ -365,6 +389,17 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   if (numbers.more) unfinished.add('studentNos');
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
   const rosterSyncs = await purge('rosterSyncs', schoolRosterSyncs, lt(schoolRosterSyncs.createdAt, t - POLICY.ROSTER_SYNC_RETENTION));
+  const schoolImports = await safe('imports', () => tidyImports(env, db, t), { cancelled: 0, woken: 0 });
+  // Names, addresses and numbers staged for a run, SCHOOL_IMPORT_ROWS_RETENTION after it ended.
+  const ended = sql`SELECT id FROM import_runs WHERE ended_at IS NOT NULL AND rows_purged = 0 AND ended_at < ${t - POLICY.SCHOOL_IMPORT_ROWS_RETENTION}`;
+  const stagedRows = await purge('importRows', importRows, sql`${importRows.runId} IN (${ended})`);
+  await safe(
+    'importRunsPurged',
+    () =>
+      db.execute(sql`UPDATE ${importRuns} SET rows_purged = 1 WHERE id IN (${ended})
+        AND NOT EXISTS (SELECT 1 FROM import_rows w WHERE w.run_id = ${importRuns.id})`),
+    undefined,
+  );
   const timetable = await purge(
     'timetableHistory',
     personalTimetableHistory,
@@ -440,6 +475,9 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     studentNosCleared: numbers.n,
     mergeRefusals: refusals,
     rosterSyncs,
+    importsCancelled: schoolImports.cancelled,
+    importRows: stagedRows,
+    importsWoken: schoolImports.woken,
     reports,
     timetable,
     aiChange,

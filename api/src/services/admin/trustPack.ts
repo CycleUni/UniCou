@@ -390,6 +390,18 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       source: t('jobs/cleanup.ts；POLICY.ROSTER_SYNC_RETENTION', 'jobs/cleanup.ts; POLICY.ROSTER_SYNC_RETENTION'),
     },
     {
+      category: t('校務資料匯入的暫存列', 'Staged rows of school data imports'),
+      items: t('匯入檔案中的學號、姓名、email', 'Student numbers, names, and email addresses in an imported file'),
+      retention: t(
+        `匯入結束 ${days(t, POLICY.SCHOOL_IMPORT_ROWS_RETENTION)}後刪除；${hours(t, POLICY.SCHOOL_IMPORT_UNFINISHED_TTL)}未套用的匯入先取消。`,
+        `Deleted ${days(t, POLICY.SCHOOL_IMPORT_ROWS_RETENTION)} after the import ends; an import not applied within ${hours(t, POLICY.SCHOOL_IMPORT_UNFINISHED_TTL)} is cancelled first.`,
+      ),
+      source: t(
+        'jobs/cleanup.ts；POLICY.SCHOOL_IMPORT_ROWS_RETENTION、SCHOOL_IMPORT_UNFINISHED_TTL',
+        'jobs/cleanup.ts; POLICY.SCHOOL_IMPORT_ROWS_RETENTION, SCHOOL_IMPORT_UNFINISHED_TTL',
+      ),
+    },
+    {
       category: t('匯出檔案', 'Export files'),
       items: t('教師匯出的 CSV／Excel', 'CSV/Excel files exported by teachers'),
       retention: t(

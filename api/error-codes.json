@@ -10,6 +10,26 @@
       "status": 403
     },
     {
+      "code": "admin.errImportHeld",
+      "status": 409
+    },
+    {
+      "code": "admin.errImportIncomplete",
+      "status": 409
+    },
+    {
+      "code": "admin.errImportPlatformOnly",
+      "status": 403
+    },
+    {
+      "code": "admin.errImportRunExists",
+      "status": 409
+    },
+    {
+      "code": "admin.errImportState",
+      "status": 409
+    },
+    {
       "code": "admin.errNoSchool",
       "status": 403
     },

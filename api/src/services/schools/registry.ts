@@ -219,7 +219,10 @@ async function isBare(env: Env, row: SchoolRow): Promise<boolean> {
        OR EXISTS (SELECT 1 FROM teacher_applications WHERE school_id = ${row.id})
        OR EXISTS (SELECT 1 FROM school_sso WHERE school_id = ${row.id})
        OR EXISTS (SELECT 1 FROM school_roster_sources WHERE school_id = ${row.id})
-       OR EXISTS (SELECT 1 FROM school_roster_syncs WHERE school_id = ${row.id})`,
+       OR EXISTS (SELECT 1 FROM school_roster_syncs WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM import_sources WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM import_runs WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM school_terms WHERE school_id = ${row.id})`,
   );
   return used === undefined;
 }

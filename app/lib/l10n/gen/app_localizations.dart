@@ -197,6 +197,36 @@ abstract class AppLocalizations {
   /// **'已複製'**
   String get copied;
 
+  /// No description provided for @err_admin_errImportRunExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'此學校已有一筆尚未完成的匯入，請先套用或取消'**
+  String get err_admin_errImportRunExists;
+
+  /// No description provided for @err_admin_errImportState.
+  ///
+  /// In zh, this message translates to:
+  /// **'這筆匯入目前的狀態無法執行此操作'**
+  String get err_admin_errImportState;
+
+  /// No description provided for @err_admin_errImportHeld.
+  ///
+  /// In zh, this message translates to:
+  /// **'這筆匯入因安全檢查暫停，請確認原因後再套用'**
+  String get err_admin_errImportHeld;
+
+  /// No description provided for @err_admin_errImportIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案尚未完整上傳，請重新匯入'**
+  String get err_admin_errImportIncomplete;
+
+  /// No description provided for @err_admin_errImportPlatformOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'這筆匯入需由平台管理員套用'**
+  String get err_admin_errImportPlatformOnly;
+
   /// No description provided for @err_admin_errForbiddenTarget.
   ///
   /// In zh, this message translates to:

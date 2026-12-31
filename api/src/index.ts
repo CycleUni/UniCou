@@ -9,13 +9,15 @@ import { runCron } from './jobs';
 import { HOURLY_CRON, runHourly } from './jobs/hourly';
 import { dispatchQueue } from './queues';
 import { CourseLive as CourseLiveClass } from './durable-objects/live/CourseLive';
+import { ImportRunner as ImportRunnerClass } from './durable-objects/ImportRunner';
 import { JobAlarm as JobAlarmClass } from './durable-objects/JobAlarm';
 import { mcpSite } from './mcp/site';
 
-// The two Durable Objects that run application code (every live RPC, the job alarms) report their errors to Sentry too; disabled
-// without SENTRY_DSN like the Worker. The other three hold no logic worth the wrapper.
+// The Durable Objects that run application code (every live RPC, the job alarms, the import steps) report their errors to Sentry too; disabled
+// without SENTRY_DSN like the Worker. The others hold no logic worth the wrapper.
 export const CourseLive = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), CourseLiveClass);
 export const JobAlarm = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), JobAlarmClass);
+export const ImportRunner = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), ImportRunnerClass);
 
 export { UserLive } from './durable-objects/live/UserLive';
 export { JobLock } from './durable-objects/JobLock';

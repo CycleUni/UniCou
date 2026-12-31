@@ -55,7 +55,7 @@
 |---|---|---|---|---|
 | `view` | ✓ | ✓ | ✓ | GET `overview`、`stats/{active-users,timeseries,engagement,retention,alerts}`、`courses`、`courses/{cid}`、`schools`、`schools/{id}/periods`、`trust-pack` |
 | `sources` | ✓ | ✓ | | GET／PUT `schools/{id}/roster-source`、GET `schools/{id}/sso` |
-| `import` | ✓ | ✓ | ✓ | POST `schools/{id}/roster-sync`、GET `schools/{id}/roster-syncs`、POST `schools/{id}/roster-source/run` |
+| `import` | ✓ | ✓ | ✓ | POST `schools/{id}/roster-sync`、GET `schools/{id}/roster-syncs`、POST `schools/{id}/roster-source/run`、`schools/{id}/imports*`（分段匯入，SDD 22.116；後台頁面尚未提供） |
 | `teaching` | ✓ | | ✓ | GET `stats/alerts/export`、GET `users`、GET／PATCH `users/{uid}`、GET `teacher-applications`、GET `teacher-applications/{appId}`、POST `…/approve`、`…/reject`、PATCH `courses/{cid}`、POST `courses/{cid}/teacher`、PUT `schools/{id}/teacher-rules`、PUT／DELETE `schools/{id}/periods` |
 | `audit` | ✓ | ✓ | | GET `audit` |
 
@@ -177,6 +177,11 @@
 | DELETE | `/admin/reports/{rid}/share` | A＋近期登入 | 關閉被檢舉題目集的分享連結；稽核 `admin.question_set_unshare` |
 | GET | `/admin/me` | 任何管理者 | `{platform, super, schools:[{id,name,uniauth_id,permissions}]}`（平台管理員 `schools` 為空） |
 | GET | `/admin/audit?actor=&course=&school_id=` | A、SA（`audit`） | 校方只看自己學校的紀錄，不含 IP 與瀏覽器；平台看全部，可用 `school_id` 篩選 |
+| POST | `/admin/schools/{schoolId}/imports` | A、校方（`import`）＋近期登入 | 開始一次檔案匯入 `{term, file_name, rows}`（201）；本校已有未完成的匯入 409 `admin.errImportRunExists`（SDD 22.116） |
+| PUT | `/admin/schools/{schoolId}/imports/{runId}/rows` | 同上，僅開始者 | 每次至多 500 列、256 KB，各帶列號 `n`；重送不重複 |
+| POST | `…/imports/{runId}/check` | 同上，僅開始者 | 列數不足 409 `admin.errImportIncomplete`；之後由 `ImportRunner` 檢查 |
+| GET | `…/imports`、`…/imports/{runId}?cursor=`、`…/imports/{runId}/courses/{code}?cursor=` | A、校方（`import`） | 列表、結果（計數與課程，每頁 50）、一門課的加入、移除與問題（每頁 200） |
+| POST | `…/imports/{runId}/apply`、`…/cancel` | 同上＋近期登入 | 套用 `{accept_held?}`（被攔下而未接受 409 `admin.errImportHeld`；平台管理員檢查的只能由平台管理員套用 403 `admin.errImportPlatformOnly`）；套用開始後不能取消 |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校）；PUT、DELETE＋近期登入 | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
@@ -244,6 +249,8 @@
 ## 6. 稽核
 
 封存／取消封存沿用 `course.archive`／`course.unarchive`（actor 為管理者，與擁有者操作同一個服務函式，行為一致）；既有 `admin.user_update`、`settings.periods` 不變；教師審核見 §4.5。`details` 不放 Email、密碼、權杖。
+
+校務資料匯入記 `school.import_start`、`school.import_apply`、`school.import_cancel`、`school.import_finished`、`school.import_failed`（目標 `import_run`，只有計數與代碼，SDD 22.116）。
 
 管理者對某校、其課程與其人員的操作另記 `audit_events.school_id`（migration 0041；目標是學校的舊紀錄已回填），校方的稽核頁只讀這些。
 

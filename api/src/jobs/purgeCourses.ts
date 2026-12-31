@@ -117,6 +117,7 @@ function rowStatements(cid: string) {
     byCourse('course_rosters'),
     byCourse('roster_freezes'),
     byCourse('roster_diffs'),
+    byCourse('import_courses'),
     byCourse('folders'),
     byCourse('group_members'),
     byCourse('groups'),

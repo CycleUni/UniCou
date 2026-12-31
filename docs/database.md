@@ -46,6 +46,8 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 
 已知還留在文字 JSON 的查詢：`services/accounts/deletion.ts` 的 `forgetAddress` 用 `position(email IN lower(added_json || removed_json || missing_json))` 掃整張 `roster_diffs`，也以同樣方式掃 `school_roster_syncs.summary_json`（只留 90 天）。這是帳號刪除時才跑的少見路徑，要改成 `jsonb` 就得把這些 `TEXT` 欄位改型別（資料搬移，且舊版 Worker 還在讀），所以先不動；等到那些欄位要搬時一併改，並在 contract migration 加 `-- contract:` 標記。
 
+校務資料匯入（SDD 22.116，migration 0046）的 `import_rows` 存 email、不存使用者 ID：帳號刪除時依 email 清空該列的個資（`ix_import_rows_email`）。檢查（`services/schools/imports/check.ts`）在單一交易內用 `ON COMMIT DROP` 的暫存表比對，只讀正式資料表、只鎖自己的 `import_runs` 列。
+
 ## Migration 檢查
 
 `npm run migrations:lint`（`api/scripts/check-migrations.mjs`，也在 `npm run check` 裡）：migration 含 `DROP COLUMN`、`DROP TABLE` 或 `RENAME` 時，檔案必須有一行 `-- contract: <為什麼舊版程式碼已經不再讀它>`，否則失敗。標記只在確認舊版已完全下線後才寫。

@@ -30,6 +30,7 @@ import {
   refreshTokens,
   rosterDiffs,
   schoolRosterSyncs,
+  importRows,
   selfTeachers,
   sessionSecondFactors,
   ssoHandoffs,
@@ -72,6 +73,8 @@ async function forgetAddress(db: ReturnType<typeof createDb>, userId: string) {
   const isTheirs = (address: string) => address.toLowerCase() === email;
   const names = (json: SQL) => sql`position(${email} IN lower(${json})) > 0`;
   const t = rosterDiffs;
+  // Rows staged for a school import (§22.116): the address, name and number go, and the apply step skips the row.
+  const staged = db.update(importRows).set({ email: '', name: null, studentNo: null }).where(eq(importRows.email, email));
   const y = schoolRosterSyncs;
   const diffs = await db
     .select()
@@ -95,6 +98,7 @@ async function forgetAddress(db: ReturnType<typeof createDb>, userId: string) {
     return JSON.stringify({ ...summary, results });
   };
   return [
+    staged,
     ...diffs.map((r) =>
       db
         .update(t)

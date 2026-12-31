@@ -731,6 +731,26 @@ export const POLICY = {
   MERGE_REFUSAL_RETENTION: 90 * DAY,
   /** School roster syncs: the summary of one names the e-mail address of every row it could not place (SDD §22.76). */
   ROSTER_SYNC_RETENTION: 90 * DAY,
+  // ── School import (SDD §22.116) ──────────────────────────────────
+  /** Rows in one upload request, and its body. */
+  SCHOOL_IMPORT_CHUNK_ROWS: 500,
+  SCHOOL_IMPORT_BODY_MAX: 256 * KB,
+  /** Rows of one run. */
+  SCHOOL_IMPORT_ROWS_MAX: 100_000,
+  /** A run left collecting, ready or held this long is cancelled. */
+  SCHOOL_IMPORT_UNFINISHED_TTL: 1 * DAY,
+  /** Staged rows (names, e-mail addresses, student numbers) go this long after the run ended. */
+  SCHOOL_IMPORT_ROWS_RETENTION: 14 * DAY,
+  /** How long a step owns its run; a step that died is repeated after it. */
+  SCHOOL_IMPORT_LEASE: 5 * MINUTE,
+  /** Tries of one step before the run fails, and the wait after the first failure (it doubles). */
+  SCHOOL_IMPORT_STEP_TRIES: 5,
+  SCHOOL_IMPORT_RETRY: 30 * SECOND,
+  /** A run is held when it would remove more than this share of a course's or of the term's imported students. */
+  SCHOOL_IMPORT_GUARD_COURSE_SHARE: 0.2,
+  SCHOOL_IMPORT_GUARD_SCHOOL_SHARE: 0.1,
+  /** A course with fewer imported students is judged by the school's share only. */
+  SCHOOL_IMPORT_GUARD_COURSE_MIN: 10,
   /**
    * A public-play guest nobody claimed (POST /me/guest-claims) is deleted this long after joining, answers included, and the
    * activity's counts follow (jobs/cleanup.ts). Claiming works until then. Deleting the activity or its course has no undo, so

@@ -91,7 +91,9 @@ export async function vouchesFor(env: Env, schoolId: string, anyTeacher: boolean
   return (email) => school !== undefined && onSchoolDomain(email, school);
 }
 
-const NOT_OURS = 'schools.validation.rosterStaffDomain';
+export const NOT_OURS = 'schools.validation.rosterStaffDomain';
+/** An import's apply step: somebody who would be removed now, but was not in the preview the person saw (SDD §22.116). */
+export const REMOVAL_HELD = 'schools.validation.rosterRemovalHeld';
 /** The row would make somebody a teacher ([role] = their account's, undefined = none yet) whom the run may not. */
 const refusesTeacher = (role: string | undefined, vouched: boolean) =>
   !vouched && (role === undefined || role === 'student' || role === 'ta');
@@ -147,8 +149,12 @@ async function findManagedCourse(env: Env, schoolId: string, key: string): Promi
   return row ?? null;
 }
 
-/** [uploaderId]: who uploaded the rows; null for the school's API, where the course's owner stands in (audit rows need an actor). */
-async function syncCourse(
+/**
+ * One course of a run: the only place these rules are written (the import's apply step uses it too). [uploaderId]: who uploaded the rows;
+ * null for the school's API, where the course's owner stands in (audit rows need an actor). [mayRemove]: the addresses that may be removed;
+ * anybody else who is no longer listed stays, and is reported. Undefined: everybody who is no longer listed goes.
+ */
+export async function syncCourse(
   env: Env,
   uploaderId: string | null,
   schoolId: string,
@@ -157,6 +163,7 @@ async function syncCourse(
   rows: SyncRow[],
   meta: RequestMeta,
   vouches: Vouches,
+  mayRemove?: ReadonlySet<string>,
 ): Promise<CourseOutcome> {
   const out: CourseOutcome = { course_code: code, course_id: null, created: false, added: 0, removed: 0, errors: [] };
   const fail = (email: string, e: unknown) => out.errors.push({ email, error: errorKey(e) });
@@ -220,6 +227,7 @@ async function syncCourse(
     meta,
     // The owner did nothing themselves, so they are notified like the others.
     uploaderId === null,
+    mayRemove,
   );
   return out;
 }
@@ -240,10 +248,17 @@ async function syncStudents(
   fail: (email: string, e: unknown) => void,
   meta: RequestMeta,
   unattended: boolean,
+  mayRemove?: ReadonlySet<string>,
 ): Promise<void> {
   const emails = new Set(students.map((s) => s.email));
   const before = await studentsByEmail(env, cid);
-  const dropped = droppedStudentIds(before, emails);
+  const emailOf = new Map(before.map((m) => [m.user_id, m.email]));
+  const dropped: string[] = [];
+  for (const id of droppedStudentIds(before, emails)) {
+    const email = emailOf.get(id) ?? '';
+    if (mayRemove === undefined || mayRemove.has(email)) dropped.push(id);
+    else fail(email, REMOVAL_HELD);
+  }
   /** Not listed, but not ours to remove: added by hand or joined by code. */
   const missing = before.filter((m) => !m.auditing && m.joined_via !== 'import' && !emails.has(m.email)).map((m) => m.user_id);
   const frozen = await isRosterFrozen(env, cid);

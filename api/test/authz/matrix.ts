@@ -1069,6 +1069,29 @@ export const ROUTES: Row[] = [
   // No enrolment API is set up for the fixture school: past authorisation, the answer is 404.
   { method: 'GET', path: '/api/v1/admin/schools/:schoolId/roster-source', expect: { ...adminOnly, admin: 404 } },
   { method: 'POST', path: '/api/v1/admin/schools/:schoolId/roster-source/run', expect: { ...adminOnly, admin: 404 } },
+  // School imports (SDD §22.116); behaviour and other schools: test/routes/admin.imports.test.ts. No run has this id: 404.
+  { method: 'GET', path: '/api/v1/admin/schools/:schoolId/imports', expect: adminOnly },
+  {
+    method: 'POST',
+    path: '/api/v1/admin/schools/:schoolId/imports',
+    expect: adminOnly,
+    body: () => ({ term: '1151', file_name: 'r.csv', rows: 0 }),
+  },
+  { method: 'GET', path: '/api/v1/admin/schools/:schoolId/imports/:runId', expect: { ...adminOnly, admin: 404 } },
+  {
+    method: 'GET',
+    path: '/api/v1/admin/schools/:schoolId/imports/:runId/courses/:code',
+    expect: { ...adminOnly, admin: 404 },
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/admin/schools/:schoolId/imports/:runId/rows',
+    expect: { ...adminOnly, admin: 404 },
+    body: () => ({ rows: [{ n: 1, course_code: 'M', course_title: 'M', role: 'student', email: 'm@example.edu' }] }),
+  },
+  { method: 'POST', path: '/api/v1/admin/schools/:schoolId/imports/:runId/check', expect: { ...adminOnly, admin: 404 } },
+  { method: 'POST', path: '/api/v1/admin/schools/:schoolId/imports/:runId/apply', expect: { ...adminOnly, admin: 404 } },
+  { method: 'POST', path: '/api/v1/admin/schools/:schoolId/imports/:runId/cancel', expect: { ...adminOnly, admin: 404 } },
   { method: 'GET', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
   { method: 'PUT', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
@@ -1369,34 +1392,39 @@ export async function qaQuestion(f: Fixture, userId: string): Promise<string> {
 }
 
 export function resolvePath(row: Row, f: Fixture): string {
-  return row.path
-    .replace('/api/v1', '')
-    .replace(':appId', f.ids.appId)
-    .replace(':inviteId', f.ids.inviteId)
-    .replace(':deckId', '00000000-0000-7000-8000-000000000000')
-    .replace(':page', '1')
-    .replace(':cid', f.ids.cid)
-    .replace(':provider', 'apple')
-    .replace(':kind', 'weighted_grades')
-    .replace(':id', row.notification ? f.ids.notifId : 'no-such-passkey')
-    .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
-    .replace(':hid', f.ids.hid)
-    .replace(':eid', f.ids.eid)
-    .replace(':gid', f.ids.gid)
-    .replace(':sid', f.ids.sid)
-    .replace(':schoolId', f.ids.schoolId)
-    .replace(':nid', f.ids.nid)
-    .replace(':replyId', f.ids.replyId)
-    .replace(':did', f.ids.did)
-    .replace(':rid', f.ids.rid)
-    .replace(':apid', '01900000-0000-7000-8000-000000000000')
-    .replace(':qid', f.ids.qid ?? '')
-    .replace(':device_token', matrixLiveToken(f))
-    .replace(':token', `matrix-device-token-${uuidv7()}`)
-    .replace(':iid', f.ids.iid)
-    .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
-    .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : row.activity === 'peer' ? (f.ids.peerAid ?? '') : f.ids.openAid)
-    .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent']);
+  return (
+    row.path
+      .replace('/api/v1', '')
+      .replace(':appId', f.ids.appId)
+      .replace(':inviteId', f.ids.inviteId)
+      .replace(':deckId', '00000000-0000-7000-8000-000000000000')
+      .replace(':page', '1')
+      .replace(':cid', f.ids.cid)
+      .replace(':provider', 'apple')
+      .replace(':kind', 'weighted_grades')
+      .replace(':id', row.notification ? f.ids.notifId : 'no-such-passkey')
+      .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
+      .replace(':hid', f.ids.hid)
+      .replace(':eid', f.ids.eid)
+      .replace(':gid', f.ids.gid)
+      .replace(':sid', f.ids.sid)
+      .replace(':schoolId', f.ids.schoolId)
+      // No import run has this id: past authorisation, 404.
+      .replace(':runId', '00000000-0000-7000-8000-000000000000')
+      .replace(':code', 'M101')
+      .replace(':nid', f.ids.nid)
+      .replace(':replyId', f.ids.replyId)
+      .replace(':did', f.ids.did)
+      .replace(':rid', f.ids.rid)
+      .replace(':apid', '01900000-0000-7000-8000-000000000000')
+      .replace(':qid', f.ids.qid ?? '')
+      .replace(':device_token', matrixLiveToken(f))
+      .replace(':token', `matrix-device-token-${uuidv7()}`)
+      .replace(':iid', f.ids.iid)
+      .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
+      .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : row.activity === 'peer' ? (f.ids.peerAid ?? '') : f.ids.openAid)
+      .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent'])
+  );
 }
 
 /** The course student's push token for the lock-screen rows (see the PUT row's body). */

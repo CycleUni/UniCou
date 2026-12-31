@@ -105,6 +105,10 @@ const PERSONAL_WITHOUT_KEY: Record<string, string> = {
 };
 /** JSON columns with nobody's name, address or number in them: settings, content, and bare ids. */
 const IMPERSONAL_JSON: readonly string[] = [
+  'import_courses.errors_json',
+  'import_runs.counts_json',
+  'import_runs.held_json',
+  'import_sources.config_json',
   'activities.makeup_base_json',
   'activities.settings_json',
   'activities.tags_json',

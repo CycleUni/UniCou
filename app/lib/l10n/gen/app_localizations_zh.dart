@@ -64,6 +64,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copied => '已複製';
 
   @override
+  String get err_admin_errImportRunExists => '此學校已有一筆尚未完成的匯入，請先套用或取消';
+
+  @override
+  String get err_admin_errImportState => '這筆匯入目前的狀態無法執行此操作';
+
+  @override
+  String get err_admin_errImportHeld => '這筆匯入因安全檢查暫停，請確認原因後再套用';
+
+  @override
+  String get err_admin_errImportIncomplete => '檔案尚未完整上傳，請重新匯入';
+
+  @override
+  String get err_admin_errImportPlatformOnly => '這筆匯入需由平台管理員套用';
+
+  @override
   String get err_admin_errForbiddenTarget => '校方帳號無法修改管理員帳號，亦無法授予管理員身分';
 
   @override

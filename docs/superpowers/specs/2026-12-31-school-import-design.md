@@ -26,7 +26,7 @@ job reads one API per school in one fixed JSON format. Both apply at once, cours
 
 - `import_sources`: id, school, name, kind (`file` | `api`), enabled, config, sealed secret, term, automatic apply, hour of
   the day (school time), last run, updated by and at. Several per school. `school_roster_sources` rows are copied in by the
-  migration; the old table is no longer read and is dropped one release later.
+  migration of step 3, the release that reads them from here; the old table is dropped one release later.
 - `import_runs`: id, school, source (null for a one-time file), term, status, counts, cursor, lease, error, who and when.
 - `import_rows`: run, number, course code and title, kind (`member` | `meeting`), role, email, name, student number, weekday, period
   from and to, place, and after the check: action and error. Deleted 14 days after the run ends.

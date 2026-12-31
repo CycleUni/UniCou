@@ -3,7 +3,7 @@
  * enrollment API token, an exam's SEB proctor password) are re-sealed under the new key while SECRET_KEY_PREVIOUS still opens them.
  */
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { createDb, schoolRosterSources, schoolSso, writtenRows } from '../../db';
+import { createDb, importSources, schoolRosterSources, schoolSso, writtenRows } from '../../db';
 import { sebDb, sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
 import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
@@ -54,6 +54,21 @@ export async function resealSecrets(env: Env): Promise<number> {
       .update(schoolRosterSources)
       .set({ tokenSealed: next })
       .where(and(eq(schoolRosterSources.schoolId, row.schoolId), eq(schoolRosterSources.tokenSealed, old)));
+    n += writtenRows(res);
+  }
+  // The tokens of import sources (migration 0046), under the same purpose.
+  const imports = await db
+    .select({ id: importSources.id, sealed: importSources.secretSealed })
+    .from(importSources)
+    .where(isNotNull(importSources.secretSealed));
+  for (const row of imports) {
+    const old = row.sealed ?? '';
+    const next = await reseal(env, ROSTER_TOKEN_INFO, old, { source_id: row.id });
+    if (next === null) continue;
+    const res = await db
+      .update(importSources)
+      .set({ secretSealed: next })
+      .where(and(eq(importSources.id, row.id), eq(importSources.secretSealed, old)));
     n += writtenRows(res);
   }
   const seb = sebDb(env.UNICOU_DB);

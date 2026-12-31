@@ -1,5 +1,6 @@
 /** Bindings, vars and secrets of the API Worker (SDD §4.2, §4.3). */
 import type { OAuthStore } from '../../mcp-server/src/store';
+import type { ImportRunner } from './durable-objects/ImportRunner';
 import type { JobAlarm } from './durable-objects/JobAlarm';
 import type { JobLock } from './durable-objects/JobLock';
 import type { CourseLive } from './durable-objects/live/CourseLive';
@@ -27,6 +28,8 @@ export interface Env {
   UNICOU_JOB_LOCK: DurableObjectNamespace<JobLock>;
   /** One instance: the alarm that runs the time-driven jobs when something is due (durable-objects/JobAlarm.ts). */
   UNICOU_JOB_ALARM: DurableObjectNamespace<JobAlarm>;
+  /** One per school import run: the alarm that does its steps (durable-objects/ImportRunner.ts). */
+  UNICOU_IMPORT_RUNNER: DurableObjectNamespace<ImportRunner>;
 
   /** One instance: the MCP server's OAuth grants and pending consents (mcp-server/src/store.ts). */
   UNICOU_MCP_OAUTH: DurableObjectNamespace<OAuthStore>;

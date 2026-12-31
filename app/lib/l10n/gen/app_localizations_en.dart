@@ -64,6 +64,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copied => 'Copied';
 
   @override
+  String get err_admin_errImportRunExists => 'Your school already has an unfinished import. Apply or cancel it first.';
+
+  @override
+  String get err_admin_errImportState => 'This import can\'t do that in its current state. Reload the page.';
+
+  @override
+  String get err_admin_errImportHeld => 'This import is on hold by a safety check. Review the reasons before applying.';
+
+  @override
+  String get err_admin_errImportIncomplete => 'The file was not fully uploaded. Import it again.';
+
+  @override
+  String get err_admin_errImportPlatformOnly => 'A platform administrator checked this import, so one has to apply it.';
+
+  @override
   String get err_admin_errForbiddenTarget => 'School admins cannot modify admin accounts or grant admin roles';
 
   @override

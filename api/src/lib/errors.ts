@@ -209,6 +209,16 @@ export const ERROR_CODES = {
   'admin.errRosterInvalid': 400,
   /** The school's enrollment API could not be reached or answered something other than the expected JSON. */
   'admin.errRosterSourceFailed': 502,
+  /** SDD §22.116: the school already has an import that is not finished (`run_id`). */
+  'admin.errImportRunExists': 409,
+  /** The import is not in a state that allows this (`status` says what it is). */
+  'admin.errImportState': 409,
+  /** A guard holds the import: applying it needs `accept_held` (`held` lists why). */
+  'admin.errImportHeld': 409,
+  /** Not every announced row has arrived (`received`, `expected`). */
+  'admin.errImportIncomplete': 409,
+  /** A platform admin checked this import, so only a platform admin applies it. */
+  'admin.errImportPlatformOnly': 403,
 
   'attendance.errClosed': 409,
   'attendance.errAnotherOpen': 409,

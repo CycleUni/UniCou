@@ -7,6 +7,11 @@ import '../../l10n/gen/app_localizations.dart';
 String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_admin_errApplicationClosed' => l.err_admin_errApplicationClosed,
   'err_admin_errForbiddenTarget' => l.err_admin_errForbiddenTarget,
+  'err_admin_errImportHeld' => l.err_admin_errImportHeld,
+  'err_admin_errImportIncomplete' => l.err_admin_errImportIncomplete,
+  'err_admin_errImportPlatformOnly' => l.err_admin_errImportPlatformOnly,
+  'err_admin_errImportRunExists' => l.err_admin_errImportRunExists,
+  'err_admin_errImportState' => l.err_admin_errImportState,
   'err_admin_errNoSchool' => l.err_admin_errNoSchool,
   'err_admin_errRolesInUniauth' => l.err_admin_errRolesInUniauth,
   'err_admin_errRosterInvalid' => l.err_admin_errRosterInvalid,
