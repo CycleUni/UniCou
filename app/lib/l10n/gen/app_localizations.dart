@@ -22967,6 +22967,18 @@ abstract class AppLocalizations {
   /// **'有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。'**
   String importUnclearNames(int n);
 
+  /// No description provided for @importEditName.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改姓名'**
+  String get importEditName;
+
+  /// No description provided for @importUnclearNamesHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 位的姓名含有無法辨識的字，以「〓」表示。'**
+  String importUnclearNamesHere(int n);
+
   /// No description provided for @importNameUnclear.
   ///
   /// In zh, this message translates to:

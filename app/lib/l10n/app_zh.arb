@@ -8440,6 +8440,15 @@
       }
     }
   },
+  "importEditName": "修改姓名",
+  "importUnclearNamesHere": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。",
+  "@importUnclearNamesHere": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "importNameUnclear": "姓名含有無法辨識的字",
   "v_roster_validation_fileUnreadable": "無法讀取這個檔案，請重新下載後再試",
   "v_roster_validation_fileUnsupported": "不支援這種檔案，請改用 Excel、CSV、Word 或 RTF 格式",

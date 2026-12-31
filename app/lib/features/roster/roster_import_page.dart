@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/theme/app_icons.dart';
@@ -16,6 +19,7 @@ import '../../shared/widgets/confirm_dialog.dart';
 import 'convert/roster_converter.dart';
 import 'roster_file_picker.dart';
 import 'roster_match_view.dart';
+import 'roster_name_edit.dart';
 import 'roster_repository.dart';
 
 enum _Step { pick, preview, done }
@@ -89,12 +93,14 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     final file = await read();
     if (file == null) return;
     final convert = ref.read(rosterConverterProvider);
-    final preview = convert == null
+    final converted = convert == null ? null : await convert(file.bytes);
+    final preview = converted == null
         ? await _repo.previewCsv(widget.courseId, file.bytes)
-        : await _repo.previewConverted(widget.courseId, await convert(file.bytes));
+        : await _repo.previewConverted(widget.courseId, converted);
     if (!mounted) return;
     _fileName = file.name;
-    _show(preview);
+    _corrected.clear();
+    _show(preview, converted: converted);
   });
 
   Future<void> _previewPaste() => _guard(() async {
@@ -144,8 +150,43 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     });
   }
 
-  void _show(ImportPreview preview, {bool kept = false}) => setState(() {
+  /// The converted file behind the preview (web App), which names can be corrected in. Null for csv text and for a
+  /// pasted or kept list: the App has no rows of those to send again.
+  String? _converted;
+
+  /// Lines of [_converted] whose name was corrected: a slip in the correction can be put right as well.
+  final Set<int> _corrected = {};
+
+  /// Corrects an unreadable name and previews the file again, so that statuses and counts stay the server's. The old
+  /// preview stays until the new one is here; [_busy] keeps everything else off meanwhile.
+  Future<void> _editName(ImportRow row) async {
+    final name = await askRosterName(context, row.name ?? '');
+    if (name == null || name == row.name || !mounted || _busy) return;
+    await _guard(() async {
+      final file = jsonDecode(_converted!) as Map<String, dynamic>;
+      // The converter numbers every row of a file differently.
+      for (final r in file['rows'] as List<dynamic>) {
+        if ((r as Map)['line'] == row.line) r['name'] = name;
+      }
+      final converted = jsonEncode(file);
+      final ImportPreview preview;
+      try {
+        preview = await _repo.previewConverted(widget.courseId, converted);
+      } on AppError catch (e) {
+        // There is no field here to say a field error at: the banner says it.
+        if (e.code != 'common.errValidation' || e.fields.isEmpty) rethrow;
+        throw AppError(code: e.code, fields: {'_': e.fields.values.first}, requestId: e.requestId);
+      }
+      // A kept list has the old name, so this one is not kept yet.
+      if (!mounted) return;
+      _corrected.add(row.line);
+      _show(preview, converted: converted);
+    });
+  }
+
+  void _show(ImportPreview preview, {bool kept = false, String? converted}) => setState(() {
     _preview = preview;
+    _converted = converted;
     _kept = kept;
     _step = _Step.preview;
   });
@@ -199,7 +240,6 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
             child: _pickStep(l10n),
           ),
           _Step.preview when _preview!.isMatch => RosterMatchView(
-            key: ValueKey(_preview!.importId),
             preview: _preview!,
             fileName: _fileName,
             busy: _busy,
@@ -208,6 +248,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
             onConfirm: _confirmNumbers,
             kept: _kept,
             onKeep: _keep,
+            onEditName: _converted == null ? null : _editName,
+            corrected: _corrected,
           ),
           _Step.preview => _previewStep(l10n, _preview!),
           _Step.done when _matched != null => _matchDoneStep(l10n, _matched!),
@@ -481,7 +523,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                         if (p.rows.any((r) => r.nameUnclear)) ...[
                           const SizedBox(height: 8),
                           Text(
-                            l10n.importUnclearNames(p.rows.where((r) => r.nameUnclear).length),
+                            (_converted == null ? l10n.importUnclearNames : l10n.importUnclearNamesHere)(
+                              p.rows.where((r) => r.nameUnclear).length,
+                            ),
                             key: const ValueKey('import-unclear-names'),
                           ),
                         ],
@@ -535,23 +579,33 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                     final row = UObjectCard(
                       key: ValueKey('import-row-${r.line}'),
                       frame: r.isError ? scheme.error : null,
-                      child: URow(
-                        leading: Text('${r.line}'),
-                        title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
-                        subtitle: Text(
-                          r.isError
-                              ? ErrorCodeMapper.field(l10n, r.error ?? '')
-                              : [
-                                  _statusLabel(l10n, r.status),
-                                  if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!),
-                                  if (r.nameUnclear) l10n.importNameUnclear,
-                                  if (_nameless(r)) l10n.importNoName(r.email.split('@').first),
-                                ].join('\n'),
-                          style: r.isError ? TextStyle(color: scheme.error) : null,
+                      child: UnclearNameRow(
+                        row: r,
+                        busy: _busy,
+                        onEdit: _converted == null ? null : _editName,
+                        corrected: _corrected.contains(r.line),
+                        child: URow(
+                          leading: Text('${r.line}'),
+                          title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
+                          subtitle: Text(
+                            r.isError
+                                ? ErrorCodeMapper.field(l10n, r.error ?? '')
+                                : [
+                                    _statusLabel(l10n, r.status),
+                                    if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!),
+                                    if (r.nameUnclear) l10n.importNameUnclear,
+                                    if (_nameless(r)) l10n.importNoName(r.email.split('@').first),
+                                  ].join('\n'),
+                            style: r.isError ? TextStyle(color: scheme.error) : null,
+                          ),
+                          trailing: r.studentNo == null && r.group == null
+                              ? null
+                              // Bounded, so that large text on a narrow screen wraps it instead of overflowing.
+                              : ConstrainedBox(
+                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.25),
+                                  child: Text([if (r.studentNo != null) r.studentNo!, if (r.group != null) r.group!].join(' · ')),
+                                ),
                         ),
-                        trailing: r.studentNo == null && r.group == null
-                            ? null
-                            : Text([if (r.studentNo != null) r.studentNo!, if (r.group != null) r.group!].join(' · ')),
                       ),
                     );
                     return Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: row);
@@ -567,11 +621,12 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
               children: [
                 ErrorBanner(error: _error),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     UButton.quiet(onPressed: _busy ? null : _restart, label: Text(l10n.importChooseAnother)),
-                    const SizedBox(width: 8),
                     SubmitButton(
                       key: const ValueKey('commit-import'),
                       label: l10n.importConfirm(p.importable),
