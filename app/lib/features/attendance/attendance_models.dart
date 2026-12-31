@@ -226,6 +226,7 @@ class SummaryRow {
     this.late = 0,
     this.absent = 0,
     this.leave = 0,
+    this.attendanceRate,
   });
 
   factory SummaryRow.fromJson(Map<String, dynamic> j) => SummaryRow(
@@ -237,6 +238,7 @@ class SummaryRow {
     late: _int(j['late']),
     absent: _int(j['absent']),
     leave: _int(j['leave']),
+    attendanceRate: _doubleOrNull(j['attendance_rate']),
   );
 
   final String userId;
@@ -247,6 +249,9 @@ class SummaryRow {
   final int late;
   final int absent;
   final int leave;
+
+  /// 0 to 1, out of the sheets the student was on the roster of; null when there is none.
+  final double? attendanceRate;
 }
 
 class AttendanceSummary {

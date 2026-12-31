@@ -3179,6 +3179,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attNotOnRoster => '不在名單';
 
   @override
+  String get attRateNone => '尚無點名紀錄';
+
+  @override
   String attTableCell(String student, String sheet, String status) {
     return '$student，$sheet，$status';
   }
