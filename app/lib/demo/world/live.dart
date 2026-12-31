@@ -3162,7 +3162,11 @@ class LiveDesk {
     var stored = 0;
     for (final ev in _asMaps(body['events'])) {
       final kind = _asStr(ev['kind']) ?? '';
-      if (kind == 'beat' || kind == 'open' || kind == 'items') continue;
+      if (kind == 'beat' || kind == 'open') continue;
+      if (kind == 'items') {
+        run.keepItemActivity(uid, _asMaps(ev['items']));
+        continue;
+      }
       if (kind == 'away') {
         run.awaySince[uid] = t;
         w.push(cid, 'monitor.away', {'activity_id': id, 'run_no': runNo, ...who, 'away': true, 'at': t});
@@ -3239,7 +3243,7 @@ class LiveDesk {
       ];
       final leaves = evs.where((e) => e['kind'] == 'leave').toList();
       final susp = evs.where((e) => e['suspicious'] == true).length;
-      if (susp > 0) suspicious++;
+      suspicious += susp;
       rows.add({
         ...w._who(s),
         'no_limits': w._examDesk.noLimits(id, uid),
@@ -3258,6 +3262,10 @@ class LiveDesk {
               ],
         'leave_count': leaves.length,
         'suspicious_count': susp,
+        // As the server counts: every row but these, or a browser without full screen.
+        'signal_count': evs
+            .where((e) => !const {'leave', 'multi_device', 'picker'}.contains(e['kind']) && e['action'] != 'unsupported')
+            .length,
         'away_ms': leaves.fold<int>(0, (sum, e) => sum + (_asInt(e['duration_ms']) ?? 0)),
         'device_count': state == 'not_entered' ? 0 : 1,
         'last_event_at': evs.firstOrNull?['received_at'] ?? sub?['submitted_at'],
@@ -3323,6 +3331,8 @@ class LiveDesk {
         'latest_end_at': personal ? exam['latest_end_at'] : null,
         'monitor': exam['monitor'] == true,
         'monitor_fullscreen': exam['monitor'] == true && exam['monitor_fullscreen'] == true,
+        'cover_on_blur': exam['monitor'] == true && exam['cover_on_blur'] == true,
+        'watermark': exam['monitor'] == true && exam['watermark'] == true,
       },
     );
   }
@@ -3618,6 +3628,7 @@ class LiveDesk {
     final itemFilter = q['item'];
     final userFilter = anon ? null : q['user'];
     final isExam = a['kind'] == 'exam';
+    final timed = isExam && !anon && _asMap(a['exam'])?['monitor'] == true;
     final rows = <DemoJson>[];
     for (final r in _answersFor(a)) {
       if (itemFilter != null && r['item_id'] != itemFilter) continue;
@@ -3631,6 +3642,7 @@ class LiveDesk {
         'rev': r['rev'] ?? 1,
         if (!anon) 'user_id': r['user_id'],
         if (!hideNames) 'display_name': r['display_name'],
+        ...(timed ? _itemActivityOf(a, r) : const {'active_ms': null, 'changes': null}),
         if (isExam) ...{'score': r['score'], 'graded_by': r['graded_by'], 'graded_at': r['graded_at'], 'grade_rev': r['grade_rev'] ?? 0},
       });
     }
@@ -3645,6 +3657,22 @@ class LiveDesk {
         'next_cursor': null,
       },
     );
+  }
+
+  /// About how long an answer took and how often it changed: what the visitor's page reported, made up for a classmate.
+  DemoJson _itemActivityOf(DemoJson a, DemoJson r) {
+    final run = _ensureRun(a['id'] as String, _asInt(a['run_no']) ?? 1);
+    final uid = r['user_id'];
+    if (uid == _meId) {
+      final own = run.itemActivity[uid]?[r['item_id']];
+      return {'active_ms': own?.ms, 'changes': own?.changes};
+    }
+    // Within the time the paper took; the recorded one was handed in as it was opened.
+    final sub = run.submissions[uid];
+    final took = run.recorded ? 0 : (_asInt(sub?['submitted_at']) ?? 0) - (_asInt(sub?['started_at']) ?? 0);
+    final each = took > 0 ? took ~/ _asMaps(a['items']).length : 180000;
+    final h = _hash32('${a['id']}:$uid:${r['item_id']}:time');
+    return {'active_ms': each * (30 + h % 60) ~/ 100, 'changes': 1 + h ~/ 60 % 4};
   }
 
   DemoAnswer _getMyResponse(String id) {
@@ -4402,6 +4430,19 @@ class _ActivityRun {
   final drafts = <String, _ExamDraft>{};
   final monitorEvents = <DemoJson>[];
   final awaySince = <String, int>{};
+
+  /// By student, then question: about how long it was worked on, and how often its answer changed.
+  final itemActivity = <String, Map<Object?, ({int ms, int changes})>>{};
+
+  /// The totals of a report, unless lower than those before.
+  void keepItemActivity(String uid, List<DemoJson> items) {
+    final next = {for (final i in items) i['item_id']: (ms: LiveDesk._asInt(i['ms']) ?? 0, changes: LiveDesk._asInt(i['changes']) ?? 0)};
+    (int, int) sum(Map<Object?, ({int ms, int changes})>? m) =>
+        (m ?? const {}).values.fold((0, 0), (n, i) => (n.$1 + i.ms, n.$2 + i.changes));
+    final (ms, changes) = sum(next);
+    final (msBefore, changesBefore) = sum(itemActivity[uid]);
+    if (ms > msBefore || (ms == msBefore && changes > changesBefore)) itemActivity[uid] = next;
+  }
 
   /// Items everyone was given full marks for, those who left them blank too.
   final fullCredit = <String>{};

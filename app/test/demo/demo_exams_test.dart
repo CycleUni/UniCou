@@ -7,10 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/demo/demo_backend.dart';
 import 'package:unicou_app/demo/demo_exams.dart';
 import 'package:unicou_app/features/courses/course_copy.dart';
+import 'package:unicou_app/features/exam/exam_models.dart' show GradeEntry;
 import 'package:unicou_app/features/exam/exam_monitor.dart' show MonitorView;
 import 'package:unicou_app/features/exam/monitor_device.dart';
 import 'package:unicou_app/features/seb/seb_repository.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_en.dart';
+
+/// `signal_count` of each student in the monitor's answer.
+Map<String, int> signalsOf(Map<String, dynamic> view) => {
+  for (final s in (view['students'] as List).cast<Map<String, dynamic>>()) s['user_id'] as String: s['signal_count'] as int? ?? -1,
+};
 
 void main() {
   final base = Uri.parse('https://unicou.app/demo/');
@@ -72,11 +78,14 @@ void main() {
     for (final e in DemoExam.values) {
       final entry = mapOf((await ask(student, 'GET', '/activities/${e.id}/exam-entry')).$2);
       expect((entry['state'], entry['question_count']), ('ready', 3), reason: e.name);
-      expect((entry['monitor'], entry['monitor_fullscreen']), (true, e == DemoExam.fullscreen), reason: e.name);
+      final limits = e == DemoExam.fullscreen;
+      expect((entry['monitor'], entry['monitor_fullscreen']), (true, limits), reason: e.name);
+      expect((entry['cover_on_blur'], entry['watermark']), (limits, limits), reason: e.name);
       for (final (b, status) in [(student, 'open'), (teacher, 'ready')]) {
         final a = mapOf((await ask(b, 'GET', '/activities/${e.id}')).$2);
         expect(a['status'], status, reason: e.name);
-        expect((a['exam'] as Map)['monitor_fullscreen'], e == DemoExam.fullscreen, reason: e.name);
+        final exam = a['exam'] as Map;
+        expect((exam['monitor_fullscreen'], exam['cover_on_blur'], exam['watermark']), (limits, limits, limits), reason: e.name);
       }
       final items = mapOf((await ask(teacher, 'GET', '/activities/${e.id}')).$2)['items'] as List;
       expect([for (final i in items) (i as Map)['type']], ['single', 'multi', 'single']);
@@ -96,7 +105,7 @@ void main() {
             .singleWhere((s) => s.userId == uid)
             .noLimits;
     final before = await settings();
-    expect((before.monitor.coverOnBlur, before.monitor.watermark, before.monitor.canUncover), (false, false, false));
+    expect((before.monitor.coverOnBlur, before.monitor.watermark, before.monitor.canUncover), (true, true, false));
     expect(before.noLimits, isEmpty);
 
     final members = mapOf((await ask(b, 'GET', '/courses/$demoCourseId/members', 'limit=100')).$2)['results'] as List;
@@ -112,12 +121,7 @@ void main() {
     expect(await marked(uid), isFalse);
     expect((await ask(b, 'PUT', '/activities/$aid/exam-students/nobody', '', {'no_limits': true})).$1, 404);
 
-    // A cover the visitor turned on in the exam's own settings shows, and can be lifted while the exam is open.
-    final exam = mapOf((await ask(b, 'GET', '/activities/$aid')).$2);
-    await ask(b, 'PUT', '/activities/$aid', '', {
-      'rev': exam['rev'],
-      'exam': {...exam['exam'] as Map, 'cover_on_blur': true, 'watermark': true},
-    });
+    // The cover can be lifted while the exam is open.
     await ask(b, 'POST', '/activities/$aid/open');
     final open = await settings();
     expect((open.monitor.coverOnBlur, open.monitor.watermark, open.monitor.canUncover), (true, true, true));
@@ -288,6 +292,99 @@ void main() {
       unawaited(ask(b, 'POST', '$path/close'));
       async.elapse(const Duration(seconds: 5));
     });
+  });
+
+  test('the monitor takes printing, dropped text, several screens and the time per question', () async {
+    final b = DemoBackend(student: true);
+    final path = '/activities/${DemoExam.fullscreen.id}';
+    final ids = [for (final i in mapOf((await ask(b, 'GET', path)).$2)['items'] as List) (i as Map)['id'] as String];
+    Future<int> report(List<Map<String, Object?>> events) async {
+      final (status, body) = await ask(b, 'POST', '$path/monitor-events', '', {'device_id': 'd', 'run_no': 1, 'events': events});
+      expect(status, 200);
+      return mapOf(body)['stored'] as int;
+    }
+
+    Map<String, Object?> items(int ms, int changes) => {
+      'id': 'i$ms',
+      'kind': 'items',
+      'at': 1,
+      'items': [
+        {'item_id': ids.first, 'ms': ms, 'changes': changes},
+      ],
+    };
+    expect(
+      await report([
+        {'id': 'p', 'kind': 'print', 'at': 1},
+        {'id': 'd', 'kind': 'clipboard', 'action': 'drop', 'at': 2},
+        {'id': 'di', 'kind': 'clipboard', 'action': 'drop', 'internal': true, 'at': 3},
+        {'id': 's', 'kind': 'multi_screen', 'at': 4},
+        items(40000, 2),
+      ]),
+      4,
+      reason: 'the time per question is no event',
+    );
+    // An older report that comes late does not lower the totals.
+    expect(await report([items(30000, 1)]), 0);
+
+    final view = mapOf((await ask(b, 'GET', '$path/monitor')).$2);
+    expect(((view['summary'] as Map)['suspicious'], signalsOf(view).values.fold(0, (a, n) => a + n)), (2, 4));
+    // Time in UniCou's own picker is stored, but is no signal there.
+    await report([
+      {'id': 'pk', 'kind': 'picker', 'duration_ms': 1000, 'at': 5},
+    ]);
+    expect(signalsOf(mapOf((await ask(b, 'GET', '$path/monitor')).$2)), signalsOf(view));
+
+    final seen = MonitorView.fromJson(view).events;
+    expect(
+      {for (final e in seen) e.id: (e.kind, e.action, e.suspicious)},
+      {
+        'p': ('print', null, true),
+        'd': ('clipboard', 'drop', true),
+        'di': ('clipboard', 'drop', false),
+        's': ('multi_screen', null, false),
+      },
+    );
+
+    await ask(b, 'POST', '$path/submission', '', {
+      'answers': [
+        for (final id in ids)
+          {
+            'item_id': id,
+            'answer': {'options': <String>[]},
+          },
+      ],
+    });
+    final rows = (mapOf((await ask(b, 'GET', '$path/responses')).$2)['results'] as List).cast<Map<String, dynamic>>();
+    final mine = {
+      for (final r in rows.map(GradeEntry.fromJson))
+        if (r.userId == mapOf((await ask(b, 'GET', '/me')).$2)['id']) r.itemId: (r.activeMs, r.changes),
+    };
+    expect(mine[ids.first], (40000, 2));
+    expect(mine[ids.last], (null, null), reason: 'nothing was reported for it');
+  });
+
+  test('the exam already sat shows the new records and the time per question', () async {
+    final b = DemoBackend();
+    const path = '/activities/${DemoBackend.examId}';
+    final view = mapOf((await ask(b, 'GET', '$path/monitor')).$2);
+    final m = MonitorView.fromJson(view);
+    expect({for (final e in m.events) '${e.kind}:${e.action}'}, containsAll(['print:null', 'clipboard:drop', 'multi_screen:null']));
+    for (final s in m.students) {
+      final marked = m.events.where((e) => e.userId == s.userId && e.suspicious);
+      expect(s.suspiciousCount, marked.length, reason: s.displayName);
+      expect(signalsOf(view)[s.userId], m.events.where((e) => e.userId == s.userId && e.kind != 'leave').length, reason: s.displayName);
+    }
+    expect(m.summary.suspicious, m.events.where((e) => e.suspicious).length);
+
+    Future<List<GradeEntry>> answers(String path) async => [
+      for (final r in mapOf((await ask(b, 'GET', '$path/responses')).$2)['results'] as List) GradeEntry.fromJson(mapOf(r)),
+    ];
+    final sat = await answers(path);
+    expect(sat, isNotEmpty);
+    expect(sat.every((r) => r.activeMs! > 0 && r.changes! > 0), isTrue);
+    expect([for (final r in await answers(path)) r.activeMs], [for (final r in sat) r.activeMs], reason: 'the same each time');
+    // Only a monitored exam has them.
+    expect((await answers('/activities/${DemoBackend.questionId}')).every((r) => r.activeMs == null && r.changes == null), isTrue);
   });
 
   test('a paper is handed in and scored', () async {

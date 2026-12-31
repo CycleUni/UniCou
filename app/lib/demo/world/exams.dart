@@ -55,6 +55,8 @@ class _ExamDesk {
           'multi_scoring': 'all_or_nothing',
           'monitor': true,
           'monitor_fullscreen': e == DemoExam.fullscreen,
+          'cover_on_blur': e == DemoExam.fullscreen,
+          'watermark': e == DemoExam.fullscreen,
           'page_size': null,
           'draw_groups': <Object>[],
           'review': 'full',
