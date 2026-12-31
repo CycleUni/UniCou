@@ -12,6 +12,7 @@ import { read, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { isKeyedText, isManualType, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
+import { lockExam, versionStmt } from './versions';
 import { AppError } from '../../lib/errors';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -256,11 +257,13 @@ export async function gradeResponse(
   assertScore(target, input.score, 'score');
   const t = now();
   const [lockPaper, scorePaper] = examScoresForSubmissions(db, target.activity_id, [target.submission_id]);
-  const [[written], , [scored]] = await runBatch(db, [
+  const [, [written], , [scored]] = await runBatch(db, [
+    lockExam(target.activity_id),
     gradeUpdate(db, [{ id: rid, rev: input.rev, v: gradeValues(target, input.score) }], actorId, t, target.activity_id),
     // Idempotent recompute of the submission; the stats version moves only if the grade applied.
     lockPaper,
     scorePaper.returning(paperCols),
+    versionStmt({ activityId: target.activity_id, reason: 'corrected', actorId, at: t, submissionIds: [target.submission_id] }),
     db
       .update(courses)
       .set({ statsRev: sql`${courses.statsRev} + 1` })
@@ -378,9 +381,12 @@ export async function bulkGrade(
     if (row === undefined) throw new AppError('common.errNotFound');
     return { id: g.response_id, rev: g.rev, v: gradeValues(row, g.score) };
   });
-  const [written] = await runBatch(db, [
+  const paperIds = [...new Set(before.map((r) => r.submission_id))];
+  const [, written] = await runBatch(db, [
+    lockExam(activityId),
     gradeUpdate(db, grades, actorId, t, activityId),
-    ...examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
+    ...examScoresForSubmissions(db, activityId, paperIds),
+    versionStmt({ activityId, reason: 'corrected', actorId, at: t, submissionIds: paperIds }),
     bumpStatsRev(db, a.course_id),
     raw(
       auditWhen(

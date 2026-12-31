@@ -11,19 +11,27 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../live/activity_actions.dart';
 import '../seb/seb_settings_button.dart';
+import 'exam_appeals_page.dart';
 import 'exam_monitor_page.dart';
 import 'exam_repository.dart';
 import 'exam_windows.dart';
 
 /// `exam_scores` export of one exam (each student's total and per-question scores): format, wait for the job, save the file.
-Future<void> showExamScoresExport(BuildContext context, WidgetRef ref, {required String courseId, required String activityId}) {
+Future<void> showExamScoresExport(
+  BuildContext context,
+  WidgetRef ref, {
+  required String courseId,
+  required String activityId,
+  int? version,
+}) {
   final key = const Uuid().v7();
   return showActivityExport(
     context,
     courseId: courseId,
     activityId: activityId,
     title: AppLocalizations.of(context).examExportScores,
-    start: (format) => ref.read(examRepositoryProvider).exportScores(courseId, activityId, format: format, idempotencyKey: key),
+    start: (format) =>
+        ref.read(examRepositoryProvider).exportScores(courseId, activityId, format: format, idempotencyKey: key, version: version),
   );
 }
 
@@ -107,6 +115,8 @@ class ExamConsoleBar extends ConsumerWidget {
                 icon: AppIcons.trophy,
                 label: Text(l10n.examStatsTitle),
               ),
+              // SDD §22.58.7: with how many wait for an answer.
+              ExamAppealsButton(courseId: courseId, activityId: activityId, onPressed: () => go('$page/appeals')),
               // T-EXAM-09; only when proctoring is on (T-EXAM-11).
               if (monitor)
                 UButton.secondary(

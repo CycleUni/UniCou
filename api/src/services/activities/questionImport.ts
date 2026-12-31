@@ -739,7 +739,7 @@ export function questionInserts(
     db.insert(activities).select(
       sql`SELECT ${j('id')}, ${to.courseId}, ${j('f')}, 'question', ${j('title')}, ${to.status}, 'individual', 0, 0,
                    0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${to.t}, NULL, NULL, NULL, NULL,
-                   1, NULL, 0, ${to.actorId}, ${capped('activities', to.t, to.courseId, { extra: acts.length })}, ${to.t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
+                   1, NULL, 0, ${to.actorId}, ${capped('activities', to.t, to.courseId, { extra: acts.length })}, ${to.t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL, 0
               FROM ${jsonRows(JSON.stringify(acts), 'j', ['id', 'f', 'title', 'tags'])}`,
     ),
     // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind, section

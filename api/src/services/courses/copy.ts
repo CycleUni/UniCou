@@ -63,7 +63,7 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): SQLWr
                    0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${c.t}, NULL, NULL, NULL, NULL,
                    1, CASE WHEN a.kind = 'quick' THEN NULL WHEN a.kind = 'exam' THEN (a.settings_json::jsonb - 'latest_end_at' - 'added_sec')::text
                         ELSE a.settings_json END, 0, ${c.actorId}, ${capped('activities', c.t, c.targetCid, { extra: part.length })}, ${c.t}, NULL, 0, NULL,
-                   a.tags_json, NULL, NULL, NULL, a.title_kind, a.title_arg
+                   a.tags_json, NULL, NULL, NULL, a.title_kind, a.title_arg, a.appeals_off
               FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
              ORDER BY ${jsonIndex('m')}`,
       ),

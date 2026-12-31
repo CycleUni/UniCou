@@ -213,4 +213,64 @@ void main() {
     await _tap(tester, 'corr-confirm');
     expect(applied.single['override_manual'], <Object>[]);
   });
+
+  testWidgets('appeals: a refusal needs a reason, and accepting leads to grading (SDD §22.58.7)', (tester) async {
+    final answers = <Map<String, dynamic>>[];
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1/appeals': (o) async => json({
+        'enabled': true,
+        'results': [
+          {
+            'id': 'p1',
+            'item_id': 'i1',
+            'item_no': 1,
+            'display_name': '學生甲',
+            'category': 'grading',
+            'text': '請再看一次第二行的說明內容。',
+            'status': answers.isEmpty ? 'open' : 'accepted',
+          },
+        ],
+      }),
+      'PATCH /activities/q1/appeals/p1': (o) async {
+        answers.add(bodyOf(o));
+        return json({'id': 'p1', 'status': 'accepted'});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/appeals', size: const Size(360, 900));
+    await tester.tap(find.byKey(const ValueKey('appeal-reject-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('appeal-answer-send')));
+    await tester.pumpAndSettle();
+    expect(answers, isEmpty);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('appeal-accept-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('appeal-answer-send')));
+    await tester.pumpAndSettle();
+    expect(answers.single, {'decision': 'accepted', 'text': ''});
+    expect(find.byKey(const ValueKey('appeal-accept-0')), findsNothing);
+    expect(find.byKey(const ValueKey('appeal-grade-0')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('published versions: the first one says no count (SDD §22.58.5)', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1': (o) async => json(examJson(status: 'closed', items: [examItem('i1')])),
+      'GET /activities/q1/corrections': (o) async => json({
+        'results': <Object>[],
+        'versions': [
+          {'version_no': 2, 'reason': 'corrected', 'actor_name': '王老師', 'created_at': 0, 'changed': 3},
+          {'version_no': 1, 'reason': 'corrected', 'actor_name': null, 'created_at': 0, 'changed': null},
+        ],
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/corrections', size: const Size(360, 2400));
+    expect(find.text('第 2 版 · 更正 · 3 份有變動'), findsOneWidget);
+    expect(find.text('第 1 版 · 更正'), findsOneWidget);
+    expect(find.byKey(const ValueKey('score-version-export-1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

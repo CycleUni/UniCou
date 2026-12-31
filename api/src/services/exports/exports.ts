@@ -29,6 +29,7 @@ import { applyLayout } from './layouts';
 import { encodeBig5 } from '../../lib/big5';
 import { type ExportLayout, LAYOUT_KINDS, type LayoutKind } from '../../schemas/exports';
 import { notify } from '../notify/inbox';
+import { hasVersion } from '../exams/versions';
 
 export interface ExportRow {
   id: string;
@@ -103,6 +104,8 @@ export function contentDisposition(name: string): string {
 
 export interface ExportParams {
   activity_id?: string | undefined;
+  /** `exam_scores` only: the scores as one published version had them (SDD §22.58.5). */
+  version_no?: number | undefined;
   /** A school format (grade exports only), as it was when the export was asked for. */
   layout?: ExportLayout | undefined;
   /** Set by the consumer: characters a Big5 file could not hold (written as `?`). */
@@ -127,6 +130,12 @@ export async function requestExport(
     throw new AppError('common.errValidation', { extra: { fields: { 'params.layout': 'exports.validation.layoutUnsupported' } } });
   if (input.kind === 'activity_result') await assertActivityExportable(env, courseId, input.params.activity_id);
   if (input.kind === 'exam_scores') await assertActivityExportable(env, courseId, input.params.activity_id, { examOnly: true });
+  if (input.params.version_no !== undefined) {
+    const no = input.params.version_no;
+    const aid = input.params.activity_id ?? '';
+    if (input.kind !== 'exam_scores' || !(await hasVersion(env, aid, no)))
+      throw new AppError('common.errValidation', { extra: { fields: { 'params.version_no': 'exports.validation.versionMissing' } } });
+  }
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);

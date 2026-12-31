@@ -13456,6 +13456,109 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpDisconnected => '已中斷連線';
+
+  @override
+  String get corrVersions => '公布版本';
+
+  @override
+  String corrVersionLine(int no, String reason, int count) {
+    return '第 $no 版 · $reason · $count 份有變動';
+  }
+
+  @override
+  String corrVersionFirst(int no, String reason) {
+    return '第 $no 版 · $reason';
+  }
+
+  @override
+  String get corrVersionPublished => '公布';
+
+  @override
+  String get corrVersionCorrected => '更正';
+
+  @override
+  String get scoreByKey => '依正解批改';
+
+  @override
+  String get scoreByPerson => '人工批改';
+
+  @override
+  String scoreChanged(String from, String to) {
+    return '分數 $from → $to';
+  }
+
+  @override
+  String get appealAsk => '申訴';
+
+  @override
+  String get appealCategory => '類別';
+
+  @override
+  String get appealCategoryKey => '正解有誤';
+
+  @override
+  String get appealCategoryGrading => '我的作答批改有誤';
+
+  @override
+  String get appealCategoryOther => '其他';
+
+  @override
+  String get appealText => '說明（至少 10 字）';
+
+  @override
+  String get appealSend => '送出';
+
+  @override
+  String get appealOpen => '申訴待回覆';
+
+  @override
+  String get appealAccepted => '申訴成立';
+
+  @override
+  String get appealRejected => '申訴不成立';
+
+  @override
+  String get appealsTitle => '申訴';
+
+  @override
+  String appealsOpenCount(int count) {
+    return '申訴（$count）';
+  }
+
+  @override
+  String get appealsEnabled => '開放學生申訴';
+
+  @override
+  String get appealsEmpty => '目前沒有申訴';
+
+  @override
+  String appealQuestion(int n) {
+    return '第 $n 題';
+  }
+
+  @override
+  String get appealAccept => '成立';
+
+  @override
+  String get appealReject => '不成立';
+
+  @override
+  String get appealAnswer => '回覆';
+
+  @override
+  String get err_exam_errAppealPending => '這一題已有申訴待回覆';
+
+  @override
+  String get err_exam_errAppealUnavailable => '這一題目前無法申訴';
+
+  @override
+  String get err_exam_errAppealAnswered => '這則申訴已經有人回覆';
+
+  @override
+  String get v_exam_validation_appealReason => '不成立時請填寫原因';
+
+  @override
+  String get v_exports_validation_versionMissing => '沒有這個版本';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

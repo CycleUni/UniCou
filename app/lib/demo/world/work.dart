@@ -998,6 +998,10 @@ class _WorkDesk {
   final _previews = <String, DemoJson>{};
   final _corrections = <String, List<DemoJson>>{};
 
+  /// SDD §22.58.7: appeals by exam, and the exams where staff switched them off.
+  final _appeals = <String, List<DemoJson>>{};
+  final _appealsOff = <String>{};
+
   DemoJson _windowsFor(String aid, DemoJson a) => _windows[aid] ??= w._windowsView(aid);
 
   DemoJson _upsertWindow(DemoJson a, DemoJson view, DemoJson student, DemoJson input) {
@@ -1167,11 +1171,54 @@ class _WorkDesk {
     return (200, corr);
   }
 
+  DemoJson? _myAppeal(String aid, Object? itemId) =>
+      (_appeals[aid] ?? const <DemoJson>[]).where((x) => x['item_id'] == itemId && x['user_id'] == w._person(0)['user_id']).firstOrNull;
+
+  DemoAnswer _getAppeals(DemoRequest r) =>
+      (200, {'enabled': !_appealsOff.contains(r.p[0]), 'results': _appeals[r.p[0]] ?? const <DemoJson>[]});
+
+  DemoAnswer _postAppeal(DemoRequest r) {
+    final a = w._activity(r.p[0]);
+    if (a == null) return DemoWorld._missing;
+    final items = (a['items'] as List? ?? const []).cast<Map<dynamic, dynamic>>();
+    final me = w._person(0);
+    final body = r.body as Map;
+    final list = _appeals[r.p[0]] ??= [];
+    final row = <String, dynamic>{
+      'id': 'appeal-${list.length + 1}',
+      'item_id': r.p[1],
+      'item_no': items.indexWhere((i) => i['id'] == r.p[1]) + 1,
+      'user_id': me['user_id'],
+      'display_name': me['display_name'],
+      'category': body['category'],
+      'text': body['text'],
+      'status': 'open',
+    };
+    list.add(row);
+    return (201, {'id': row['id'], 'status': 'open'});
+  }
+
+  DemoAnswer _answerAppeal(DemoRequest r) {
+    final row = (_appeals[r.p[0]] ?? const <DemoJson>[]).where((x) => x['id'] == r.p[1]).firstOrNull;
+    if (row == null) return DemoWorld._missing;
+    final body = r.body as Map;
+    row['status'] = body['decision'];
+    final text = body['text'] as String? ?? '';
+    row['answer'] = text.isEmpty ? null : text;
+    return (200, {'id': row['id'], 'status': row['status']});
+  }
+
+  DemoAnswer _putAppealSettings(DemoRequest r) {
+    final enabled = (r.body as Map)['enabled'] == true;
+    enabled ? _appealsOff.remove(r.p[0]) : _appealsOff.add(r.p[0]);
+    return (200, {'enabled': enabled});
+  }
+
   DemoAnswer _getCorrections(DemoRequest r) {
     final a = w._activity(r.p[0]);
     if (a == null) return DemoWorld._missing;
     final list = _corrections[r.p[0]] ?? const <DemoJson>[];
-    if (!w.student) return (200, {'results': list});
+    if (!w.student) return (200, {'results': list, 'versions': const <Object>[]});
     if (a['revealed'] != true) return (200, {'results': const <Object>[]});
     final meId = w._person(0)['user_id'];
     final mine = <DemoJson>[];
@@ -1192,7 +1239,17 @@ class _WorkDesk {
         }
       }
     }
-    return (200, {'results': mine});
+    final questions = [
+      for (final i in (a['items'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
+        {
+          'item_id': i['id'],
+          'by': 'key',
+          'changes': const <Object>[],
+          'can_appeal': !_appealsOff.contains(r.p[0]) && _myAppeal(r.p[0], i['id']) == null,
+          'appeal': _myAppeal(r.p[0], i['id']),
+        },
+    ];
+    return (200, {'results': mine, 'questions': questions});
   }
 
   // ── 5. Learning tools & decision card ───────────────────
@@ -1643,6 +1700,10 @@ class _WorkDesk {
     'POST /activities/:id/items/:item/corrections:preview': _previewCorrection,
     'POST /activities/:id/items/:item/corrections': _applyCorrection,
     'GET /activities/:id/corrections': _getCorrections,
+    'GET /activities/:id/appeals': _getAppeals,
+    'POST /activities/:id/items/:item/appeals': _postAppeal,
+    'PATCH /activities/:id/appeals/:appeal': _answerAppeal,
+    'PUT /activities/:id/appeal-settings': _putAppealSettings,
 
     // Learning tools & decision card.
     'GET /activities/:id/reasons': _getReasons,

@@ -392,6 +392,9 @@ export const ERROR_CODES = {
   'exam.errCorrectionStale': 409,
   /** The course roster is frozen (§22.43): applying needs `acknowledge_frozen: true`. */
   'exam.errCorrectionRosterFrozen': 409,
+  'exam.errAppealPending': 409,
+  'exam.errAppealUnavailable': 409,
+  'exam.errAppealAnswered': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

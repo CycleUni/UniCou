@@ -18,7 +18,9 @@ import { requestMeta } from './helpers';
 const exportBody = z.object({
   kind: z.enum(MVP_KINDS as [string, ...string[]]).transform((k) => k as (typeof MVP_KINDS)[number]),
   format: z.enum(['csv', 'xlsx']).default('csv'),
-  params: z.strictObject({ activity_id: uuid.optional(), layout: exportLayout.optional() }).default({}),
+  params: z
+    .strictObject({ activity_id: uuid.optional(), version_no: z.number().int().min(1).optional(), layout: exportLayout.optional() })
+    .default({}),
 });
 
 // These ride the sign-in check (SDD §22.77) and are used after the course role was checked. A query that does not parse is refused by

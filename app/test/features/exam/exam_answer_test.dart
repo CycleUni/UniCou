@@ -528,6 +528,65 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('revealed result: how each question was scored, and an appeal sent from it (SDD §22.58.7)', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    final api = await studentApi(
+      {
+        'GET /activities/q1/my-response': (o) async => json(
+          mine(
+            const [],
+            submission: submissionJson(status: 'graded', submittedAt: _now, auto: 5, manual: 0, total: 5),
+          ),
+        ),
+        'GET /activities/q1/corrections': (o) async => json({
+          'results': <Object>[],
+          'questions': [
+            {
+              'item_id': 'i1',
+              'by': 'person',
+              'changes': [
+                {'from': 0, 'to': 5, 'reason': '題目有誤'},
+              ],
+              'can_appeal': sent.isEmpty,
+              'appeal': sent.isEmpty ? null : {...sent.single, 'status': 'open', 'answer': null},
+            },
+          ],
+        }),
+        'POST /activities/q1/items/i1/appeals': (o) async {
+          sent.add(bodyOf(o));
+          return json({'id': 'p1', 'status': 'open'});
+        },
+      },
+      exam: examJson(
+        status: 'closed',
+        revealed: true,
+        student: true,
+        items: _studentItems,
+        mySubmission: submissionJson(status: 'graded', total: 5),
+      ),
+    );
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', settle: false, size: const Size(600, 1600));
+    await connectLive(tester, api);
+    await tester.pump();
+    expect(find.text('人工批改'), findsOneWidget);
+    expect(find.text('分數 0 → 5 · 題目有誤'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('my-appeal-2')));
+    await tester.tap(find.byKey(const ValueKey('my-appeal-2')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(
+      find.descendant(of: find.byKey(const ValueKey('appeal-text')), matching: find.byType(EditableText)),
+      '請再看一次第二行的說明內容。',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('appeal-send')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(sent.single, {'category': 'grading', 'text': '請再看一次第二行的說明內容。'});
+    expect(find.text('申訴待回覆'), findsOneWidget);
+    expect(find.byKey(const ValueKey('my-appeal-2')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the teacher ends the exam: what is on the paper is handed in at once, newer than any draft', (tester) async {
     final sent = <Map<String, dynamic>>[];
     final api = await studentApi({

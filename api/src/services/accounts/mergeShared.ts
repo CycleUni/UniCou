@@ -233,6 +233,8 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     del(sql`DELETE FROM responses WHERE submission_id IN (${ids})`);
     // The correction history of a dropped paper goes with it (§22.58).
     del(sql`DELETE FROM score_correction_changes WHERE submission_id IN (${ids})`);
+    del(sql`DELETE FROM score_version_rows WHERE submission_id IN (${ids})`);
+    del(sql`DELETE FROM score_appeals WHERE submission_id IN (${ids})`);
     del(sql`DELETE FROM exam_item_assignments WHERE (activity_id, run_no, user_id) IN
             (SELECT ${jsonCol('j', 'a')}, ${jsonCol('j', 'run')}, ${jsonCol('j', 'u')} FROM ${jsonRows(json, 'j', ['a', 'id', 'k', 'ref', 'rev', 'run', 'u'])})`);
     del(sql`DELETE FROM submissions WHERE id IN (${ids})`);
@@ -537,6 +539,10 @@ export function rekeyCourseRows(me: string, other: string, courseIds: readonly s
     sql`DELETE FROM seb_logins WHERE user_id = ${other} AND ${inActs}`,
     move('responses', 'graded_by', inActs),
     move('score_corrections', 'actor_id', inCourses),
+    move('score_versions', 'actor_id', inCourses),
+    move('score_version_rows', 'user_id', sql`version_id IN (SELECT id FROM score_versions WHERE course_id IN ${courses})`),
+    move('score_appeals', 'user_id', inCourses),
+    move('score_appeals', 'answered_by', inCourses),
     move(
       'score_correction_changes',
       'replaced_graded_by',

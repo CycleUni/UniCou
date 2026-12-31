@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { textKeyAnswers } from '../durable-objects/live/policies/exam';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
+import { APPEAL_CATEGORIES } from '../db/regrade';
 import { hotspotInput } from './questionTypes';
 
 const BAD = 'exam.validation.correctionKey';
@@ -71,3 +72,16 @@ export const correctionApplyBody = z.strictObject({
 });
 export type CorrectionPreviewInput = z.output<typeof correctionPreviewBody>;
 export type CorrectionApplyInput = z.output<typeof correctionApplyBody>;
+
+// ── appeals (SDD §22.58.7) ──
+const appealText = z.string().trim().min(POLICY.EXAM_APPEAL_MIN_CHARS).max(POLICY.EXAM_APPEAL_MAX_CHARS);
+
+export const appealBody = z.strictObject({ category: z.enum(APPEAL_CATEGORIES), text: appealText });
+export type AppealInput = z.output<typeof appealBody>;
+
+export const appealAnswerBody = z
+  .strictObject({ decision: z.enum(['accepted', 'rejected']), text: z.string().trim().max(POLICY.EXAM_APPEAL_MAX_CHARS).default('') })
+  .refine((b) => b.decision === 'accepted' || b.text !== '', { path: ['text'], error: 'exam.validation.appealReason' });
+export type AppealAnswerInput = z.output<typeof appealAnswerBody>;
+
+export const appealSettingsBody = z.strictObject({ enabled: z.boolean() });

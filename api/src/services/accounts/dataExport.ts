@@ -47,7 +47,7 @@ import {
   runBatch,
 } from '../../db';
 import { aiChanges } from '../../db/aiChanges';
-import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
+import { scoreAppeals, scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { submissionFileIds, submissionLinks } from '../assignments/assignments';
 import { gateRows, myReveals, replyRows } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
@@ -527,6 +527,22 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   // SDD §22.94: an exam that shows its total only has no marks by question, here either.
   const corrections = correctionRows.flatMap(({ settings_json, ...x }) => (examSettingsOf(settings_json).review === 'score' ? [] : [x]));
 
+  // Their own appeals (SDD §22.58.7), with the answer; who answered is a staff matter.
+  const appeals = await db
+    .select({
+      activity_id: scoreAppeals.activityId,
+      item_id: scoreAppeals.itemId,
+      category: scoreAppeals.category,
+      text: scoreAppeals.body,
+      status: scoreAppeals.status,
+      answer: scoreAppeals.answerBody,
+      created_at: scoreAppeals.createdAt,
+      answered_at: scoreAppeals.answeredAt,
+    })
+    .from(scoreAppeals)
+    .where(eq(scoreAppeals.userId, userId))
+    .orderBy(asc(scoreAppeals.createdAt));
+
   // The weighted grade is computed, not stored: only for courses that show it to this student.
   const shown = await db
     .select({ course_id: gradeSchemes.courseId })
@@ -634,6 +650,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     submissions: papers.map(({ revealed, total_score, ...p }) => ({ ...p, ...(revealed ? { total_score } : {}) })),
     answers,
     score_corrections: corrections,
+    score_appeals: appeals,
     assignment_submissions: homework.map(
       ({ released, score, feedback, graded_at, max_score, file_ids_json, links_json, file_status, ...h }) => {
         const reply = reveal.replies.get(h.assignment_id);

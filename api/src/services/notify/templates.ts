@@ -17,7 +17,9 @@ export type NotifyText =
         | 'grade_published'
         | 'peer_assigned'
         | 'exam_open'
-        | 'exam_time_changed';
+        | 'exam_time_changed'
+        | 'exam_appeal'
+        | 'exam_appeal_answered';
       name: string;
     }
   | { template: 'grade_scheme_published' }
@@ -60,6 +62,10 @@ export function renderNotifyText(text: NotifyText, locale: NotifyLocale): { titl
       return { title: en ? `Assignment due soon: ${text.name}` : `作業即將截止：${text.name}`, body: null };
     case 'grade_published':
       return { title: en ? `Grades released: ${text.name}` : `成績已公布：${text.name}`, body: null };
+    case 'exam_appeal':
+      return { title: en ? `New appeal: ${text.name}` : `有新的申訴：${text.name}`, body: null };
+    case 'exam_appeal_answered':
+      return { title: en ? `Appeal answered: ${text.name}` : `申訴已回覆：${text.name}`, body: null };
     case 'grade_scheme_published':
       return { title: en ? 'Course grade released' : '平時成績已公布', body: null };
     case 'export_done': {

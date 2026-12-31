@@ -13933,4 +13933,108 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpDisconnected => 'Disconnected';
+
+  @override
+  String get corrVersions => 'Published versions';
+
+  @override
+  String corrVersionLine(int no, String reason, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count papers changed', one: '1 paper changed');
+    return 'Version $no · $reason · $_temp0';
+  }
+
+  @override
+  String corrVersionFirst(int no, String reason) {
+    return 'Version $no · $reason';
+  }
+
+  @override
+  String get corrVersionPublished => 'Published';
+
+  @override
+  String get corrVersionCorrected => 'Changed';
+
+  @override
+  String get scoreByKey => 'Marked by the answer key';
+
+  @override
+  String get scoreByPerson => 'Marked by a teacher';
+
+  @override
+  String scoreChanged(String from, String to) {
+    return 'Score $from → $to';
+  }
+
+  @override
+  String get appealAsk => 'Appeal';
+
+  @override
+  String get appealCategory => 'About';
+
+  @override
+  String get appealCategoryKey => 'The answer key is wrong';
+
+  @override
+  String get appealCategoryGrading => 'My answer was marked wrongly';
+
+  @override
+  String get appealCategoryOther => 'Other';
+
+  @override
+  String get appealText => 'Explain (at least 10 characters)';
+
+  @override
+  String get appealSend => 'Send';
+
+  @override
+  String get appealOpen => 'Appeal waiting for an answer';
+
+  @override
+  String get appealAccepted => 'Appeal accepted';
+
+  @override
+  String get appealRejected => 'Appeal rejected';
+
+  @override
+  String get appealsTitle => 'Appeals';
+
+  @override
+  String appealsOpenCount(int count) {
+    return 'Appeals ($count)';
+  }
+
+  @override
+  String get appealsEnabled => 'Students may appeal';
+
+  @override
+  String get appealsEmpty => 'No appeals yet';
+
+  @override
+  String appealQuestion(int n) {
+    return 'Question $n';
+  }
+
+  @override
+  String get appealAccept => 'Accept';
+
+  @override
+  String get appealReject => 'Reject';
+
+  @override
+  String get appealAnswer => 'Reply';
+
+  @override
+  String get err_exam_errAppealPending => 'An appeal about this question is already waiting';
+
+  @override
+  String get err_exam_errAppealUnavailable => 'This question cannot be appealed now';
+
+  @override
+  String get err_exam_errAppealAnswered => 'Someone already answered this appeal';
+
+  @override
+  String get v_exam_validation_appealReason => 'Say why it is rejected';
+
+  @override
+  String get v_exports_validation_versionMissing => 'This version does not exist';
 }

@@ -236,6 +236,10 @@ export const POLICY = {
   OPEN_REPORTS_MAX: 100,
   /** Score corrections of one activity: each keeps a before / after row per paper. */
   SCORE_CORRECTIONS_MAX: 100,
+  /** Days after the newest publication of a paper's scores in which its student may appeal (SDD §22.58.7). */
+  EXAM_APPEAL_DAYS: 14,
+  EXAM_APPEAL_MIN_CHARS: 10,
+  EXAM_APPEAL_MAX_CHARS: 1000,
   ROSTER_FREEZES_MAX: 100,
   /** Add/drop reports kept per course, newest first (a daily school sync writes one each run). */
   ROSTER_DIFFS_KEEP: 30,

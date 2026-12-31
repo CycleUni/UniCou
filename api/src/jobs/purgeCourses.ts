@@ -60,6 +60,9 @@ function rowStatements(cid: string) {
     // Activities: what hangs off them without a cascade.
     del('score_correction_changes', sql`correction_id IN (SELECT id FROM score_corrections WHERE course_id = ${cid})`),
     byCourse('score_corrections'),
+    del('score_version_rows', sql`version_id IN (SELECT id FROM score_versions WHERE course_id = ${cid})`),
+    byCourse('score_versions'),
+    byCourse('score_appeals'),
     del('exam_windows', sql`activity_id IN ${a}`),
     del('exam_item_assignments', sql`activity_id IN ${a}`),
     del('seb_logins', sql`activity_id IN ${a}`),

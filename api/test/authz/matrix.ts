@@ -713,6 +713,27 @@ export const ROUTES: Row[] = [
     body: () => ({ change: { op: 'full_credit' }, reason: 'x', digest: 'x' }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/corrections', expect: member },
+  // SDD §22.58.7 appeals: a student's own, past authz refused because the fixture's activity is no exam; the list and the answers
+  // are the teaching staff's.
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/items/:iid/appeals',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: () => ({ category: 'other', text: 'Please look at this again.' }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/appeals', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PATCH',
+    path: '/api/v1/activities/:aid/appeals/:apid',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: () => ({ decision: 'accepted' }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/appeal-settings',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ enabled: false }),
+  },
   // SDD §22.48.2 tags of a played question: staff only; the option id is nobody's here, so staff get 404 past authz.
   {
     method: 'PUT',
@@ -1361,6 +1382,7 @@ export function resolvePath(row: Row, f: Fixture): string {
     .replace(':replyId', f.ids.replyId)
     .replace(':did', f.ids.did)
     .replace(':rid', f.ids.rid)
+    .replace(':apid', '01900000-0000-7000-8000-000000000000')
     .replace(':qid', f.ids.qid ?? '')
     .replace(':device_token', matrixLiveToken(f))
     .replace(':token', `matrix-device-token-${uuidv7()}`)

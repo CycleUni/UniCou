@@ -24424,6 +24424,192 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已中斷連線'**
   String get mcpDisconnected;
+
+  /// No description provided for @corrVersions.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布版本'**
+  String get corrVersions;
+
+  /// No description provided for @corrVersionLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {no} 版 · {reason} · {count} 份有變動'**
+  String corrVersionLine(int no, String reason, int count);
+
+  /// No description provided for @corrVersionFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {no} 版 · {reason}'**
+  String corrVersionFirst(int no, String reason);
+
+  /// No description provided for @corrVersionPublished.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布'**
+  String get corrVersionPublished;
+
+  /// No description provided for @corrVersionCorrected.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正'**
+  String get corrVersionCorrected;
+
+  /// No description provided for @scoreByKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'依正解批改'**
+  String get scoreByKey;
+
+  /// No description provided for @scoreByPerson.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工批改'**
+  String get scoreByPerson;
+
+  /// No description provided for @scoreChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數 {from} → {to}'**
+  String scoreChanged(String from, String to);
+
+  /// No description provided for @appealAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'申訴'**
+  String get appealAsk;
+
+  /// No description provided for @appealCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'類別'**
+  String get appealCategory;
+
+  /// No description provided for @appealCategoryKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解有誤'**
+  String get appealCategoryKey;
+
+  /// No description provided for @appealCategoryGrading.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的作答批改有誤'**
+  String get appealCategoryGrading;
+
+  /// No description provided for @appealCategoryOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get appealCategoryOther;
+
+  /// No description provided for @appealText.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明（至少 10 字）'**
+  String get appealText;
+
+  /// No description provided for @appealSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出'**
+  String get appealSend;
+
+  /// No description provided for @appealOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'申訴待回覆'**
+  String get appealOpen;
+
+  /// No description provided for @appealAccepted.
+  ///
+  /// In zh, this message translates to:
+  /// **'申訴成立'**
+  String get appealAccepted;
+
+  /// No description provided for @appealRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'申訴不成立'**
+  String get appealRejected;
+
+  /// No description provided for @appealsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'申訴'**
+  String get appealsTitle;
+
+  /// No description provided for @appealsOpenCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'申訴（{count}）'**
+  String appealsOpenCount(int count);
+
+  /// No description provided for @appealsEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放學生申訴'**
+  String get appealsEnabled;
+
+  /// No description provided for @appealsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有申訴'**
+  String get appealsEmpty;
+
+  /// No description provided for @appealQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 題'**
+  String appealQuestion(int n);
+
+  /// No description provided for @appealAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'成立'**
+  String get appealAccept;
+
+  /// No description provided for @appealReject.
+  ///
+  /// In zh, this message translates to:
+  /// **'不成立'**
+  String get appealReject;
+
+  /// No description provided for @appealAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'回覆'**
+  String get appealAnswer;
+
+  /// No description provided for @err_exam_errAppealPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一題已有申訴待回覆'**
+  String get err_exam_errAppealPending;
+
+  /// No description provided for @err_exam_errAppealUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一題目前無法申訴'**
+  String get err_exam_errAppealUnavailable;
+
+  /// No description provided for @err_exam_errAppealAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'這則申訴已經有人回覆'**
+  String get err_exam_errAppealAnswered;
+
+  /// No description provided for @v_exam_validation_appealReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'不成立時請填寫原因'**
+  String get v_exam_validation_appealReason;
+
+  /// No description provided for @v_exports_validation_versionMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有這個版本'**
+  String get v_exports_validation_versionMissing;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

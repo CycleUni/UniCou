@@ -72,6 +72,8 @@ export const NOTIFICATION_KINDS = [
   'self_teacher_expiring',
   'self_teacher_expired',
   'site_notice',
+  'exam_appeal',
+  'exam_appeal_answered',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -96,6 +98,7 @@ export const MUST_PUSH_KINDS: ReadonlySet<NotificationKind> = new Set([
   'self_teacher_expiring',
   'self_teacher_expired',
   'site_notice',
+  'exam_appeal_answered',
 ]);
 
 /** Pure: whether this event pushes at all, before per-recipient suppression. */
@@ -139,7 +142,10 @@ export function linkFor(kind: NotificationKind, courseId: string | null, refId: 
     case 'exam_open':
     case 'exam_time_changed':
     case 'grade_published':
+    case 'exam_appeal_answered':
       return refId ? `/courses/${courseId}/exam/${refId}` : `/courses/${courseId}`;
+    case 'exam_appeal':
+      return refId ? `/courses/${courseId}/activities/${refId}/appeals` : `/courses/${courseId}`;
     case 'discussion_reply':
       return refId ? `/courses/${courseId}/discussions/${refId}` : `/courses/${courseId}/discussions`;
     case 'peer_assigned':

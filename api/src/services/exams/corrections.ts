@@ -46,6 +46,8 @@ import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { myQuestions } from './appeals';
+import { listVersions, versionStmt } from './versions';
 import type { CorrectionApplyInput, CorrectionChange, CorrectionPreviewInput } from '../../schemas/corrections';
 import { numericInput } from '../../schemas/questionTypes';
 import { parseNotifyPrefs } from '../accounts/users';
@@ -412,7 +414,8 @@ async function history(env: Env, a: FullActivity, only?: string) {
 }
 
 export async function listCorrections(env: Env, activityId: string) {
-  return { results: await history(env, await loadActivity(env, activityId)) };
+  const a = await loadActivity(env, activityId);
+  return { results: await history(env, a), versions: await listVersions(env, activityId) };
 }
 
 /**
@@ -421,7 +424,12 @@ export async function listCorrections(env: Env, activityId: string) {
  */
 export async function myCorrections(env: Env, activityId: string, userId: string) {
   const a = await loadActivity(env, activityId);
+  return { ...(await correctionsOfMine(env, a, userId)), ...(await myQuestions(env, a, userId)) };
+}
+
+async function correctionsOfMine(env: Env, a: FullActivity, userId: string) {
   const r = a.row;
+  const activityId = r.id;
   if (r.kind !== 'exam' || r.revealed !== 1 || r.status !== 'closed') return { results: [] };
   // SDD §22.94: such an exam shows its total only, and this is a list by question.
   if (examSettingsOf(r.settings_json).review === 'score') return { results: [] };
@@ -630,6 +638,7 @@ async function write(
       .update(scoreCorrectionChanges)
       .set({ totalAfter: sql`(SELECT s.total_score FROM submissions s WHERE s.id = ${scoreCorrectionChanges.submissionId})` })
       .where(eq(scoreCorrectionChanges.correctionId, id)),
+    versionStmt({ activityId, reason: 'corrected', correctionId: id, actorId, at: t, guard: mine }),
     db
       .update(activities)
       .set({ rev: sql`${activities.rev} + 1`, updatedAt: t })

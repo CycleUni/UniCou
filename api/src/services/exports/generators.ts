@@ -33,6 +33,7 @@ import { now } from '../../lib/time';
 import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
 import { countedResponse, countedStudents } from '../roster/counted';
 import { localized, type UiLocale } from '../../lib/localeText';
+import { versionPapers } from '../exams/versions';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -574,6 +575,21 @@ async function* activityResult(env: Env, courseId: string, activityId: string, l
   }
 }
 
+/** One published version of an exam's scores (SDD §22.58.5): every paper as it stood then, by seat. Blank = no score. */
+async function* versionScores(env: Env, courseId: string, activityId: string, versionNo: number, locale: UiLocale) {
+  const t = textOf(locale);
+  const db = createDb(env.UNICOU_DB);
+  const items = await db
+    .select({ id: activityItems.id, points: activityItems.points, draw_group: activityItems.drawGroup })
+    .from(activityItems)
+    .where(eq(activityItems.activityId, activityId))
+    .orderBy(asc(activityItems.sort), asc(activityItems.id));
+  const total = items.reduce((n, i) => n + (i.draw_group === null ? (i.points ?? 0) : 0), 0);
+  yield [[t.seatNo, t.studentNo, t.name, t.total(total), ...items.map((i, k) => t.item(k + 1, i.points ?? 0, i.draw_group))]];
+  const rows = await versionPapers(env, courseId, activityId, versionNo);
+  yield rows.map((r) => [r.seat_no, r.student_no, r.display_name, r.total, ...items.map((i) => r.items[i.id] ?? '')]);
+}
+
 /**
  * exam_scores (SDD §15, T-EXAM-06): one row per active student by seat — status, hand-in time, auto / manual /
  * total score and every item's score (blank = unanswered or not yet graded), then — only when proctoring is on
@@ -800,7 +816,7 @@ export function rowsFor(
   env: Env,
   courseId: string,
   kind: ExportKind,
-  params: { activity_id?: string },
+  params: { activity_id?: string; version_no?: number | undefined },
   opts: { note?: boolean; locale?: UiLocale } = {},
 ): AsyncGenerator<unknown[][]> {
   const note = opts.note ?? true;
@@ -813,7 +829,9 @@ export function rowsFor(
     case 'activity_result':
       return activityResult(env, courseId, params.activity_id ?? '', locale);
     case 'exam_scores':
-      return examScores(env, courseId, params.activity_id ?? '', locale);
+      return params.version_no === undefined
+        ? examScores(env, courseId, params.activity_id ?? '', locale)
+        : versionScores(env, courseId, params.activity_id ?? '', params.version_no, locale);
     case 'weighted_grades':
       return weightedGrades(env, courseId, note, locale);
   }

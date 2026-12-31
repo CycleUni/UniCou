@@ -1145,6 +1145,10 @@ erDiagram
 | GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
 | GET | `/activities/{aid}/item-analysis` | S | R | — | 題目健檢（22.35） |
 | PUT | `/activities/{aid}/items/{iid}/correct-text` | S（考卷文字問答題；`draft`／`ready`／`scheduled`／`closed`，開放中 409 `exam.errKeyWhileOpen`、結算中 409 `live.errSettling`；封存課程仍可） | 120/min | 樂觀鎖（`rev`） | T-EXAM-07（22.31） |
+| GET | `/activities/{aid}/corrections` | 課程成員（學生只拿到自己的分數、逐題依據與申訴） | R | — | P1-24（22.58） |
+| POST | `/activities/{aid}/items/{iid}/appeals` | 學生本人（目標未封存） | 10/min | `Idempotency-Key`（可省） | P1-24（22.58.7） |
+| GET／PATCH | `/activities/{aid}/appeals`（PATCH `/{id}`） | S（回覆需課程未封存） | 120/min | — | P1-24（22.58.7） |
+| PUT | `/activities/{aid}/appeal-settings` | S（目標未封存） | 120/min | — | P1-24（22.58.7） |
 | PUT | `/activities/{aid}/draft` | 課程學生（考卷 `open` 且在自己的作答時間內；已交卷 409 `live.errAlreadyAnswered`、不在 `open` 409 `live.errClosed`；經 SEB 門檻；本文上限 128 KB） | 30/min | `seq` 單調遞增，較舊的請求不覆蓋較新的；帶 `base` 時不覆蓋另一台裝置的草稿（`stale: true`），`run_no` 不符 409 `exam.errStaleRun`；可附帶監控心跳 `beat`（22.28） | 考卷草稿（22.70） |
 | GET | `/activities/{aid}/draft` | 課程學生（只讀自己的；`open` 以外回 `{draft: null}`） | 10/min | — | 換裝置還原草稿（22.70） |
 | POST | `/activities/{aid}/monitor-events` | 課程學生（考卷開啟作答監控且 `open` 時；未開啟 409 `exam.errMonitorOff`、不在 `open` 409 `exam.errMonitorClosed`；交卷 60 秒後且不在修改中 409 `exam.errMonitorSubmitted`，22.32.5；`run_no` 不是目前這一輪 409 `exam.errStaleRun`；本輪沒有作答紀錄回 200 `stored: 0`、不儲存） | 60/min | — （以事件 id 去重） | S-EXAM-03（22.28、22.30） |
@@ -4856,9 +4860,9 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 **測試**：`api/test/routes/reasons.test.ts`、授權矩陣；App `test/features/clustering/reasons_test.dart`。
 
-### 22.58 成績更正：改正解、新增多解、整題送分（P1-24 窗口內最小版；migration 0001_init.sql）
+### 22.58 成績更正、公布版本、逐題依據與申訴（P1-24；migration 0001_init.sql、0044_score_versions_appeals.sql）
 
-**範圍**：只做考卷（`kind='exam'`）本輪、已結束（`closed`）且沒有補考正在進行時的更正；開放中回 `exam.errKeyWhileOpen`。封存課程也可以做。權限同 §22.31 改正解（owner、TA）。P1-24 其餘項目（發布版本快照與雜湊、學生證據包、結構化申訴）**沒有做**。
+**範圍**：只做考卷（`kind='exam'`）本輪、已結束（`closed`）且沒有補考正在進行時的更正；開放中回 `exam.errKeyWhileOpen`。封存課程也可以做。權限同 §22.31 改正解（owner、TA）。公布版本、學生的逐題依據與申訴見 22.58.5～22.58.7。
 
 #### 22.58.1 三種操作
 
@@ -4901,7 +4905,12 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 |---|---|
 | `POST /activities/{aid}/items/{iid}/corrections:preview` | 教學人員。`{change, override_manual?: uuid[]}` → `{item_id, op, run_no, points, key_before, key_after, revealed, roster_frozen, pending_windows, no_change, counts, students[], digest}`；限流同批改 |
 | `POST /activities/{aid}/items/{iid}/corrections` | 教學人員，需 `Idempotency-Key`。另帶 `reason`、`digest`、`acknowledge_frozen?` → `{correction, replayed}` |
-| `GET /activities/{aid}/corrections` | 教學人員：完整紀錄；學生：自己的變動 |
+| `GET /activities/{aid}/corrections` | 教學人員：`{results, versions}`（完整紀錄、本輪公布版本）；學生：`{results, questions, appeals_until}`（自己的變動、逐題依據與自己的申訴） |
+| `POST /activities/{aid}/items/{iid}/appeals` | 學生本人，`{category: 'key'\|'grading'\|'other', text}`（10～1000 字），可帶 `Idempotency-Key`，10/min → 201 |
+| `GET /activities/{aid}/appeals` | 教學人員：`{enabled, results}`，待回覆的在前 |
+| `PATCH /activities/{aid}/appeals/{id}` | 教學人員，`{decision: 'accepted'\|'rejected', text}`（`rejected` 必填 `text`） |
+| `PUT /activities/{aid}/appeal-settings` | 教學人員，`{enabled}` |
+| `POST /courses/{cid}/exports` | `exam_scores` 可帶 `params.version_no`，匯出該版本當時全班的分數 |
 
 `change` 為 `{op:'full_credit'}`，或 `{op:'set_key'\|'add_accepted', option_ids? \| correct_text? \| hotspot?:{regions, tolerance?} \| numeric?:{formula, tolerance:{mode:'abs'\|'rel', value}}}`。
 `counts`：`papers, answered, blank, changed, up, down, marks_changed, manual_kept, manual_replaced`。
@@ -4909,9 +4918,34 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 **已知限制**：`pending_windows`（尚未結束的個別補考）之後用新正解計分，但不在這筆紀錄裡。考試統計的單題平均不含空白作答拿到的送分（總分統計有含）。§22.31 的舊「改正解」端點照舊可用，但不會出現在更正紀錄。
 
-**App**：考試統計頁的「成績更正」→ `/courses/{cid}/activities/{aid}/corrections`；學生在公布後的考卷頁看到自己的變動；帳號設定多一個通知開關。
+**App**：考試主控台（已結束）的「申訴（n）」→ `/courses/{cid}/activities/{aid}/appeals`；考試統計頁的「成績更正」→ `/courses/{cid}/activities/{aid}/corrections`；學生在公布後的考卷頁看到自己的變動；帳號設定多一個通知開關。
 
-**上線**：先套 migration 0001_init.sql（一個新欄位、兩張新表），再部署 Worker，最後 App。
+**上線**：先套 migration 0001_init.sql（一個新欄位、兩張新表），再部署 Worker，最後 App。22.58.5～22.58.7 另需先套 0044（一個有預設值的欄位、三張新表），舊版 Worker 與 App 不受影響。
+
+#### 22.58.5 公布版本
+
+- **何時**：考卷為 `closed` 且 `revealed` 時，分數對學生可見。公布（含開放中先公布、結束時生效，以及補考結束）記 `published`；已公布的分數因更正、改正解（22.31）、單筆或整班批改而改變，記 `corrected`（成績更正另記 `correction_id`）。撤回公布期間的批改不記，下次公布時一併記入。
+- **內容**：`score_versions`（活動、輪次、版本號 1、2、…、時間、操作者、原因、雜湊）與 `score_version_rows`（每張已交卷的卷：總分、各題分數含送分）。操作者為空表示結束考試時自動公布。
+- **由資料庫寫入**（`services/exams/versions.ts`）：和改分數的寫入同一個 transaction，一句 `INSERT … SELECT`，雜湊用 SQL 的 `sha256()`；Worker 不讀任何分數。雜湊的正規文字是依 `submission_id` 排序、每張卷一行 `submission_id\t總分\t各題分數(jsonb 文字)`；用 `submission_id` 而不是使用者，帳號合併改掛後雜湊仍然相符。
+- **沒有變動就不寫**：和「每張卷最後一次記下的分數」比對，全部相同就不新增版本。
+- **單張卷的批改**：版本只含分數有變的卷（整班批改也只含有變的卷）；某一版的完整內容是每張卷在該版本號以前最新的一列。每一輪的第一版一定是完整的。
+- **上鎖順序**：依 22.58.2，批改先鎖考卷那一列；公布與批改因此互相等待，後者一定看得到前者的分數，版本號也不會重複。
+- **migration 之前就公布的考卷**沒有版本。之後第一次變動時寫下一個完整版本，原因是 `corrected`（記的是變動後的分數；變動前的沒有記錄）。第一版沒有可比較的前一版：API 的 `changed` 是 `null`，畫面不顯示卷數，學生的逐題依據不列任何變化（成績更正自己的紀錄照列）。
+- **保存**：隨課程刪除；帳號刪除時和 `score_corrections` 一樣保留；帳號合併改掛，重複而丟掉的卷連同它的列一起刪。
+- 教學人員在成績更正頁看到版本（時間、操作者、原因、幾張卷有變），並可匯出任一版的 CSV／XLSX。沒有「還原」。
+
+#### 22.58.6 學生的逐題依據
+
+併在 `GET /activities/{aid}/corrections`（考卷頁本來就讀的那一個請求）。成績已公布、考卷結束且 `review` 不是 `score` 時，每一題（抽到的題）回 `by`（`key` 依正解、`person` 人工批改、`full` 整題送分、`null` 尚無分數）、`changes`（各版本間這一題分數的變化與更正理由）。不回正解（正解仍只依考卷設定在題目上顯示），也不回批改人。
+
+#### 22.58.7 申訴
+
+- 對自己公布後考卷的某一題提出：類別（正解有誤／批改有誤／其他）與 10～1000 字。每人每題同時只能有一件待回覆（部分唯一索引）；回覆後，該題分數和回覆當下不同時才能再提。
+- **期限**：含這張卷的最新版本起 14 天（`POLICY.EXAM_APPEAL_DAYS`；沒有版本時以首次公布時間起算）。教學人員可對單一考卷關閉（`activities.appeals_off`，預設開放）。封存課程唯讀。
+- 回覆 `accepted`／`rejected`；**成立不會自動改分**，頁面在該件旁放批改與成績更正的按鈕。
+- 通知：教學人員收站內通知 `exam_appeal`（每份考卷每天一則，不推播）；學生收 `exam_appeal_answered`（站內與推播）。兩者都只含考卷名稱，不含申訴內容。
+- 只有本人與該課程的教學人員讀得到（目前沒有「不能批改的助教」這種權限，助教都能批改）。回覆寫稽核 `exam.appeal_answer`；開關申訴的值有改變時寫稽核 `exam.appeal_settings`。
+- 個資：資料下載含本人的 `score_appeals`；帳號刪除時和作答一樣保留（課程紀錄）；帳號合併改掛。錯誤碼 `exam.errAppealPending`、`exam.errAppealUnavailable`、`exam.errAppealAnswered`。
 
 **測試**：`api/test/routes/scoreCorrections.test.ts`、授權矩陣；App `test/features/exam/score_correction_test.dart`、`exam_answer_test.dart`。
 

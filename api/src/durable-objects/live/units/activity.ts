@@ -14,6 +14,7 @@ import type { PeerConfig } from './peer';
 import { playedSettingsJson, type ExamSettings } from '../policies/exam';
 import type { HotspotSpec, ItemType } from '../policies/questionTypes';
 import type { TwoRound } from './learning';
+import { versionStmt } from '../../../services/exams/versions';
 import { examScores, examScoresForKeys } from './examScores';
 
 /** One snapshotted default group (D-14): who may answer for `g:<id>`. */
@@ -357,7 +358,14 @@ export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: 
       courseId,
     ),
     // M5-B06: exam submission scores, in the same transaction and only if the verify applied.
-    ...(exam ? [examScores(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now }), assignmentsStmt(db, unit, now)] : []),
+    ...(exam
+      ? [
+          examScores(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now }),
+          assignmentsStmt(db, unit, now),
+          // An exam whose results were revealed while it was open is published by this close.
+          versionStmt({ activityId: unit.unit_id, reason: 'published', actorId: null, at: now, guard: sql`a.flushed_at = ${now}` }),
+        ]
+      : []),
   ];
 }
 
@@ -399,6 +407,7 @@ function makeupVerifyStmts(db: Database, unit: UnitRow, c: ActivityConfig, cours
     ),
     examScoresForKeys(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now, keys: keysOf(c.makeup?.user_ids ?? []) }),
     assignmentsStmt(db, unit, now),
+    versionStmt({ activityId: unit.unit_id, reason: 'published', actorId: null, at: now, guard: sql`a.flushed_at = ${now}` }),
   ];
 }
 

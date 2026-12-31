@@ -277,6 +277,17 @@ void main() {
     expect(cs, 200);
     final corrs = [for (final c in (corrJson as Map)['results'] as List) ScoreCorrection.fromJson(Map<String, dynamic>.from(c as Map))];
     expect(corrs.single.reason, 'Ambiguous wording');
+
+    // Appeals (SDD §22.58.7): asked, listed, answered, switched off.
+    final asked = await ask(b, 'POST', '/activities/$examId/items/$itemId/appeals', '', {'category': 'key', 'text': 'Please look again.'});
+    expect(asked.$1, 201);
+    final id = (asked.$2 as Map)['id'];
+    expect((await ask(b, 'PATCH', '/activities/$examId/appeals/$id', '', {'decision': 'accepted', 'text': ''})).$1, 200);
+    expect((await ask(b, 'PUT', '/activities/$examId/appeal-settings', '', {'enabled': false})).$1, 200);
+    final (ls, listed) = await ask(b, 'GET', '/activities/$examId/appeals');
+    expect(ls, 200);
+    final appeals = [for (final a in (listed as Map)['results'] as List) ExamAppeal.fromJson(Map<String, dynamic>.from(a as Map))];
+    expect((listed['enabled'], appeals.single.status), (false, 'accepted'));
   });
 
   test('learning tools: two votes, reasons, confidence, the decision card and the question that checks it', () {

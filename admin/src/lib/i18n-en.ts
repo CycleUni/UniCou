@@ -857,6 +857,8 @@ export const EN = {
   批次批改試題: 'Bulk grade exam responses',
   更新試題參考答案: 'Update exam answer key',
   執行試題給分更正: 'Apply exam score correction',
+  回覆成績申訴: 'Answered a score appeal',
+  開關成績申訴: 'Switched score appeals',
   '學校#audit-target': 'School',
   '使用者#audit-target': 'User',
   '檢舉#audit-target': 'Report',

@@ -1574,6 +1574,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.success),
               ),
             ),
+          if (showScore) MyQuestionRecord(courseId: widget.courseId, activityId: _aid, itemId: item.id!, number: index + 1),
           if (showKey && item.explanationFileId != null) ...[
             const RuleDivider(height: 24),
             Text(l10n.examExplanation, style: theme.textTheme.labelLarge),

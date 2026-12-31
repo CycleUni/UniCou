@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/changed_reader.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -14,6 +15,7 @@ import '../activities/activity_models.dart';
 import '../activities/activity_page_nav.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_editor.dart';
+import 'exam_actions.dart';
 import 'exam_models.dart';
 import 'exam_repository.dart';
 import 'score_correction_models.dart';
@@ -46,6 +48,7 @@ List<String> correctionOps(ActivityItem item) => [
 class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
   Activity? _exam;
   List<ScoreCorrection> _history = const [];
+  List<ScoreVersion> _versions = const [];
   Object? _loadError;
 
   String? _itemId;
@@ -86,8 +89,13 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
 
   Future<void> _readHistory() async {
     try {
-      final history = await _repo.corrections(widget.activityId);
-      if (mounted) setState(() => _history = history);
+      final record = await _repo.corrections(widget.activityId);
+      if (mounted) {
+        setState(() {
+          _history = record.results;
+          _versions = record.versions;
+        });
+      }
     } on Object {
       // The record on screen stays.
     }
@@ -111,11 +119,12 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
     setState(() => _loadError = null);
     try {
       final exam = await ref.read(activitiesRepositoryProvider).get(widget.activityId);
-      final history = await _repo.corrections(widget.activityId);
+      final record = await _repo.corrections(widget.activityId);
       if (!mounted) return;
       setState(() {
         _exam = exam;
-        _history = history;
+        _history = record.results;
+        _versions = record.versions;
       });
       final item = _item ?? exam.items.firstOrNull;
       if (item != null) _pickItem(item);
@@ -360,6 +369,11 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
                   const SizedBox(height: 12),
                   if (_history.isEmpty) Text(l10n.corrHistoryEmpty, key: const ValueKey('corr-history-empty')),
                   for (final c in _history) _historyRow(context, l10n, c),
+                  if (_versions.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    Text(l10n.corrVersions, style: theme.textTheme.titleMedium),
+                    for (final v in _versions) _versionRow(context, l10n, v),
+                  ],
                 ],
               ),
             ),
@@ -516,6 +530,40 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
       ],
     ];
   }
+
+  Widget _versionRow(BuildContext context, AppLocalizations l10n, ScoreVersion v) => Padding(
+    key: ValueKey('score-version-${v.no}'),
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(switch ((v.reason == 'published' ? l10n.corrVersionPublished : l10n.corrVersionCorrected, v.changed)) {
+                (final reason, null) => l10n.corrVersionFirst(v.no, reason),
+                (final reason, final n?) => l10n.corrVersionLine(v.no, reason, n),
+              }),
+              Text(
+                [
+                  MaterialLocalizations.of(context).formatShortDate(v.at),
+                  MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(v.at), alwaysUse24HourFormat: true),
+                  ?v.actorName,
+                ].join(' · '),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.inkSoft),
+              ),
+            ],
+          ),
+        ),
+        UIconButton(
+          key: ValueKey('score-version-export-${v.no}'),
+          icon: AppIcons.download,
+          tooltip: l10n.examExportScores,
+          onPressed: () => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: widget.activityId, version: v.no),
+        ),
+      ],
+    ),
+  );
 
   Widget _historyRow(BuildContext context, AppLocalizations l10n, ScoreCorrection c) {
     final when = DateTime.fromMillisecondsSinceEpoch(c.createdAt);

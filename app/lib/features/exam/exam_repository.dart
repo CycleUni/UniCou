@@ -109,19 +109,62 @@ class ExamRepository {
     );
   });
 
-  /// The record of an exam's corrections (staff), newest first.
-  Future<List<ScoreCorrection>> corrections(String aid) => apiCall(() async {
+  /// The record of an exam's corrections (staff), newest first, and the versions of its published scores.
+  Future<({List<ScoreCorrection> results, List<ScoreVersion> versions})> corrections(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/corrections');
-    return [
-      for (final r in res.data!['results'] as List<dynamic>? ?? const []) ScoreCorrection.fromJson(Map<String, dynamic>.from(r as Map)),
-    ];
+    return (
+      results: [
+        for (final r in res.data!['results'] as List<dynamic>? ?? const []) ScoreCorrection.fromJson(Map<String, dynamic>.from(r as Map)),
+      ],
+      versions: [
+        for (final v in res.data!['versions'] as List<dynamic>? ?? const []) scoreVersionFromJson(Map<String, dynamic>.from(v as Map)),
+      ],
+    );
   });
 
-  /// The changes of my own score (student; empty until the exam is revealed).
-  Future<List<MyCorrection>> myCorrections(String aid) => apiCall(() async {
+  /// My own side (student; empty until the exam is revealed): one request for the changes and each question's record.
+  Future<MyScores> myScores(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/corrections');
-    return [for (final r in res.data!['results'] as List<dynamic>? ?? const []) MyCorrection.fromJson(Map<String, dynamic>.from(r as Map))];
+    return (
+      corrections: [
+        for (final r in res.data!['results'] as List<dynamic>? ?? const []) MyCorrection.fromJson(Map<String, dynamic>.from(r as Map)),
+      ],
+      questions: {
+        for (final q in res.data!['questions'] as List<dynamic>? ?? const [])
+          (q as Map)['item_id'] as String: MyQuestion.fromJson(Map<String, dynamic>.from(q)),
+      },
+    );
   });
+
+  /// SDD §22.58.7: ask for a review of one question of my paper.
+  Future<void> appeal(String aid, String itemId, {required String category, required String text, required String idempotencyKey}) =>
+      apiCall(
+        () => _api.dio.post<Map<String, dynamic>>(
+          '/activities/$aid/items/$itemId/appeals',
+          data: {'category': category, 'text': text},
+          options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+        ),
+      );
+
+  Future<ExamAppeals> appeals(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/appeals');
+    return (
+      enabled: res.data!['enabled'] != false,
+      results: [
+        for (final r in res.data!['results'] as List<dynamic>? ?? const []) ExamAppeal.fromJson(Map<String, dynamic>.from(r as Map)),
+      ],
+    );
+  });
+
+  Future<void> answerAppeal(String aid, String id, {required bool accept, required String text}) => apiCall(
+    () => _api.dio.patch<Map<String, dynamic>>(
+      '/activities/$aid/appeals/$id',
+      data: {'decision': accept ? 'accepted' : 'rejected', 'text': text},
+    ),
+  );
+
+  Future<void> setAppeals(String aid, {required bool enabled}) =>
+      apiCall(() => _api.dio.put<Map<String, dynamic>>('/activities/$aid/appeal-settings', data: {'enabled': enabled}));
 
   /// T-EXAM-06; 409 (`live.errStillOpen` / `live.errSettling`) until the exam is settled.
   Future<ExamStats> stats(String aid) => apiCall(() async {
@@ -130,18 +173,19 @@ class ExamRepository {
   });
 
   /// Queues an `exam_scores` export (each student's total and per-item scores); poll the course's export history for it.
-  Future<ExportJob> exportScores(String cid, String aid, {required String format, required String idempotencyKey}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/exports',
-      data: {
-        'kind': 'exam_scores',
-        'format': format,
-        'params': {'activity_id': aid},
-      },
-      options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
-    );
-    return ExportJob.fromJson(res.data!);
-  });
+  Future<ExportJob> exportScores(String cid, String aid, {required String format, required String idempotencyKey, int? version}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/exports',
+          data: {
+            'kind': 'exam_scores',
+            'format': format,
+            'params': {'activity_id': aid, 'version_no': ?version},
+          },
+          options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+        );
+        return ExportJob.fromJson(res.data!);
+      });
 
   /// S-EXAM-03: proctoring events of the student's open paper (409 `exam.errMonitorClosed` once closed).
   Future<void> reportMonitor(String aid, Map<String, Object?> body) => apiCall(() async {

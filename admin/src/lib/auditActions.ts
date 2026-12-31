@@ -156,6 +156,8 @@ export const AUDIT_ACTIONS: Record<string, Msg> = {
   'exam.grade_bulk': '批次批改試題',
   'exam.key_update': '更新試題參考答案',
   'exam.score_correction': '執行試題給分更正',
+  'exam.appeal_answer': '回覆成績申訴',
+  'exam.appeal_settings': '開關成績申訴',
 };
 
 /** Maps API `audit_events.target_type` codes to human-readable labels; unknown codes fall back to the raw string. */

@@ -8,6 +8,7 @@ import '../activities/activities_tab.dart';
 import '../activities/question_bank_page.dart';
 import '../activities/question_import_page.dart';
 import '../clustering/cluster_page.dart';
+import '../exam/exam_appeals_page.dart';
 import '../exam/exam_monitor_page.dart';
 import '../exam/exam_stats_page.dart';
 import '../exam/exam_windows.dart';
@@ -91,6 +92,12 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
         parentNavigatorKey: rootNavigatorKey,
         path: 'corrections',
         builder: (_, state) => ScoreCorrectionPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
+      ),
+      // Appeals (SDD §22.58.7, staff).
+      KeyedRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: 'appeals',
+        builder: (_, state) => ExamAppealsPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
       // Question checkup (SDD §22.35, staff).
       KeyedRoute(

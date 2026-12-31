@@ -157,3 +157,92 @@ class MyCorrection {
   final double? totalBefore;
   final double? totalAfter;
 }
+
+/// SDD §22.58.5: one version of the published scores, as staff list it.
+/// [changed] is null for the first version: nothing stood before it.
+typedef ScoreVersion = ({int no, String reason, String? actorName, DateTime at, int? changed});
+
+ScoreVersion scoreVersionFromJson(Map<String, dynamic> j) => (
+  no: (j['version_no'] as num).toInt(),
+  reason: j['reason'] as String,
+  actorName: j['actor_name'] as String?,
+  at: DateTime.fromMillisecondsSinceEpoch((j['created_at'] as num).toInt()),
+  changed: (j['changed'] as num?)?.toInt(),
+);
+
+/// SDD §22.58.6: what a later version did to one question's score.
+typedef QuestionChange = ({double? from, double? to, String? reason});
+
+/// SDD §22.58.7: the student's latest appeal about one question.
+typedef MyAppeal = ({String category, String text, String status, String? answer});
+
+/// How one question of my published paper was scored (`full` | `person` | `key`, null = no score yet).
+class MyQuestion {
+  const MyQuestion({required this.itemId, this.by, this.changes = const [], this.canAppeal = false, this.appeal});
+
+  factory MyQuestion.fromJson(Map<String, dynamic> j) {
+    final a = j['appeal'] as Map?;
+    return MyQuestion(
+      itemId: j['item_id'] as String,
+      by: j['by'] as String?,
+      changes: [
+        for (final c in j['changes'] as List<dynamic>? ?? const [])
+          (from: _num((c as Map)['from']), to: _num(c['to']), reason: c['reason'] as String?),
+      ],
+      canAppeal: j['can_appeal'] == true,
+      appeal: a == null
+          ? null
+          : (category: a['category'] as String, text: a['text'] as String, status: a['status'] as String, answer: a['answer'] as String?),
+    );
+  }
+
+  final String itemId;
+  final String? by;
+  final List<QuestionChange> changes;
+  final bool canAppeal;
+  final MyAppeal? appeal;
+}
+
+/// My own side of a published exam: the corrections that touched my paper, and each question's record.
+typedef MyScores = ({List<MyCorrection> corrections, Map<String, MyQuestion> questions});
+
+/// SDD §22.58.7: one appeal, as the teaching staff list it.
+class ExamAppeal {
+  const ExamAppeal({
+    required this.id,
+    required this.itemId,
+    required this.itemNo,
+    required this.name,
+    required this.category,
+    required this.text,
+    required this.status,
+    this.studentNo,
+    this.answer,
+  });
+
+  factory ExamAppeal.fromJson(Map<String, dynamic> j) => ExamAppeal(
+    id: j['id'] as String,
+    itemId: j['item_id'] as String,
+    itemNo: (j['item_no'] as num).toInt(),
+    name: j['display_name'] as String? ?? '',
+    studentNo: j['student_no'] as String?,
+    category: j['category'] as String,
+    text: j['text'] as String,
+    status: j['status'] as String,
+    answer: j['answer'] as String?,
+  );
+
+  final String id;
+  final String itemId;
+  final int itemNo;
+  final String name;
+  final String? studentNo;
+  final String category;
+  final String text;
+
+  /// `open` | `accepted` | `rejected`.
+  final String status;
+  final String? answer;
+}
+
+typedef ExamAppeals = ({bool enabled, List<ExamAppeal> results});

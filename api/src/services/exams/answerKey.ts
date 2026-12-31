@@ -11,6 +11,7 @@ import { activities, activityItems, createDb, raw, responses, runBatch, writtenR
 import type { Env } from '../../env';
 import { normalizeTextKey, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
+import { versionStmt } from './versions';
 import { AppError } from '../../lib/errors';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -105,6 +106,7 @@ export async function setTextKey(
         .set({ gradeRev: sql`${responses.gradeRev} + 1` })
         .where(and(inArray(responses.id, ids), isNotNull(responses.gradedAt), applied)),
       ...examScoresForSubmissions(db, activityId, [...new Set(rows.map((x) => x.submission_id))]),
+      versionStmt({ activityId, reason: 'corrected', actorId, at: t, guard: sql`a.rev = ${input.rev + 1} AND a.updated_at = ${t}` }),
     );
   }
   if (r.status === 'closed') stmts.push(bumpStatsRev(db, r.course_id));

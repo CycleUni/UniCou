@@ -438,6 +438,18 @@
       "status": 409
     },
     {
+      "code": "exam.errAppealAnswered",
+      "status": 409
+    },
+    {
+      "code": "exam.errAppealPending",
+      "status": 409
+    },
+    {
+      "code": "exam.errAppealUnavailable",
+      "status": 409
+    },
+    {
       "code": "exam.errAutoScored",
       "status": 409
     },

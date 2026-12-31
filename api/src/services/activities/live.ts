@@ -83,6 +83,7 @@ import {
 } from './activities';
 import { writeTogether } from '../../lib/writeTogether';
 import { nothing } from '../../db/read';
+import { versionStmt } from '../exams/versions';
 
 function taipeiDate(ms: number): string {
   return new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
@@ -408,6 +409,8 @@ export async function patchLive(
   },
   /** The activity when the caller has just read it. */
   known?: FullActivity,
+  /** Who revealed, for the score version. */
+  by: string | null = null,
 ) {
   const a = known ?? (await loadActivity(env, id));
   const r = a.row;
@@ -432,7 +435,14 @@ export async function patchLive(
     // Whether an exam's marks are in the students' own statistics follows `revealed` (SDD §22.94), and those are cached per stats_rev.
     const [[updated]] = await runBatch(
       db,
-      r.kind === 'exam' && input.revealed !== undefined ? [flags, bumpStatsRev(db, r.course_id)] : [flags],
+      r.kind !== 'exam' || input.revealed === undefined
+        ? [flags]
+        : [
+            flags,
+            bumpStatsRev(db, r.course_id),
+            // Publishing keeps a version of what is shown; `by` is who revealed.
+            ...(input.revealed ? [versionStmt({ activityId: id, reason: 'published' as const, actorId: by, at: now() })] : []),
+          ],
     );
     const fresh = updated ?? (await getActivityRow(env, id)) ?? r;
     // Notification center: revealing a settled exam publishes its grades.
@@ -473,7 +483,7 @@ export async function patchLive(
   // It settled since the activity was read: a closed one is changed in the database, as above.
   if (refusedWith(result, 'live.errClosed')) {
     const settled = await loadActivity(env, id);
-    if (settled.row.status === 'closed') return patchLive(env, id, input, settled);
+    if (settled.row.status === 'closed') return patchLive(env, id, input, settled, by);
   }
   const state = unwrap(result);
   // Mirror for D1 readers; the verify statement writes the final values again at `closed`. The answers' marks

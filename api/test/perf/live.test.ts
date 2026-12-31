@@ -136,7 +136,8 @@ describe('statements of the live area', () => {
     await budget('exam: hand in', 2, 200, post(`${a}/submission`, { answers }));
     await staff(lc, 'POST', `${a}/close`)();
     const { sent } = await counted('exam: settle', () => drainAlarms(lc.stub));
-    expect.soft(sent.length, sent.join('\n')).toBe(8);
+    // One of them keeps the version of a result already revealed (SDD §22.58.5).
+    expect.soft(sent.length, sent.join('\n')).toBe(9);
     await budget('exam: my-response (closed)', 1, 200, () => call('GET', `${a}/my-response`, { headers: mine }));
   });
 
@@ -219,10 +220,11 @@ describe('statements of the live area', () => {
     // The same however many students: one UPDATE for all of them. The papers are locked in a statement of their own before the totals
     // (examScoresForSubmissions): with fewer, two graders at once lose a score. Same round trip.
     const grades = results.map((r, i) => ({ response_id: r.response_id, score: i + 0.5, rev: 0 }));
-    const bulk = await budget('grade the class', 9, 200, staff(lc, 'POST', `${a}/grades:bulk`, { item_id: item, grades }));
+    // Two of each grade's statements are the published version's (SDD §22.58.5): the exam's lock first, the version last.
+    const bulk = await budget('grade the class', 11, 200, staff(lc, 'POST', `${a}/grades:bulk`, { item_id: item, grades }));
     const graded = await bulk.json<{ updated: number; results: { response_id: string; score: number }[] }>();
     expect(new Map(graded.results.map((r) => [r.response_id, r.score]))).toEqual(new Map(grades.map((g) => [g.response_id, g.score])));
-    await budget('grade one answer', 8, 200, staff(lc, 'PATCH', `/responses/${results[0]?.response_id}/grade`, { score: 2, rev: 1 }));
+    await budget('grade one answer', 10, 200, staff(lc, 'PATCH', `/responses/${results[0]?.response_id}/grade`, { score: 2, rev: 1 }));
     await budget('exam statistics', 2, 200, staff(lc, 'GET', `${a}/exam-stats`));
     await budget('item analysis', 2, 200, staff(lc, 'GET', `${a}/item-analysis`));
   });

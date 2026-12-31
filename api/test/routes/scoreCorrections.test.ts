@@ -837,7 +837,7 @@ describe('who sees it', () => {
     expect((await preview(lc, q, 0, change, [], await bearer(outsider))).status).toBe(404);
     await correct(lc, q, 0, change);
     const mine = async (s: TestUser) => (await call('GET', `/activities/${q.id}/corrections`, { headers: await bearer(s) })).json();
-    expect(await mine(a)).toEqual({ results: [] });
+    expect(await mine(a)).toEqual({ results: [], questions: [], appeals_until: null });
     expect((await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders })).status).toBe(200);
     const seen = (await mine(a)) as { results: Record<string, unknown>[] };
     expect(seen.results).toEqual([
@@ -855,7 +855,11 @@ describe('who sees it', () => {
       },
     ]);
     // b's score did not move: nothing to show.
-    expect(await mine(b)).toEqual({ results: [] });
+    expect(await mine(b)).toEqual({
+      results: [],
+      questions: [{ item_id: item(q, 0), score: 0, by: 'key', changes: [], can_appeal: true, appeal: null }],
+      appeals_until: expect.any(Number) as unknown,
+    });
     // A TA reads and applies like the teacher.
     const ta = await createUser({ role: 'ta' });
     await addMember(lc.cid, ta, 'ta');
@@ -987,5 +991,315 @@ describe('replay: a corrected paper equals one marked right the first time', () 
     const stats = async (q: Exam) =>
       (await (await call('GET', `/activities/${q.id}/exam-stats`, { headers: lc.staffHeaders })).json<{ average: number }>()).average;
     expect(await stats(old)).toBe(await stats(reference));
+  });
+});
+
+describe('versions of the published scores (SDD §22.58.5)', () => {
+  interface Version {
+    version_no: number;
+    reason: string;
+    correction_id: string | null;
+    actor_name: string | null;
+    hash: string;
+    changed: number | null;
+  }
+  const reveal = async (lc: LiveCourse, q: Exam, revealed = true) => {
+    expect((await call('PATCH', `/activities/${q.id}/live`, { body: { revealed }, headers: lc.staffHeaders })).status).toBe(200);
+  };
+  const versions = async (lc: LiveCourse, q: Exam) =>
+    (await (await call('GET', `/activities/${q.id}/corrections`, { headers: lc.staffHeaders })).json<{ versions: Version[] }>()).versions
+      .slice()
+      .reverse();
+  const rowCounts = async (q: Exam) =>
+    (
+      await d1
+        .prepare(
+          `SELECT COUNT(r.submission_id)::int AS n FROM score_versions v JOIN score_version_rows r ON r.version_id = v.id
+            WHERE v.activity_id = ? GROUP BY v.version_no ORDER BY v.version_no`,
+        )
+        .bind(q.id)
+        .all<{ n: number }>()
+    ).results.map((r) => r.n);
+
+  async function published(items: unknown[] = [SINGLE, ESSAY]) {
+    const lc = await liveCourse(2);
+    const q = await createExam(lc, items);
+    await sit(lc, q, [
+      [choose(q, 0, 'A'), write(q, 1, 'one')],
+      [choose(q, 0, 'B'), write(q, 1, 'two')],
+    ]);
+    return { lc, q };
+  }
+
+  it('publishing keeps one, a republish without a change none, and each later change one', async () => {
+    const { lc, q } = await published();
+    const [a] = lc.students as [TestUser];
+    expect(await versions(lc, q)).toEqual([]);
+    await reveal(lc, q);
+    await reveal(lc, q, false);
+    await reveal(lc, q);
+    expect(await versions(lc, q)).toMatchObject([{ version_no: 1, reason: 'published', correction_id: null, changed: null }]);
+    expect((await versions(lc, q))[0]?.hash).toMatch(/^[0-9a-f]{64}$/);
+
+    // One paper graded by hand: a version of that paper only.
+    await grade(lc, q, a, 1, 7);
+    await grade(lc, q, a, 1, 7);
+    const c = await correct(lc, q, 0, { op: 'full_credit' });
+    expect(await versions(lc, q)).toMatchObject([
+      { version_no: 1 },
+      { version_no: 2, reason: 'corrected', correction_id: null, changed: 1 },
+      { version_no: 3, reason: 'corrected', correction_id: c.id, changed: 1 },
+    ]);
+    expect(await rowCounts(q)).toEqual([2, 1, 2]);
+  });
+
+  it('a grade given while the results are hidden is in the version of the next publish', async () => {
+    const { lc, q } = await published();
+    const [a] = lc.students as [TestUser];
+    await grade(lc, q, a, 1, 3);
+    expect(await versions(lc, q)).toEqual([]);
+    await reveal(lc, q);
+    await reveal(lc, q, false);
+    await grade(lc, q, a, 1, 9);
+    expect((await versions(lc, q)).length).toBe(1);
+    await reveal(lc, q);
+    expect(await versions(lc, q)).toMatchObject([{ version_no: 1 }, { version_no: 2, reason: 'published', changed: 1 }]);
+  });
+
+  it('results revealed while the exam was open are kept by the close', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc, [SINGLE]);
+    await playQuestion(lc, q as unknown as Question);
+    await handIn(lc.students[0] as TestUser, q, [choose(q, 0, 'A')]);
+    await reveal(lc, q);
+    expect(await versions(lc, q)).toEqual([]);
+    await settle(lc, q);
+    expect(await versions(lc, q)).toMatchObject([{ version_no: 1, reason: 'published', actor_name: null, changed: null }]);
+  });
+
+  it('a publish and a grade at the same moment leave the last score in the last version', async () => {
+    const { lc, q } = await published();
+    const [a] = lc.students as [TestUser];
+    const r = await responseOf(q, a, 1);
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM activities WHERE id = $1 FOR UPDATE`, [q.id]);
+    const revealing = call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
+    await blocked();
+    const grading = call('PATCH', `/responses/${r?.id}/grade`, { body: { score: 5, rev: r?.grade_rev }, headers: lc.staffHeaders });
+    await blocked(2);
+    await other.commit();
+    expect([(await revealing).status, (await grading).status]).toEqual([200, 200]);
+    const { results } = await d1
+      .prepare(
+        `SELECT DISTINCT ON (r.submission_id) r.total FROM score_versions v JOIN score_version_rows r ON r.version_id = v.id
+          WHERE v.activity_id = ? AND r.user_id = ? ORDER BY r.submission_id, v.version_no DESC`,
+      )
+      .bind(q.id, a.id)
+      .all<{ total: number }>();
+    expect(results).toEqual([{ total: 9 }]);
+  });
+
+  it.each(['before', 'after'])('a correction given %s the publish at the same moment is in the last version', async (order) => {
+    const { lc, q } = await published();
+    const [a] = lc.students as [TestUser];
+    const change = { op: 'full_credit' };
+    const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+    const publish = () => call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
+    const apply = () => send(lc, q, 0, { change, reason: 'x', digest });
+    const other = await transaction();
+    await other.run(`SELECT 1 FROM activities WHERE id = $1 FOR UPDATE`, [q.id]);
+    const first = order === 'before' ? apply() : publish();
+    await blocked();
+    const second = order === 'before' ? publish() : apply();
+    await blocked(2);
+    await other.commit();
+    expect([(await first).status, (await second).status]).toEqual([200, 200]);
+    expect((await versions(lc, q)).map((v) => v.reason)).toEqual(order === 'before' ? ['published'] : ['published', 'corrected']);
+    const { results } = await d1
+      .prepare(
+        `SELECT DISTINCT ON (r.submission_id) r.total FROM score_versions v JOIN score_version_rows r ON r.version_id = v.id
+          WHERE v.activity_id = ? AND r.user_id = ? ORDER BY r.submission_id, v.version_no DESC`,
+      )
+      .bind(q.id, a.id)
+      .all<{ total: number }>();
+    expect(results).toEqual([{ total: await totalOf(q, a) }]);
+  });
+
+  it('an exam published before there were versions starts with a whole one, and claims no change it cannot know', async () => {
+    const { lc, q } = await published();
+    const [a, b] = lc.students as [TestUser, TestUser];
+    await reveal(lc, q);
+    // As such an exam stands: published, and no version.
+    await d1.prepare(`DELETE FROM score_versions WHERE activity_id = ?`).bind(q.id).run();
+    await grade(lc, q, a, 1, 7);
+    expect(await versions(lc, q)).toMatchObject([{ version_no: 1, reason: 'corrected', changed: null }]);
+    expect(await rowCounts(q)).toEqual([2]);
+    for (const s of [a, b]) {
+      const seen = await (
+        await call('GET', `/activities/${q.id}/corrections`, { headers: await bearer(s) })
+      ).json<{ results: unknown[]; questions: { changes: unknown[] }[] }>();
+      expect(seen.results).toEqual([]);
+      expect(seen.questions.map((x) => x.changes)).toEqual([[], []]);
+    }
+  });
+
+  it('staff take one version out as CSV; students see no versions', async () => {
+    const { lc, q } = await published();
+    const [a] = lc.students as [TestUser];
+    await reveal(lc, q);
+    await grade(lc, q, a, 1, 7);
+    const student = await (await call('GET', `/activities/${q.id}/corrections`, { headers: await bearer(a) })).json<object>();
+    expect(student).not.toHaveProperty('versions');
+    const env_ = testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue });
+    const ask = (version_no: number) =>
+      call('POST', `/courses/${lc.cid}/exports`, {
+        body: { kind: 'exam_scores', format: 'csv', params: { activity_id: q.id, version_no } },
+        headers: lc.staffHeaders,
+        env: env_,
+      });
+    expect(await errCode(await ask(3))).toBe('common.errValidation');
+    const lines = async (version_no: number) => {
+      const res = await ask(version_no);
+      expect(res.status).toBe(202);
+      const { id } = await res.json<{ id: string }>();
+      expect(await processExport(env, id, 1)).toBe('done');
+      const done = await d1.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(id).first<{ r2_key: string }>();
+      return ((await (await env.UNICOU_R2_EXPORTS.get(done?.r2_key ?? ''))?.text()) ?? '').trim().split('\n');
+    };
+    const [v1, v2] = [await lines(1), await lines(2)];
+    expect(v1.length).toBe(v2.length);
+    expect(v1).not.toEqual(v2);
+  });
+});
+
+describe('evidence and appeals (SDD §22.58.6, §22.58.7)', () => {
+  interface Mine {
+    appeals_until: number | null;
+    questions: {
+      item_id: string;
+      score: number | null;
+      by: string | null;
+      can_appeal: boolean;
+      changes: { from: number | null; to: number | null; reason: string | null }[];
+      appeal: { status: string; answer: string | null } | null;
+    }[];
+  }
+  const reveal = async (lc: LiveCourse, q: Exam) => {
+    expect((await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders })).status).toBe(200);
+  };
+  const mine = async (s: TestUser, q: Exam) =>
+    (await call('GET', `/activities/${q.id}/corrections`, { headers: await bearer(s) })).json<Mine>();
+  const body = { category: 'grading', text: 'Please read the second line again.' };
+  const appeal = async (s: TestUser, q: Exam, i: number, over: Record<string, unknown> = {}, key = crypto.randomUUID()) =>
+    call('POST', `/activities/${q.id}/items/${item(q, i)}/appeals`, {
+      body: { ...body, ...over },
+      headers: { ...(await bearer(s)), 'Idempotency-Key': key },
+    });
+  const answer = (lc: LiveCourse, q: Exam, id: string, decision: string, text = '') =>
+    call('PATCH', `/activities/${q.id}/appeals/${id}`, { body: { decision, text }, headers: lc.staffHeaders });
+  const list = async (lc: LiveCourse, q: Exam) =>
+    (await call('GET', `/activities/${q.id}/appeals`, { headers: lc.staffHeaders })).json<{
+      enabled: boolean;
+      results: { id: string; user_id: string; status: string; item_no: number }[];
+    }>();
+
+  async function published() {
+    const lc = await liveCourse(2);
+    const q = await createExam(lc, [SINGLE, ESSAY]);
+    await sit(lc, q, [
+      [choose(q, 0, 'A'), write(q, 1, 'one')],
+      [choose(q, 0, 'B'), write(q, 1, 'two')],
+    ]);
+    const [a, b] = lc.students as [TestUser, TestUser];
+    await grade(lc, q, a, 1, 6);
+    await reveal(lc, q);
+    return { lc, q, a, b };
+  }
+
+  it('says how each question was scored and what a later version changed, without any key', async () => {
+    const { lc, q, a } = await published();
+    expect((await mine(a, q)).questions).toMatchObject([
+      { score: 4, by: 'key', changes: [], can_appeal: true, appeal: null },
+      { score: 6, by: 'person', changes: [] },
+    ]);
+    await correct(lc, q, 0, { op: 'set_key', option_ids: opts(q, 0, 'C') });
+    const after = await mine(a, q);
+    expect(after.questions[0]).toMatchObject({ score: 0, by: 'key', changes: [{ from: 4, to: 0, reason: 'answer key was wrong' }] });
+    expect(JSON.stringify(after.questions)).not.toContain('is_correct');
+    await correct(lc, q, 0, { op: 'full_credit' });
+    expect((await mine(a, q)).questions[0]).toMatchObject({ score: 4, by: 'full' });
+  });
+
+  it('keeps one open appeal per question, and takes another only after that score changed', async () => {
+    const { lc, q, a, b } = await published();
+    const key = crypto.randomUUID();
+    const first = await appeal(a, q, 1, {}, key);
+    expect(first.status).toBe(201);
+    const { id } = await first.json<{ id: string }>();
+    expect((await appeal(a, q, 1, {}, key)).headers.get('Idempotent-Replayed')).toBe('true');
+    expect(await errCode(await appeal(a, q, 1))).toBe('exam.errAppealPending');
+    expect(await errCode(await appeal(a, q, 0, { text: 'too short' }))).toBe('common.errValidation');
+    expect((await list(lc, q)).results).toMatchObject([{ id, user_id: a.id, item_no: 2, status: 'open' }]);
+    // Nobody else's: the other student sees nothing of it and may not read the list.
+    expect((await mine(b, q)).questions.map((x) => x.appeal)).toEqual([null, null]);
+    expect((await call('GET', `/activities/${q.id}/appeals`, { headers: await bearer(b) })).status).toBe(403);
+    expect((await appeal(await createUser(), q, 1)).status).toBe(404);
+
+    expect(await errCode(await answer(lc, q, id, 'rejected'))).toBe('common.errValidation');
+    expect((await answer(lc, q, id, 'accepted')).status).toBe(200);
+    expect(await errCode(await answer(lc, q, id, 'rejected', 'no'))).toBe('exam.errAppealAnswered');
+    // Accepting changes no score.
+    expect((await mine(a, q)).questions[1]).toMatchObject({ score: 6, can_appeal: false, appeal: { status: 'accepted' } });
+    expect(await errCode(await appeal(a, q, 1))).toBe('exam.errAppealUnavailable');
+    await grade(lc, q, a, 1, 8);
+    expect((await mine(a, q)).questions[1]).toMatchObject({ can_appeal: true });
+    expect((await appeal(a, q, 1)).status).toBe(201);
+  });
+
+  it('two sends at once make one appeal', async () => {
+    const { lc, q, a } = await published();
+    const res = await Promise.all([appeal(a, q, 0), appeal(a, q, 0)]);
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect((await list(lc, q)).results.length).toBe(1);
+  });
+
+  it('is closed 14 days after the newest publication, when switched off, when hidden, and in an archived course', async () => {
+    const { lc, q, a } = await published();
+    const refused = async () => errCode(await appeal(a, q, 0));
+    const off = (enabled: boolean) => call('PUT', `/activities/${q.id}/appeal-settings`, { body: { enabled }, headers: lc.staffHeaders });
+    expect((await off(false)).status).toBe(200);
+    expect(await refused()).toBe('exam.errAppealUnavailable');
+    expect((await list(lc, q)).enabled).toBe(false);
+    await off(true);
+    // Audited when the value changes, not when it is sent again.
+    await off(true);
+    const audits = await d1
+      .prepare(`SELECT COUNT(*)::int AS n FROM audit_events WHERE action = 'exam.appeal_settings' AND target_id = ?`)
+      .bind(q.id)
+      .first<{ n: number }>();
+    expect(audits?.n).toBe(2);
+    const age = 15 * 86_400_000;
+    await d1.prepare(`UPDATE score_versions SET created_at = created_at - ? WHERE activity_id = ?`).bind(age, q.id).run();
+    expect(await refused()).toBe('exam.errAppealUnavailable');
+    // A new publication of the paper opens it again.
+    await grade(lc, q, a, 1, 7);
+    expect((await mine(a, q)).questions[0]?.can_appeal).toBe(true);
+    await d1.prepare(`UPDATE courses SET archived_at = ? WHERE id = ?`).bind(Date.now(), lc.cid).run();
+    expect(await refused()).toBe('courses.errArchived');
+    expect((await off(false)).status).toBe(409);
+    expect((await mine(a, q)).questions[0]?.can_appeal).toBe(false);
+    await d1.prepare(`UPDATE courses SET archived_at = NULL WHERE id = ?`).bind(lc.cid).run();
+    await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: false }, headers: lc.staffHeaders });
+    expect(await refused()).toBe('exam.errAppealUnavailable');
+    expect((await mine(a, q)).questions).toEqual([]);
+  });
+
+  it('moves with a merged account', async () => {
+    const { lc, q, a } = await published();
+    expect((await appeal(a, q, 0)).status).toBe(201);
+    const survivor = await createUser();
+    await mergeData(env, survivor.id, a.id, {});
+    expect((await list(lc, q)).results).toMatchObject([{ user_id: survivor.id }]);
+    expect((await mine(survivor, q)).questions[0]?.appeal).toMatchObject({ status: 'open' });
   });
 });

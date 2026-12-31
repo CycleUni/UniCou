@@ -15,7 +15,9 @@ import { noBody, validate } from '../middleware/validate';
 import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schemas/activities';
 import { AppError } from '../lib/errors';
 import { uuid } from '../schemas/common';
-import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
+import { appealAnswerBody, appealBody, appealSettingsBody, correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
+import { idempotentCreate } from '../middleware/idempotentCreate';
+import { answerAppeal, createAppeal, listAppeals, setAppeals } from '../services/exams/appeals';
 import { monitorEventsBody } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
 import { bulkWindows, deleteWindow, listWindows, putWindow, windowListRead } from '../services/exams/windows';
@@ -33,6 +35,7 @@ import { requestMeta } from './helpers';
 const aidParam = z.object({ aid: uuid });
 const ridParam = z.object({ rid: uuid });
 const itemParam = z.object({ aid: uuid, iid: uuid });
+const appealParam = z.object({ aid: uuid, apid: uuid });
 const examStatsCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`exam-stats/${c.req.param('aid') ?? ''}`)(c, next);
 const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`item-analysis/${c.req.param('aid') ?? ''}`)(c, next);
 const byActivity = requireCourseRole(STAFF, BY_ACTIVITY);
@@ -103,7 +106,49 @@ export const examActivityRoutes = new Hono<AppEnv>()
       return c.json(res);
     },
   )
-  // Staff get the whole history; a student only their own scores' changes.
+  // SDD §22.58.7: a student appeals about one question of their own published paper; the teaching staff answer.
+  .post(
+    '/:aid/items/:iid/appeals',
+    requireAuth(),
+    validate('param', itemParam),
+    asStudent,
+    requireActiveCourse(),
+    platformRateLimit('exam-appeal', '10/min'),
+    validate('json', appealBody),
+    idempotentCreate(),
+    async (c) => {
+      const p = c.req.valid('param');
+      return c.json(await createAppeal(c.env, p.aid, p.iid, getAuth(c).userId, c.req.valid('json')), 201);
+    },
+  )
+  .get('/:aid/appeals', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listAppeals(c.env, c.req.valid('param').aid));
+  })
+  .patch(
+    '/:aid/appeals/:apid',
+    requireAuth(),
+    validate('param', appealParam),
+    byActivity,
+    requireActiveCourse(),
+    platformRateLimit('grade', '120/min'),
+    validate('json', appealAnswerBody),
+    async (c) => {
+      const p = c.req.valid('param');
+      return c.json(await answerAppeal(c.env, p.aid, p.apid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+    },
+  )
+  .put(
+    '/:aid/appeal-settings',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity,
+    requireActiveCourse(),
+    platformRateLimit('grade', '120/min'),
+    validate('json', appealSettingsBody),
+    async (c) => c.json(await setAppeals(c.env, c.req.valid('param').aid, c.req.valid('json').enabled, getAuth(c).userId, requestMeta(c))),
+  )
+  // Staff get the whole history and the versions; a student their own scores, question by question.
   .get('/:aid/corrections', requireAuth(), validate('param', aidParam), asMember, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const aid = c.req.valid('param').aid;

@@ -916,6 +916,8 @@ export const activities = pgTable(
     titleKind: text('title_kind', { enum: ['untitled', 'untitled_peer', 'quick'] }),
     /** The HH:MM stamp of a 'quick' default title (migration 0012); NULL otherwise. */
     titleArg: text('title_arg'),
+    /** SDD §22.58.7 (migration 0044): staff switched appeals off for this exam. Last, as ALTER TABLE puts it. */
+    appealsOff: integer('appeals_off', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     index('ix_act_course_created')

@@ -432,7 +432,7 @@ export const activityRoutes = new Hono<AppEnv>()
     byActivity(STAFF),
     platformRateLimit('activities-live-patch', '120/min'),
     validate('json', liveActivityBody),
-    async (c) => c.json(await patchLive(c.env, c.req.valid('param').aid, c.req.valid('json'), activityOf(c))),
+    async (c) => c.json(await patchLive(c.env, c.req.valid('param').aid, c.req.valid('json'), activityOf(c), getAuth(c).userId)),
   )
   // Public play: anyone with the code / QR may answer without signing in (off by default).
   .patch(
