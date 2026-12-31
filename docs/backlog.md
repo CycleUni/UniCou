@@ -41,7 +41,7 @@
 - **登入**：真實的 CycleUni 帳號登入 App、後台與 MCP；「確認身分」小視窗在 Safari 與 iPhone 主畫面 App；Google 的 FedCM 按鈕；原生 App 的學校登入；iOS、Android 用系統瀏覽器視窗登入 CycleUni。
 - **MCP**：用真的 AI 工具完整連接一次；正式環境的 CPU 時間。
 - **實機**：掃碼（含 iOS Safari）、推播、GPS、Android 與 iOS 的通行密鑰視窗、離線補交的實際斷網、投影遙控、QR、PDF 上傳。
-- **平台**：iPad 的完整操作；Android 分割畫面與自由視窗；摺疊機上的監考（作答頁半開時不會避開摺痕）；Windows App 只在 CI 編譯過；macOS 的真實登入、相機、定位、拖曳檔案、投影全螢幕、簽章與公證（`runbook-launch.md` §13）。
+- **平台**：iPad 的完整操作；Android 分割畫面與自由視窗；摺疊機上的監考（作答頁半開時不會避開摺痕）；Windows App 只在 CI 編譯過；macOS 的真實登入、相機、定位、拖曳檔案、投影全螢幕，以及 `release-native` 第一次雲端簽章與上傳（`runbook-launch.md` §13）。
 - **畫面**：到期的複習課、成績更正頁、互評投影、後台核准教師的按鈕、投影片。
 - **SEB**：用真的 Safe Exam Browser 考一次含圖片的考卷。
 - **Google Play**：更新對話框、背景下載、更新後回到原頁（內部測試軌道放兩個版本）。
