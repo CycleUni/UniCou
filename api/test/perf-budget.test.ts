@@ -29,8 +29,22 @@ async function counted(name: string, send: () => Promise<Response>): Promise<Cou
   }
 }
 
-/** Lets the background work of the request before (waitUntil: notices, nudges) end, so that it is not counted with the next one. */
-const settled = () => new Promise((r) => setTimeout(r, 500));
+const QUIET = 500;
+
+/**
+ * Lets the background work of the requests before (waitUntil: notices, nudges) end, so that it is not counted with the next one:
+ * until nothing was sent for QUIET ms. A fixed wait was too short on a busy machine.
+ */
+async function settled(): Promise<void> {
+  let last = Date.now();
+  const giveUp = last + 20 * QUIET;
+  setQueryProbe({ query: () => undefined, batch: () => undefined, sent: () => (last = Date.now()) });
+  try {
+    while (Date.now() - last < QUIET && Date.now() < giveUp) await new Promise((r) => setTimeout(r, 50));
+  } finally {
+    setQueryProbe(undefined);
+  }
+}
 
 describe('statements per request', () => {
   it('Home with an exam open: its window and its title come in the same statement', async () => {
@@ -38,7 +52,7 @@ describe('statements per request', () => {
     const [student = lc.teacher] = lc.students;
     const exam = await createQuestion(lc, { kind: 'exam' }, { points: 1 });
     await playQuestion(lc, exam);
-    await new Promise((r) => setTimeout(r, 500)); // the nudge to Home, as below
+    await settled(); // the nudge to Home, as below
     const headers = await bearer(student);
     const n = await counted('GET /me/home (an open exam)', () => call('GET', '/me/home', { headers }));
     expect.soft([n.status, n.statements]).toEqual([200, 1]);
@@ -53,7 +67,7 @@ describe('statements per request', () => {
     const sheet = await openSheet(lc);
     // CourseLive tells the students' home pages 250 ms later (HOME_NUDGE_DELAY_MS, waitUntil): a statement of its own, which
     // on a slow machine fell into the count of whichever request was running.
-    await new Promise((r) => setTimeout(r, 500));
+    await settled();
     const runs: [string, () => Promise<Response>, number][] = [
       ['GET /status', () => call('GET', '/status'), 4],
       // What needs only the signed-in user rides the sign-in check (middleware/auth.ts signedInWith).
@@ -84,7 +98,7 @@ describe('statements per request', () => {
     const q = await createQuestion(lc);
     await playQuestion(lc, q);
     // Background work of opening it (waitUntil) must be over before the answer's statements are counted.
-    await new Promise((r) => setTimeout(r, 500));
+    await settled();
     const n = await counted('POST /activities/{id}/responses', () => answer(student, q, { options: [opt(q, 'B')] }));
     expect.soft(n.status).toBe(200);
     expect.soft(n.statements).toBe(1);
@@ -126,7 +140,7 @@ describe('statements per request', () => {
     const { id } = await made.json<{ id: string }>();
     expect((await call('POST', `/activities/${id}/open`, { headers: lc.staffHeaders })).status).toBe(200);
     // Its background work (waitUntil) must be over before the reads are counted.
-    await new Promise((r) => setTimeout(r, 500));
+    await settled();
     const app = { 'X-UniCou-App': 'web/9.9.9' };
     const runs: [string, () => Promise<Response>, number][] = [
       // Sign-in with the course role, the page of students and everything about them ride one statement.
@@ -157,7 +171,7 @@ describe('statements per request', () => {
     const q = await createQuestion(lc);
     await playQuestion(lc, q);
     expect((await answer(student, q, { options: [opt(q, 'B')] })).status).toBe(200);
-    await new Promise((r) => setTimeout(r, 500));
+    await settled();
     const get = (path: string) => counted(`GET ${path}`, () => call('GET', `/activities/${q.id}/${path}`, { headers: lc.staffHeaders }));
     expect.soft(await get('learning')).toMatchObject({ status: 200, statements: 1 });
     expect.soft(await get('reasons')).toMatchObject({ status: 200, statements: 1 });
