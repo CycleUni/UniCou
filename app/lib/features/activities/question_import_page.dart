@@ -289,6 +289,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
 
   String _noteLabel(AppLocalizations l10n, ImportNote n) => switch (n.code) {
     'textKeyDropped' => l10n.qimpNoteTextKey(n.detail ?? ''),
+    'textKeyUnsupported' => l10n.qimpNoteTextKeyUnsupported(n.detail ?? ''),
     'imageDropped' => l10n.qimpNoteImage(n.detail ?? ''),
     'extraImageDropped' => l10n.qimpNoteExtraImage(n.detail ?? ''),
     'optionLabelAdded' => l10n.qimpNoteOptionLabel(n.detail ?? ''),

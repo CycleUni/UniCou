@@ -526,6 +526,23 @@ export const selfTeachers = pgTable('self_teachers', {
   notifiedAt: integer('notified_at'),
 });
 
+/** Teacher invitation links (SDD §22.114, migration 0043). Milliseconds. */
+export const teacherInvites = pgTable(
+  'teacher_invites',
+  {
+    id: text('id').primaryKey(),
+    schoolId: text('school_id')
+      .notNull()
+      .references(() => schools.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    createdBy: text('created_by').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    endedAt: integer('ended_at'),
+  },
+  (t) => [uniqueIndex('ux_teacher_invites_token').on(t.tokenHash), index('ix_teacher_invites_school').on(t.schoolId, t.createdAt.desc())],
+);
+
 /** Teacher applications (A-07, SDD §22.33, migration 0001_init.sql; 0142 dropped unit_title / note): at most one pending row per user. */
 export const teacherApplications = pgTable(
   'teacher_applications',
@@ -547,6 +564,8 @@ export const teacherApplications = pgTable(
     schoolEmail: integer('school_email', { mode: 'boolean' }).notNull().default(false),
     /** The rule that approved it without a reviewer. */
     autoRule: text('auto_rule', { enum: ['staff_email'] }),
+    /** The invitation link it was sent through (SDD §22.114). */
+    inviteId: text('invite_id').references(() => teacherInvites.id, { onDelete: 'set null' }),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },
@@ -556,6 +575,9 @@ export const teacherApplications = pgTable(
       .where(sql`${t.status} = 'pending'`),
     index('ix_teacher_apps_user').on(t.userId, t.createdAt),
     index('ix_teacher_apps_status').on(t.status, t.schoolId, t.createdAt),
+    index('ix_teacher_apps_invite')
+      .on(t.inviteId)
+      .where(sql`${t.inviteId} IS NOT NULL`),
   ],
 );
 

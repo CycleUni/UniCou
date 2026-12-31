@@ -7688,6 +7688,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teacherApplyView => '查看';
 
   @override
+  String get teacherInviteInvited => '受邀';
+
+  @override
+  String get err_users_errTeacherInviteInvalid => '此邀請連結無效，可能已結束或過期';
+
+  @override
+  String get err_users_errTeacherInviteOtherSchool => '你的學校帳號屬於另一所學校，無法使用此邀請';
+
+  @override
   String get teacherApplyNoSchool => '未選學校（平台審核）';
 
   @override
@@ -10835,6 +10844,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String qimpNoteTextKey(String answers) {
     return '正確答案不會匯入（只有考卷能自動批改）：$answers';
+  }
+
+  @override
+  String qimpNoteTextKeyUnsupported(String answers) {
+    return '這些答案無法自動批改，未匯入：$answers';
   }
 
   @override

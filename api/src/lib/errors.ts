@@ -118,6 +118,10 @@ export const ERROR_CODES = {
   'users.errAlreadyTeacher': 409,
   /** SDD §22.33: the user already has a pending teacher application (withdraw it to submit another). */
   'users.errTeacherApplicationPending': 409,
+  /** SDD §22.114: the invitation link is unknown, ended or expired (one answer for all three). */
+  'users.errTeacherInviteInvalid': 404,
+  /** SDD §22.114: the account is bound by its school sign-in to another school than the invitation's. */
+  'users.errTeacherInviteOtherSchool': 409,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
   'public.errCodeInvalid': 404,
   'public.errNotAllowed': 409,

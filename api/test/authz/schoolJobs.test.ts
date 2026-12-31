@@ -48,6 +48,9 @@ const NEEDS: Record<string, Need> = {
   'POST schools/registry-sync': 'platform',
   'PUT schools/:schoolId/uniauth': 'platform',
   'PUT schools/:schoolId/teacher-rules': 'teaching',
+  'GET schools/:schoolId/teacher-invites': 'teaching',
+  'POST schools/:schoolId/teacher-invites': 'teaching',
+  'DELETE schools/:schoolId/teacher-invites/:inviteId': 'teaching',
   'DELETE schools/:schoolId': 'platform',
   'GET schools/:schoolId/sso': 'sources',
   'PUT schools/:schoolId/sso': 'platform',
@@ -72,6 +75,8 @@ const PERMITTED: Record<string, Expect> = {
   'GET schools/:schoolId/roster-source': 404,
   'POST schools/:schoolId/roster-source/run': 404,
   'POST courses/:cid/teacher': 409,
+  // The fixture's link is another school's: in this one there is no such link.
+  'DELETE schools/:schoolId/teacher-invites/:inviteId': 404,
 };
 
 const rows = ROUTES.filter((r) => r.path.startsWith('/api/v1/admin/'));

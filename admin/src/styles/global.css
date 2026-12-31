@@ -145,6 +145,9 @@ label:has(> input[type='checkbox']) { min-height: 44px; cursor: pointer; }
 label.f { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; }
+.dlg ul.plain { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
+.dlg ul.plain li { justify-content: space-between; flex-wrap: nowrap; }
+.dlg ul.plain .sub { color: var(--muted); font-size: 12px; }
 /* what undoes the form stays at the other end from what saves it */
 .row .apart-start { margin-right: auto; }
 .row .apart-end { margin-left: auto; }

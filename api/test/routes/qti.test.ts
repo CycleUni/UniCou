@@ -277,6 +277,56 @@ describe('QTI import', () => {
   });
 });
 
+describe('QTI fill-in answers (SDD §22.56.1)', () => {
+  const blank = '<p>x <qti-text-entry-interaction response-identifier="RESPONSE"/> y</p>';
+  const declare = (inner: string, cardinality = 'single') =>
+    `<qti-response-declaration identifier="RESPONSE" cardinality="${cardinality}" base-type="string">${inner}</qti-response-declaration>`;
+  const correct = (...v: string[]) =>
+    `<qti-correct-response>${v.map((x) => `<qti-value>${x}</qti-value>`).join('')}</qti-correct-response>`;
+  const mapping = (...e: [string, number, boolean?][]) =>
+    `<qti-mapping default-value="0">${e
+      .map(([k, p, cs]) => `<qti-map-entry map-key="${k}" mapped-value="${p}"${cs ? ' case-sensitive="true"' : ''}/>`)
+      .join('')}</qti-mapping>`;
+  const read = (declaration: string, body = blank) => {
+    const [q] = readQti(pack([item(body, declaration)])).questions;
+    return { answers: q?.answers, dropped: q?.warnings.find((w) => w.code === 'textKeyDropped')?.detail };
+  };
+
+  it('keeps several accepted answers, and leaves out what a key cannot hold', () => {
+    expect(read(declare(correct('Paris') + mapping(['Paris', 2], ['paris city', 2], ['Pari', 1], ['no', 0])))).toEqual({
+      answers: ['Paris', 'paris city'],
+      dropped: 'Pari',
+    });
+    // Case matters for one spelling; it means nothing for text without letter case.
+    expect(read(declare(mapping(['CO', 1, true], ['台北', 1, true], ['taipei', 1])))).toEqual({
+      answers: ['台北', 'taipei'],
+      dropped: 'CO',
+    });
+    expect(read(declare(correct('a', 'b'), 'multiple'))).toEqual({ answers: [], dropped: 'a / b' });
+    const many = Array.from({ length: 21 }, (_, i) => `v${i}`);
+    expect(read(declare(mapping(...many.map((v): [string, number] => [v, 1])))).answers).toEqual([]);
+    // A model answer of a free text is no key.
+    expect(read(declare(correct('Because.')), '<p>Why?</p><qti-extended-text-interaction response-identifier="RESPONSE"/>')).toEqual({
+      answers: [],
+      dropped: 'Because.',
+    });
+  });
+
+  it('a question set keeps them, a course reports them', async () => {
+    const zip = pack([item(blank, declare(correct('Paris') + mapping(['Paris', 1], ['巴黎', 1])))]);
+    const { cid, headers } = await setup();
+    expect((await previewOk(cid, headers, zip)).rows[0]?.warnings).toEqual([{ code: 'textKeyDropped', detail: 'Paris / 巴黎' }]);
+    const saved = await request('POST', '/me/question-sets?title=fill', headers, zip, 'application/zip');
+    expect(saved.status, await saved.clone().text()).toBe(201);
+    const { id } = await saved.json<{ id: string }>();
+    const cut = pack([item(blank, declare(mapping(['CO', 1, true], ['ok', 1])))]);
+    const shown = await request('POST', '/me/question-sets/preview', headers, cut, 'application/zip');
+    expect((await shown.json<Preview>()).rows[0]?.warnings).toEqual([{ code: 'textKeyUnsupported', detail: 'CO' }]);
+    const set = await (await request('GET', `/me/question-sets/${id}`, headers)).json<{ items: { correct_text: string | null }[] }>();
+    expect(set.items[0]?.correct_text).toBe('Paris\n巴黎');
+  });
+});
+
 describe('QTI export', () => {
   it('imports back what it exported', async () => {
     const a = await setup();
@@ -334,6 +384,8 @@ describe('QTI export', () => {
     expect(p.rows).toHaveLength(1);
     expect(p.rows[0]?.prompt).toBe('for x in y:\n    <print> "x"');
     expect(p.rows[0]?.warnings).toEqual([{ code: 'textKeyDropped', detail: 'loop / for loop' }]);
+    // The answers come back as they left (a set keeps them).
+    expect(readQti(zip).questions[0]?.answers).toEqual(['loop', 'for loop']);
   });
 
   it('says so when there is nothing to export', async () => {

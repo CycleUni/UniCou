@@ -32,6 +32,8 @@ export interface QtiQuestion {
   type: 'single' | 'multi' | 'text' | null;
   prompt: string;
   options: { label: string; is_correct: boolean; image: string | null }[];
+  /** Accepted answers of a fill-in, those UniCou can grade with (SDD §22.56.1); the others are in `warnings`. */
+  answers: string[];
   image: string | null;
   /** Folder the question is filed under (QTI 1.2 `wm:class`); null when the source names none. */
   folder: string | null;
@@ -349,6 +351,53 @@ function correctValues(declaration: XmlElement | undefined): { correct: string[]
 
 const letter = (i: number) => String.fromCharCode(65 + (i % 26));
 
+// ── accepted answers of a fill-in ───────────────────────
+interface TextAnswer {
+  value: string;
+  /** What it scores; NaN when the source does not say. */
+  points: number;
+  caseSensitive: boolean;
+}
+
+const cased = (s: string) => s.toLowerCase() !== s.toUpperCase();
+
+/**
+ * What a text key (SDD §22.31: one accepted answer per line, letter case ignored) can hold of [answers]. Left out, to be
+ * reported: partial credit, an answer whose letter case matters, one spanning lines, and all of them when they are over
+ * the limits of a key (a part of them would mark right answers wrong).
+ */
+function textKey(answers: readonly TextAnswer[]): { kept: string[]; dropped: string[] } {
+  const worth = answers.filter((a) => !(a.points <= 0) && a.value.trim() !== '');
+  const top = Math.max(0, ...worth.map((a) => a.points).filter((n) => Number.isFinite(n)));
+  const fits = (a: TextAnswer) => !(a.points < top) && !/[\r\n]/.test(a.value.trim()) && !(a.caseSensitive && cased(a.value));
+  const kept = [...new Set(worth.filter(fits).map((a) => a.value.trim()))];
+  const dropped = [...new Set(worth.map((a) => a.value.trim()).filter((v) => !kept.includes(v)))];
+  if (kept.length > POLICY.TEXT_KEY_ANSWERS_MAX || kept.join('\n').length > POLICY.TEXT_KEY_MAX_CHARS)
+    return { kept: [], dropped: [...kept, ...dropped] };
+  return { kept, dropped };
+}
+
+/** QTI 2.x / 3.0: `correctResponse` and the `mapping` entries worth the most; an entry says whether case matters. */
+function declaredAnswers(declaration: XmlElement | undefined): { kept: string[]; dropped: string[] } {
+  if (declaration === undefined) return { kept: [], dropped: [] };
+  const mapping = child(declaration, 'mapping');
+  const entries: TextAnswer[] = (mapping === undefined ? [] : children(mapping, 'mapentry')).map((m) => ({
+    value: (attr(m, 'mapkey') ?? '').trim(),
+    points: Number(attr(m, 'mappedvalue')),
+    caseSensitive: attr(m, 'casesensitive') === 'true',
+  }));
+  const correct = values(child(declaration, 'correctresponse'));
+  // With no mapping (or none that scores), the correct response says nothing about points.
+  const top = Math.max(0, ...entries.map((e) => e.points).filter((n) => Number.isFinite(n))) || NaN;
+  const all = [
+    ...correct.map((value) => ({ value, points: top, caseSensitive: entries.some((e) => e.value === value && e.caseSensitive) })),
+    ...entries.filter((e) => !correct.includes(e.value)),
+  ];
+  // One box holding several values is not a choice between spellings.
+  const several = (attr(declaration, 'cardinality') ?? 'single') !== 'single';
+  return several ? { kept: [], dropped: [...new Set(all.map((a) => a.value))] } : textKey(all);
+}
+
 export function parseItem(root: XmlElement, row: number, source: string, ctx: ItemContext): QtiQuestion {
   const q: QtiQuestion = {
     row,
@@ -356,6 +405,7 @@ export function parseItem(root: XmlElement, row: number, source: string, ctx: It
     type: null,
     prompt: '',
     options: [],
+    answers: [],
     image: null,
     folder: null,
     tags: [],
@@ -436,9 +486,11 @@ export function parseItem(root: XmlElement, row: number, source: string, ctx: It
     if (q.type === 'single' && q.options.filter((o) => o.is_correct).length > 1) err('correct', 'singleOneCorrect');
   } else if (kind === 'textentryinteraction' || kind === 'extendedtextinteraction') {
     q.type = 'text';
-    // Only a scored exam has an answer key for text (SDD §22.31): say which answers are left behind.
-    const answers = [...new Set([...correct, ...mapped])];
-    if (answers.length > 0) warn({ code: 'textKeyDropped', detail: answers.join(' / ').slice(0, 300) });
+    // An extended text's correct response is a model answer, which an exact match cannot grade.
+    const { kept, dropped } =
+      kind === 'textentryinteraction' ? declaredAnswers(declaration) : { kept: [], dropped: [...new Set([...correct, ...mapped])] };
+    q.answers = kept;
+    if (dropped.length > 0) warn({ code: 'textKeyDropped', detail: dropped.join(' / ').slice(0, 300) });
   } else err('type', 'qtiUnsupportedType', interaction.name.slice(0, 60));
 
   q.image = firstPicture(ctx, prompt.images, warn);
@@ -511,7 +563,7 @@ const labelFragment = (label: XmlElement): Fragment => {
 
 interface ConditionValues {
   /** `points`: what the condition scores; NaN when it does not say. */
-  equals: { respident: string | undefined; value: string; points?: number }[];
+  equals: { respident: string | undefined; value: string; points?: number; caseSensitive: boolean }[];
   subsets: string[];
 }
 
@@ -524,7 +576,8 @@ function conditionValues(condition: XmlElement): ConditionValues {
       if (name === 'not') walk(c, true);
       else if (name === 'varequal' && !negated) {
         const value = rawText(c).trim();
-        if (value !== '') out.equals.push({ respident: attr(c, 'respident'), value });
+        const caseSensitive = (attr(c, 'case') ?? '').toLowerCase() === 'yes';
+        if (value !== '') out.equals.push({ respident: attr(c, 'respident'), value, caseSensitive });
       } else if (name === 'varsubset' && !negated) {
         const value = rawText(c).trim();
         if (value !== '') out.subsets.push(value);
@@ -699,6 +752,7 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
     type: null,
     prompt: '',
     options: [],
+    answers: [],
     image: null,
     folder: meta.folder,
     tags: [...tags],
@@ -840,11 +894,23 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
   });
   const prompt = presentationPrompt(presentation, !essay);
   prompt.text = hideBlanks(prompt.text).text;
-  const byRespident = new Map(key.equals.filter((e) => e.respident !== undefined).map((e) => [e.respident as string, e.value]));
-  const ordered = strs.map((s) => byRespident.get(attr(s, 'ident') ?? '')).filter((v): v is string => v !== undefined);
-  const answers = ordered.length > 0 ? ordered : key.equals.map((e) => e.value);
-  const fromTitle = blanked.answers.map((v) => v.trim()).filter((v) => v !== '');
-  const dropped = [...new Set(answers.length > 0 ? answers : fromTitle)];
+  const idents = strs.map((s) => attr(s, 'ident') ?? '');
+  const [only] = idents;
+  // A text key holds the answers of one blank: several blanks, or an essay, keep none.
+  const single = !essay && strs.length === 1;
+  const read = single
+    ? textKey(
+        key.equals
+          .filter((e) => e.respident === undefined || only === '' || e.respident === only)
+          .map((e) => ({ value: e.value, points: e.points ?? NaN, caseSensitive: e.caseSensitive })),
+      )
+    : null;
+  q.answers = read?.kept ?? [];
+  const ordered = idents.flatMap((id) => key.equals.filter((e) => e.respident === id).map((e) => e.value));
+  const stated = read?.dropped ?? (ordered.length > 0 ? ordered : key.equals.map((e) => e.value));
+  // Nothing asserted anywhere: the answers written into the title are not taken as the key, only reported.
+  const fromTitle = key.equals.length > 0 ? [] : blanked.answers.map((v) => v.trim()).filter((v) => v !== '');
+  const dropped = [...new Set(stated.length > 0 ? stated : fromTitle)];
   if (dropped.length > 0) warn12(q, { code: 'textKeyDropped', detail: dropped.join(' / ').slice(0, 300) });
   finish12(q, prompt, title, ctx);
   noteFeedback(q);
@@ -914,6 +980,7 @@ export function readQti(bytes: Uint8Array, locale: UiLocale = 'zh-TW'): QtiPacka
           type: null,
           prompt: '',
           options: [],
+          answers: [],
           image: null,
           folder: null,
           tags: [],

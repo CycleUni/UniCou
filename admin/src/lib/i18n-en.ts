@@ -510,6 +510,26 @@ export const EN = {
   '{n} 門課程': 'Courses: {n}',
   '已關懷或已處理 ÷ 預警次數': 'Contacted or resolved ÷ alerts',
 
+  // teacher invitation links (SDD §22.114)
+  '數量已達上限。': 'The limit has been reached.',
+  '只看受邀': 'Invited only',
+  '邀請連結': 'Invitation link',
+  '受邀': 'Invited',
+  '邀請連結：{link}': 'Invitation link: {link}',
+  '有效至 {time}': 'Valid until {time}',
+  '已結束': 'Ended',
+  '已過期': 'Expired',
+  '結束後，這個連結無法再使用。確定要結束嗎？': 'The link stops working once ended. End it?',
+  '{n} 人使用': 'Used by: {n}',
+  '建立連結': 'Create link',
+  '複製': 'Copy',
+  '已複製': 'Copied',
+  '邀請連結（只顯示這一次）': 'Invitation link (shown only once)',
+  '關閉': 'Close',
+  '建立教師邀請連結': 'Create teacher invitation link',
+  '結束教師邀請連結': 'End teacher invitation link',
+  '教師邀請連結': 'Teacher invitation link',
+
   // teacher review (SDD §22.33)
   '教師審核': 'Teacher review',
   '教師申請由所選學校的校方或平台管理員審核；學校不在清單中時，僅由平台管理員審核。核准後，申請人可立即開課；退回時，申請人可在 App 查看理由並重新申請。': 'Students apply for a teacher account in the App. The school they name reviews it (its school admins, or platform admins); applications naming no school are reviewed by platform admins only. An approved applicant can create courses right away; a rejected one sees the reason in the App and may edit and apply again.',

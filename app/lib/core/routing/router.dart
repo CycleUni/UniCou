@@ -76,6 +76,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       notificationsRoute,
       profileRoute,
       sharedQuestionsRoute,
+      teacherInviteRoute,
       // Top level (SDD §16.5): Home / Courses / Questions / Timetable, each branch keeping its own state.
       StatefulShellRoute(
         navigatorContainerBuilder: selectionGatedBranches,

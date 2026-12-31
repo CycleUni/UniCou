@@ -45,7 +45,7 @@ const CAPS = {
 
 export type CapName = keyof typeof CAPS;
 /** Caps checked in code, on a number already read: the runs of one activity, one user's files in one course or personal sets. */
-type CheckedCap = 'activity_runs' | 'course_files' | 'set_media_files';
+type CheckedCap = 'activity_runs' | 'course_files' | 'set_media_files' | 'teacher_invites';
 
 const maxOf = (what: CapName): number => POLICY[CAPS[what][0]];
 

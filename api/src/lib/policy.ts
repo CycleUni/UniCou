@@ -152,6 +152,9 @@ export const POLICY = {
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
   /** SDD §22.42: a pending application older than this is marked overdue in the admin queue. */
   TEACHER_REVIEW_SLA: 48 * HOUR,
+  /** A teacher invitation link works this long (SDD §22.114); a school has at most TEACHER_INVITE_MAX working ones. */
+  TEACHER_INVITE_TTL: 30 * DAY,
+  TEACHER_INVITE_MAX: 20,
   /**
    * Somebody who made themselves a teacher (TEACHER_REVIEW=0) and has no course is a student again this long after, once they were
    * told SELF_TEACHER_NOTICE before (SDD §22.108).

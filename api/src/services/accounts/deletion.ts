@@ -167,6 +167,8 @@ export const RETAINED_USER_TABLES: readonly string[] = [
   'submissions',
   // Teacher applications are closed as withdrawn (closePendingApplication); user_consents is the terms-acceptance record (version, time).
   'teacher_applications',
+  // Who made a school's invitation link: the row is the school's and names only the (scrubbed) account.
+  'teacher_invites',
   'user_consents',
 ];
 

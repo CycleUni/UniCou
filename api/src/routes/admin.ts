@@ -60,6 +60,7 @@ import {
   listTeacherApplications,
   rejectTeacherApplication,
 } from '../services/accounts/teacherApplications';
+import { createTeacherInvite, endTeacherInvite, listTeacherInvites } from '../services/accounts/teacherInvites';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { localAccountsOnly, sharedAccountsOnly } from '../middleware/localAccounts';
 import { linkSchool, syncSchoolRegistry } from '../services/schools/registry';
@@ -263,6 +264,36 @@ export const adminRoutes = new Hono<AppEnv>()
           requestMeta(c),
         ),
       ),
+  )
+  // Teacher invitation links (SDD §22.114): whoever decides on the school's teachers.
+  .get('/schools/:schoolId/teacher-invites', adminRoute('unicou.school.teaching'), validate('param', params.schoolId), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listTeacherInvites(c.env, c.req.valid('param').schoolId));
+  })
+  .post(
+    '/schools/:schoolId/teacher-invites',
+    adminRoute('unicou.school.teaching'),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-users', '30/min'),
+    noBody(),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await createTeacherInvite(c.env, getAuth(c).userId, c.req.valid('param').schoolId, requestMeta(c)), 201);
+    },
+  )
+  .delete(
+    '/schools/:schoolId/teacher-invites/:inviteId',
+    adminRoute('unicou.school.teaching'),
+    validate('param', params.schoolIdInvite),
+    requireRecentSignIn(),
+    platformRateLimit('admin-users', '30/min'),
+    noBody(),
+    async (c) => {
+      const { schoolId, inviteId } = c.req.valid('param');
+      await endTeacherInvite(c.env, getAuth(c).userId, schoolId, inviteId, requestMeta(c));
+      return c.body(null, 204);
+    },
   )
   .get('/courses', adminRoute('unicou.school.view'), validate('query', listCoursesQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');

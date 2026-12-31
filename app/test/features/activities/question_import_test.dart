@@ -228,6 +228,7 @@ void main() {
               ...row(1, type: 'text', prompt: 'Capital of France?'),
               'warnings': [
                 {'code': 'textKeyDropped', 'detail': 'Paris'},
+                {'code': 'textKeyUnsupported', 'detail': 'CO'},
               ],
             },
             row(
@@ -259,6 +260,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(contentType, 'application/zip');
     expect(find.textContaining('正確答案不會匯入（只有考卷能自動批改）：Paris'), findsOneWidget);
+    expect(find.textContaining('這些答案無法自動批改，未匯入：CO'), findsOneWidget);
     expect(find.textContaining('不支援的題型（qti-match-interaction）'), findsOneWidget);
     expect(find.text('匯入 1 題（略過 1 題）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('qimp-commit')));

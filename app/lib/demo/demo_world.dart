@@ -2118,6 +2118,7 @@ class DemoWorld {
     'DELETE /courses/:cid/slides/:id',
     'POST /me/data-export',
     'POST /me/teacher-application',
+    'POST /me/teacher-invite/open',
     'DELETE /me/teacher-application',
     'PUT /me/push-tokens/:token',
     'DELETE /me/push-tokens/:token',

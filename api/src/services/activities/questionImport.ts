@@ -51,6 +51,8 @@ export interface ImportedQuestion {
   prompt: string;
   options: { label: string; is_correct: boolean; misconception: string | null; has_image?: boolean }[];
   allow_other: boolean;
+  /** Accepted answers of a fill-in from a QTI file, one per line (SDD §22.31). Only a question set keeps them. */
+  correct_text?: string | null;
   folder: string | null;
   tags: string[];
   /** Field → i18n validation key; empty when the row is valid. */
@@ -594,6 +596,7 @@ export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFol
     prompt: q.prompt,
     options: q.options.map((o) => ({ label: o.label, is_correct: o.is_correct, misconception: null, has_image: o.image !== null })),
     allow_other: false,
+    ...(q.answers.length === 0 ? {} : { correct_text: q.answers.join('\n') }),
     folder: q.folder,
     tags: q.tags,
     errors: q.errors,
@@ -612,6 +615,16 @@ export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFol
   };
 }
 
+/** A course's question bank takes no text key (only a scored exam does, SDD §22.31): say which answers stay behind. */
+function withoutTextKey({ correct_text, ...row }: ImportedQuestion): ImportedQuestion {
+  if (correct_text == null) return row;
+  const detail = correct_text.replaceAll('\n', ' / ').slice(0, 300);
+  // Answers already left behind by the reader share the one note.
+  const others = (row.warnings ?? []).filter((w) => w.code !== 'textKeyDropped');
+  const also = (row.warnings ?? []).find((w) => w.code === 'textKeyDropped')?.detail;
+  return { ...row, warnings: [...others, { code: 'textKeyDropped', detail: also === undefined ? detail : `${detail} / ${also}` }] };
+}
+
 /** [locale]: the importing teacher's, for generated folder names and true/false labels. */
 export async function previewQuestionImport(
   env: Env,
@@ -623,7 +636,7 @@ export async function previewQuestionImport(
 ): Promise<ImportPreview> {
   const { preview } = parseUpload(bytes, format, new Set(own.folders.keys()), locale);
   const checks = checkImport(preview.rows, await bankMatches(env, courseId, preview.rows));
-  return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
+  return { ...preview, rows: preview.rows.map((r) => ({ ...withoutTextKey(r), checks: checks.get(r.row) ?? [] })) };
 }
 
 type Purpose = 'item_media' | 'option_media';

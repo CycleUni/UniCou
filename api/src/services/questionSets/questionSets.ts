@@ -528,11 +528,17 @@ function validItems({ preview, media, images }: Parsed, pictureId: (path: string
           misconception: o.misconception,
         })),
         allow_other: q.allow_other,
-        correct_text: null,
+        correct_text: q.correct_text ?? null,
         tags: [...new Set(q.tags.map((t) => t.slice(0, POLICY.TAG_MAX_CHARS).trim()))].slice(0, POLICY.TAGS_MAX),
         chapter: q.folder?.slice(0, 50).trim() ?? null,
       };
     });
+}
+
+/** A set keeps text keys, so what the file reader left behind is something a key cannot hold, not a key left behind. */
+function unsupportedKeys<T extends { warnings?: { code: string; detail?: string }[] }>(row: T): T {
+  if (row.warnings === undefined) return row;
+  return { ...row, warnings: row.warnings.map((w) => (w.code === 'textKeyDropped' ? { ...w, code: 'textKeyUnsupported' } : w)) };
 }
 
 /** Writes nothing. */
@@ -542,7 +548,7 @@ export function previewSetFile(bytes: Uint8Array, format: ImportFormat, locale: 
   // The size a create would refuse is refused here too: any id is as long as the real one.
   encode(withIds(validItems(parsed, () => uuidv7())));
   const checks = checkImport(preview.rows, []);
-  return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
+  return { ...preview, rows: preview.rows.map((r) => ({ ...unsupportedKeys(r), checks: checks.get(r.row) ?? [] })) };
 }
 
 /**

@@ -14129,6 +14129,24 @@ abstract class AppLocalizations {
   /// **'查看'**
   String get teacherApplyView;
 
+  /// No description provided for @teacherInviteInvited.
+  ///
+  /// In zh, this message translates to:
+  /// **'受邀'**
+  String get teacherInviteInvited;
+
+  /// No description provided for @err_users_errTeacherInviteInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'此邀請連結無效，可能已結束或過期'**
+  String get err_users_errTeacherInviteInvalid;
+
+  /// No description provided for @err_users_errTeacherInviteOtherSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的學校帳號屬於另一所學校，無法使用此邀請'**
+  String get err_users_errTeacherInviteOtherSchool;
+
   /// No description provided for @teacherApplyNoSchool.
   ///
   /// In zh, this message translates to:
@@ -19756,6 +19774,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正確答案不會匯入（只有考卷能自動批改）：{answers}'**
   String qimpNoteTextKey(String answers);
+
+  /// No description provided for @qimpNoteTextKeyUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'這些答案無法自動批改，未匯入：{answers}'**
+  String qimpNoteTextKeyUnsupported(String answers);
 
   /// No description provided for @qimpNoteImage.
   ///

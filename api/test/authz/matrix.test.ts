@@ -162,6 +162,9 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'PUT /api/v1/admin/schools/:schoolId/uniauth': platformOnly,
   // Teacher rules are the registry's: 404 with local accounts.
   'PUT /api/v1/admin/schools/:schoolId/teacher-rules': { same: 404, other: 403, none: 403 },
+  'GET /api/v1/admin/schools/:schoolId/teacher-invites': ownSchoolId,
+  'POST /api/v1/admin/schools/:schoolId/teacher-invites': ownSchoolId,
+  'DELETE /api/v1/admin/schools/:schoolId/teacher-invites/:inviteId': ownSchoolId,
   'DELETE /api/v1/admin/schools/:schoolId': platformOnly,
   'GET /api/v1/admin/schools/:schoolId/sso': { same: 404, other: 403, none: 403 },
   'PUT /api/v1/admin/schools/:schoolId/sso': platformOnly,
@@ -199,6 +202,7 @@ async function schoolAdminFixture(f: Fixture): Promise<Record<SchoolAdmin, { id:
     // school_id only: updated_at stays what the PATCH /admin/users row sends as expected_updated_at.
     d1.prepare(`UPDATE users SET school_id = ? WHERE id IN (?, ?)`).bind(home, f.users.owner.id, f.ids.adminTarget),
     d1.prepare(`UPDATE teacher_applications SET school_id = ? WHERE id = ?`).bind(home, f.ids.appId),
+    d1.prepare(`UPDATE teacher_invites SET school_id = ? WHERE id = ?`).bind(home, f.ids.inviteId),
     insAdmin(admins.same, home),
     insAdmin(admins.other, away),
     insAdmin(admins.none, null),

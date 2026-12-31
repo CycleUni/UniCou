@@ -356,11 +356,24 @@ export interface AdminTeacherApplication {
   /** The applicant as the account is now. */
   user: { id: string; email: string; display_name: string; role: Role; school: School | null };
   reviewed_by: { id: string; display_name: string } | null;
+  /** The invitation link it was sent through, and who made that link (SDD §22.114). */
+  invite: { id: string; created_at: number; created_by: { id: string; display_name: string } | null } | null;
   /** Shared CycleUni accounts only (SDD §22.42): the address is the named school's; waited over 48 hours. */
   school_email?: boolean;
   overdue?: boolean;
   /** Approved without a reviewer: the school's staff mail domain. */
   auto_rule?: 'staff_email' | null;
+}
+
+/** One of a school's teacher invitation links (`GET /admin/schools/{id}/teacher-invites`, SDD §22.114). */
+export interface TeacherInvite {
+  id: string;
+  created_at: number;
+  expires_at: number;
+  ended_at: number | null;
+  active: boolean;
+  used: number;
+  created_by: { id: string; display_name: string } | null;
 }
 
 /** `GET /admin/overview` (docs/04-admin.md §3). */

@@ -16,9 +16,11 @@ import Layout from '../layouts/Layout.astro';
       </select>
     </label>
     <label id="no-school-field" class="row" hidden><input name="no_school" type="checkbox" />未選學校（不在清單中）</label>
+    <label class="row"><input name="invited" type="checkbox" />只看受邀</label>
     <label class="f">搜尋<input name="q" type="search" placeholder="申請人姓名或 Email" /></label>
     <button class="btn primary" type="submit">搜尋</button>
     <button id="rules" class="btn" type="button" hidden>教師規則</button>
+    <button id="invites" class="btn" type="button" hidden>邀請連結</button>
   </form>
   <div class="table-wrap">
     <table class="applications">
@@ -35,6 +37,7 @@ import Layout from '../layouts/Layout.astro';
   import { api, ApiError, qs, type AdminSchool, type AdminTeacherApplication, type Page } from '../lib/api';
   import { t, type Msg } from '../lib/i18n';
   import { accountCenter, bootstrap, refreshCounts } from '../lib/shell';
+  import { showTeacherInvites } from '../lib/teacherInvites';
   import { editTeacherRules } from '../lib/teacherRules';
   import { $, badge, clear, confirmDialog, fmtTime, guarded, h, pager, roleLabel, toast } from '../lib/ui';
 
@@ -78,6 +81,12 @@ import Layout from '../layouts/Layout.astro';
     editTeacherRules(chosen);
   });
 
+  const invitesButton = $<HTMLButtonElement>('#invites');
+  invitesButton.hidden = school === null;
+  invitesButton.addEventListener('click', () => {
+    if (school !== null) void guarded(invitesButton, () => showTeacherInvites(school));
+  });
+
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
 
@@ -86,6 +95,7 @@ import Layout from '../layouts/Layout.astro';
     return qs({
       status: String(f.get('status') ?? 'pending'),
       no_school: f.has('no_school') ? true : undefined,
+      invited: f.has('invited') ? true : undefined,
       q: String(f.get('q') ?? '').trim() || undefined,
       cursor,
       limit: 30,
@@ -99,6 +109,10 @@ import Layout from '../layouts/Layout.astro';
   function outcome(a: App): HTMLElement {
     const [label, tone] = STATUS[a.status];
     const cell = h('td', {}, badge(t(label), tone));
+    if (a.invite) {
+      const by = [a.invite.created_by?.display_name, fmtTime(a.invite.created_at)].filter(Boolean).join('・');
+      cell.append(' ', badge(t('受邀'), 'brick'), h('div', { class: 'sub' }, t('邀請連結：{link}', { link: by })));
+    }
     if (a.status === 'pending') {
       if (a.overdue) cell.append(' ', badge(t('超過 48 小時'), 'danger'));
       return cell;

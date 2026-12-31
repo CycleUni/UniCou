@@ -7,7 +7,7 @@ import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
-import { acceptTermsBody, teacherApplicationBody, updateMeBody } from '../schemas/auth';
+import { acceptTermsBody, teacherApplicationBody, teacherInviteBody, updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
 import { params } from '../schemas/common';
 import { personalEntry } from '../schemas/timetable';
@@ -17,6 +17,7 @@ import { mePageRead, updateProfile } from '../services/accounts/profile';
 import { syncFromAccountCenter } from '../services/accounts/uniauth';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationRead, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
+import { openTeacherInvite } from '../services/accounts/teacherInvites';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { accountRead, readMe, userRead } from '../services/accounts/users';
 import { timetablePageRead } from '../services/friends/friends';
@@ -179,6 +180,17 @@ export const meRoutes = new Hono<AppEnv>()
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       return c.json(await submitTeacherApplication(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201);
+    },
+  )
+  // An invitation link (SDD §22.114): which school it is for. It grants nothing; sending the application is the step above.
+  .post(
+    '/teacher-invite/open',
+    requireAuth(),
+    platformRateLimit('teacher-invite', '30/min'),
+    validate('json', teacherInviteBody),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await openTeacherInvite(c.env, getAuth(c), c.req.valid('json').token));
     },
   )
   .delete('/teacher-application', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {

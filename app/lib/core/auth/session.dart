@@ -330,12 +330,20 @@ class SessionService {
   /// (the reviewer sees the account's own name and email). Throws AppErrors.
   /// True when it was approved on the spot (a school's staff mail domain, SDD §22.42): the account, now a teacher, is
   /// read again before this returns.
-  Future<bool> applyForTeacher({required String? schoolId}) async {
-    final res = await apiCall(() => _api.dio.post<Map<String, dynamic>>('/me/teacher-application', data: {'school_id': schoolId}));
+  Future<bool> applyForTeacher({required String? schoolId, String? invite}) async {
+    final res = await apiCall(
+      () => _api.dio.post<Map<String, dynamic>>('/me/teacher-application', data: {'school_id': schoolId, 'invite': ?invite}),
+    );
     _setApplication(res.data);
     final approved = TeacherApplicationState.fromJson(res.data).status == TeacherApplicationStatus.approved;
     if (approved) await refreshMe();
     return approved;
+  }
+
+  /// `POST /me/teacher-invite/open` (SDD §22.114): the school an invitation link is for. Throws AppErrors.
+  Future<SchoolRef> openTeacherInvite(String token) async {
+    final res = await apiCall(() => _api.dio.post<Map<String, dynamic>>('/me/teacher-invite/open', data: {'token': token}));
+    return SchoolRef.fromJson(Map<String, dynamic>.from(res.data!['school'] as Map));
   }
 
   /// `DELETE /me/teacher-application`: withdraws the waiting application. Throws AppErrors.

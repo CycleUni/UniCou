@@ -48,7 +48,7 @@ void main() {
     expect(both, isEmpty, reason: 'answered and refused at once');
     // Sign-in and the account itself, this device's push, secure browsers, slide decks, and files a server makes.
     final kinds = RegExp(
-      r'^\w+ (/auth/|/me$|/me/(data-export|teacher-application|push-tokens)|/activities/:id/(seb|take-a-test|live-activity)/|'
+      r'^\w+ (/auth/|/me$|/me/(data-export|teacher-application|teacher-invite/open|push-tokens)|/activities/:id/(seb|take-a-test|live-activity)/|'
       r'/courses/:cid/(slides|gradebook/(inspect|preflight|fill)|question-exports/qti))',
     );
     expect(DemoWorld.refused.where((r) => !kinds.hasMatch(r)), isEmpty);

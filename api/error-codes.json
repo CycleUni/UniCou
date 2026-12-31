@@ -942,6 +942,14 @@
       "status": 409
     },
     {
+      "code": "users.errTeacherInviteInvalid",
+      "status": 404
+    },
+    {
+      "code": "users.errTeacherInviteOtherSchool",
+      "status": 409
+    },
+    {
       "code": "users.errUsernameReserved",
       "status": 409
     },

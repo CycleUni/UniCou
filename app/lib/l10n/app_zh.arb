@@ -4830,6 +4830,9 @@
   "teacherApplyWithdrawConfirm": "撤回後可以再重新申請。確定要撤回這筆教師申請嗎？",
   "teacherApplyWithdrawn": "已撤回教師申請",
   "teacherApplyView": "查看",
+  "teacherInviteInvited": "受邀",
+  "err_users_errTeacherInviteInvalid": "此邀請連結無效，可能已結束或過期",
+  "err_users_errTeacherInviteOtherSchool": "你的學校帳號屬於另一所學校，無法使用此邀請",
   "teacherApplyNoSchool": "未選學校（平台審核）",
   "welcomeTitle": "歡迎使用 UniCou",
   "welcomeBody": "課堂上的點名、作答與作業，都在同一個地方。",
@@ -7143,6 +7146,14 @@
   },
   "qimpNoteTextKey": "正確答案不會匯入（只有考卷能自動批改）：{answers}",
   "@qimpNoteTextKey": {
+    "placeholders": {
+      "answers": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpNoteTextKeyUnsupported": "這些答案無法自動批改，未匯入：{answers}",
+  "@qimpNoteTextKeyUnsupported": {
     "placeholders": {
       "answers": {
         "type": "String"

@@ -132,6 +132,10 @@ describe('the allowlist', () => {
      PUT /admin/schools/{id}/roster-source
      GET /admin/trust-pack
      PUT /admin/schools/{id}/teacher-rules
+     GET /admin/schools/{id}/teacher-invites
+     POST /admin/schools/{id}/teacher-invites
+     DELETE /admin/schools/{id}/teacher-invites/{id}
+     POST /me/teacher-invite/open
      PUT /admin/schools/{id}/uniauth
      POST /admin/schools/registry-sync
      POST /admin/schools/{id}/roster-sync

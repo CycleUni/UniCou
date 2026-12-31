@@ -7900,6 +7900,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherApplyView => 'View';
 
   @override
+  String get teacherInviteInvited => 'Invited';
+
+  @override
+  String get err_users_errTeacherInviteInvalid => 'This invitation link is not valid. It may have ended or expired.';
+
+  @override
+  String get err_users_errTeacherInviteOtherSchool => 'Your school account belongs to another school, so this invitation can\'t be used.';
+
+  @override
   String get teacherApplyNoSchool => 'No school (reviewed by the platform)';
 
   @override
@@ -11204,6 +11213,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String qimpNoteTextKey(String answers) {
     return 'The accepted answers are not imported (only exams score text): $answers';
+  }
+
+  @override
+  String qimpNoteTextKeyUnsupported(String answers) {
+    return 'These answers cannot be graded automatically and are left out: $answers';
   }
 
   @override

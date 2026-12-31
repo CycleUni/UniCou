@@ -17,6 +17,7 @@ import { openAttendance } from '../../src/services/attendance/attendance';
 import { createActivity } from '../../src/services/activities/activities';
 import { openActivity } from '../../src/services/activities/live';
 import { setPeerTargets } from '../../src/services/peer/peer';
+import { sha256Hex } from '../../src/lib/crypto';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
 import { liveStub, unwrap } from '../../src/services/live/liveClient';
 import { call, testEnv } from '../helpers/app';
@@ -53,6 +54,7 @@ export interface Fixture {
     | 'rid'
     | 'schoolId'
     | 'appId'
+    | 'inviteId'
     | 'notifId',
     string
   > & { peerAid?: string; peerGroup?: string; peerCriterion?: string; qid?: string };
@@ -114,6 +116,9 @@ const studentAccount = {
 } as const;
 /** Teacher application: students apply (`user` already has a pending one), teachers 409, global ta / admin refused. */
 const teacherApply = { anon: 401, user: 409, cstudent: 'allow', ta: 403, owner: 409, otherOwner: 409, admin: 403 } as const;
+/** Opening an invitation link (SDD §22.114): students; teachers 409, global ta / admin refused. */
+const inviteOpen = { ...teacherApply, user: 'allow' } as const;
+const INVITE_TOKEN = 'm'.repeat(43);
 /** Withdrawing: only `user` has a pending application. */
 const teacherWithdraw = { anon: 401, user: 'allow', cstudent: 404, ta: 404, owner: 404, otherOwner: 404, admin: 404 } as const;
 /** The fixture notification is the course student's: only its owner may mark it read; everyone else gets 404. */
@@ -164,6 +169,7 @@ export const ROUTES: Row[] = [
     body: () => ({ school_id: null }),
   },
   { method: 'DELETE', path: '/api/v1/me/teacher-application', expect: teacherWithdraw },
+  { method: 'POST', path: '/api/v1/me/teacher-invite/open', expect: inviteOpen, body: () => ({ token: INVITE_TOKEN }) },
   // terms consent (migration 0001)
   { method: 'POST', path: '/api/v1/me/sync', expect: authed },
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
@@ -970,6 +976,10 @@ export const ROUTES: Row[] = [
     expect: adminOnly,
     body: () => ({ reason: 'Please name your department' }),
   },
+  // teacher invitation links (SDD §22.114); school admins: test/routes/teacherInvites.test.ts
+  { method: 'GET', path: '/api/v1/admin/schools/:schoolId/teacher-invites', expect: adminOnly },
+  { method: 'POST', path: '/api/v1/admin/schools/:schoolId/teacher-invites', expect: adminOnly },
+  { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId/teacher-invites/:inviteId', expect: adminOnly },
   // admin overview / course views (docs/04-admin.md §4.2); school admins are covered by the 'school admin matrix' below
   { method: 'GET', path: '/api/v1/admin/overview', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/courses', expect: adminOnly },
@@ -1239,6 +1249,16 @@ export async function fixture(): Promise<Fixture> {
     .prepare(`INSERT INTO teacher_applications (id, user_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)`)
     .bind(appId, users.user.id, t, t)
     .run();
+  const inviteId = uuidv7();
+  // The same token in every fixture, so the hash is replaced: only the newest school's link answers.
+  await d1
+    .prepare(`DELETE FROM teacher_invites WHERE token_hash = ?`)
+    .bind(await sha256Hex(INVITE_TOKEN))
+    .run();
+  await d1
+    .prepare(`INSERT INTO teacher_invites (id, school_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind(inviteId, schoolId, await sha256Hex(INVITE_TOKEN), t, t + 86_400_000)
+    .run();
   return {
     ids: {
       cid,
@@ -1264,6 +1284,7 @@ export async function fixture(): Promise<Fixture> {
       rid,
       schoolId,
       appId,
+      inviteId,
       notifId,
     },
     users,
@@ -1323,6 +1344,7 @@ export function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
     .replace(':appId', f.ids.appId)
+    .replace(':inviteId', f.ids.inviteId)
     .replace(':deckId', '00000000-0000-7000-8000-000000000000')
     .replace(':page', '1')
     .replace(':cid', f.ids.cid)

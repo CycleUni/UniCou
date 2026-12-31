@@ -103,6 +103,7 @@ const expectedPaths = <String>{
   '/exam-ended',
   '/exam-session',
   '/help/teacher',
+  '/teacher-invite',
   '/home',
   '/login',
   '/me',

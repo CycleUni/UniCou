@@ -14,9 +14,19 @@
  * AUTH_BACKEND=uniauth (SDD §22.42): an application also records whether the address is the named school's (the
  * reviewer sees it), and a school that tells staff from students by mail domain can have it approved on the spot.
  */
-import { and, desc, eq, exists, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, exists, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { createDb, schools, selfTeachers, teacherApplications, users, type Database, runBatch, writtenRows } from '../../db';
+import {
+  createDb,
+  schools,
+  selfTeachers,
+  teacherApplications,
+  teacherInvites,
+  users,
+  type Database,
+  runBatch,
+  writtenRows,
+} from '../../db';
 import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { type Cursor, toPage } from '../../lib/cursor';
@@ -33,6 +43,7 @@ import { isSchoolEmail, staffEmailApproves } from '../schools/staffRules';
 import { isAutoTeacherBlocked, setAutoTeacherBlocked } from './schoolIdentity';
 import { settleSelfTeacher } from './selfTeachers';
 import { uniauthEnabled } from './uniauth';
+import { usableInvite } from './teacherInvites';
 import { findUserById, parseNotifyPrefs, type GlobalRole } from './users';
 
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
@@ -172,7 +183,12 @@ export async function pendingIdsForMerge(env: Env, me: string, other: string) {
 }
 
 // ── the applicant ───────────────────────────────────────
-export async function submitTeacherApplication(env: Env, userId: string, input: { school_id: string | null }, meta: RequestMeta) {
+export async function submitTeacherApplication(
+  env: Env,
+  userId: string,
+  input: { school_id: string | null; invite?: string | undefined },
+  meta: RequestMeta,
+) {
   const user = await findUserById(env, userId);
   if (user === null) throw new AppError('common.errUnauthorized');
   if (user.role === 'teacher') throw new AppError('users.errAlreadyTeacher');
@@ -184,6 +200,10 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
     [school] = await db.select().from(schools).where(eq(schools.id, input.school_id)).limit(1);
     if (!school) throw new AppError('common.errValidation', { extra: { fields: { school_id: 'schools.validation.unknown' } } });
   }
+  // Checked again here (SDD §22.114): the link may have ended since it was opened.
+  const invite = input.invite === undefined ? null : await usableInvite(env, userId, input.invite);
+  if (invite !== null && invite.school_id !== input.school_id)
+    throw new AppError('common.errValidation', { extra: { fields: { school_id: 'common.validation.invalid_value' } } });
   const confirmed = uniauthEnabled(env) && user.email_verified_at !== null && school !== undefined;
   const schoolEmail = confirmed && school !== undefined && isSchoolEmail(user.email, school);
   const id = uuidv7();
@@ -196,6 +216,7 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
         schoolId: input.school_id,
         status: 'pending',
         schoolEmail,
+        inviteId: invite?.id ?? null,
         createdAt: t,
         updatedAt: t,
       }),
@@ -204,7 +225,7 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
         action: 'teacher_application.submit',
         targetType: 'teacher_application',
         targetId: id,
-        details: { school_id: input.school_id },
+        details: { school_id: input.school_id, ...(invite === null ? {} : { invite_id: invite.id }) },
         ...meta,
       }),
     ]);
@@ -214,8 +235,9 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
   }
   const byStaffEmail =
     confirmed && school !== undefined && staffEmailApproves(user.email, school) && !(await isAutoTeacherBlocked(env, userId));
-  // TEACHER_REVIEW=0 (self-service): ticking "I am a teacher" is enough; no one reviews it.
-  if (env.TEACHER_REVIEW === '0') {
+  // TEACHER_REVIEW=0 (self-service): ticking "I am a teacher" is enough; no one reviews it. An invited application waits for
+  // the school all the same: a link never leads to the role without somebody's decision (SDD §22.114).
+  if (env.TEACHER_REVIEW === '0' && invite === null) {
     await approveBySelf(env, { appId: id, userId, schoolId: input.school_id, proven: byStaffEmail }, meta);
     return teacherApplicationState(env, userId, 'teacher');
   }
@@ -316,6 +338,7 @@ export async function withdrawTeacherApplication(env: Env, auth: { userId: strin
 const applicant = alias(users, 'applicant');
 const applicantSchool = alias(schools, 'applicant_school');
 const reviewer = alias(users, 'reviewer');
+const inviter = alias(users, 'inviter');
 
 function adminQuery(db: Database) {
   return db
@@ -329,12 +352,18 @@ function adminQuery(db: Database) {
       reviewer_name: reviewer.displayName,
       school_email: teacherApplications.schoolEmail,
       auto_rule: teacherApplications.autoRule,
+      invite_id: teacherApplications.inviteId,
+      invite_created_at: teacherInvites.createdAt,
+      invite_created_by: teacherInvites.createdBy,
+      inviter_name: inviter.displayName,
     })
     .from(teacherApplications)
     .innerJoin(applicant, eq(applicant.id, teacherApplications.userId))
     .leftJoin(applicantSchool, eq(applicantSchool.id, applicant.schoolId))
     .leftJoin(schools, eq(schools.id, teacherApplications.schoolId))
-    .leftJoin(reviewer, eq(reviewer.id, teacherApplications.reviewedBy));
+    .leftJoin(reviewer, eq(reviewer.id, teacherApplications.reviewedBy))
+    .leftJoin(teacherInvites, eq(teacherInvites.id, teacherApplications.inviteId))
+    .leftJoin(inviter, eq(inviter.id, teacherInvites.createdBy));
 }
 
 type AdminAppRow = Awaited<ReturnType<ReturnType<typeof adminQuery>['limit']>>[number];
@@ -357,6 +386,15 @@ function adminApplicationJson(env: Env, r: AdminAppRow) {
       role: r.applicant_role,
       school: r.applicant_school_id === null ? null : { id: r.applicant_school_id, name: r.applicant_school_name ?? '' },
     },
+    /** The invitation link it came through (SDD §22.114), and who made that link. */
+    invite:
+      r.invite_id === null
+        ? null
+        : {
+            id: r.invite_id,
+            created_at: r.invite_created_at ?? 0,
+            created_by: r.invite_created_by === null ? null : { id: r.invite_created_by, display_name: r.inviter_name ?? '' },
+          },
     reviewed_by: r.reviewed_by === null ? null : { id: r.reviewed_by, display_name: r.reviewer_name ?? '' },
   };
 }
@@ -375,6 +413,7 @@ export async function listTeacherApplications(
     status: ApplicationStatus | 'all';
     school_id?: string | undefined;
     no_school?: boolean | undefined;
+    invited?: boolean | undefined;
     q?: string | undefined;
     cursor?: Cursor | undefined;
     limit: number;
@@ -387,6 +426,7 @@ export async function listTeacherApplications(
   if (confined !== null) where.push(eq(teacherApplications.schoolId, confined));
   else if (q.no_school === true) where.push(isNull(teacherApplications.schoolId));
   else if (q.school_id !== undefined) where.push(eq(teacherApplications.schoolId, q.school_id));
+  if (q.invited === true) where.push(isNotNull(teacherApplications.inviteId));
   if (q.q) {
     const pat = `%${likeEscape(q.q.toLowerCase())}%`;
     where.push(sql`(${applicant.email} LIKE ${pat} ESCAPE '\\' OR lower(${applicant.displayName}) LIKE ${pat} ESCAPE '\\')`);

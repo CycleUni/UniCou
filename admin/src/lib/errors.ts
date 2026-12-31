@@ -8,6 +8,7 @@ const MESSAGES: Record<string, Msg> = {
   'admin.errSelfModify': '無法修改自己的帳號。',
   'admin.errApplicationClosed': '這筆教師申請已被其他管理員處理，或申請人已撤回，已重新整理列表。',
   'users.errAlreadyTeacher': '這個帳號已經是教師。',
+  'common.errLimitReached': '數量已達上限。',
   'admin.errNoSchool': '你的帳號尚未指派學校，請聯絡平台管理員。',
   'admin.errSchoolInUse': '此學校仍有成員，請先將成員改派至其他學校或清除所屬學校。',
   'admin.errSchoolNameTaken': '已有同名的學校。',

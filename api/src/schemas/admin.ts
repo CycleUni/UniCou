@@ -64,6 +64,11 @@ export const listTeacherApplicationsQuery = pageQuery.extend({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** Only applications sent through an invitation link (SDD §22.114). */
+  invited: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   /** Applicant e-mail or name contains. */
   q: z.string().trim().max(100).optional(),
 });

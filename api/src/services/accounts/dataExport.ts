@@ -116,6 +116,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         reject_reason: teacherApplications.rejectReason,
         school_email: teacherApplications.schoolEmail,
         auto_rule: teacherApplications.autoRule,
+        invited: sql<boolean>`${teacherApplications.inviteId} IS NOT NULL`.mapWith(Boolean),
         created_at: teacherApplications.createdAt,
         reviewed_at: teacherApplications.reviewedAt,
       })

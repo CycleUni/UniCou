@@ -1024,6 +1024,7 @@ erDiagram
 | GET | `/me/teacher-application` | auth | R | — | 自己的教師申請狀態 `{status, application}`（S-AUTH-04，22.33） |
 | POST | `/me/teacher-application` | auth（僅 student；body `{school_id}`） | 30/min；DO:10/日 per user（`TEACHER_APPLY_LIMIT`） | 每人最多一筆待審（409） | 提出教師申請（S-AUTH-04，22.33） |
 | DELETE | `/me/teacher-application` | auth | 30/min | — | 撤回待審申請（S-AUTH-04，22.33） |
+| POST | `/me/teacher-invite/open` | auth（body `{token}`） | 30/min | 無效／結束／過期一律 404 | 教師邀請連結的學校（22.114） |
 | GET | `/me/home` | auth | R；120/min | — | 首頁摘要（22.10） |
 | PUT | `/me/periods` | auth（body `{periods}`） | 30/min | 天然冪等（PUT 覆蓋） | 個人節次表（22.10） |
 | DELETE | `/me/periods` | auth | 30/min | 天然冪等 | 清除個人節次表，回落學校預設→內建（22.10） |
@@ -1244,6 +1245,8 @@ erDiagram
 | GET | `/admin/users/{uid}` | A（school admin 只看自己學校，否則 404；不含 email） | R | — | MCP 預覽與紀錄（docs/11 §4.5） |
 | PATCH | `/admin/users/{uid}` | A＋近期登入（role、admin_scope、school_id、is_banned、is_active） | 30/min | 樂觀鎖 | T-AUTH-01、C-AUTH-03 |
 | GET | `/admin/teacher-applications?status=&school_id=&no_school=&q=&cursor=&limit=` | A（school admin 只看申請自己學校者） | R | — | C-AUTH-10（22.33） |
+| GET／POST | `/admin/schools/{schoolId}/teacher-invites` | A、校方（`unicou.school.teaching`，僅本校）；POST 近期登入 | POST 30/min | 每校有效連結上限 `TEACHER_INVITE_MAX` | 教師邀請連結（22.114） |
+| DELETE | `/admin/schools/{schoolId}/teacher-invites/{inviteId}` | 同上，近期登入 | 30/min | 已結束 404 | 結束邀請連結（22.114） |
 | GET | `/admin/teacher-applications/{appId}` | A（school admin 只看申請自己學校者，否則 404） | R | — | MCP 預覽與紀錄（docs/11 §4.5） |
 | POST | `/admin/teacher-applications/{appId}/approve` | A＋近期登入 | 30/min（與 `/admin/users` 共用） | 已結案 409 | C-AUTH-10、T-AUTH-01（22.33） |
 | POST | `/admin/teacher-applications/{appId}/reject` | A＋近期登入（body `{reason}`） | 30/min（同上） | 已結案 409 | C-AUTH-10（22.33） |
@@ -4925,14 +4928,15 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 |---|---|
 | choice，`cardinality=single`（含是非題） | `single` |
 | choice，`cardinality=multiple` 或 `max-choices≠1` | `multi` |
-| text entry（一個填空；句中的空格顯示為 `____`） | `text`，標準答案**不匯入**（只有考卷能存，§22.31），預覽列出被捨棄的答案 |
+| text entry（一個填空；句中的空格顯示為 `____`） | `text`；可接受答案見下方「填空答案」 |
 | extended text | `text` |
 | 其他題型、一題多個作答欄位、沒有作答欄位 | 該題不匯入，預覽寫出原因 |
 
 - **正解**：QTI 3.0 以 `correct-response` 為準；沒有時看 `mapping`，單選取分數最高的選項（同分時該題不匯入，回報 `singleOneCorrect`，QTI 1.2 亦同），多選取所有正分選項。QTI 1.2 中 `setvar action="Subtract"` 的條件不算正解；單選取分數最高的條件（部分給分不算），多選保留所有正分選項。
 - **內容**：標記一律轉純文字（`script`／`style` 連內容丟掉；`<sup>`／`<sub>` 轉 `^`／`_`）。MathML 有附 TeX（`annotation encoding="application/x-tex"`）時轉成 §22.53.1 的 `\( … \)`；沒有附的題目不匯入（拿掉標籤後的字元會讓題目變成另一題）。
 - **圖片**：題幹與每個選項各取第一張，依檔頭（`sniff`）限 jpeg／png／webp／heic、≤10 MB。提交時走 §22.31 的做法：先寫 `pending` 的 `files` 列（`item_media`／`option_media`）、放進 R2，再和題目同一個 batch 改為 `committed`；中途失敗由既有的上傳清理刪掉。只有圖片的選項補上 alt 或字母當文字。
-- **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
+- **填空答案**：填寫進 `correct_text`（22.31：一行一個、不分大小寫、全對全錯）。QTI 2.x／3.0 取 `correct-response` 與 `mapping` 中分數最高的答案；QTI 1.2 取該空 `respcondition` 中分數最高的 `varequal`（可多個）。下列不寫入、列入警告，不猜測：部分給分的答案、區分大小寫且含大小寫字母的答案（`case="Yes"`／`case-sensitive`）、含換行的答案、超過答案數或字數上限（整組不寫）、一題多個空格、簡答申論題的參考答案、只寫在 1.2 `title` 裡的答案。個人題庫匯入保留答案（放不進去的以 `textKeyUnsupported` 列出）；課程匯入建立的是單題，只有考卷能存正解，因此全部以 `textKeyDropped` 列出、不寫入。
+- **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`textKeyUnsupported`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
 - **提交**：CSV／xlsx 仍是全有或全無。QTI 套件通常沒辦法由老師改檔，所以 `?skip_invalid=1` 時匯入可匯入的題目，回應多 `skipped`；沒帶而有錯誤時照舊 422。
 
 **不可信輸入**：
@@ -4950,7 +4954,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 `GET /courses/{cid}/question-exports/qti?folder_id=`（課程教師／助教，封存課程也可以；10/min；寫稽核 `activity.export_qti`）→ `application/zip`，QTI 3.0 內容套件：`imsmanifest.xml`、`items/{item_id}.xml`、`media/{file_id}.{ext}`、`export-report.txt`。header `X-UniCou-Exported`、`X-UniCou-Skipped`。zip 邊產生邊送出，記憶體裡一次只有一張圖。
 
-- 範圍：課程所有未刪除活動的題目（同儕互評除外），題組與考卷拆成單題。單選、多選、問答；考卷填空題的標準答案以 `correct-response`＋`mapping` 帶出。
+- 範圍：課程所有未刪除活動的題目（同儕互評除外），題組與考卷拆成單題。單選、多選、問答；考卷填空題的標準答案以 `correct-response`＋`mapping` 帶出；匯回個人題庫會保留（22.56.1）。
 - 不匯出（列在 `export-report.txt`）：上傳圖片作答、圖片熱點、參數化數值、沒有題幹的題目。章節、標籤、迷思標籤、詳解、配分、活動設定與「其他」選項不在檔案裡。
 - 上限 1000 題、300 張圖、200 MB，超過回 `qimport.errExportTooLarge`（可改選單一章節）；沒有可匯出的題目回 `qimport.errNothingToExport`。
 
@@ -4977,7 +4981,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 「相同」只忽略全半形、空白、中文字旁的空格與句尾標點；大小寫、數字、符號保留。有圖片的題目不比重複。
 
-P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只在 App（`question_quality.dart`），匯入預覽套用同一個函式，所以和出題端的健檢一致。App 預覽固定顯示：「UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱」。
+P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只在 App（`question_quality.dart`），匯入預覽套用同一個函式，所以和出題端的健檢一致。伺服器的檢核與這兩條規則對每種匯入來源都跑（含 Zuvio 單題檔與多檔合併、QTI、個人題目集；個人題目集沒有「和題庫重複」），Zuvio 題庫搬家時的健檢（P1-12）就是這一步。App 預覽固定顯示：「UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱」。
 
 **不做**：事實正確性、雙重正解、詞彙洩漏等語意檢查。
 
@@ -5510,7 +5514,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - 規則與課程匯入相同（題目必填、選擇題至少 2 個選項、單選最多 1 個正解、標籤與迷思概念的限制），所以存得進來的題目都能加入課程。選擇題可以沒有正解（調查題），App 練習時不計對錯。
 - `id` 可由 App 給 UUID，沒給由伺服器產生；選項 `id` 只在題內唯一。修改時送回原 `id` 就會保留，練習結果才對得上。
-- `correct_text` 是問答題可接受的答案（一行一個，格式同 22.31），只能由 JSON 建立或修改時填；檔案匯入的問答題不能填正解，與課程匯入一致。`null` 由本人自評。
+- `correct_text` 是問答題可接受的答案（一行一個，格式同 22.31），只能由 JSON 建立或修改時填；檔案匯入只有 QTI 的填空答案會帶入（22.56.1）。`null` 由本人自評。
 - `chapter` 是題目所屬的部分（檔案匯入時取自「章節」欄），App 依它分部分顯示與練習（22.95）。QTI 帶來的章節與標籤過長時截到上限（50、30 字），匯入的題目集才能原樣送回修改。
 
 | 端點（皆為本人；別人的題目集一律 404） | 說明 |
@@ -6566,3 +6570,14 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **還原回來的與沒回來的**：同各還原路由（9.2）。作業與題目的成績回來、通知不重發；原本排定開放的題目回到 `ready`；公告的附件與已讀紀錄不回來；資料夾不存在的題目列在未分類。
 - **測試**：`api/test/routes/deletedList.test.ts`、`app/test/features/deleted/deleted_test.dart`。
 
+### 22.114 教師邀請連結（migration 0043_teacher_invites.sql）
+
+- **誰能做**：能決定該校教師的人（平台管理員，或有 `unicou.school.teaching` 的校方管理者，僅本校）。一般教師不能。後台「教師審核」頁選定學校後有「邀請連結」。
+- **連結**：`<site>/teacher-invite?key=<token>`。權杖 256 位元隨機值，資料庫只存 SHA-256，所以只在建立時顯示一次。綁一所學校，`TEACHER_INVITE_TTL` 30 天後過期，可多人使用（清單顯示用過的人數），可隨時結束；每校同時最多 `TEACHER_INVITE_MAX` 20 個有效連結。
+- **開啟**：未登入先登入（`/login?from=`）。`POST /me/teacher-invite/open` 回學校，App 顯示「受邀」與「送出申請」；申請走既有的 `POST /me/teacher-application`，帶 `invite`，`school_id` 必須是邀請的學校（否則 400），送出時再驗一次連結。
+- **不授予身分**：受邀申請記 `teacher_applications.invite_id`，一律待審，`TEACHER_REVIEW="0"` 時也一樣；只有學校自己的教職員信箱網域規則（22.42）仍照舊直接核准。不帶連結的自行啟用（22.108）不受影響。
+- **拒絕**：不存在、已結束、已過期是同一個回答 404 `users.errTeacherInviteInvalid`；校園帳號綁定在別校 409 `users.errTeacherInviteOtherSchool`；已是教師 409 `users.errAlreadyTeacher`；全域 ta／admin 403。
+- **審核**：`GET /admin/teacher-applications` 每筆多 `invite {id, created_at, created_by {id, display_name} | null} | null`，`invited=true` 只列受邀的；核准與退回同 22.33。
+- **稽核**：`teacher_invite.create`／`.end`（記學校，校方稽核看得到）；`teacher_application.submit` 的 `details.invite_id`。
+- **資料**：`teacher_invites(id, school_id, token_hash, created_by, created_at, expires_at, ended_at)`；刪除學校時連同刪除，申請的 `invite_id` 設 NULL。下載我的資料的申請多 `invited`。
+- **測試**：`api/test/routes/teacherInvites.test.ts`、授權矩陣；App `test/features/auth/teacher_invite_test.dart`。

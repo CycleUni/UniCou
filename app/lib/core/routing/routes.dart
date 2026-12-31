@@ -73,6 +73,9 @@ class Routes {
   static const sharedQuestions = '/shared-questions';
   static String sharedQuestionSet(String token) => Uri(path: sharedQuestions, queryParameters: {'key': token}).toString();
 
+  /// A school's teacher invitation link, `<site>/teacher-invite?key=<token>` (SDD §22.114).
+  static const teacherInvite = '/teacher-invite';
+
   /// Address of the review page in notifications (SDD §22.52); shows [questionsReview].
   static const study = '/study';
 

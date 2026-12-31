@@ -150,4 +150,9 @@ export const updateMeBody = z
  */
 export const teacherApplicationBody = z.object({
   school_id: schoolIdOrNull,
+  /** The invitation link's token (SDD §22.114); `school_id` is then the invitation's school. */
+  invite: z.string().max(100).optional(),
 });
+
+/** POST /me/teacher-invite/open (SDD §22.114): the token is in the body, never in the address. */
+export const teacherInviteBody = z.strictObject({ token: z.string().max(100) });

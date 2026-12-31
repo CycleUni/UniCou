@@ -214,6 +214,27 @@ describe('QTI 1.2 (Wisdom Master) import', () => {
     expect(questions[0]?.tags).toEqual(['wm-class:0-2-0-0-0', 'wm-hardlevel:1']);
   });
 
+  it('reads the accepted answers of a single blank, several conditions and the case flag', () => {
+    const blank = (conditions: string) => {
+      const xml = `<questestinterop><item ident="f" title="t ((台北))" ${WM}><presentation><flow>${mat('首都是')}
+        <response_str ident="FIB01" rcardinality="Single"><render_fib fibtype="String">${label('A', '')}</render_fib></response_str>
+        </flow></presentation>${outcomes}${conditions}</resprocessing></item></questestinterop>`;
+      const [q] = readQti(strToU8(xml)).questions;
+      return { answers: q?.answers, dropped: q?.warnings.find((w) => w.code === 'textKeyDropped')?.detail };
+    };
+    const cond = (inner: string, points: number) =>
+      `<respcondition><conditionvar>${inner}</conditionvar><setvar action="Set">${points}</setvar></respcondition>`;
+    const is = (v: string, flag = 'No') => `<varequal respident="FIB01" case="${flag}">${v}</varequal>`;
+    expect(blank(cond(`<or>${is('台北', 'Yes')}${is('臺北')}</or>`, 2) + cond(is('Taipei'), 2) + cond(is('北'), 1))).toEqual({
+      answers: ['台北', '臺北', 'Taipei'],
+      dropped: '北',
+    });
+    expect(blank(cond(is('pH', 'Yes'), 1))).toEqual({ answers: [], dropped: 'pH' });
+    expect(blank(cond(is('台南'), 0) + cond(is('台北'), 1))).toEqual({ answers: ['台北'], dropped: undefined });
+    // Nothing asserted: the answer written into the title is reported, not taken as the key.
+    expect(blank('')).toEqual({ answers: [], dropped: '台北' });
+  });
+
   it('reports an item it cannot restore and keeps the rest', () => {
     const xml = `<questestinterop>${TRUE_FALSE}<item ident="x" title="壞題" ${WM}></item></questestinterop>`;
     const { questions } = readQti(strToU8(xml));
