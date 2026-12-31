@@ -1192,6 +1192,7 @@ class LiveDesk {
       if (it.containsKey('explanation_file_id')) item['explanation_file_id'] = _asStr(it['explanation_file_id']);
       if (it.containsKey('draw_group')) item['draw_group'] = _asStr(it['draw_group']);
       if (_filled(it['section']) case final sec?) item['section'] = sec;
+      if (_filled(it['teacher_note']) case final note?) item['teacher_note'] = note;
       if (type == 'text' && item['require_image'] != true && it.containsKey('correct_text')) {
         item['correct_text'] = _normalizeTextKey(it['correct_text']);
       }
@@ -1551,6 +1552,7 @@ class LiveDesk {
       'allow_other': item['allow_other'] == true,
       'media_file_id': item['media_file_id'],
       if (item['section'] is String) 'section': item['section'],
+      if (staff && item['teacher_note'] is String) 'teacher_note': item['teacher_note'],
       'options': [
         for (final o in _asMaps(item['options']))
           {

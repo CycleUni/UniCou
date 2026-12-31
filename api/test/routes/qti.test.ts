@@ -132,7 +132,7 @@ describe('QTI import', () => {
     expect(p.rows[1]?.options.map((o) => o.is_correct)).toEqual([true, true, false]);
     expect(p.rows[2]?.options[1]).toMatchObject({ label: 'B', has_image: true });
     expect(p.rows[3]?.prompt).toBe('The capital of France is ____.');
-    expect(p.rows[3]?.warnings).toEqual([{ code: 'textKeyDropped', detail: 'Paris' }]);
+    expect(p.rows[3]).toMatchObject({ teacher_note: '答案：Paris', warnings: [] });
     expect(p.rows[4]?.prompt).toBe('Explain \\(x^2\\).');
     // nothing is written by a preview
     expect(await d1.prepare('SELECT COUNT(*) AS n FROM files WHERE course_id = ?').bind(cid).first('n')).toBe(0);
@@ -333,7 +333,7 @@ describe('QTI export', () => {
     const p = await previewOk(cid, headers, zip);
     expect(p.rows).toHaveLength(1);
     expect(p.rows[0]?.prompt).toBe('for x in y:\n    <print> "x"');
-    expect(p.rows[0]?.warnings).toEqual([{ code: 'textKeyDropped', detail: 'loop / for loop' }]);
+    expect(p.rows[0]).toMatchObject({ teacher_note: '答案：loop / for loop', warnings: [] });
   });
 
   it('says so when there is nothing to export', async () => {

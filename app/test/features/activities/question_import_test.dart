@@ -270,8 +270,8 @@ void main() {
           'rows': [
             {
               ...row(1, type: 'text', prompt: 'Capital of France?'),
+              'teacher_note': '答案：Paris',
               'warnings': [
-                {'code': 'textKeyDropped', 'detail': 'Paris'},
                 {'code': 'matchingUnclear', 'detail': '巴黎 / 倫敦'},
               ],
             },
@@ -303,7 +303,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
     expect(contentType, 'application/zip');
-    expect(find.textContaining('正確答案不會匯入（只有考卷能自動批改）：Paris'), findsOneWidget);
+    expect(find.text('答案：Paris'), findsOneWidget);
     expect(find.textContaining('配合題的配對無法確定，未設定正確答案。原檔的答案：巴黎 / 倫敦'), findsOneWidget);
     expect(find.textContaining('不支援的題型（qti-match-interaction）'), findsOneWidget);
     expect(find.text('匯入 1 題（略過 1 題）'), findsOneWidget);

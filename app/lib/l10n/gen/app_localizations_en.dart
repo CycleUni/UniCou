@@ -9184,6 +9184,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Note what a student choosing this answer has probably misunderstood; the question check-up counts it. Only teachers and TAs see this.';
 
   @override
+  String get actTeacherNote => 'Marking reference (students never see it)';
+
+  @override
   String actMisconceptionLabel(String letter) {
     return 'Misconception behind option $letter';
   }
@@ -9224,6 +9227,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_activities_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_activities_validation_teacherNoteTooLong => 'A marking reference can be at most 2000 characters';
+
+  @override
+  String get v_activities_validation_teacherNoteInvalid => 'The marking reference has characters that cannot be saved';
 
   @override
   String get v_activities_validation_sectionTooLong => 'A part heading can be at most 100 characters';
@@ -11191,11 +11200,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String qimpNoteTextKey(String answers) {
-    return 'The accepted answers are not imported (only exams score text): $answers';
-  }
-
-  @override
   String qimpNoteImage(String file) {
     return 'A picture cannot be used and is left out: $file';
   }
@@ -11208,6 +11212,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String qimpNoteOptionLabel(String label) {
     return 'A picture-only option was given the text \"$label\"';
+  }
+
+  @override
+  String qimpNoteDropped(String detail) {
+    return 'Not imported:\n$detail';
+  }
+
+  @override
+  String qimpNoteCut(int max) {
+    return 'The marking reference holds up to $max characters; the rest is not imported';
   }
 
   @override

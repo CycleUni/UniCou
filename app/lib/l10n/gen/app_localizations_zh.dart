@@ -8908,6 +8908,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actMisconceptionHint => '填寫選擇此選項的學生可能有的誤解，結果會納入題目品質檢查。僅教師與助教可查看。';
 
   @override
+  String get actTeacherNote => '批改參考（學生看不到）';
+
+  @override
   String actMisconceptionLabel(String letter) {
     return '選項 $letter 的迷思概念';
   }
@@ -8948,6 +8951,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_activities_validation_misconceptionTooLong => '迷思概念最多 60 個字';
+
+  @override
+  String get v_activities_validation_teacherNoteTooLong => '批改參考最多 2000 個字';
+
+  @override
+  String get v_activities_validation_teacherNoteInvalid => '批改參考含有無法儲存的字元';
 
   @override
   String get v_activities_validation_sectionTooLong => '部分標題最多 100 個字';
@@ -10821,11 +10830,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String qimpNoteTextKey(String answers) {
-    return '正確答案不會匯入（只有考卷能自動批改）：$answers';
-  }
-
-  @override
   String qimpNoteImage(String file) {
     return '圖片無法使用，未匯入：$file';
   }
@@ -10838,6 +10842,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String qimpNoteOptionLabel(String label) {
     return '選項只有圖片，文字補上「$label」';
+  }
+
+  @override
+  String qimpNoteDropped(String detail) {
+    return '以下內容不會匯入：\n$detail';
+  }
+
+  @override
+  String qimpNoteCut(int max) {
+    return '批改參考最多 $max 字，超過的部分不會匯入';
   }
 
   @override

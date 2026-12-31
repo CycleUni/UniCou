@@ -290,6 +290,8 @@
     "activities.validation.sectionInvalid",
     "activities.validation.sectionKind",
     "activities.validation.sectionTooLong",
+    "activities.validation.teacherNoteInvalid",
+    "activities.validation.teacherNoteTooLong",
     "qimport.validation.misconceptionInvalid",
     "qimport.validation.misconceptionNoOption",
     "qimport.validation.misconceptionTooLong",

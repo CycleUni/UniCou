@@ -55,7 +55,17 @@ const stored = {
         { id: B, label: 'no', is_correct: false, media_file_id: null, misconception: 'mixes up' },
       ],
     },
-    { id: B, type: 'text', prompt: 'Two', max_chars: 100, points: 3, correct_text: 'x', media_file_id: null, options: [] },
+    {
+      id: B,
+      type: 'text',
+      prompt: 'Two',
+      max_chars: 100,
+      points: 3,
+      correct_text: 'x',
+      teacher_note: 'why',
+      media_file_id: null,
+      options: [],
+    },
     { id: C, type: 'text', prompt: 'Three', max_chars: null, points: 1, media_file_id: null, options: [] },
   ],
 };
@@ -108,7 +118,7 @@ describe('activities', () => {
     expect(writes()[0]?.body).toEqual({
       rev: 7,
       items: [
-        { type: 'text', prompt: 'Two', max_chars: 100, points: 3, correct_text: 'x', section: null, options: [] },
+        { type: 'text', prompt: 'Two', max_chars: 100, points: 3, correct_text: 'x', teacher_note: 'why', section: null, options: [] },
         {
           ...{ type: 'single', prompt: 'First', points: 2, media_file_id: FILE, section: null },
           options: [

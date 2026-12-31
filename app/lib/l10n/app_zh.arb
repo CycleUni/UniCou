@@ -5649,6 +5649,7 @@
   "claimSignOut": "登出，改用學校信箱登入",
   "actMisconceptionToggle": "標記錯誤選項的迷思概念（選填）",
   "actMisconceptionHint": "填寫選擇此選項的學生可能有的誤解，結果會納入題目品質檢查。僅教師與助教可查看。",
+  "actTeacherNote": "批改參考（學生看不到）",
   "actMisconceptionLabel": "選項 {letter} 的迷思概念",
   "@actMisconceptionLabel": {
     "placeholders": {
@@ -5707,6 +5708,8 @@
     }
   },
   "v_activities_validation_misconceptionTooLong": "迷思概念最多 60 個字",
+  "v_activities_validation_teacherNoteTooLong": "批改參考最多 2000 個字",
+  "v_activities_validation_teacherNoteInvalid": "批改參考含有無法儲存的字元",
   "v_activities_validation_sectionTooLong": "部分標題最多 100 個字",
   "v_activities_validation_sectionInvalid": "部分標題僅能有一行，且不可包含換行或控制字元",
   "v_activities_validation_sectionKind": "僅考卷與題組可劃分部分",
@@ -7137,14 +7140,6 @@
       }
     }
   },
-  "qimpNoteTextKey": "正確答案不會匯入（只有考卷能自動批改）：{answers}",
-  "@qimpNoteTextKey": {
-    "placeholders": {
-      "answers": {
-        "type": "String"
-      }
-    }
-  },
   "qimpNoteImage": "圖片無法使用，未匯入：{file}",
   "@qimpNoteImage": {
     "placeholders": {
@@ -7166,6 +7161,22 @@
     "placeholders": {
       "label": {
         "type": "String"
+      }
+    }
+  },
+  "qimpNoteDropped": "以下內容不會匯入：\n{detail}",
+  "@qimpNoteDropped": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpNoteCut": "批改參考最多 {max} 字，超過的部分不會匯入",
+  "@qimpNoteCut": {
+    "placeholders": {
+      "max": {
+        "type": "int"
       }
     }
   },

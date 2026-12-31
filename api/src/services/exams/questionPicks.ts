@@ -91,6 +91,7 @@ export async function pickQuestions(
         points: activityItems.points,
         explanation_file_id: activityItems.explanationFileId,
         correct_text: activityItems.correctText,
+        teacher_note: activityItems.teacherNote,
       })
       .from(activityItems)
       .innerJoin(activities, eq(activities.id, activityItems.activityId))
@@ -156,6 +157,7 @@ export async function pickQuestions(
         points: i.kind === 'exam' ? i.points : null,
         explanation_file_id: file(i.explanation_file_id),
         correct_text: keyed ? i.correct_text : null,
+        ...(i.teacher_note !== null ? { teacher_note: i.teacher_note } : {}),
         ...specFields(i.type, i.spec_json),
         options: options
           .filter((o) => o.item_id === id)

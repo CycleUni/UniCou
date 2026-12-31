@@ -108,7 +108,7 @@ type QuestionChange = z.output<typeof questionChange>;
 /** What the API takes of a question; everything else in an answer is derived. */
 const ITEM = [
   ...['type', 'prompt', 'max_chars', 'require_image', 'allow_other', 'media_file_id', 'points', 'explanation_file_id', 'draw_group'],
-  ...['correct_text', 'ordering', 'numeric', 'hotspot'],
+  ...['correct_text', 'ordering', 'numeric', 'hotspot', 'teacher_note'],
 ];
 /** Only these have parts. */
 const parted = (activity: Row) => activity.kind === 'exam' || activity.kind === 'set';

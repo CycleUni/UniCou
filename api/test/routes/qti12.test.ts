@@ -40,6 +40,7 @@ interface Row {
   options: { label: string; is_correct: boolean; has_image: boolean }[];
   errors: { field: string; message: string; detail?: string }[];
   warnings: { code: string; detail?: string }[];
+  teacher_note?: string;
 }
 interface Preview {
   format: string;
@@ -159,9 +160,8 @@ describe('QTI 1.2 (Wisdom Master) import', () => {
       ['否', true],
     ]);
     expect(questions[0]?.tags).toEqual(['wm-class:5-4-3-0-0', 'wm-hardlevel:2']);
-    expect(questions[0]?.warnings).toEqual([
-      { code: 'feedbackDropped', detail: '答對了 / 地球是球體 / https://example.test/earth / 想想地平線' },
-    ]);
+    expect(questions[0]?.note).toBe('詳解：地球是球體\n提示：想想地平線\n回饋：答對了\n參考連結：https://example.test/earth');
+    expect(questions[0]?.warnings).toEqual([]);
 
     // Single: real markup children, superscript kept as ^3, an all-zero class files nowhere.
     expect(questions[1]).toMatchObject({ prompt: '2^3 是多少？', folder: null, tags: ['wm-class:0-0-0-0-0'] });
@@ -175,9 +175,9 @@ describe('QTI 1.2 (Wisdom Master) import', () => {
     expect(questions[2]?.options.map((o) => o.is_correct)).toEqual([true, false, true, false]);
     expect(questions[2]).toMatchObject({ folder: null, tags: [] });
 
-    // Fill-in: blanks stay visible, answers are reported instead of becoming a key.
+    // Fill-in: blanks stay visible, the answers go into the note instead of becoming a key.
     expect(questions[3]?.prompt).toBe('法國首都是＿＿，英國首都是＿＿。');
-    expect(questions[3]?.warnings).toEqual([{ code: 'textKeyDropped', detail: '巴黎 / 倫敦' }]);
+    expect(questions[3]).toMatchObject({ note: '答案：(1) 巴黎 (2) 倫敦', warnings: [] });
 
     // Matching: one single per left item, options are every right item, pair order is positional.
     const split = questions.slice(4, 7);
@@ -190,9 +190,11 @@ describe('QTI 1.2 (Wisdom Master) import', () => {
       expect(q.tags).toContain('wm-hardlevel:3');
     }
 
-    // Essay: text, and its worked solution is reported as dropped feedback.
+    // Essay: text, with its worked solution in the note.
     expect(questions[7]).toMatchObject({ prompt: '說明光合作用的過程。' });
-    expect(questions[7]?.warnings).toEqual([{ code: 'feedbackDropped', detail: '無正確答案，由學員自行發揮' }]);
+    expect(questions[7]).toMatchObject({ note: '詳解：無正確答案，由學員自行發揮', warnings: [] });
+    // Nothing to say, no note.
+    expect(questions[1]?.note).toBeNull();
   });
 
   describe('a matching item whose pairs do not line up with its left items', () => {
@@ -269,7 +271,80 @@ describe('QTI 1.2 (Wisdom Master) import', () => {
     const p = await previewOk(cid, headers, zip);
     expect(p).toMatchObject({ format: 'qti', total: 8, valid_count: 8, error_count: 0 });
     expect(p.rows.map((r) => r.type)).toEqual(['single', 'single', 'multi', 'text', 'single', 'single', 'single', 'text']);
-    expect(p.rows[3]?.warnings).toEqual([{ code: 'textKeyDropped', detail: '巴黎 / 倫敦' }]);
+    expect(p.rows[3]).toMatchObject({ teacher_note: '答案：(1) 巴黎 (2) 倫敦', warnings: [] });
+    expect(p.rows[1]).not.toHaveProperty('teacher_note');
+  });
+
+  describe('the marking reference', () => {
+    const one = (item: string, locale?: 'en') => readQti(strToU8(`<questestinterop>${item}</questestinterop>`), locale).questions;
+    const answers = (...values: [string, string][]) =>
+      FILL.replace(/<varequal[\s\S]*<\/varequal>/, values.map(([id, v]) => `<varequal respident="${id}">${v}</varequal>`).join(''));
+    const solution = (text: string) =>
+      `<itemfeedback ident="x"><solution><solutionmaterial>${mat(text)}</solutionmaterial></solution></itemfeedback>`;
+
+    it.each<[string, [string, string][], string]>([
+      [
+        'the same answer twice',
+        [
+          ['FIB01', '甲'],
+          ['FIB02', '甲'],
+        ],
+        '答案：(1) 甲 (2) 甲',
+      ],
+      ['none for the first blank', [['FIB02', '倫敦']], '答案：(2) 倫敦'],
+      [
+        'several for one blank',
+        [
+          ['FIB01', '巴黎'],
+          ['FIB01', 'Paris'],
+          ['FIB02', '倫敦'],
+        ],
+        '答案：(1) 巴黎 / Paris (2) 倫敦',
+      ],
+    ])('names the blank of each answer: %s', (_name, values, note) => {
+      expect(one(answers(...values))[0]?.note).toBe(note);
+    });
+
+    it('is written in the language of the teacher who imports', () => {
+      expect(one(FILL, 'en')[0]?.note).toBe('Answer: (1) 巴黎 (2) 倫敦');
+    });
+
+    it('goes with every question a matching item becomes', () => {
+      const qs = one(MATCHING.replace('</item>', `${solution('首都')}</item>`));
+      expect(qs.map((q) => q.note)).toEqual(['詳解：首都', '詳解：首都', '詳解：首都']);
+    });
+
+    it('says so when an explanation is too long to read', () => {
+      const q = one(ESSAY.replace('無正確答案，由學員自行發揮', '字'.repeat(10_001)))[0];
+      expect(q).toMatchObject({ note: null, errors: [], warnings: [{ code: 'feedbackDropped' }] });
+    });
+
+    it('is cut where the question cannot hold it, and then the preview has all of it', async () => {
+      const { cid, headers } = await setup();
+      // The cut falls inside the picture character, which must not be stored by half.
+      const text = `${'字'.repeat(1995)}😀${'尾'.repeat(100)}`;
+      const zip = zipSync({
+        'WM_qti_items.xml': strToU8(`<questestinterop>${ESSAY.replace('無正確答案，由學員自行發揮', text)}</questestinterop>`),
+      });
+      const p = await previewOk(cid, headers, zip);
+      const cut = `詳解：${'字'.repeat(1995)}…`;
+      expect(p.rows[0]).toMatchObject({ teacher_note: cut, errors: [], warnings: [{ code: 'noteCut', detail: `詳解：${text}` }] });
+      expect((await request('POST', `/courses/${cid}/question-imports?status=draft`, headers, zip, 'application/zip')).status).toBe(201);
+      const list = await (await request('GET', `/courses/${cid}/activities`, headers)).json<{ results: { id: string }[] }>();
+      const a = await (await request('GET', `/activities/${list.results[0]?.id}`, headers)).json<{ items: object[] }>();
+      expect(a.items[0]).toMatchObject({ teacher_note: cut });
+    });
+
+    it('is only reported for a question set, which has no field for it', async () => {
+      const { headers } = await setup();
+      const zip = zipSync({ 'WM_qti_items.xml': strToU8(SIX) });
+      const res = await request('POST', '/me/question-sets/preview', headers, zip, 'application/zip');
+      expect(res.status).toBe(200);
+      const p = await res.json<Preview>();
+      expect(p.rows[3]?.warnings).toEqual([{ code: 'noteDropped', detail: '答案：(1) 巴黎 (2) 倫敦' }]);
+      expect(p.rows[1]?.warnings).toEqual([]);
+      expect(JSON.stringify(p)).not.toContain('teacher_note');
+    });
   });
 });
 
@@ -308,7 +383,7 @@ describe('QTI 1.2 scoring conditions and hostile text', () => {
         </presentation></item></questestinterop>`);
     expect(readQti(fill('a ((b)) c ((d', 'x ((y)) z ((')).questions[0]).toMatchObject({
       prompt: 'x ＿＿ z ((＿＿',
-      warnings: [{ code: 'textKeyDropped', detail: 'b' }],
+      note: '答案：b',
     });
     const t0 = performance.now();
     readQti(fill('('.repeat(200_000), 'x'));

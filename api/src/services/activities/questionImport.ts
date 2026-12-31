@@ -63,6 +63,8 @@ export interface ImportedQuestion {
   /** Bundle: original row number in the file, set only when that file produced more than one question. */
   source_row?: number;
   has_image?: boolean;
+  /** QTI (SDD §22.56.1): answers, explanation and hints of the file, for staff only. Course imports; a question set has no such field. */
+  teacher_note?: string;
   warnings?: ImportNote[];
 }
 
@@ -539,6 +541,15 @@ function bundleErrorRow(row: number, source: string, message: string): ImportedQ
   };
 }
 
+/** A marking reference as the column takes it; one that is cut ends in "…", and never in half a character. */
+function cutNote(note: string): string {
+  if (note.length <= POLICY.TEACHER_NOTE_MAX_CHARS) return note;
+  return `${note
+    .slice(0, POLICY.TEACHER_NOTE_MAX_CHARS - 1)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()}…`;
+}
+
 export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>, locale: UiLocale): Parsed {
   if (format === 'sheet') return { preview: parseQuestions(readRows(bytes), existingFolders), media: new Map(), images: new Map() };
   if (format === 'bundle') {
@@ -589,7 +600,7 @@ export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFol
     };
   }
   const pkg = readQti(bytes, locale);
-  const rows: ImportedQuestion[] = pkg.questions.map((q) => ({
+  const rows: ImportedQuestion[] = pkg.questions.map(({ note, ...q }) => ({
     row: q.row,
     type: q.type,
     prompt: q.prompt,
@@ -600,7 +611,9 @@ export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFol
     errors: q.errors,
     source: q.source,
     has_image: q.image !== null,
-    warnings: q.warnings,
+    ...(note === null ? {} : { teacher_note: cutNote(note) }),
+    // The whole text goes with the warning, to be copied from there.
+    warnings: note === null || cutNote(note) === note ? q.warnings : [...q.warnings, { code: 'noteCut', detail: note }],
   }));
   const errorCount = rows.filter((r) => r.errors.length > 0).length;
   const newFolders = [
@@ -690,6 +703,7 @@ export interface QuestionInsert {
   tags: readonly string[];
   allow_other: boolean;
   mediaId: string | null;
+  teacherNote: string | null;
   options: readonly { label: string; is_correct: boolean; misconception: string | null; mediaId: string | null }[];
 }
 
@@ -704,7 +718,7 @@ export function questionInserts(
   rows: readonly QuestionInsert[],
 ): { ids: string[]; stmts: SQLWrapper[] } {
   const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
-  const items: { id: string; a: string; type: string; prompt: string; other: number; m: string | null }[] = [];
+  const items: { id: string; a: string; type: string; prompt: string; other: number; m: string | null; note: string | null }[] = [];
   const options: { id: string; i: string; s: number; label: string; m: string | null; ok: number; c: string | null }[] = [];
   for (const q of rows) {
     const aid = uuidv7();
@@ -715,7 +729,7 @@ export function questionInserts(
       title: titleFromPrompt(q.prompt),
       tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
     });
-    items.push({ id: iid, a: aid, type: q.type, prompt: q.prompt, other: q.allow_other ? 1 : 0, m: q.mediaId });
+    items.push({ id: iid, a: aid, type: q.type, prompt: q.prompt, other: q.allow_other ? 1 : 0, m: q.mediaId, note: q.teacherNote });
     q.options.forEach((o, s) =>
       options.push({ id: uuidv7(), i: iid, s, label: o.label, m: o.mediaId, ok: o.is_correct ? 1 : 0, c: o.misconception }),
     );
@@ -730,10 +744,10 @@ export function questionInserts(
                    1, NULL, 0, ${to.actorId}, ${capped('activities', to.t, to.courseId, { extra: acts.length })}, ${to.t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
               FROM ${jsonRows(JSON.stringify(acts), 'j', ['id', 'f', 'title', 'tags'])}`,
     ),
-    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind, section
+    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind, section, teacher_note
     db.insert(activityItems).select(
-      sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL, NULL
-              FROM ${jsonRows(JSON.stringify(items), 'j', ['id', 'a', 'type', 'prompt', 'm', 'other'])}`,
+      sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL, NULL, ${j('note')}
+              FROM ${jsonRows(JSON.stringify(items), 'j', ['id', 'a', 'type', 'prompt', 'm', 'other', 'note:text'])}`,
     ),
   ];
   // item_options: id, item_id, sort, label, media_file_id, is_correct, misconception
@@ -833,6 +847,7 @@ export async function commitQuestionImport(
         tags: q.tags,
         allow_other: q.allow_other,
         mediaId: fileOf('item_media', media?.image),
+        teacherNote: q.teacher_note ?? null,
         options: q.options.map((o, s) => ({ ...o, mediaId: fileOf('option_media', media?.options[s]?.image) })),
       };
     }),

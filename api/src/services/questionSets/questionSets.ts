@@ -503,7 +503,14 @@ export async function saveProgress(
 /** The course import's parser and row checks. Chapters stay a label on the question: a set has no folders to create. */
 function parseSetFile(bytes: Uint8Array, format: ImportFormat, locale: UiLocale): Parsed {
   const parsed = parseUpload(bytes, format, new Set(), locale);
-  return { ...parsed, preview: { ...parsed.preview, new_folders: [] } };
+  // A set has no field for the marking reference: its text goes with a warning, to be copied from there.
+  const rows = parsed.preview.rows.map((q) => {
+    if (q.teacher_note === undefined) return q;
+    const { teacher_note, warnings = [], ...rest } = q;
+    const cut = warnings.find((w) => w.code === 'noteCut');
+    return { ...rest, warnings: [...warnings.filter((w) => w !== cut), { code: 'noteDropped', detail: cut?.detail ?? teacher_note }] };
+  });
+  return { ...parsed, preview: { ...parsed.preview, rows, new_folders: [] } };
 }
 
 /**
@@ -676,6 +683,7 @@ export async function addSetToCourse(
       tags: it.tags,
       allow_other: it.allow_other,
       mediaId: mapped('item_media', it.media_file_id),
+      teacherNote: null,
       options: it.options.map((o) => ({ ...o, mediaId: mapped('option_media', o.media_file_id) })),
     })),
   );
