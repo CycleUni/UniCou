@@ -34,6 +34,7 @@ const expectedPaths = <String>{
   '/courses/:cid/activities',
   '/courses/:cid/activities/:aid',
   '/courses/:cid/activities/:aid/answer-patterns',
+  '/courses/:cid/activities/:aid/appeals',
   '/courses/:cid/activities/:aid/clusters',
   '/courses/:cid/activities/:aid/corrections',
   '/courses/:cid/activities/:aid/exam-stats',
