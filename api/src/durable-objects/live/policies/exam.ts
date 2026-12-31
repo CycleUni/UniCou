@@ -22,6 +22,10 @@ export interface ExamSettings {
   monitor: boolean;
   /** 0154 (SDD §22.30): with the monitor on, the Web asks for full screen on starting to answer and records leaving it. Off by default. */
   monitor_fullscreen: boolean;
+  /** With the monitor on, the questions are hidden while the window is not in use. Off by default. */
+  cover_on_blur: boolean;
+  /** With the monitor on, the student's number lies faintly over the paper. Off by default. */
+  watermark: boolean;
   /** T-EXAM-13 per-student item draw (SDD §22.32.2): each student draws `pick` items of every group; [] = everyone gets every item. */
   draw_groups: DrawGroup[];
   /** S-EXAM-01 (SDD §22.93): questions on one page of the paper; null = all on one page. */
@@ -48,6 +52,8 @@ export const DEFAULT_EXAM_SETTINGS: ExamSettings = {
   multi_scoring: POLICY.MULTI_SCORING_DEFAULT,
   monitor: false,
   monitor_fullscreen: false,
+  cover_on_blur: false,
+  watermark: false,
   draw_groups: [],
   page_size: null,
   review: 'full',
@@ -89,6 +95,8 @@ export function examSettingsOf(settingsJson: string | null | undefined): ExamSet
     multi_scoring: raw.multi_scoring === 'per_option' ? 'per_option' : 'all_or_nothing',
     monitor: raw.monitor === true,
     monitor_fullscreen: raw.monitor_fullscreen === true,
+    cover_on_blur: raw.cover_on_blur === true,
+    watermark: raw.watermark === true,
     draw_groups: drawGroupsOf((raw as { draw_groups?: unknown }).draw_groups),
     page_size: pageSizeOf(raw.page_size),
     review: raw.review === 'paper' || raw.review === 'score' ? raw.review : 'full',

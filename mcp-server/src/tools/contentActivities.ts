@@ -20,6 +20,8 @@ const examSettings = z
     multi_scoring: z.enum(['all_or_nothing', 'per_option']).describe('How multi questions are scored.'),
     monitor: z.boolean().describe('Record when a student leaves the exam page. Students are told.'),
     monitor_fullscreen: z.boolean().describe('With monitor: ask for full screen and record leaving it.'),
+    cover_on_blur: z.boolean().describe('With monitor: hide the questions while the window is not in use.'),
+    watermark: z.boolean().describe("With monitor: the student's number faintly over the paper."),
     draw_groups: z
       .array(
         z.object({

@@ -374,6 +374,8 @@ function mergedExamSettings(input: ExamSettingsInput | undefined, stored: ExamSe
       timing,
       latest_end_at: timing === 'class' ? null : input?.latest_end_at === undefined ? base.latest_end_at : input.latest_end_at,
       score_on_submit: input?.score_on_submit ?? base.score_on_submit,
+      cover_on_blur: input?.cover_on_blur ?? base.cover_on_blur,
+      watermark: input?.watermark ?? base.watermark,
     }),
   );
 }

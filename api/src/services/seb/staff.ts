@@ -47,14 +47,18 @@ async function courseOf(env: Env, activityId: string): Promise<string> {
 }
 
 /**
- * The exam monitor (SDD §22.28) is the SEB page's standard level (migration 0001_init.sql): one switch and its full-screen option, kept
- * in the exam's own settings and frozen like them once the exam is played (`locked`). Null for an activity that is not
- * an exam.
+ * The exam monitor (SDD §22.28) is the SEB page's standard level (migration 0001_init.sql): one switch and its options (full screen,
+ * cover, watermark), kept in the exam's own settings and frozen like them once the exam is played (`locked`). Null for an
+ * activity that is not an exam.
  */
 export interface MonitorJson {
   enabled: boolean;
   fullscreen: boolean;
+  cover_on_blur: boolean;
+  watermark: boolean;
   locked: boolean;
+  /** The exam is open, its monitor is on and it stores a cover. */
+  can_uncover: boolean;
 }
 
 export interface SettingsJson {
@@ -138,6 +142,8 @@ async function proctorKeys(env: Env, s: SebSettings, origin: string, courseId: s
 interface ExamRef {
   rev: number;
   monitor: MonitorJson;
+  /** As stored, whether or not the monitor is on: what a save that does not name them keeps. */
+  stored: { cover_on_blur: boolean; watermark: boolean };
 }
 
 const examStmt = (db: Database, activityId: string) =>
@@ -151,25 +157,43 @@ function examOf([a]: Awaited<ReturnType<typeof examStmt>>): ExamRef | null {
   const e = examSettingsOf(a.settings);
   return {
     rev: a.rev,
-    monitor: { enabled: e.monitor, fullscreen: e.monitor && e.monitor_fullscreen, locked: a.status !== 'draft' && a.status !== 'ready' },
+    monitor: {
+      enabled: e.monitor,
+      fullscreen: e.monitor && e.monitor_fullscreen,
+      cover_on_blur: e.monitor && e.cover_on_blur,
+      watermark: e.monitor && e.watermark,
+      locked: a.status !== 'draft' && a.status !== 'ready',
+      can_uncover: a.status === 'open' && e.monitor && e.cover_on_blur,
+    },
+    stored: { cover_on_blur: e.cover_on_blur, watermark: e.watermark },
   };
 }
 
 /**
- * The standard level's switch is the exam monitor's, and its full-screen option the monitor's (migration 0001_init.sql). Written only
+ * The standard level's switch is the exam monitor's, and its options the monitor's (migration 0001_init.sql). Written only
  * while the exam's settings may change (draft / ready, the same guard as the exam editor, whose next save then sees a
  * new rev); once played the monitor stays as it is and the rest of the SEB settings still save. Nothing is written when
  * nothing changes.
  */
-async function applyMonitor(env: Env, activityId: string, m: { enabled: boolean; fullscreen: boolean }): Promise<void> {
+async function applyMonitor(env: Env, activityId: string, m: NonNullable<SettingsInput['monitor']>): Promise<void> {
   const exam = examOf(await examStmt(createDb(env.UNICOU_DB), activityId));
   if (exam === null || exam.monitor.locked) return;
   const fullscreen = m.enabled && m.fullscreen;
-  if (exam.monitor.enabled === m.enabled && exam.monitor.fullscreen === fullscreen) return;
+  // Kept while the monitor is off: only naming them changes them.
+  const cover = m.cover_on_blur ?? exam.stored.cover_on_blur;
+  const watermark = m.watermark ?? exam.stored.watermark;
+  if (
+    exam.monitor.enabled === m.enabled &&
+    exam.monitor.fullscreen === fullscreen &&
+    exam.stored.cover_on_blur === cover &&
+    exam.stored.watermark === watermark
+  )
+    return;
+  const next = JSON.stringify({ monitor: m.enabled, monitor_fullscreen: fullscreen, cover_on_blur: cover, watermark });
   await createDb(env.UNICOU_DB)
     .update(activities)
     .set({
-      settingsJson: sql`(jsonb_set(jsonb_set(COALESCE(${activities.settingsJson}, '{}')::jsonb, '{monitor}', ${m.enabled ? 'true' : 'false'}::jsonb), '{monitor_fullscreen}', ${fullscreen ? 'true' : 'false'}::jsonb))::text`,
+      settingsJson: sql`(COALESCE(${activities.settingsJson}, '{}')::jsonb || ${next}::jsonb)::text`,
       rev: sql`${activities.rev} + 1`,
       updatedAt: now(),
     })
@@ -242,7 +266,7 @@ export interface SettingsInput {
   bek: string[];
   options: SebOptions;
   take_a_test: TatOptions;
-  monitor?: { enabled: boolean; fullscreen: boolean } | undefined;
+  monitor?: { enabled: boolean; fullscreen: boolean; cover_on_blur?: boolean | undefined; watermark?: boolean | undefined } | undefined;
   strict_nonce: boolean;
   ip_allow: string[];
   quit_password?: string | null | undefined;

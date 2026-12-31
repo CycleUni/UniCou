@@ -240,6 +240,60 @@ describe('the SEB page’s standard level is the monitor (0154)', () => {
     expect(a.exam.monitor).toBe(false);
   });
 
+  it('the SEB page sets them with the monitor and keeps what it does not name', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc);
+    const exam = async () =>
+      (await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<{ exam: Record<string, boolean> }>()).exam;
+    const settings = async () => (await call('GET', `/activities/${q.id}/seb/settings`, { headers: lc.staffHeaders })).json();
+
+    expect((await seb(q.id, lc, { enabled: true, cover_on_blur: true, watermark: true })).status).toBe(200);
+    expect(await exam()).toMatchObject({ monitor: true, cover_on_blur: true, watermark: true });
+    expect(await settings()).toMatchObject({ monitor: { cover_on_blur: true, watermark: true, can_uncover: false } });
+    await seb(q.id, lc, { enabled: true, fullscreen: false });
+    expect(await exam()).toMatchObject({ cover_on_blur: true, watermark: true });
+    await seb(q.id, lc, { enabled: false, cover_on_blur: true, watermark: true });
+    expect(await settings()).toMatchObject({ monitor: { enabled: false, cover_on_blur: false, watermark: false } });
+  });
+
+  it('turning the monitor on from the SEB page keeps a cover and watermark the exam editor had stored', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc, { cover_on_blur: true, watermark: true });
+    await seb(q.id, lc, { enabled: true });
+    expect(await (await call('GET', `/activities/${q.id}/seb/settings`, { headers: lc.staffHeaders })).json()).toMatchObject({
+      monitor: { enabled: true, cover_on_blur: true, watermark: true },
+    });
+  });
+
+  it('turning the monitor off from the SEB page keeps the stored cover and watermark', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc);
+    await seb(q.id, lc, { enabled: true, cover_on_blur: true, watermark: true });
+    expect(await (await seb(q.id, lc, { enabled: false })).json()).toMatchObject({
+      monitor: { enabled: false, cover_on_blur: false, watermark: false },
+    });
+    expect(await (await seb(q.id, lc, { enabled: true })).json()).toMatchObject({
+      monitor: { enabled: true, cover_on_blur: true, watermark: true },
+    });
+  });
+
+  it('nothing to uncover in an open exam whose monitor is off', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc, { cover_on_blur: true });
+    await playQuestion(lc, q as unknown as Question);
+    const got = await (await call('GET', `/activities/${q.id}/seb/settings`, { headers: lc.staffHeaders })).json();
+    expect(got).toMatchObject({ monitor: { enabled: false, locked: true, can_uncover: false } });
+  });
+
+  it('frozen once open', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc, { monitor: true, cover_on_blur: true });
+    await playQuestion(lc, q as unknown as Question);
+    const put = await seb(q.id, lc, { enabled: true, cover_on_blur: false, watermark: true });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ monitor: { cover_on_blur: true, watermark: false, locked: true, can_uncover: true } });
+  });
+
   it('once the exam is played the monitor stays as it is: the rest of the SEB settings still save', async () => {
     const lc = await liveCourse(1);
     const q = await createExam(lc);
