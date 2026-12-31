@@ -31,17 +31,10 @@ import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import type { ActivityLiveState, LiveAnswer, SubmitResult } from '../../durable-objects/live/CourseLive';
 import { computeStats, type ActivityStats } from '../../durable-objects/live/policies/stats';
-import {
-  addedSecOf,
-  earlyScoreOf,
-  examSettingsOf,
-  playedSettingsJson,
-  type EarlyScore,
-  type ExamSettings,
-} from '../../durable-objects/live/policies/exam';
+import { addedSecOf, earlyScoreOf, type EarlyScore, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { choiceCorrectness, type Answer } from '../../durable-objects/live/policies/acceptAnswer';
-import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
+import { playedSettingsSql, type ActivityConfig, type LiveGroup } from '../../durable-objects/live/units/activity';
 import { withStatsBump } from '../../durable-objects/live/units/adapter';
 import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
@@ -489,7 +482,7 @@ export async function patchLive(
       ...(input.allow_revise !== undefined ? { allowRevise: state.allow_revise } : {}),
       ...(input.extend_sec !== undefined ? { endsAt: state.ends_at } : {}),
       ...(input.extend_sec !== undefined && state.timing === 'personal'
-        ? { settingsJson: playedSettingsJson(examSettingsOf(r.settings_json), state.ends_at, state.added_sec ?? 0) }
+        ? { settingsJson: playedSettingsSql(state.ends_at, state.added_sec ?? 0) }
         : {}),
       ...(input.revealed === true ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
       updatedAt: now(),

@@ -65,6 +65,8 @@ describe('GET /activities/{aid}/exam-entry', () => {
       latest_end_at: null,
       monitor: true,
       monitor_fullscreen: true,
+      cover_on_blur: false,
+      watermark: false,
     });
     expect(body.ends_at).toBeGreaterThan(clock());
     expect(text).not.toContain('Secret');

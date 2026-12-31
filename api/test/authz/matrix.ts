@@ -742,6 +742,20 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 409, owner: 409 },
     body: (f) => ({ user_ids: [f.ids.targetStudent], extra_sec: 60, reason: 'accommodation' }),
   },
+  // The exam page's limits: staff only; a question is not an exam (409).
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/exam-students/:uid',
+    expect: { ...staff, ta: 409, owner: 409 },
+    uid: 'targetStudent',
+    body: () => ({ no_limits: true }),
+  },
+  {
+    method: 'PATCH',
+    path: '/api/v1/activities/:aid/exam-limits',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ cover_on_blur: false }),
+  },
   { method: 'GET', path: '/api/v1/responses/:rid/grade', expect: staff },
   {
     method: 'PATCH',

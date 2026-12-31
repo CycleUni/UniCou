@@ -60,6 +60,7 @@ import {
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { promptCols, studentTitles, titleFromPrompt, viewerTitle } from './titles';
 import { examStudentView } from '../exams/exams';
+import { effectiveExamSettings, noLimitsRead } from '../exams/limits';
 import {
   liveExamTimes,
   makeupToOpen,
@@ -414,6 +415,8 @@ export function toActivityJson(
     userId?: string;
     /** The viewer's locale, for a marked default title and the neutral exam title. */
     locale?: UiLocale;
+    /** The exam page's limits are lifted for the student reading. */
+    noLimits?: boolean;
   } = {},
 ) {
   const r = a.row;
@@ -434,7 +437,9 @@ export function toActivityJson(
     view === 'staff' ||
     (r.revealed === 1 && !keyHeld(r.kind, r.status, extra.answered === true) && (settings === null || settings.review === 'full'));
   // Draw groups (titles, picks) are staff only (SDD §22.32.12): a student sees items_per_student and their own items.
-  const exam = settings !== null && view === 'student' ? omitDrawGroups(settings) : settings;
+  // And the page's limits as they apply to them.
+  const exam =
+    settings !== null && view === 'student' ? omitDrawGroups(effectiveExamSettings(settings, extra.noLimits === true)) : settings;
   return {
     id: r.id,
     course_id: r.course_id,
@@ -1171,9 +1176,14 @@ export function openActivities(db: Database, courseIds: Ids, limit: number) {
     .limit(limit);
 }
 
-/** An activity with what a student's view of it may need besides (their group in the run, their exam window), in one statement. */
+/** An activity with what a student's view of it may need besides (their group in the run, their exam window and rule), in one statement. */
 export const viewedRead = (db: Database, id: string, userId: string) =>
-  readTogether({ activity: activityRead(db, id), group: myGroupRead(db, id, userId), window: myWindowRead(db, id, userId) });
+  readTogether({
+    activity: activityRead(db, id),
+    group: myGroupRead(db, id, userId),
+    window: myWindowRead(db, id, userId),
+    noLimits: noLimitsRead(db, id, userId),
+  });
 type Viewed = ReturnType<ReturnType<typeof viewedRead>['of']>;
 
 export async function getActivityFor(
@@ -1229,7 +1239,7 @@ export async function getActivityFor(
       return examStudentView(
         env,
         a,
-        toActivityJson(a, 'student', { userId: view.userId, locale }),
+        toActivityJson(a, 'student', { userId: view.userId, locale, noLimits: own.noLimits === true }),
         view.userId,
         // Opening the make-up above does not change the window itself.
         window,

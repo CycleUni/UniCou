@@ -61,6 +61,7 @@ import { now } from '../../lib/time';
 import type { MonitorEventsBody, MonitorSignalInput } from '../../schemas/monitor';
 import { getActivityRow, isLive, makeupUsers, type ActivityRow } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
+import { withoutLimitsStmt } from './limits';
 import {
   beatRows,
   dataState,
@@ -149,6 +150,8 @@ export interface MonitorStudentJson extends MonitorStudentRef {
   /** Time in UniCou's own file or camera picker, within its allowance. */
   picker_ms: number;
   after_submit: AfterSubmit;
+  /** The page's limits are lifted for them (services/exams/limits.ts); they are recorded like everyone else. */
+  no_limits: boolean;
 }
 
 /** What was honoured as after the hand-in: in no other total, never suspicious. */
@@ -1120,13 +1123,14 @@ export async function monitorView(env: Env, r: ActivityRow) {
     signalsByKind(db, r.id, r.run_no),
     beatRows(db, r.id, r.run_no),
     openLeaveRows(db, r.id, r.run_no),
+    withoutLimitsStmt(db, r.id),
     ...(needsBasePapers ? [paperRows(db, r)] : []),
   ]);
   const [batch, liveState] = await Promise.all([
     batchPromise,
     isLive(r.status) ? liveStub(env, r.course_id).examMonitorState({ courseId: r.course_id, activityId: r.id }).then(unwrap) : null,
   ]);
-  const [events, signalFeed, totals, roster, deviceRead, windowRows, signalRows, beats, openRows, basePapers] = batch;
+  const [events, signalFeed, totals, roster, deviceRead, windowRows, signalRows, beats, openRows, lifted, basePapers] = batch;
   const doLive: LivePapers | null =
     liveState !== null && !liveState.gone && liveState.run_no === r.run_no
       ? {
@@ -1156,6 +1160,7 @@ export async function monitorView(env: Env, r: ActivityRow) {
   // T-EXAM-14 (SDD §22.32.3 #9): each student's window, and how many are running / still to come.
   const tNow = now();
   const windowOf = new Map(windowRows.map((w) => [w.user_id, w]));
+  const withoutLimits = new Set(lifted.map((l) => l.user_id));
   const refs = new Map<string, MonitorStudentRef & { removed: boolean }>(
     roster.map((m) => [
       m.user_id,
@@ -1228,6 +1233,7 @@ export async function monitorView(env: Env, r: ActivityRow) {
         fullscreen_unsupported: (g?.kinds ?? []).some((k) => k.action === 'unsupported'),
         picker_ms: lengthOf(g, 'picker'),
         after_submit: afterSubmitOf(t, g),
+        no_limits: withoutLimits.has(ref.user_id),
         window: (() => {
           const w = windowOf.get(ref.user_id);
           if (w === undefined) return null;

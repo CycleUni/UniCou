@@ -1,12 +1,13 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, users, runBatch, type Database } from '../../db';
+import { activities, activityItems, courseMembers, createDb, examStudentRules, users, runBatch, type Database } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
 import { encodeCursor, type Cursor, type Page } from '../../lib/cursor';
 import { derivedHmacKey, fromBase64Url, hmacSign, openSealed, requireSecret, sealSecret } from '../../lib/crypto';
 import { log } from '../../lib/log';
+import { typedJson } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { isAutoTitle } from '../activities/titles';
 import { examSettingsOf } from '../../durable-objects/live/policies/exam';
@@ -48,8 +49,8 @@ async function courseOf(env: Env, activityId: string): Promise<string> {
 
 /**
  * The exam monitor (SDD §22.28) is the SEB page's standard level (migration 0001_init.sql): one switch and its options (full screen,
- * cover, watermark), kept in the exam's own settings and frozen like them once the exam is played (`locked`). Null for an
- * activity that is not an exam.
+ * cover, watermark), kept in the exam's own settings and frozen like them once the exam is played (`locked`), but for the cover,
+ * which can still be lifted while the exam is open (`can_uncover`; services/exams/limits.ts). Null for an activity that is not an exam.
  */
 export interface MonitorJson {
   enabled: boolean;
@@ -67,6 +68,8 @@ export interface SettingsJson {
   /** What the Take a Test link looks like for this activity (shown so staff can test it). */
   take_a_test_url: string;
   exempt: { user_id: string; display_name: string }[];
+  /** The active students the exam page's limits are lifted for (services/exams/limits.ts). */
+  student_rules: { user_id: string; display_name: string; no_limits: boolean }[];
   mode: SebMode;
   verify: SebVerify;
   bek: string[];
@@ -193,7 +196,7 @@ async function applyMonitor(env: Env, activityId: string, m: NonNullable<Setting
   await createDb(env.UNICOU_DB)
     .update(activities)
     .set({
-      settingsJson: sql`(COALESCE(${activities.settingsJson}, '{}')::jsonb || ${next}::jsonb)::text`,
+      settingsJson: sql`(COALESCE(${typedJson(activities.settingsJson)}, '{}')::jsonb || ${next}::jsonb)::text`,
       rev: sql`${activities.rev} + 1`,
       updatedAt: now(),
     })
@@ -202,13 +205,27 @@ async function applyMonitor(env: Env, activityId: string, m: NonNullable<Setting
 
 async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
   const db = createDb(env.UNICOU_DB);
-  const [act, exempt] = await runBatch(db, [
+  const [act, exempt, rules] = await runBatch(db, [
     examStmt(db, s.activityId),
     db
       .select({ user_id: sebExemptions.userId, display_name: users.displayName })
       .from(sebExemptions)
       .leftJoin(users, eq(users.id, sebExemptions.userId))
       .where(eq(sebExemptions.activityId, s.activityId)),
+    db
+      .select({ user_id: examStudentRules.userId, display_name: users.displayName, no_limits: examStudentRules.noLimits })
+      .from(examStudentRules)
+      .innerJoin(
+        courseMembers,
+        and(
+          eq(courseMembers.courseId, courseId),
+          eq(courseMembers.userId, examStudentRules.userId),
+          eq(courseMembers.courseRole, 'student'),
+          eq(courseMembers.status, 'active'),
+        ),
+      )
+      .leftJoin(users, eq(users.id, examStudentRules.userId))
+      .where(and(eq(examStudentRules.activityId, s.activityId), eq(examStudentRules.noLimits, true))),
   ]);
   const exam = examOf(act);
   let templateStart: string | null = null;
@@ -218,6 +235,7 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   }
   return {
     exempt: exempt.map((r) => ({ user_id: r.user_id, display_name: r.display_name ?? '' })),
+    student_rules: rules.map((r) => ({ ...r, display_name: r.display_name ?? '' })),
     take_a_test: s.tat,
     monitor: exam?.monitor ?? null,
     take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),

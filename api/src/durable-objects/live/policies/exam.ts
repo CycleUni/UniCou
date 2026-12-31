@@ -116,7 +116,7 @@ export function addedSecOf(settingsJson: string | null | undefined): number {
   }
 }
 
-/** settings_json of a `personal` exam being played: with the run's class end and added time (SDD §22.94). */
+/** settings_json of a `personal` exam as it opens: with the run's class end and added time (SDD §22.94). Later: `playedSettingsSql`. */
 export const playedSettingsJson = (s: ExamSettings, classEnd: number | null, addedSec: number): string =>
   JSON.stringify({ ...s, latest_end_at: classEnd, ...(addedSec > 0 ? { added_sec: addedSec } : {}) });
 
