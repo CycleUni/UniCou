@@ -77,7 +77,8 @@ describe('mark the rest on time', () => {
     ).json<{
       results: { user_id: string; status: string; source: string; in_class: boolean }[];
     }>();
-    expect(listed.results.filter((r) => !r.in_class).map((r) => r.user_id)).toEqual([id(lc, 4)]);
+    // Exactly true or false: the app refuses a 0 or a 1.
+    expect(new Map(listed.results.map((r) => [r.user_id, r.in_class]))).toEqual(new Map(lc.students.map((u, i) => [u.id, i !== 4])));
     const offered = listed.results.filter((r) => r.in_class && r.source === 'system' && r.status === 'absent').map((r) => r.user_id);
 
     const rev = (await statsRev(lc)) ?? 0;

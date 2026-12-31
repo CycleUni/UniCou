@@ -639,7 +639,7 @@ export function toRecordJson(r: RecordRow) {
     gps_flag: r.gps_flag,
     needs_review: review_reasons.length > 0,
     review_reasons,
-    in_class: r.in_class,
+    in_class: Boolean(r.in_class), // the database driver gives 0 or 1
     rev: r.rev,
   };
 }
