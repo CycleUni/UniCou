@@ -231,7 +231,7 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
               [
                 if (pins[i].distanceM != null) l10n.gpsMapDistance(pins[i].distanceM!.round()),
                 if (pins[i].accuracyM != null) l10n.gpsMapAccuracy(pins[i].accuracyM!.round()),
-                ...reviewTexts(l10n, gpsFlag: pins[i].gpsFlag, reasons: pins[i].reviewReasons, located: true),
+                ...reviewTexts(l10n, gpsFlag: pins[i].gpsFlag, reasons: pins[i].reviewReasons),
               ].join(' · '),
               style: pins[i].suspicious ? TextStyle(color: suspiciousColor(context)) : null,
             ),
@@ -416,7 +416,7 @@ class _PinSheet extends StatelessWidget {
                 if (p.accuracyM != null) l10n.gpsMapAccuracy(p.accuracyM!.round()),
               ].join(' · '),
             ),
-            for (final text in reviewTexts(l10n, gpsFlag: p.gpsFlag, reasons: p.reviewReasons, located: true))
+            for (final text in reviewTexts(l10n, gpsFlag: p.gpsFlag, reasons: p.reviewReasons))
               Text(text, style: TextStyle(color: p.suspicious ? suspiciousColor(context) : gpsFlagColor(context, p.gpsFlag))),
             if (p.suspicious) Text(l10n.attReviewNote, style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),

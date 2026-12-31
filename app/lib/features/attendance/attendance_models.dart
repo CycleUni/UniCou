@@ -133,6 +133,7 @@ class AttendanceRecord {
     this.distanceM,
     this.reviewReasons = const [],
     this.source,
+    this.inClass = true,
   });
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> j) {
@@ -149,6 +150,7 @@ class AttendanceRecord {
       distanceM: gps == null ? null : (gps['distance_m'] as num?)?.round(),
       reviewReasons: _reviewReasons(j),
       source: j['source'] as String?,
+      inClass: j['in_class'] as bool? ?? true,
       rev: _int(j['rev']),
     );
   }
@@ -175,10 +177,13 @@ class AttendanceRecord {
   /// Who wrote it last: `system` (as the sheet began), the student or staff; null when not known.
   final String? source;
 
+  /// False for a student who has left the course since; true from an older server, which does not say.
+  final bool inClass;
+
   bool get suspicious => reviewReasons.isNotEmpty;
 
-  /// An absence nobody has touched: the student did not check in and staff said nothing about it.
-  bool get untouchedAbsence => source == 'system' && status == 'absent';
+  /// Among the rest that can be marked together: still in the class, did not check in, and staff said nothing about it.
+  bool get untouchedAbsence => inClass && source == 'system' && status == 'absent';
 
   /// [merge], unless this record is already past that version.
   AttendanceRecord mergeNewer(Map<String, dynamic> j) => (_intOrNull(j['rev']) ?? rev) < rev ? this : merge(j);
@@ -197,6 +202,7 @@ class AttendanceRecord {
     distanceM: distanceM,
     // A change that does not say who made it was made by somebody.
     source: j['source'] as String?,
+    inClass: inClass,
     rev: j.containsKey('rev') ? _int(j['rev']) : rev,
   );
 }

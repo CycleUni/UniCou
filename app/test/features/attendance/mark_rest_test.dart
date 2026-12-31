@@ -97,6 +97,89 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a student who has left the class is not counted, and does not keep the button there', (tester) async {
+    final left = recordJson('u3', source: 'system', seat: 3, inClass: false);
+    var rows = [recordJson('u2', source: 'system', seat: 2, inClass: true), left];
+    await _serve(
+      tester,
+      more: {
+        'GET $_records': (o) async => json({'results': rows, 'next_cursor': null, 'phase': 'closed', 'counts': null, 'source': 'd1'}),
+        'POST $_bulk': (o) async {
+          rows = [recordJson('u2', status: 'on_time', source: 'staff', rev: 1, seat: 2, inClass: true), left];
+          return json({
+            'changed': [
+              {'user_id': 'u2', 'rev': 1},
+            ],
+          });
+        },
+      },
+    );
+    expect(find.descendant(of: k('mark-rest'), matching: find.textContaining('1')), findsOneWidget);
+    await _mark(tester);
+    expect(k('record-u3'), findsOneWidget);
+    expect(k('mark-rest'), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('an Undo that failed can be tried again', (tester) async {
+    var tries = 0;
+    final api = await _serve(
+      tester,
+      more: {
+        'POST $_undo': (o) async => ++tries == 1 ? FakeResponse.error(409, 'attendance.errSettling') : json({'reverted': 2}),
+      },
+    );
+    await _mark(tester);
+    await tester.tap(find.text('復原'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重試'));
+    await tester.pumpAndSettle();
+    final sent = api.calls('POST', _undo);
+    expect(sent, hasLength(2));
+    expect(bodyOf(sent.last), bodyOf(sent.first));
+    expect(find.text('重試'), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the history reads its counts again after a correction, also without the channel: a phone, two panes', (tester) async {
+    for (final size in [const Size(390, 844), const Size(1280, 900)]) {
+      final api = await signedInApi({
+        ...attendanceRoutes(history: [sheetJson(id: 'a1')]),
+        'GET /attendance/a1': (o) async => json(sheetJson()),
+        'GET $_records': (o) async => json({
+          'results': [recordJson('u2', source: 'system')],
+          'next_cursor': null,
+          'phase': 'closed',
+          'counts': null,
+          'source': 'd1',
+        }),
+        'POST $_bulk': (o) async => json({
+          'changed': [
+            {'user_id': 'u2', 'rev': 1},
+          ],
+        }),
+      });
+      await bootApp(tester, api, location: '/courses/c1/attendance', size: size);
+      await tester.pumpAndSettle();
+      await tester.tap(k('sheet-a1'));
+      await tester.pumpAndSettle();
+      int reads() => api.calls('GET', '/courses/c1/attendance').length;
+      final before = reads();
+      await _mark(tester);
+      if (size.width < 600) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      expect(k('sheet-a1'), findsOneWidget);
+      expect(reads(), before + 1, reason: '$size');
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('saying no changes nothing', (tester) async {
     final api = await _serve(tester);
     await tester.tap(k('mark-rest'));

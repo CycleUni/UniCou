@@ -610,6 +610,8 @@ interface RecordRow {
   mock_location: number | null;
   /** Another student of the same sheet checked in from the same device. */
   shared_device: boolean;
+  /** Still an active student of the course; one who left keeps the record, and is not among those marked together. */
+  in_class: boolean;
 }
 
 /** Why staff should look at a record (empty = nothing). Confirmed by staff = reviewed, so nothing is left. */
@@ -637,6 +639,7 @@ export function toRecordJson(r: RecordRow) {
     gps_flag: r.gps_flag,
     needs_review: review_reasons.length > 0,
     review_reasons,
+    in_class: r.in_class,
     rev: r.rev,
   };
 }
@@ -671,6 +674,7 @@ function recordsQuery(db: Database, attendanceId: string, cursor?: Cursor, userI
         sql<boolean>`(${ar.deviceId} IS NOT NULL AND EXISTS (SELECT 1 FROM ${attendanceRecords} o WHERE o.attendance_id = ${ar.attendanceId} AND o.device_id = ${ar.deviceId} AND o.user_id <> ${ar.userId}))`.as(
           'shared_device',
         ),
+      in_class: sql<boolean>`COALESCE(${cm.courseRole} = 'student' AND ${cm.status} = 'active', FALSE)`.as('in_class'),
     })
     .from(ar)
     .innerJoin(users, eq(users.id, ar.userId))
@@ -826,7 +830,10 @@ async function recordChanged(env: Env, courseId: string, attendanceId: string, u
   if (stats) await notifyCourseChanged(env, courseId, { scope: 'stats', audience: 'staff' });
 }
 
-type OverriddenRecord = Omit<RecordRow, 'id' | 'display_name' | 'student_no' | 'seat_no' | 'mock_location' | 'shared_device'> & {
+type OverriddenRecord = Omit<
+  RecordRow,
+  'id' | 'display_name' | 'student_no' | 'seat_no' | 'mock_location' | 'shared_device' | 'in_class'
+> & {
   attendance_id: string;
   device_id: string | null;
   updated_by: string | null;
@@ -1039,7 +1046,16 @@ export async function undoBulkMark(
             ORDER BY l.user_id FOR NO KEY UPDATE OF l) AS g`,
     )
     .where(
-      and(eq(ar.attendanceId, id), sql`${ar.userId} = g.uid`, sql`${ar.rev} = g.at_rev`, eq(ar.source, 'staff'), eq(ar.status, 'on_time')),
+      and(
+        eq(ar.attendanceId, id),
+        sql`${ar.userId} = g.uid`,
+        sql`${ar.rev} = g.at_rev`,
+        eq(ar.source, 'staff'),
+        eq(ar.status, 'on_time'),
+        // A check-in staff changed is not a bulk mark: its device, and on a sheet students check in on its time, would be lost.
+        isNull(ar.deviceId),
+        row.mode === 'manual' ? undefined : isNull(ar.checkedInAt),
+      ),
     );
   return { reverted: (await writeRecords(env, row, actorId, meta, write, { op: 'bulk_undo' })).length };
 }

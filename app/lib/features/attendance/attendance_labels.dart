@@ -36,15 +36,9 @@ String? gpsFlagLabel(AppLocalizations l, String f) => switch (f) {
 };
 
 /// What a record says about its location and the other signs staff should check (`review_reasons`), one text each. [distanceM]
-/// stands behind the location flag; [located] = the record has a position, so that a confirmed one is a confirmed location.
-List<String> reviewTexts(
-  AppLocalizations l, {
-  required String gpsFlag,
-  required List<String> reasons,
-  int? distanceM,
-  required bool located,
-}) {
-  final flag = gpsFlag == 'confirmed' && !located ? l.attReviewed : gpsFlagLabel(l, gpsFlag);
+/// stands behind the location flag. A record staff confirmed only says so: what was in doubt need not have been the location.
+List<String> reviewTexts(AppLocalizations l, {required String gpsFlag, required List<String> reasons, int? distanceM}) {
+  final flag = gpsFlag == 'confirmed' ? l.attReviewed : gpsFlagLabel(l, gpsFlag);
   return [
     if (flag != null) distanceM == null ? flag : '$flag ($distanceM m)',
     for (final r in reasons)

@@ -280,6 +280,27 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a later read that fails leaves the table there and says so; trying again clears it', (tester) async {
+    var down = false;
+    final body = matrixJson(_term(1), {
+      'u1': ['on_time'],
+    });
+    final api = await _open(tester, body, more: {_get: (o) async => down ? FakeResponse.error(503, 'common.errUnavailable') : json(body)});
+    await connectLive(tester, api);
+    const stale = ValueKey('attendance-table-stale');
+    down = true;
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'attendance'});
+    await tester.pumpAndSettle();
+    expect(_cell('u1', 's0'), findsOneWidget);
+    expect(find.byKey(stale), findsOneWidget);
+    down = false;
+    await tester.tap(find.descendant(of: find.byKey(stale), matching: find.text('重試')));
+    await tester.pumpAndSettle();
+    expect(_cell('u1', 's0'), findsOneWidget);
+    expect(find.byKey(stale), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a burst of hints costs one read per interval', (tester) async {
     final saved = liveMinInterval;
     liveMinInterval = (d) => d;

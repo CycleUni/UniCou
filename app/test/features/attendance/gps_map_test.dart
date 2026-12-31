@@ -71,7 +71,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-gps')));
     await tester.pumpAndSettle();
     expect(patch, {'rev': 3, 'gps_flag': 'confirmed'});
-    expect(find.text('距中心 260 公尺 · 精度 ±10 公尺 · 位置已確認'), findsOneWidget);
+    expect(find.text('距中心 260 公尺 · 精度 ±10 公尺 · 已確認'), findsOneWidget);
   });
 
   testWidgets('tapping a dot on the plot opens that student; mark absent', (tester) async {

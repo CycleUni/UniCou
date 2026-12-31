@@ -1177,8 +1177,8 @@ erDiagram
 | POST | `/attendance/{atid}/close` | S；回 `{status, closed_at}` | 30/min | 已在 `closing` 以後回 200 與目前狀態 | T-ATT-03 |
 | DELETE | `/attendance/{atid}` | S | 30/min | — | T-ATT-09（單筆刪除） |
 | POST | `/attendance/{atid}/restore` | S；還原 30 天內刪除的點名單（含紀錄）。原本尚未開放者只在預定開放時間未到時可還原（否則 409 `attendance.errNotOpenable`） | 30/min | 未刪除回 404 | 11 §8 |
-| GET | `/attendance/{atid}/records?cursor=` | S | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
-| PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling`；這張單上沒有紀錄、也不是課程有效學生的人回 404 | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
+| GET | `/attendance/{atid}/records?cursor=` | S；每列的 `in_class` 為 false 表示已不在課程的學生，不計入「其餘記為準時」 | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
+| PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling`；這張單上沒有紀錄、也不是課程有效學生的人回 404；`closed` 的單只能改已有的紀錄，結束後才加入的學生也回 404 | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
 | POST | `/attendance/{atid}/records:bulk` | S；`{status: "on_time"}`，把其餘沒有人動過的學生記為準時（10.3.8）；回 `{changed: [{user_id, rev}]}`。只限 `closed`（含人工點名）：尚未開始 409 `attendance.errNotStarted`，開放中或結算中 409 `attendance.errSettling` | 30/min | 沒有可改的列時不寫入 | T-ATT-02、T-ATT-05 |
 | POST | `/attendance/{atid}/records:bulk-undo` | S；`{records: [{user_id, rev}]}`（1～`ROSTER_MAX` 筆，即上一列的回應），還原仍是該 `rev` 的列；回 `{reverted}`；狀態限制同上 | 30/min | 之後被改過的列不動 | T-ATT-02、T-ATT-05 |
 | GET | `/attendance/{atid}/records/{uid}` | S；單一學生的紀錄（不含座標），開放中讀 DO | R | — | 11 §4.3.2 |
@@ -1726,7 +1726,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 - `closed` 後每次寫入紀錄，`record_count` 在同一句內加上「第一次有 rev 的列數」（不重數，兩個同時的修改才不會互相漏算），`stats_rev` 加 1。
 - **不為外人建立紀錄**：覆寫的對象必須在這張單上有紀錄（D1 或 DO），或是課程的有效學生，否則 404 `common.errNotFound`。
 - **其餘記為準時**（`records:bulk`）：一句條件式更新，只改 `source='system'` 且 `absent` 的有效學生（含旁聽），先依使用者鎖列再重看條件，所以學生簽到、請假與老師的任何修改（含同時進行的）都不會被蓋掉。開放中不提供：老師寫過的列會讓學生之後的簽到不生效，位置與裝置資料就沒了。
-- **復原**（`records:bulk-undo`）：仍是該 `rev`、`staff`、`on_time` 的列改回 `absent`／`system`、清空 `checked_in_at`、`rev` 加 1。
+- **復原**（`records:bulk-undo`）：仍是該 `rev`、`staff`、`on_time`，且沒有簽到裝置（非人工點名時也沒有簽到時間）的列改回 `absent`／`system`、清空 `checked_in_at`、`rev` 加 1。
 - 兩者各寫一筆稽核 `attendance.override`（`target_type=attendance`，`details` 為 `{op: bulk|bulk_undo, count}`）；沒有列改變時什麼都不寫。
 
 ### 10.4 作答接受規則（DO 內，純函式 `policies/acceptAnswer.ts`）
