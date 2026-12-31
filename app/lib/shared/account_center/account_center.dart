@@ -17,6 +17,15 @@ class AccountCenterReturn {
   final String redirectUri;
 }
 
+/// The address CycleUni's page sent the browser back to, with the `from` that [saved] kept for the trip; null when there is
+/// nothing to add, or the answer is not of that trip. The router decides whether `from` may be opened (core/routing/guards.dart).
+Uri? withReturnTarget(Uri back, Map<String, dynamic> saved) {
+  final from = saved['from'];
+  final query = back.queryParameters;
+  if (from is! String || from.isEmpty || query['state'] != saved['state'] || query.containsKey('from')) return null;
+  return back.replace(queryParameters: {...query, 'from': from});
+}
+
 /// How new the sign-in at CycleUni has to be, as its page reads it (UniAuth docs/02-rpc-api.md §4.1).
 enum AccountCenterDemand {
   /// Whoever is signed in there already may answer at once.

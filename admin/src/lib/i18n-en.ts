@@ -524,7 +524,7 @@ export const EN = {
   '建立連結': 'Create link',
   '複製': 'Copy',
   '已複製': 'Copied',
-  '邀請連結（只顯示這一次）': 'Invitation link (shown only once)',
+  '只顯示這一次': 'Shown only once',
   '關閉': 'Close',
   '建立教師邀請連結': 'Create teacher invitation link',
   '結束教師邀請連結': 'End teacher invitation link',

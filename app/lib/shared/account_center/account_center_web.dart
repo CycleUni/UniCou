@@ -33,7 +33,9 @@ Future<void> goToAccountCenter(String center, {String? method, required AccountC
   if (Env.demo) return; // the demo leaves its own folder for nothing
   final verifier = _random(32);
   final state = '$_statePrefix${_random(32)}';
-  web.window.sessionStorage.setItem(_key, jsonEncode({'verifier': verifier, 'state': state}));
+  // The page the person was on their way to (`/login?from=…`): CycleUni sends the browser back without it.
+  final from = Uri.base.queryParameters['from'];
+  web.window.sessionStorage.setItem(_key, jsonEncode({'verifier': verifier, 'state': state, 'from': ?from}));
   web.window.location.assign(_authorizeUrl(center, verifier: verifier, state: state, method: method, demand: demand));
 }
 
@@ -113,7 +115,18 @@ AccountCenterReturn? _captured;
 /// Called once from `main`, before the router runs: the page address at load. While the App checks who is signed in the
 /// router first moves to `/splash?from=…` and only later back to `/login?code&state`, and the browser address lags a
 /// frame behind that, so a login page reading the address itself could find the `code` gone and do nothing at all.
-void captureAccountCenterReturn() => _captured = _read();
+void captureAccountCenterReturn() {
+  _restoreTarget();
+  _captured = _read();
+}
+
+/// Puts `from` back into the address, for the router to go on to once signed in ([withReturnTarget]).
+void _restoreTarget() {
+  final saved = web.window.sessionStorage.getItem(_key);
+  if (saved == null) return;
+  final to = withReturnTarget(Uri.base, jsonDecode(saved) as Map<String, dynamic>);
+  if (to != null) web.window.history.replaceState(null, '', to.toString());
+}
 
 /// Back from CycleUni with `?code&state` that this tab asked for; null otherwise (nothing is exchanged). Handed out once.
 AccountCenterReturn? takeAccountCenterReturn() {

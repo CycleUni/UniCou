@@ -61,7 +61,7 @@ export async function showTeacherInvites(schoolId: string): Promise<void> {
         void navigator.clipboard.writeText(url).then(() => toast(t('已複製')));
       });
       clear(made);
-      made.append(h('label', { class: 'f' }, t('邀請連結（只顯示這一次）'), field), copy);
+      made.append(h('div', { class: 'row link' }, h('label', { class: 'f' }, t('只顯示這一次'), field), copy));
       await load();
     });
   });
