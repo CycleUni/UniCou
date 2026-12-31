@@ -28,7 +28,7 @@ Map<String, Object?> myStatsJson({int items = 20, int closed = 8}) => {
 final _opened = DateTime(2026, 11, 3, 8, 10).millisecondsSinceEpoch;
 
 Map<String, Object?> myAttendanceJson() => {
-  'summary': {'closed_sessions': 3, 'on_time': 1, 'late': 1, 'absent': 0, 'leave': 0, 'attendance_rate': 0.6667},
+  'summary': {'closed_sessions': 3, 'on_time': 1, 'late': 1, 'absent': 0, 'leave': 0, 'attendance_rate': 1},
   'results': [
     {
       'attendance_id': 'a3',
@@ -129,8 +129,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('my-attendance')));
       await tester.pumpAndSettle();
       expect(find.text('我的出缺席'), findsOneWidget);
-      expect(find.text('出席率 66.7%'), findsOneWidget);
-      expect(find.text('共 3 次點名（只計已結束的點名單）'), findsOneWidget);
+      expect(find.text('出席率 100.0%'), findsOneWidget);
+      // One of the three sheets was from before they were on the roster.
+      expect(find.text('2 次點名中出席 2 次'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('my-att-a3')), matching: find.text('準時')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('my-att-a3')), matching: find.text('GPS 點名')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('my-att-a2')), matching: find.text('第二週')), findsOneWidget);

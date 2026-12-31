@@ -422,7 +422,10 @@ class _ClassTable extends StatelessWidget {
               return total < 0 ? _name(l10n, sheets[column]) : totalNames[total];
             }
             final s = students[row];
-            if (total == _Mark.statuses.length) return l10n.attTableCell(s.who.displayName, totalNames[total], _total(s.who, total));
+            if (total == _Mark.statuses.length) {
+              final rate = s.who.attendanceRate == null ? l10n.attRateNone : _total(s.who, total);
+              return l10n.attTableCell(s.who.displayName, totalNames[total], rate);
+            }
             if (total >= 0) return l10n.attTableTotal(s.who.displayName, totalNames[total], _counts(s.who)[total]);
             final mark = s.marks.elementAtOrNull(column);
             return l10n.attTableCell(

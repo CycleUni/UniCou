@@ -1748,6 +1748,7 @@
   "attTableExcel": "前往匯出 Excel",
   "attTableStudent": "學生",
   "attNotOnRoster": "不在名單",
+  "attRateNone": "尚無點名紀錄",
   "attTableCell": "{student}，{sheet}，{status}",
   "@attTableCell": {
     "placeholders": {

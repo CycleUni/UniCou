@@ -6023,6 +6023,12 @@ abstract class AppLocalizations {
   /// **'不在名單'**
   String get attNotOnRoster;
 
+  /// No description provided for @attRateNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無點名紀錄'**
+  String get attRateNone;
+
   /// No description provided for @attTableCell.
   ///
   /// In zh, this message translates to:

@@ -6,6 +6,20 @@ import { classroomApi, ID, runTool, twice } from './fake';
 const [A, B] = [ID(1), ID(2)];
 const COURSE = ID(9);
 
+describe('attendance summary', () => {
+  it('gives the rate as the server works it out, not something to divide by closed_sessions', async () => {
+    const counts = { on_time: 7, late: 0, absent: 1, leave: 0 };
+    const { api } = classroomApi({
+      [`GET /courses/${COURSE}/attendance/summary`]: {
+        closed_sessions: 11,
+        results: [{ user_id: A, display_name: 'S0', ...counts, attendance_rate: 0.875 }],
+      },
+    });
+    const got = await runTool('get_attendance_summary', { course_id: COURSE }, api);
+    expect(got).toMatchObject({ closed_sessions: 11, results: [{ user_id: A, ...counts, attendance_rate: 0.875 }] });
+  });
+});
+
 describe('grades', () => {
   const activity = { title: 'Midterm', items: [{ id: ID(5), prompt: 'Why?', points: 10 }] };
   const answers = [A, B].map((user_id, i) => ({ user_id, display_name: `S${i}`, response_id: ID(20 + i), score: null, grade_rev: i }));

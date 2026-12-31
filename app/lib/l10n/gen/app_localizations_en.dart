@@ -3254,6 +3254,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attNotOnRoster => 'Not on roster';
 
   @override
+  String get attRateNone => 'No attendance records yet';
+
+  @override
   String attTableCell(String student, String sheet, String status) {
     return '$student, $sheet, $status';
   }

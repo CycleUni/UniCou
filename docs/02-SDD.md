@@ -1774,7 +1774,7 @@ API 層每次讀取都已為授權載入 `activities`（或 `attendance_sessions
 - API 讀到 `ready` 但 DO 正在開放（開放是先 DO 後 D1，10.3.6）：回空結果，數百毫秒內 D1 即為 `open`；前端以 WS `activity.opened` 為準重新查詢。
 - 讀取路由只影響讀；送出永遠由 DO 判定，不依賴 D1 狀態。
 - 課程層統計（T-GRD-01～04、S-GRD-01）**只納入 `closed` 的活動與點名單**；進行中或結算中的單位顯示為「進行中，結束後計入」。因此統計只讀 D1，快取版本只需在 `closed` 與 D1 修改時遞增。
-- **出席率**只有一種算法（`services/attendance/rate.ts` 的 `attendanceRate`）：（準時＋遲到）÷ 該生有紀錄的已結束點名單數。學生加入課程前的點名單沒有紀錄，不列入分母，與平時成績（22.19）和學習預警一致；請假仍算未出席。沒有可計的點名單時為 null，畫面顯示「—」、檔案留空。用於 `/stats/summary`、`/attendance/summary`、`/attendance/matrix`、`/me/stats`、`/me/attendance` 與匯出檔；`closed_sessions` 仍是課程已結束的點名單總數。
+- **出席率**只有一種算法（`services/attendance/rate.ts` 的 `attendanceRate`）：（準時＋遲到）÷ 該生有紀錄的已結束點名單數。點名單開放時不在名單上、也沒有簽到的學生（之後才加入，或當時已退出）沒有紀錄，不列入分母，與平時成績（22.19）和學習預警一致；請假仍算未出席。沒有可計的點名單時為 null，畫面顯示「—」、檔案留空。用於 `/stats/summary`、`/attendance/summary`、`/attendance/matrix`、`/me/stats`、`/me/attendance` 與匯出檔；`closed_sessions` 仍是課程已結束的點名單總數。
 
 DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 

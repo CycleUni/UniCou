@@ -70,6 +70,7 @@ void main() {
       tester,
       matrixJson(_term(3), {
         'u1': ['on_time', null, 'absent'],
+        'u2': [null, null, null],
       }),
     );
     final mark = find.semantics.byLabel('學生u1，期中考 2026-09-03 08:00，未到');
@@ -79,6 +80,7 @@ void main() {
     expect(find.semantics.byLabel('期中考 2026-09-03 08:00'), findsOne);
     expect(find.semantics.byLabel('學生u1，準時 1 次'), findsOne);
     expect(find.semantics.byLabel('學生u1，出席率，50.0%'), findsOne);
+    expect(find.semantics.byLabel('學生u2，出席率，尚無點名紀錄'), findsOne);
     tester.semantics.performAction(mark, SemanticsAction.tap);
     await tester.pumpAndSettle();
     expect(topPath(app), '/courses/c1/attendance/s2');

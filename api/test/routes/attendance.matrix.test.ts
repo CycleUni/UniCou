@@ -177,6 +177,21 @@ describe('the whole class over the whole term', () => {
     expect(parseCsv(await directCsv(lc)).map((r) => r.at(-1))).toEqual(['出席率（%）', '66.67', '33.33', '100', '']);
   });
 
+  it('who joins while a sheet is open counts on it only when they checked in', async () => {
+    const lc = await liveCourse(1);
+    const s = await openSheet(lc);
+    const [came, silent] = [await createUser(), await createUser()];
+    for (const [i, u] of [came, silent].entries()) await addMember(lc.cid, u, 'student', i + 2);
+    await checkIn(lc, came, s.id);
+    await closeAndSettle(lc, s.id);
+    const m = await matrix(lc);
+    expect(m.students.map((x) => [x.user_id, x.marks, x.attendance_rate])).toEqual([
+      [lc.students[0]?.id, ['absent'], 0],
+      [came.id, ['on_time'], 1],
+      [silent.id, [null], null],
+    ]);
+  });
+
   it('is stored per version of the statistics, and is staff-only', async () => {
     const lc = await liveCourse(1);
     const [student = lc.teacher] = lc.students;
