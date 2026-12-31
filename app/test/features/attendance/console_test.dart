@@ -306,18 +306,21 @@ void main() {
   });
 
   testWidgets('projector page shows the code and rolls to the next prefetched one without another request', (tester) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
+    // Counted from the request, so that a slow machine does not use up the first code's time before the page stands.
     final api = await staffApi({
-      'GET /attendance/a1/code': (o) async => json({
-        'server_now': now,
-        'step_ms': 10000,
-        'grace_ms': 5000,
-        'codes': [
-          {'code': '120034', 'starts_at': now - 9700, 'ends_at': now + 300},
-          {'code': '998877', 'starts_at': now + 300, 'ends_at': now + 10300},
-          {'code': '554433', 'starts_at': now + 10300, 'ends_at': now + 20300},
-        ],
-      }),
+      'GET /attendance/a1/code': (o) async {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        return json({
+          'server_now': now,
+          'step_ms': 10000,
+          'grace_ms': 5000,
+          'codes': [
+            {'code': '120034', 'starts_at': now - 8500, 'ends_at': now + 1500},
+            {'code': '998877', 'starts_at': now + 1500, 'ends_at': now + 11500},
+            {'code': '554433', 'starts_at': now + 11500, 'ends_at': now + 21500},
+          ],
+        });
+      },
     });
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
     await connectLive(tester, api, attendance: [liveSheet(code: true)]);
@@ -326,7 +329,7 @@ void main() {
     expect(shownCode(tester), '120034');
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});
     // Real time passes the slot boundary; the page's own tick switches to the next code.
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1800)));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     expect(shownCode(tester), '998877');
