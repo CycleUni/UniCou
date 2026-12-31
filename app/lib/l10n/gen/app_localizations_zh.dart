@@ -3091,6 +3091,141 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get attScheduleAutoOpenHint => '關閉時，須由教師自行開始每次點名；逾時未開始的點名單會自動取消。';
+
+  @override
+  String get attStartNow => '立即開始點名';
+
+  @override
+  String get attStartEarlyTitle => '提前開始點名';
+
+  @override
+  String attStartEarlyConfirm(String time) {
+    return '這張點名單預定 $time 開放。現在開始後，學生即可簽到。確定要提前開始嗎？';
+  }
+
+  @override
+  String get attScheduledHint => '若排程未設定自動開放，請在此開始點名；逾時未開始的點名單會自動取消。';
+
+  @override
+  String get attScheduledGpsHint => '以建立排程時的位置為中心點，不會讀取你目前的位置。';
+
+  @override
+  String get attNotOpenedYet => '尚未開放';
+
+  @override
+  String get attCancelledNeverOpened => '此點名單未曾開放，沒有出缺席紀錄';
+
+  @override
+  String attCancelledWas(String time) {
+    return '原定 $time 開放';
+  }
+
+  @override
+  String get attFilterAll => '全部';
+
+  @override
+  String get attFilterReview => '待確認';
+
+  @override
+  String get attRecordsSearchHint => '搜尋姓名或學號';
+
+  @override
+  String get attRecordsNoMatch => '沒有符合搜尋或篩選條件的學生';
+
+  @override
+  String get attReviewSharedDevice => '同一裝置有多人簽到';
+
+  @override
+  String get attReviewMockLocation => '裝置回報定位由軟體設定';
+
+  @override
+  String get attReviewOther => '有其他事項待確認';
+
+  @override
+  String get attReviewNote => '以上是供核對的跡象，並非違規的證明。';
+
+  @override
+  String get attReviewConfirm => '標示為已確認';
+
+  @override
+  String get attReviewed => '已確認';
+
+  @override
+  String get attTable => '全班出缺席表';
+
+  @override
+  String get attTableHint => '點選日期或任一格，可開啟該次點名紀錄。';
+
+  @override
+  String get attTableSearchHint => '搜尋姓名或學號';
+
+  @override
+  String get attTableNoMatch => '沒有符合搜尋條件的學生';
+
+  @override
+  String get attTableNoStudents => '課程尚無學生';
+
+  @override
+  String get attTableInProgress => '有點名、題目或考試正在進行或結算中，尚未納入此表。';
+
+  @override
+  String get attTableExcel => '前往匯出 Excel';
+
+  @override
+  String get attTableStudent => '學生';
+
+  @override
+  String get attNotOnRoster => '不在名單';
+
+  @override
+  String get attRateNone => '尚無點名紀錄';
+
+  @override
+  String attTableCell(String student, String sheet, String status) {
+    return '$student，$sheet，$status';
+  }
+
+  @override
+  String attTableTotal(String student, String status, int n) {
+    return '$student，$status $n 次';
+  }
+
+  @override
+  String attMarkRest(int n) {
+    return '其餘 $n 人記為準時';
+  }
+
+  @override
+  String get attMarkRestTitle => '其餘學生記為準時';
+
+  @override
+  String attMarkRestConfirm(int n) {
+    return '有 $n 位未到的學生尚未簽到，也未經教師更改，將記為準時。已簽到、請假或已更改的紀錄不受影響。';
+  }
+
+  @override
+  String attMarkRestDone(int n) {
+    return '已將 $n 位學生記為準時';
+  }
+
+  @override
+  String get attMarkRestNone => '沒有需要更改的紀錄';
+
+  @override
+  String attMarkRestUndone(int n) {
+    return '已復原 $n 位學生的紀錄';
+  }
+
+  @override
+  String attMarkRestPartlyUndone(int n) {
+    return '已復原 $n 位學生的紀錄，其餘在這之後已有更改，維持不變';
+  }
+
+  @override
+  String get attUndo => '復原';
+
+  @override
   String get attWeekday0 => '日';
 
   @override
@@ -3133,6 +3268,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gpsMapInside => '範圍內';
+
+  @override
+  String get gpsMapReview => '疑似場外或其他異常';
 
   @override
   String gpsMapDistance(int n) {

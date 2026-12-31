@@ -34,6 +34,7 @@ class LiveState {
     this.attendance = const {},
     this.activities = const {},
     this.lastChange,
+    this.attendanceChanges = const {},
     this.settledRevision = 0,
     this.closedRevision = 0,
     this.lastActivityChange,
@@ -69,6 +70,10 @@ class LiveState {
   final Map<String, LiveAttendance> attendance;
   final Map<String, LiveActivity> activities;
   final AttendanceChange? lastChange;
+
+  /// The latest change of each record (sheet id, then student id) of the live sheets, so that a list which was still loading, or
+  /// not there, can catch up. Gone with the sheet: from then on the stored records are the truth.
+  final Map<String, Map<String, AttendanceChange>> attendanceChanges;
 
   /// Bumped on `*.settled` / `*.opened`: lists read from D1 should refetch (staff pages).
   final int settledRevision;
@@ -170,6 +175,7 @@ class LiveState {
     Map<String, LiveAttendance>? attendance,
     Map<String, LiveActivity>? activities,
     AttendanceChange? lastChange,
+    Map<String, Map<String, AttendanceChange>>? attendanceChanges,
     int? settledRevision,
     int? closedRevision,
     ActivityChange? lastActivityChange,
@@ -196,6 +202,7 @@ class LiveState {
     attendance: attendance ?? this.attendance,
     activities: activities ?? this.activities,
     lastChange: lastChange ?? this.lastChange,
+    attendanceChanges: attendanceChanges ?? this.attendanceChanges,
     settledRevision: settledRevision ?? this.settledRevision,
     closedRevision: closedRevision ?? this.closedRevision,
     lastActivityChange: lastActivityChange ?? this.lastActivityChange,

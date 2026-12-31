@@ -948,7 +948,7 @@ export const activityItems = pgTable('activity_items', {
   extKind: text('ext_kind', { enum: ['ordering'] }),
   /** 0026 (SDD §22.96): heading of the part of an exam or set the item belongs to (NULL = outside any part). */
   section: text('section'),
-  /** 0041 (SDD §22.56.1): the marking reference of an imported question. Staff only. */
+  /** 0042 (SDD §22.56.1): the marking reference of an imported question. Staff only. */
   teacherNote: text('teacher_note'),
 });
 

@@ -19,6 +19,9 @@ class GeoPoint {
   Map<String, Object> toJson() => {'lat': lat, 'lng': lng, 'accuracy_m': accuracyM};
 }
 
+/// A record a bulk mark changed, with the version it left.
+typedef MarkedRecord = ({String userId, int rev});
+
 class AttendanceRepository {
   AttendanceRepository(this._api);
   final ApiClient _api;
@@ -75,6 +78,13 @@ class AttendanceRepository {
     return AttendanceSheet.fromJson(res.data!);
   });
 
+  /// Starts a scheduled sheet by hand (SDD §22.17); a GPS one uses the centre saved with its schedule. One that is open already
+  /// answers as it is.
+  Future<AttendanceSheet> open(String atid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/attendance/$atid/open', data: const <String, Object?>{});
+    return AttendanceSheet.fromJson(res.data!);
+  });
+
   Future<Map<String, dynamic>> close(String atid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/attendance/$atid/close', data: const <String, Object?>{});
     return res.data!;
@@ -107,6 +117,27 @@ class AttendanceRepository {
       data: {'rev': rev, 'status': ?status, 'leave_type': ?leaveType, if (confirmGps) 'gps_flag': 'confirmed'},
     );
     return res.data!;
+  });
+
+  /// On time for everybody whose absence nobody has touched; closed sheets only. Answers the rows it changed, for [undoBulk].
+  Future<List<MarkedRecord>> markRestOnTime(String atid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/attendance/$atid/records:bulk', data: const {'status': 'on_time'});
+    return [
+      for (final r in res.data!['changed'] as List<dynamic>) (userId: (r as Map)['user_id'] as String, rev: (r['rev'] as num).toInt()),
+    ];
+  });
+
+  /// Takes [markRestOnTime] back for the rows nobody has changed since; answers how many.
+  Future<int> undoBulk(String atid, List<MarkedRecord> changed) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/attendance/$atid/records:bulk-undo',
+      data: {
+        'records': [
+          for (final r in changed) {'user_id': r.userId, 'rev': r.rev},
+        ],
+      },
+    );
+    return (res.data!['reverted'] as num).toInt();
   });
 
   /// S-ATT-01/02. [idempotencyKey] is generated once per attempt and reused on every retry (SDD §16.8).
@@ -144,6 +175,12 @@ class AttendanceRepository {
       closedSessions: (d['closed_sessions'] as num?)?.toInt() ?? 0,
       rows: [for (final r in d['results'] as List<dynamic>) SummaryRow.fromJson(Map<String, dynamic>.from(r as Map))],
     );
+  });
+
+  /// The whole class by every closed sheet.
+  Future<AttendanceMatrix> matrix(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/attendance/matrix');
+    return AttendanceMatrix.fromJson(res.data!);
   });
 
   /// T-ATT-07: UTF-8 (BOM) CSV, one column per closed sheet.

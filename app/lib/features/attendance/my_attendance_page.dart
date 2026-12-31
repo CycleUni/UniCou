@@ -98,7 +98,8 @@ class _Totals extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.myAttendanceRate(formatRate(d.attendanceRate)), style: theme.textTheme.headlineSmall?.numerals),
-          Text(l10n.attClosedSessions(d.closedSessions), style: theme.textTheme.bodySmall),
+          // Out of what the rate is out of: the rows below also have the sheets the student was not on the roster of.
+          Text(l10n.myStatsAttendedOf(d.onTime + d.late + d.absent + d.leave, d.onTime + d.late), style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,

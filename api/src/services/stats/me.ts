@@ -18,6 +18,7 @@ import {
 } from '../../db';
 import { read, runRead } from '../../db/read';
 import type { Env } from '../../env';
+import { attendanceRate } from '../attendance/rate';
 import { attributedActivity, groupExpandOn, shownTally } from './stats';
 import { inAnswersOf } from './scope';
 import { itemShare, shareCount } from './applicable';
@@ -60,7 +61,7 @@ export async function myAttendance(env: Env, courseId: string, userId: string) {
     summary: {
       closed_sessions: results.length,
       ...counts,
-      attendance_rate: ratio(counts.on_time + counts.late, results.length),
+      attendance_rate: attendanceRate(counts),
     },
     results: results.map((r) => ({
       attendance_id: r.id,
@@ -173,7 +174,7 @@ function myStatsOf(folderRows: readonly FolderRow[], att: AttendanceTally | unde
     late: a.late,
     absent: a.absent,
     leave: a.leave,
-    attendance_rate: ratio(a.on_time + a.late, a.closed_sessions),
+    attendance_rate: attendanceRate(a),
     folders: folderRows.map((f) => ({
       folder_id: f.folder_id,
       folder_name: f.folder_name,

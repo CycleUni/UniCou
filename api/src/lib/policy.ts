@@ -183,7 +183,7 @@ export const POLICY = {
   /** Declared bytes of a user's pending + committed files in one course; stops one account filling R2. */
   UPLOAD_USER_COURSE_QUOTA_BYTES: 2048 * MB,
   /** Same, summed over everybody in one course. */
-  UPLOAD_COURSE_QUOTA_BYTES: 30 * 1024 * MB,
+  UPLOAD_COURSE_QUOTA_BYTES: 5 * 1024 * MB,
   /** Files of one user in one course, whatever their size (each is a row and an R2 object). */
   UPLOAD_USER_COURSE_FILES_MAX: 5000,
   /** Files a user may have waiting for their PUT at once. */

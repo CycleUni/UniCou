@@ -95,7 +95,8 @@ class _Body extends StatelessWidget {
                   label: l10n.statsAttendanceRate,
                   rate: s.attendanceRate,
                   detail: [
-                    l10n.myStatsAttendedOf(s.closedSessions, s.onTime + s.late),
+                    // Out of what the rate is out of: not the sheets from before the student joined.
+                    l10n.myStatsAttendedOf(s.onTime + s.late + s.absent + s.leave, s.onTime + s.late),
                     '${l10n.attOnTime} ${s.onTime} · ${l10n.attLate} ${s.late} · ${l10n.attAbsent} ${s.absent} · ${l10n.attLeave} ${s.leave}',
                   ],
                   color: statusColor(context, 'on_time'),

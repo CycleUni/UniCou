@@ -1706,6 +1706,120 @@
       }
     }
   },
+  "attScheduleAutoOpenHint": "關閉時，須由教師自行開始每次點名；逾時未開始的點名單會自動取消。",
+  "attStartNow": "立即開始點名",
+  "attStartEarlyTitle": "提前開始點名",
+  "attStartEarlyConfirm": "這張點名單預定 {time} 開放。現在開始後，學生即可簽到。確定要提前開始嗎？",
+  "@attStartEarlyConfirm": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attScheduledHint": "若排程未設定自動開放，請在此開始點名；逾時未開始的點名單會自動取消。",
+  "attScheduledGpsHint": "以建立排程時的位置為中心點，不會讀取你目前的位置。",
+  "attNotOpenedYet": "尚未開放",
+  "attCancelledNeverOpened": "此點名單未曾開放，沒有出缺席紀錄",
+  "attCancelledWas": "原定 {time} 開放",
+  "@attCancelledWas": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attFilterAll": "全部",
+  "attFilterReview": "待確認",
+  "attRecordsSearchHint": "搜尋姓名或學號",
+  "attRecordsNoMatch": "沒有符合搜尋或篩選條件的學生",
+  "attReviewSharedDevice": "同一裝置有多人簽到",
+  "attReviewMockLocation": "裝置回報定位由軟體設定",
+  "attReviewOther": "有其他事項待確認",
+  "attReviewNote": "以上是供核對的跡象，並非違規的證明。",
+  "attReviewConfirm": "標示為已確認",
+  "attReviewed": "已確認",
+  "attTable": "全班出缺席表",
+  "attTableHint": "點選日期或任一格，可開啟該次點名紀錄。",
+  "attTableSearchHint": "搜尋姓名或學號",
+  "attTableNoMatch": "沒有符合搜尋條件的學生",
+  "attTableNoStudents": "課程尚無學生",
+  "attTableInProgress": "有點名、題目或考試正在進行或結算中，尚未納入此表。",
+  "attTableExcel": "前往匯出 Excel",
+  "attTableStudent": "學生",
+  "attNotOnRoster": "不在名單",
+  "attRateNone": "尚無點名紀錄",
+  "attTableCell": "{student}，{sheet}，{status}",
+  "@attTableCell": {
+    "placeholders": {
+      "student": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "attTableTotal": "{student}，{status} {n} 次",
+  "@attTableTotal": {
+    "placeholders": {
+      "student": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRest": "其餘 {n} 人記為準時",
+  "@attMarkRest": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestTitle": "其餘學生記為準時",
+  "attMarkRestConfirm": "有 {n} 位未到的學生尚未簽到，也未經教師更改，將記為準時。已簽到、請假或已更改的紀錄不受影響。",
+  "@attMarkRestConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestDone": "已將 {n} 位學生記為準時",
+  "@attMarkRestDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestNone": "沒有需要更改的紀錄",
+  "attMarkRestUndone": "已復原 {n} 位學生的紀錄",
+  "@attMarkRestUndone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestPartlyUndone": "已復原 {n} 位學生的紀錄，其餘在這之後已有更改，維持不變",
+  "@attMarkRestPartlyUndone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attUndo": "復原",
   "attWeekday0": "日",
   "attWeekday1": "一",
   "attWeekday2": "二",
@@ -1730,6 +1844,7 @@
   "gpsMapPurged": "定位資料已超過保留期限，已清除",
   "gpsMapNoCenter": "這張點名單沒有中心點，無法顯示地圖",
   "gpsMapInside": "範圍內",
+  "gpsMapReview": "疑似場外或其他異常",
   "gpsMapDistance": "距中心 {n} 公尺",
   "@gpsMapDistance": {
     "placeholders": {

@@ -35,6 +35,26 @@ String? gpsFlagLabel(AppLocalizations l, String f) => switch (f) {
   _ => null,
 };
 
+/// What a record says about its location and the other signs staff should check (`review_reasons`), one text each. [distanceM]
+/// stands behind the location flag. A record staff confirmed only says so: what was in doubt need not have been the location.
+List<String> reviewTexts(AppLocalizations l, {required String gpsFlag, required List<String> reasons, int? distanceM}) {
+  final flag = gpsFlag == 'confirmed' ? l.attReviewed : gpsFlagLabel(l, gpsFlag);
+  return [
+    if (flag != null) distanceM == null ? flag : '$flag ($distanceM m)',
+    for (final r in reasons)
+      if (r != gpsFlag)
+        switch (r) {
+          'shared_device' => l.attReviewSharedDevice,
+          'mock_location' => l.attReviewMockLocation,
+          _ => gpsFlagLabel(l, r) ?? l.attReviewOther,
+        },
+  ];
+}
+
+/// The button that settles [reasons]: a location is confirmed, anything else is only marked as looked at.
+String reviewConfirmLabel(AppLocalizations l, List<String> reasons) =>
+    reasons.every((r) => r == 'out_of_range' || r == 'low_accuracy') ? l.gpsConfirmAction : l.attReviewConfirm;
+
 /// Suspected out-of-range rows are orange (SDD §16.10).
 Color statusColor(BuildContext context, String s) {
   final c = context.appColors;

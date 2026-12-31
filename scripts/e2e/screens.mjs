@@ -78,6 +78,7 @@ const teacherCourse = (i) => [
   ['attendance-code', `/attendance/${i.openSheet}/code`],
   ['attendance-closed', `/attendance/${i.sheet}`],
   ['attendance-summary', '/attendance/summary'],
+  ['attendance-table', '/attendance/table'],
   ['attendance-schedules', '/attendance/schedules'],
   ['assignments', '/assignments'],
   ['assignment-new', '/assignments/new'],

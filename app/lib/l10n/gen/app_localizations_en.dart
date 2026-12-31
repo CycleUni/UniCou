@@ -3164,6 +3164,147 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get attScheduleAutoOpenHint => 'When off, you start each sheet yourself; a sheet nobody starts in time is canceled.';
+
+  @override
+  String get attStartNow => 'Start now';
+
+  @override
+  String get attStartEarlyTitle => 'Start early';
+
+  @override
+  String attStartEarlyConfirm(String time) {
+    return 'This sheet is due to open $time. Once started, students can check in. Start it now?';
+  }
+
+  @override
+  String get attScheduledHint =>
+      'If the schedule does not open sheets automatically, start this one here; a sheet nobody starts in time is canceled.';
+
+  @override
+  String get attScheduledGpsHint => 'The center is the position saved with the schedule, not where you are now.';
+
+  @override
+  String get attNotOpenedYet => 'Not open yet';
+
+  @override
+  String get attCancelledNeverOpened => 'This sheet never opened, so it has no records';
+
+  @override
+  String attCancelledWas(String time) {
+    return 'It was due to open $time';
+  }
+
+  @override
+  String get attFilterAll => 'All';
+
+  @override
+  String get attFilterReview => 'To review';
+
+  @override
+  String get attRecordsSearchHint => 'Search name or student number';
+
+  @override
+  String get attRecordsNoMatch => 'No students match the search or filter';
+
+  @override
+  String get attReviewSharedDevice => 'Same device used by several students';
+
+  @override
+  String get attReviewMockLocation => 'Device reported a simulated location';
+
+  @override
+  String get attReviewOther => 'Something else to check';
+
+  @override
+  String get attReviewNote => 'These are signs to check, not proof of anything.';
+
+  @override
+  String get attReviewConfirm => 'Mark as checked';
+
+  @override
+  String get attReviewed => 'Checked';
+
+  @override
+  String get attTable => 'Attendance table';
+
+  @override
+  String get attTableHint => 'Select a date or a cell to open that sheet.';
+
+  @override
+  String get attTableSearchHint => 'Search name or student number';
+
+  @override
+  String get attTableNoMatch => 'No students match the search';
+
+  @override
+  String get attTableNoStudents => 'This course has no students yet';
+
+  @override
+  String get attTableInProgress =>
+      'Attendance, a question or an exam is still in progress or being finalized. It is not included in this table yet.';
+
+  @override
+  String get attTableExcel => 'Go to Excel export';
+
+  @override
+  String get attTableStudent => 'Student';
+
+  @override
+  String get attNotOnRoster => 'Not on roster';
+
+  @override
+  String get attRateNone => 'No attendance records yet';
+
+  @override
+  String attTableCell(String student, String sheet, String status) {
+    return '$student, $sheet, $status';
+  }
+
+  @override
+  String attTableTotal(String student, String status, int n) {
+    return '$student, $status: $n';
+  }
+
+  @override
+  String attMarkRest(int n) {
+    return 'Mark the other $n on time';
+  }
+
+  @override
+  String get attMarkRestTitle => 'Mark the rest on time';
+
+  @override
+  String attMarkRestConfirm(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n absent students have', one: '1 absent student has');
+    return '$_temp0 not checked in and not been changed by staff. Mark them on time? Check-ins, leave and changed records stay as they are.';
+  }
+
+  @override
+  String attMarkRestDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 marked on time';
+  }
+
+  @override
+  String get attMarkRestNone => 'There was nothing left to change';
+
+  @override
+  String attMarkRestUndone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 restored to absent';
+  }
+
+  @override
+  String attMarkRestPartlyUndone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 restored to absent. The others were changed since and stay as they are.';
+  }
+
+  @override
+  String get attUndo => 'Undo';
+
+  @override
   String get attWeekday0 => 'Sun';
 
   @override
@@ -3208,6 +3349,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gpsMapInside => 'Inside';
+
+  @override
+  String get gpsMapReview => 'Possibly off-site or another sign';
 
   @override
   String gpsMapDistance(int n) {

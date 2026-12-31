@@ -8,6 +8,8 @@ import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotenc
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import {
+  bulkRecordsBody,
+  bulkUndoBody,
   checkInBody,
   createAttendanceBody,
   createScheduleBody,
@@ -22,6 +24,7 @@ import { params, uuid } from '../schemas/common';
 import * as z from 'zod';
 import {
   attendanceListRead,
+  bulkMarkRecords,
   checkIn,
   closeAttendance,
   createAttendance,
@@ -34,10 +37,12 @@ import {
   listLocations,
   listRecords,
   newSheetRead,
+  onRosterRead,
   openAttendance,
   patchRecord,
   readAttendance,
   recordsRead,
+  undoBulkMark,
   updateAttendance,
 } from '../services/attendance/attendance';
 import {
@@ -50,10 +55,11 @@ import {
   updateSchedule,
 } from '../services/attendance/schedules';
 import { attendanceDefaultsRead, rememberAttendanceShowOnHome, resolveAttendanceSettings } from '../services/accounts/prefs';
-import { attendanceCsv, attendanceSummary } from '../services/attendance/summary';
+import { attendanceCsv, attendanceMatrix, attendanceSummary } from '../services/attendance/summary';
 import { requestMeta } from './helpers';
 import type { Actor } from '../durable-objects/live/protocol';
-import type { Context } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
+import { liveUnitsRead } from '../services/live/inProgress';
 
 const atidParam = z.object({ atid: uuid });
 const atidUidParam = z.object({ atid: uuid, uid: uuid });
@@ -77,10 +83,15 @@ const signedInRecords = signedInWith((db, _userId, c) => {
   return q.success ? recordsRead(db, c.req.param('atid') ?? '', q.data) : undefined;
 });
 const signedInRecord = signedInWith((db, _userId, c) => recordRead(db, c.req.param('atid') ?? '', c.req.param('uid') ?? ''));
+const signedInOnRoster = signedInWith((db, _userId, c) => onRosterRead(db, c.req.param('atid') ?? '', c.req.param('uid') ?? ''));
 const signedInLocations = signedInWith((db, _userId, c) => recordsRead(db, c.req.param('atid') ?? ''));
 const signedInSchedules = signedInWith((db, _userId, c) => schedulesRead(db, c.req.param('cid') ?? ''));
 const signedInDefaults = signedInWith(attendanceDefaultsRead);
 const signedInNewSheet = signedInWith((db, userId, c) => newSheetRead(db, c.req.param('cid') ?? '', userId));
+const signedInLiveUnits = signedInWith((db, _userId, c) => liveUnitsRead(db, c.req.param('cid') ?? ''));
+/** Opening something does not change stats_rev, but the table says whether anything is in progress: stored apart. */
+const matrixCache: MiddlewareHandler<AppEnv> = (c, next) =>
+  viewerEdgeCache(signedInLiveUnits.of(c) ? 'attendance-matrix-live' : 'attendance-matrix')(c, next);
 
 export const courseAttendanceRoutes = new Hono<AppEnv>()
   .get(
@@ -115,6 +126,14 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireCourseRole(STAFF),
     viewerEdgeCache('attendance-summary'),
     async (c) => c.json(await attendanceSummary(c.env, getCourse(c).courseId)),
+  )
+  .get(
+    '/:cid/attendance/matrix',
+    signedInLiveUnits.guard,
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    matrixCache,
+    async (c) => c.json(await attendanceMatrix(c.env, getCourse(c).courseId)),
   )
   .get('/:cid/attendance-schedules', signedInSchedules.guard, validate('param', params.cid), requireCourseRole(STAFF), (c) =>
     c.json(signedInSchedules.of(c)),
@@ -234,16 +253,39 @@ export const attendanceRoutes = new Hono<AppEnv>()
     const p = c.req.valid('param');
     return c.json(await readRecord(c.env, p.atid, p.uid, signedInRecord.of(c), sheetOf(c)));
   })
+  .post(
+    '/:atid/records:bulk',
+    requireAuth(),
+    validate('param', atidParam),
+    byAttendance(STAFF),
+    platformRateLimit('attendance', '30/min'),
+    validate('json', bulkRecordsBody),
+    async (c) => c.json(await bulkMarkRecords(c.env, c.req.valid('param').atid, getAuth(c).userId, requestMeta(c), sheetOf(c))),
+  )
+  .post(
+    '/:atid/records:bulk-undo',
+    requireAuth(),
+    validate('param', atidParam),
+    byAttendance(STAFF),
+    platformRateLimit('attendance', '30/min'),
+    validate('json', bulkUndoBody),
+    async (c) => {
+      const { records } = c.req.valid('json');
+      return c.json(await undoBulkMark(c.env, c.req.valid('param').atid, getAuth(c).userId, records, requestMeta(c), sheetOf(c)));
+    },
+  )
   .patch(
     '/:atid/records/:uid',
-    requireAuth(),
+    signedInOnRoster.guard,
     validate('param', atidUidParam),
     byAttendance(STAFF),
     platformRateLimit('attendance-records', '120/min'),
     validate('json', patchRecordBody),
     async (c) => {
       const p = c.req.valid('param');
-      return c.json(await patchRecord(c.env, p.atid, p.uid, actorOf(c), c.req.valid('json'), requestMeta(c), sheetOf(c)));
+      return c.json(
+        await patchRecord(c.env, p.atid, p.uid, actorOf(c), c.req.valid('json'), requestMeta(c), signedInOnRoster.of(c), sheetOf(c)),
+      );
     },
   )
   .post(

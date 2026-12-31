@@ -21,7 +21,11 @@ List<RouteBase> statsRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
   KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'exports',
-    builder: (_, state) => ExportsPage(courseId: state.pathParameters['cid']!),
+    builder: (_, state) => ExportsPage(
+      courseId: state.pathParameters['cid']!,
+      kind: state.uri.queryParameters['kind'],
+      format: state.uri.queryParameters['format'],
+    ),
   ),
   KeyedRoute(
     parentNavigatorKey: rootNavigatorKey,

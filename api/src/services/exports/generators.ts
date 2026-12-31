@@ -4,12 +4,11 @@
  */
 import { itemType } from '../../db/itemType';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
-import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
   activityItems,
-  attendanceSessions,
   courseMembers,
   createDb,
   itemOptions,
@@ -22,6 +21,7 @@ import { readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { attendanceRows } from '../attendance/summary';
+import { hasLiveUnits, inProgressNote } from '../live/inProgress';
 import { inList } from '../../lib/sql';
 import { studentPageIds, summaryStatsRead } from '../stats/stats';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
@@ -67,7 +67,6 @@ export function kindLabel(kind: ExportKind, locale: UiLocale = 'zh-TW'): string 
  */
 const TEXT = {
   'zh-TW': {
-    note: '註：進行中或結算中的活動與點名未納入',
     homeworkSubmission: (title: string) => `作業：${title}（繳交）`,
     homeworkScored: (title: string, max: number, unpublished: boolean) => `作業：${title}（滿分 ${max}${unpublished ? '，未公布' : ''}）`,
     notSubmitted: '未繳',
@@ -151,7 +150,6 @@ const TEXT = {
     },
   },
   en: {
-    note: 'Note: activities and attendance sheets in progress or being settled are not included',
     homeworkSubmission: (title: string) => `Assignment: ${title} (submission)`,
     homeworkScored: (title: string, max: number, unpublished: boolean) =>
       `Assignment: ${title} (full marks ${max}${unpublished ? ', not published' : ''})`,
@@ -257,28 +255,7 @@ const textOf = (locale: UiLocale) => localized(locale, TEXT['zh-TW'], TEXT.en);
 
 const BATCH = 500;
 
-async function hasLiveUnits(env: Env, courseId: string): Promise<boolean> {
-  const db = createDb(env.UNICOU_DB);
-  const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
-  // A bare `SELECT EXISTS … OR EXISTS …` has no FROM, which the builder cannot express.
-  const [r] = await db.execute<{ live: number }>(
-    sql`SELECT ${exists(
-      db
-        .select({ one: sql`1` })
-        .from(activities)
-        .where(and(eq(activities.courseId, courseId), inArray(activities.status, LIVE))),
-    )} OR ${exists(
-      db
-        .select({ one: sql`1` })
-        .from(attendanceSessions)
-        .where(and(eq(attendanceSessions.courseId, courseId), inArray(attendanceSessions.status, LIVE))),
-    )} AS live`,
-  );
-  return r?.live === 1;
-}
-
 async function* attendance(env: Env, courseId: string, locale: UiLocale): AsyncGenerator<unknown[][]> {
-  if (await hasLiveUnits(env, courseId)) yield [[textOf(locale).note]];
   yield await attendanceRows(env, courseId, locale);
 }
 
@@ -362,7 +339,7 @@ export async function exportColumns(
 
 /** `note`: say that running activities are not counted. A file for the school's system must not carry that line. */
 async function* gradeSummary(env: Env, courseId: string, note: boolean, locale: UiLocale): AsyncGenerator<unknown[][]> {
-  if (note && (await hasLiveUnits(env, courseId))) yield [[textOf(locale).note]];
+  if (note && (await hasLiveUnits(env, courseId))) yield [[inProgressNote(locale)]];
   const db = createDb(env.UNICOU_DB);
   let cursor: Cursor | undefined;
   let header = false;
@@ -406,7 +383,7 @@ const pct = (f: number | null) => (f === null ? null : Math.round(f * 10_000) / 
  * yet is marked as not included in its header.
  */
 async function* weightedGrades(env: Env, courseId: string, note: boolean, locale: UiLocale): AsyncGenerator<unknown[][]> {
-  if (note && (await hasLiveUnits(env, courseId))) yield [[textOf(locale).note]];
+  if (note && (await hasLiveUnits(env, courseId))) yield [[inProgressNote(locale)]];
   let cursor;
   let header = false;
   for (;;) {

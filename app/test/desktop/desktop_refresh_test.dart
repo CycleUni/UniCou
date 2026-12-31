@@ -172,6 +172,7 @@ void main() {
   for (final (location, path, body) in <(String, String, Object)>[
     ('/courses/c1/attendance', '/courses/c1/attendance', {'results': <Object>[], 'next_cursor': null}),
     ('/courses/c1/attendance/summary', '/courses/c1/attendance/summary', {'closed_sessions': 0, 'results': <Object>[]}),
+    ('/courses/c1/attendance/table', '/courses/c1/attendance/matrix', {'in_progress': false, 'sheets': <Object>[], 'students': <Object>[]}),
     ('/courses/c1/stats/alerts', '/courses/c1/alerts', {'results': <Object>[], 'counts': <String, int>{}}),
     ('/courses/c1/stats/early-warning', '/courses/c1/early-warning', {'enabled': true, 'week': 3, 'students': <Object>[]}),
     ('/courses/c1/stats/class-report', '/courses/c1/class-sessions', {'items': <Object>[]}),
