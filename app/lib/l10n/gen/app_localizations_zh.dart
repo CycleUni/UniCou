@@ -12808,6 +12808,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examFullscreenRefused => '瀏覽器未進入全螢幕，題目仍會正常顯示；未處於全螢幕的時間會列入紀錄';
 
   @override
+  String get examFocusCovered => '回到這個視窗以繼續作答';
+
+  @override
   String get examMonitorSignalPasteInternal => '貼上在本考卷複製的文字';
 
   @override

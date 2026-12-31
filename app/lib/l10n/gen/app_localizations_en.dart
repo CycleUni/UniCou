@@ -13243,6 +13243,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'The browser did not enter full screen, so the questions show as usual; the time outside it is recorded';
 
   @override
+  String get examFocusCovered => 'Return to this window to continue';
+
+  @override
   String get examMonitorSignalPasteInternal => 'Paste of text copied on this paper';
 
   @override

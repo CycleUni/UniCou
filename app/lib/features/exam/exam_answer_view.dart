@@ -12,6 +12,7 @@ import '../../core/layout/selection_gate.dart';
 import '../../core/network/retry_policy.dart' show withJitter;
 import '../../core/platform/desktop_shell.dart';
 import '../../core/platform/device_id.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -44,6 +45,7 @@ import 'draft_controller.dart';
 import 'early_score.dart';
 import 'exam_draft_store.dart';
 import 'exam_entry.dart';
+import 'exam_focus.dart';
 import 'exam_fullscreen.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
@@ -232,6 +234,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// Web, an exam that asks for full screen: whether the paper is covered (exam_fullscreen.dart).
   late final ExamFullscreenControl _full;
 
+  /// An exam that asks for it: whether the paper is covered because its window is not in use (exam_focus.dart).
+  late final ExamFocusControl _focus;
+
   /// T-EXAM-11: `<user>:<run>` whose proctoring notice was accepted on this device (null: not yet).
   String? _acked;
 
@@ -347,6 +352,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _draftUser = _userId;
     _desktop = ref.read(desktopShellProvider);
     _full = ExamFullscreenControl(ref.read(examBrowserProvider))..addListener(_onFullscreen);
+    _focus = ref.read(examFocusProvider)()..addListener(_onFocus);
     final repo = ref.read(examRepositoryProvider);
     final session = ProviderScope.containerOf(context, listen: false);
     // A draft also goes out as the page goes, and the page can go because the account did: these answers are not the next
@@ -415,6 +421,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _draftRetry?.cancel();
     _resumed.dispose();
     _full.dispose();
+    _focus.dispose();
     _monitorAgain?.cancel();
     _monitor?.dispose();
     _desktop?.answering(this, false);
@@ -480,6 +487,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (!mounted) return;
     _tellFullscreen();
     setState(() {});
+  }
+
+  void _onFocus() {
+    if (mounted) setState(() {});
   }
 
   /// A re-read after something the whole class hears at once (settled, results released), spread by [spreadFetch].
@@ -1602,6 +1613,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       final named = ref.read(liveProvider(widget.courseId)).changedId['grades'] ?? '';
       if (named.isEmpty || named == _aid) spreadFetch(_loadIfMounted);
     });
+    // The page's limits were lifted, for me or the cover for all: maybe while the paper is covered.
+    listenCourseChanged(ref, widget.courseId, 'exam_limits', _load, active: () => mounted, onlyId: _aid);
     // T-EXAM-14: my window changed or my make-up began (a student only gets their own).
     ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.examWindows[_aid]?.serial), (_, n) {
       if (n != null) _load();
@@ -1681,8 +1694,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _desktop?.answering(this, canEdit);
     // SDD §22.28: on the Web the paper is covered while it can be answered and is not in full screen.
     final fullscreen = monitorOn && a.exam?.monitorFullscreen == true;
-    _full.asked = fullscreen && canEdit && acked && !ref.watch(examOnlySessionProvider);
-    final covered = _full.covered;
+    final examOnly = ref.watch(examOnlySessionProvider);
+    _full.asked = fullscreen && canEdit && acked && !examOnly;
+    // Also while its window is not in use, in the desktop Apps too.
+    _focus.asked = monitoring && a.exam?.coverOnBlur == true && !examOnly;
+    final covered = _full.covered || _focus.covered;
     final want = (on: monitoring, runNo: runNo, fullscreen: _full.asked, endsAt: endsAt, window: myState);
     if (want != _monitorWant) {
       _monitorWant = want;
@@ -1777,6 +1793,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             monitorOn,
             ExamFullscreenCover(
               control: _full,
+              focus: _focus,
               notice: owed ? outbox : null,
               child: SingleChildScrollView(
                 controller: _scroll,

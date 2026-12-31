@@ -490,7 +490,7 @@ class ExamMonitorReporter {
   bool get web => isWeb ?? device.client == 'web';
 
   /// `inactive` is a window that lost the focus: in a browser and in the desktop apps. On a phone it is a system sheet.
-  bool get windowed => web || (device.client == 'other' && const {'macos', 'windows'}.contains(device.os));
+  bool get windowed => web || monitorDesktopApp(device);
   final bool? isWeb;
   final ExamMonitorStore store;
 

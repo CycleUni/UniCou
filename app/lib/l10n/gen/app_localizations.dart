@@ -23249,6 +23249,12 @@ abstract class AppLocalizations {
   /// **'瀏覽器未進入全螢幕，題目仍會正常顯示；未處於全螢幕的時間會列入紀錄'**
   String get examFullscreenRefused;
 
+  /// No description provided for @examFocusCovered.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到這個視窗以繼續作答'**
+  String get examFocusCovered;
+
   /// No description provided for @examMonitorSignalPasteInternal.
   ///
   /// In zh, this message translates to:

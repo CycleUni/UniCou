@@ -23,7 +23,7 @@ exemption logic. The cover is a second reason inside the existing full-screen co
 - Focus loss under **300 ms** never covers. UniCou's own picker is excused for 2 minutes (`ownPickerExcuses`).
 - `print` is suspicious; a drop counts as a paste; `multi_screen`, `blur` and per-question activity are never suspicious.
 - No Durable Object write per signal. Per-question activity is one row per student and device and does not count towards the 500 cap.
-- Code, comments and docs in English; Chinese docs stay Chinese. Every string goes in `app_zh.arb`, `app_zh_TW.arb` and `app_en.arb`.
+- Code, comments and docs in English; Chinese docs stay Chinese. Every string goes in `app_zh.arb` and `app_en.arb`; `app_zh_TW.arb` stays empty (it inherits).
 - New switches have a title only, no subtitle.
 - Run a single API test with `npx vitest run <file>` in `api/` (needs Postgres); a single App test with `flutter test <file>` in `app/`.
 

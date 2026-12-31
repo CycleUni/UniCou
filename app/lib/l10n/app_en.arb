@@ -4690,6 +4690,7 @@
   "examMonitorCaptureWindows": "While you answer, UniCou asks Windows to leave this window out of screenshots, recordings, screen sharing and remote help; whether that works depends on the system.",
   "examFullscreenCovered": "This exam is answered in full screen; the questions show once you enter it",
   "examFullscreenRefused": "The browser did not enter full screen, so the questions show as usual; the time outside it is recorded",
+  "examFocusCovered": "Return to this window to continue",
   "examMonitorSignalPasteInternal": "Paste of text copied on this paper",
   "examMonitorSignalNoFullscreen": "Not in full screen",
   "examMonitorSignalOther": "Other record",

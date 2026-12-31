@@ -8581,6 +8581,7 @@
   "examMonitorCaptureWindows": "作答期間，UniCou 會要求 Windows 在截圖、錄影、螢幕分享與遠端協助中隱藏此視窗；實際效果依系統而定。",
   "examFullscreenCovered": "本次考試須以全螢幕作答，進入全螢幕後才會顯示題目",
   "examFullscreenRefused": "瀏覽器未進入全螢幕，題目仍會正常顯示；未處於全螢幕的時間會列入紀錄",
+  "examFocusCovered": "回到這個視窗以繼續作答",
   "examMonitorSignalPasteInternal": "貼上在本考卷複製的文字",
   "examMonitorSignalNoFullscreen": "不在全螢幕",
   "examMonitorSignalOther": "其他紀錄",

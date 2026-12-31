@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../seb/seb_lock.dart';
+import 'exam_focus.dart';
 import 'monitor_browser.dart';
 import 'monitor_signals.dart';
 
@@ -129,12 +131,17 @@ void _closeAbove(BuildContext context) {
   }
 }
 
-/// Hides [child] (the paper) while [control] says it is covered: not seen, not read out, not reached with the keyboard, but
-/// all its state is kept. Whatever was open above the paper is closed. The reason and the way into full screen take its
-/// place. Once the browser has refused, the paper shows under a line that says so.
+/// A text field with what it held.
+typedef _Caret = ({FocusNode node, TextEditingController field, TextEditingValue value});
+
+/// Hides [child] (the paper) while [control] or [focus] says it is covered: not seen, not read out, not reached with the
+/// keyboard, but all its state is kept. Whatever was open above the paper is closed. The reason takes its place: outside
+/// full screen that one alone, with the way in. A press or a key on the cover never reaches the paper. Once the browser has refused
+/// full screen, the paper shows under a line that says so.
 class ExamFullscreenCover extends StatefulWidget {
-  const ExamFullscreenCover({super.key, required this.control, this.notice, required this.child});
+  const ExamFullscreenCover({super.key, required this.control, this.focus, this.notice, required this.child});
   final ExamFullscreenControl control;
+  final ExamFocusControl? focus;
 
   /// Where a hand-in stands that has not arrived: said on the cover too, since the paper's own notice is hidden with it.
   final Widget? notice;
@@ -147,47 +154,126 @@ class ExamFullscreenCover extends StatefulWidget {
 class _ExamFullscreenCoverState extends State<ExamFullscreenCover> {
   final _enter = FocusNode(debugLabel: 'exam full screen');
   bool _covered = false;
+  bool _outside = false;
 
   /// Where the student was when the cover came.
   FocusNode? _before;
 
+  /// The last one with the focus: a window that loses it takes it from there before the cover comes.
+  FocusNode? _last;
+
+  /// The field [_before] is, with the caret as the student left it, and the same of [_last] while its window has not the
+  /// focus, or got it back in this frame: a one-line field selects all it holds when it gains the focus, and the next key
+  /// would replace the answer.
+  _Caret? _caret;
+  _Caret? _left;
+
+  /// The keys that went down on the cover, until they are up.
+  final Set<PhysicalKeyboardKey> _keys = {};
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance
+      ..addListener(_onFocusMoved)
+      ..addEarlyKeyEventHandler(_onKey);
+    _onFocusMoved();
+  }
+
   @override
   void dispose() {
+    FocusManager.instance
+      ..removeListener(_onFocusMoved)
+      ..removeEarlyKeyEventHandler(_onKey);
     _enter.dispose();
     super.dispose();
   }
 
-  void _turn(bool covered) {
-    if (covered == _covered) return;
-    if (covered) _before = FocusManager.instance.primaryFocus;
+  void _onFocusMoved() {
+    final now = FocusManager.instance.primaryFocus;
+    if (now == FocusManager.instance.rootScope) {
+      _left ??= _caretOf(_last);
+      return;
+    }
+    _last = now;
+    if (_left case final left?) {
+      // A window that was hidden draws the cover only now, with the focus already back in the field.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(left, _left) && FocusManager.instance.primaryFocus != FocusManager.instance.rootScope) _left = null;
+      });
+    }
+  }
+
+  static _Caret? _caretOf(FocusNode? node) {
+    final field = (node?.context?.mounted ?? false) ? node!.context!.findAncestorStateOfType<EditableTextState>() : null;
+    return field == null ? null : (node: node!, field: field.widget.controller, value: field.widget.controller.value);
+  }
+
+  /// A key tells that the window is in use, and never types into the paper or presses something on it, also not once the cover is
+  /// gone and it is still down. The button for full screen takes keys.
+  KeyEventResult _onKey(KeyEvent event) {
+    final key = event.physicalKey;
+    // The engine brings its key states up to date, also from a mouse that moves over a window not in use: nobody pressed
+    // anything, and a press it says is over is over here too.
+    if (event.synthesized) {
+      _keys.remove(key);
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      _keys.remove(key);
+      if (!_covered) return KeyEventResult.ignored;
+      _keys.add(key);
+      final back = widget.focus?.onInput() ?? false;
+      return back && !_outside ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    final here = event is KeyUpEvent ? _keys.remove(key) : _keys.contains(key);
+    return here && !_outside ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  /// [outside]: covered for full screen, whether or not the window is in use.
+  void _turn(bool covered, bool outside) {
+    if (covered == _covered && outside == _outside) return;
+    if (covered && !_covered) {
+      _before = _last;
+      _caret = _left?.node == _last ? _left : _caretOf(_last);
+    }
     _covered = covered;
+    _outside = outside;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || covered != _covered) return;
+      if (!mounted || covered != _covered || outside != _outside) return;
       if (covered) {
         _closeAbove(context);
         // The button takes the focus.
-        _enter.requestFocus();
+        if (outside) _enter.requestFocus();
       } else {
-        final before = _before;
-        _before = null;
-        if ((before?.context?.mounted ?? false) && before!.canRequestFocus) before.requestFocus();
+        final before = _before, caret = _caret;
+        _before = _caret = null;
+        if (!(before?.context?.mounted ?? false) || !before!.canRequestFocus) return;
+        before.requestFocus();
+        final now = _caretOf(before);
+        if (caret == null || now?.field != caret.field || now!.value.text != caret.value.text || !caret.value.selection.isValid) return;
+        // The field reacts to the focus now, not after this.
+        FocusManager.instance.applyFocusChangesIfNeeded();
+        caret.field.selection = caret.value.selection;
       }
     });
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.control,
+    listenable: Listenable.merge([widget.control, widget.focus]),
     builder: (context, _) {
       final l10n = AppLocalizations.of(context);
       final c = widget.control;
-      _turn(c.covered);
-      final covered = c.covered;
-      final button = _EnterButton(control: c, focus: covered ? _enter : null, main: covered);
+      final focus = widget.focus;
+      final outside = c.covered;
+      final covered = outside || (focus?.covered ?? false);
+      _turn(covered, outside);
+      final button = _EnterButton(control: c, focus: outside ? _enter : null, main: outside);
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (c.refused)
+          if (c.refused && !covered)
             Padding(
               key: const ValueKey('exam-fullscreen-refused'),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -213,27 +299,33 @@ class _ExamFullscreenCoverState extends State<ExamFullscreenCover> {
                   child: SelectionGate(enabled: !covered, offstage: covered, child: widget.child),
                 ),
                 if (covered)
-                  Center(
-                    key: const ValueKey('exam-fullscreen-cover'),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 16,
-                        children: [
-                          if (widget.notice case final notice?)
-                            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: notice),
-                          Semantics(
-                            container: true,
-                            liveRegion: true,
-                            child: Text(
-                              l10n.examFullscreenCovered,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleMedium,
+                  Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) => focus?.hold(e.pointer),
+                    onPointerUp: (e) => focus?.release(e.pointer),
+                    onPointerCancel: (e) => focus?.release(e.pointer),
+                    child: Center(
+                      key: ValueKey(outside ? 'exam-fullscreen-cover' : 'exam-focus-cover'),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 16,
+                          children: [
+                            if (widget.notice case final notice?)
+                              ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: notice),
+                            Semantics(
+                              container: true,
+                              liveRegion: true,
+                              child: Text(
+                                outside ? l10n.examFullscreenCovered : l10n.examFocusCovered,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ),
-                          ),
-                          button,
-                        ],
+                            if (outside) button,
+                          ],
+                        ),
                       ),
                     ),
                   ),
