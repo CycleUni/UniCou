@@ -8,7 +8,7 @@ import { setQueryProbe } from '../src/db';
 import { call } from './helpers/app';
 import { bearer } from './helpers/fixtures';
 import { answer, checkIn, createQuestion, liveCourse, opt, openSheet, playQuestion } from './helpers/live';
-import { settled, shortHints } from './helpers/statements';
+import { noHints, settled } from './helpers/statements';
 
 interface Count {
   status: number;
@@ -30,7 +30,7 @@ async function counted(name: string, send: () => Promise<Response>): Promise<Cou
   }
 }
 
-shortHints();
+noHints();
 
 describe('statements per request', () => {
   it('Home with an exam open: its window and its title come in the same statement', async () => {
@@ -97,7 +97,7 @@ describe('statements per request', () => {
     const [first = lc.teacher, second = lc.teacher] = lc.students;
     const list = `/courses/${lc.cid}/announcements`;
     const { id } = await (await call('POST', list, { body: { title: 'A', body: 'B' }, headers: lc.staffHeaders })).json<{ id: string }>();
-    await settled(); // the notices of the announcement and its hint to Home
+    await settled(); // the notices of the announcement
     const get = async (path: string, user: { id: string }) => {
       const headers = await bearer(user);
       return (await counted(`GET ${path === list ? 'announcements' : 'announcement'}`, () => call('GET', path, { headers }))).statements;

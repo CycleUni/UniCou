@@ -5,8 +5,8 @@ const QUIET = 500;
 
 /**
  * Lets the background work of the requests before (waitUntil: notices, nudges) end, so that it is not counted with the next one:
- * until nothing was sent for QUIET ms. A fixed wait was too short on a busy machine. The Home hint of a course (homeHints.ts) sends its
- * statement a whole window after the change, longer than any quiet: call `shortHints` first in a file that counts.
+ * until nothing was sent for QUIET ms. A fixed wait was too short on a busy machine. The Home hint of a course (homeHints.ts) comes
+ * a whole window after the change, longer than any quiet: a file that counts calls `noHints` first.
  */
 export async function settled(): Promise<void> {
   let last = Date.now();
@@ -19,7 +19,7 @@ export async function settled(): Promise<void> {
   }
 }
 
-/** The window in which CourseLive collects Home hints, within what `settled` waits for. */
-export function shortHints(): void {
-  (POLICY as { LIVE_HOME_HINT_WINDOW_MS: number }).LIVE_HOME_HINT_WINDOW_MS = 100;
+/** For a file that counts a request alone: no Home hint is sent while it runs. (What hints cost: test/do/homeHints.test.ts.) */
+export function noHints(): void {
+  (POLICY as { LIVE_HOME_HINT_WINDOW_MS: number }).LIVE_HOME_HINT_WINDOW_MS = 3_600_000;
 }

@@ -11,7 +11,6 @@ import type { Env } from '../../src/env';
 import worker from '../../src/index';
 import { assignmentDueReminders } from '../../src/jobs/notifications';
 import { studyRemindersJob } from '../../src/jobs/studyReminders';
-import { POLICY } from '../../src/lib/policy';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
 import { issueSession } from '../../src/services/accounts/sessions';
 import { hashPassword } from '../../src/services/accounts/passwords';
@@ -20,12 +19,10 @@ import { call, fakeQueue, testEnv, type CallOpts } from '../helpers/app';
 import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 import { clock, createQuestion, liveCourse, playQuestion } from '../helpers/live';
 import { linkedSchool, staffDirectory } from '../helpers/staff';
-import { settled, shortHints } from '../helpers/statements';
+import { noHints, settled } from '../helpers/statements';
 import { d1 } from '../pg';
 
-shortHints();
-/** A course tells Home of what happened in it a few seconds later: waited for, or a later test on a busy machine counts it. */
-const homeTold = () => new Promise((r) => setTimeout(r, POLICY.LIVE_HOME_HINT_WINDOW_MS + 1000));
+noHints();
 
 async function counted<T>(name: string, send: () => Promise<T>): Promise<{ out: T; statements: number; sent: string[] }> {
   const sent: string[] = [];
@@ -214,7 +211,6 @@ describe('the caller’s own pages', () => {
     const { run_no: runNo } = await playQuestion(lc, q);
     await settled();
     await within([['PUT', `/activities/${q.id}/live-activity/${token}`, 200, 3, { body: { run_no: runNo } }]], headers);
-    await homeTold();
   });
 });
 
@@ -298,7 +294,7 @@ describe('notifications and push', () => {
       .prepare('UPDATE assignments SET due_at = ? WHERE id = ?')
       .bind(clock() + 3_600_000, id)
       .run();
-    await settled(); // the notices of the assignment and its hint to Home
+    await settled(); // the notices of the assignment
     const first = await counted('assignmentDueReminders', () =>
       inScope(() => assignmentDueReminders(configured({ UNICOU_PUSH_QUEUE: fakeQueue().queue }))),
     );
@@ -351,7 +347,7 @@ describe('notifications and push', () => {
       return getQueueResult(batch, ctx);
     };
     const fanout = { v: 1, kind: 'fanout', at: Date.now(), event: 'announcement', course_id: lc.cid, ref_id: id };
-    await settled(); // the announcement's notices and its hint to Home
+    await settled(); // the announcement's notices
     const out = await counted('push fanout', () => run(fanout));
     expect.soft([out.out.explicitAcks.length, out.statements, q.sent.length]).toEqual([1, 2, 1]);
     const again = await counted('push fanout (duplicate)', () => run(fanout));
@@ -360,7 +356,6 @@ describe('notifications and push', () => {
     const [message] = q.sent;
     const del = await counted('push deliver', () => run(message));
     expect.soft([del.out.explicitAcks.length, del.statements]).toEqual([1, 2]);
-    await homeTold();
   });
 });
 

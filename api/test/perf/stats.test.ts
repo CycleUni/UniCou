@@ -9,6 +9,9 @@ import { call, fakeQueue, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { liveCourse } from '../helpers/live';
 import { d1 } from '../pg';
+import { noHints } from '../helpers/statements';
+
+noHints();
 
 type Send = () => Promise<Response>;
 

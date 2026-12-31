@@ -9,6 +9,9 @@ import { selectableTerms } from '../../src/services/courses/terms';
 import { call } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
 import { liveCourse } from '../helpers/live';
+import { noHints, settled } from '../helpers/statements';
+
+noHints();
 
 type Send = () => Promise<Response>;
 
@@ -32,8 +35,6 @@ async function within<T>(name: string, budget: number, send: Send, status = 200)
   expect.soft({ name, statements: Math.min(n.statements, budget) }).toEqual({ name, statements: n.statements });
   return n.body as T;
 }
-
-const settled = () => new Promise((r) => setTimeout(r, 500));
 
 describe('statements per request', () => {
   it('course writes', async () => {

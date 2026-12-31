@@ -5,17 +5,17 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { setQueryProbe, withDb } from '../../src/db';
-import { POLICY } from '../../src/lib/policy';
 import { d1 } from '../pg';
 import { expireExports, processExport } from '../../src/services/exports/exports';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { advance, clock, liveCourse, uploadFile } from '../helpers/live';
+import { noHints, settled } from '../helpers/statements';
+
+noHints();
 
 type Send = () => Promise<Response>;
 
-/** A course tells Home of what happened in it a few seconds later: waited for, or the next test on a busy machine counts it. */
-const homeTold = () => new Promise((r) => setTimeout(r, POLICY.LIVE_HOME_HINT_WINDOW_MS + 1000));
 /** The exports a test asks for are not generated behind its back, where their statements would be counted too. */
 const noExports = () => testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue });
 
@@ -44,7 +44,7 @@ const DAY = 86_400_000;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 describe('statements per request', () => {
-  afterEach(homeTold);
+  afterEach(settled);
 
   it('announcements', async () => {
     const lc = await liveCourse(2);
