@@ -6,6 +6,8 @@ import '../live_state.dart';
 /// `activity_reducer.dart`: a closing sheet registers a pending (kind `attendance`) settlement row,
 /// `flush_failed` / settle-delayed marks it failed with a retry, and settled / reopened / absent
 /// from a snapshot clears it — so stopping attendance never traps the teacher on a settling panel.
+///
+/// The records changed on each sheet are kept in [LiveState.attendanceChanges] for as long as the sheet is live.
 LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
   final d = e.data;
   Map<String, LiveAttendance> att([void Function(Map<String, LiveAttendance>)? f]) {
@@ -51,6 +53,7 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
       }
       return s.copyWith(
         attendance: sheets,
+        attendanceChanges: _changesWhere(s, sheets.containsKey),
         settlements: settlements,
         settledRevision: settledWhileAway ? s.settledRevision + 1 : null,
         closedRevision: settledWhileAway ? s.closedRevision + 1 : null,
@@ -65,7 +68,9 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
       );
     case 'attendance.updated' when attId != null:
       final cur = s.attendance[attId];
-      final changed = liveMap(d['changed']);
+      final changedJson = liveMap(d['changed']);
+      final changed = changedJson.isEmpty ? null : AttendanceChange.fromJson(attId, changedJson, serial: (s.lastChange?.serial ?? 0) + 1);
+      final known = s.attendanceChanges[attId];
       // A full state can also report the settling phase (closing / flushing / flush_failed).
       final phase = d['phase'] as String?;
       final settleKey = EntitySettlement.settlementKey('attendance', attId);
@@ -92,15 +97,13 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
                 ),
               ),
         settlements: settlements,
-        lastChange: changed.isEmpty
+        lastChange: changed,
+        attendanceChanges: changed == null || !changed.replaces(known?[changed.userId])
             ? null
-            : AttendanceChange(
-                attendanceId: attId,
-                userId: changed['user_id'] as String,
-                status: changed['status'] as String? ?? 'absent',
-                gpsFlag: changed['gps_flag'] as String? ?? 'none',
-                serial: (s.lastChange?.serial ?? 0) + 1,
-              ),
+            : {
+                ...s.attendanceChanges,
+                attId: {...?known, changed.userId: changed},
+              },
       );
     case 'attendance.closed' when attId != null:
       final cur = s.attendance[attId];
@@ -131,6 +134,7 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
     case 'attendance.settled' when attId != null:
       return s.copyWith(
         attendance: att((m) => m.remove(attId)),
+        attendanceChanges: _changesWhere(s, (id) => id != attId),
         settledRevision: s.settledRevision + 1,
         closedRevision: s.closedRevision + 1,
         settlements: s.settlementFor('attendance', attId) == null
@@ -141,3 +145,12 @@ LiveState reduceAttendance(LiveState s, LiveEnvelope e) {
       return s;
   }
 }
+
+/// The kept changes of the sheets [keep] names; null (nothing to copy) when that is all of them.
+Map<String, Map<String, AttendanceChange>>? _changesWhere(LiveState s, bool Function(String id) keep) =>
+    s.attendanceChanges.keys.every(keep)
+    ? null
+    : {
+        for (final e in s.attendanceChanges.entries)
+          if (keep(e.key)) e.key: e.value,
+      };

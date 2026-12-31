@@ -211,12 +211,13 @@ export const teacherTools: Tool[] = [
   }),
   defineTool('teacher:students', 'get_attendance_summary', {
     title: ['出席統計', 'Attendance summary'],
-    description: 'Get how often each student of a course was on time, late, absent or on leave, out of closed_sessions.',
+    description:
+      'Get how often each student of a course was on time, late, absent or on leave, and attendance_rate (0 to 1): on time or late, out of the closed sheets they have a record on; null when there is none. closed_sessions is every closed sheet of the course, also those from before a student joined.',
     input: () => z.object({ course_id: courseId, ...paging }),
     untrusted: true,
     async run({ course_id, ...page }, api) {
       const body = await api.get(`/courses/${course_id}/attendance/summary`);
-      const student = (r: Row) => ({ ...person(r), ...pick(r, 'on_time', 'late', 'absent', 'leave') });
+      const student = (r: Row) => ({ ...person(r), ...pick(r, 'on_time', 'late', 'absent', 'leave', 'attendance_rate') });
       return localPage(body.results, page, student, pick(body, 'closed_sessions'));
     },
   }),

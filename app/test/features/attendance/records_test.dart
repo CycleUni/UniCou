@@ -15,6 +15,7 @@ Map<String, Object?> summaryRow(String uid, int seat, {int onTime = 0, int late 
   'late': late,
   'absent': absent,
   'leave': leave,
+  'attendance_rate': rateOf(onTime + late, onTime + late + absent + leave),
 };
 
 void main() {
@@ -189,6 +190,13 @@ void main() {
     final first = tester.getTopLeft(find.text('Bu2 學生u2')).dy;
     final second = tester.getTopLeft(find.text('Bu1 學生u1')).dy;
     expect(first, lessThan(second));
+
+    // By rate, ascending: 25% before 100%.
+    expect(find.text('25.0%'), findsOneWidget);
+    await tester.tap(find.text('出席率'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Bu2 學生u2')).dy, lessThan(tester.getTopLeft(find.text('Bu1 學生u1')).dy));
+    expect(tester.getTopLeft(find.text('100.0%')).dy, greaterThan(tester.getTopLeft(find.text('25.0%')).dy));
 
     await tester.tap(find.byKey(const ValueKey('export-csv')));
     await tester.pumpAndSettle();

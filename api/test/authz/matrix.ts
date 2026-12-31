@@ -387,6 +387,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/attendance', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/attendance', expect: staff, body: () => ({ mode: 'manual' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/attendance/summary', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance/matrix', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/attendance/export', expect: staff },
   { method: 'GET', path: '/api/v1/attendance/:atid', expect: staff },
   { method: 'PATCH', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled', body: () => ({ rev: 0, title: 'Renamed' }) },
@@ -404,6 +405,19 @@ export const ROUTES: Row[] = [
     expect: staff,
     uid: 'cstudent',
     body: () => ({ rev: 0, status: 'late' }),
+  },
+  // Only a closed sheet is marked in bulk: the open one is 409 for staff.
+  {
+    method: 'POST',
+    path: '/api/v1/attendance/:atid/records:bulk',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ status: 'on_time' }),
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/attendance/:atid/records:bulk-undo',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ records: [{ user_id: uuidv7(), rev: 1 }] }),
   },
   {
     method: 'POST',

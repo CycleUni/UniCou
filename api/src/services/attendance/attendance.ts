@@ -3,7 +3,24 @@
  * `absent` defaults; from `open` until `closed` the CourseLive DO owns every write, and reads of live
  * sheets overlay the DO's records on the D1 page.
  */
-import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  notInArray,
+  or,
+  sql,
+  type SQLWrapper,
+} from 'drizzle-orm';
 import {
   attendanceRecords,
   attendanceSchedules,
@@ -27,20 +44,19 @@ import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { inIds, inList, type Ids } from '../../lib/sql';
+import { inIds, inList, jsonCol, jsonRows, type Ids } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { attendanceDefaultsRead } from '../accounts/prefs';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { localParts } from '../admin/statsTime';
 import { changedTargets, liveStub, notifyContent, notifyCourseChanged, unwrap } from '../live/liveClient';
-import { auditWhen, oneWrite, oneWriteRow, wrote } from '../courses/oneWrite';
+import { auditWhen, oneWrite, oneWriteRow, oneWriteRows, wrote } from '../courses/oneWrite';
 import { DEFAULT_REGION, isRegion, regionZone } from '../courses/terms';
 import { bumpStatsRev } from '../roster/members';
 import { attendanceStmt, toRow, type AttendanceRow } from './row';
 
 export const LIVE_STATUSES = ['open', 'closing', 'flushing', 'flush_failed'] as const;
-const SETTLING = ['closing', 'flushing', 'flush_failed'];
 
 const activeStudents = (courseId: string) =>
   and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
@@ -516,6 +532,11 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
   if (row.status === 'closed') await notifyCourseChanged(env, row.course_id, { scope: 'stats', audience: 'staff' });
 }
 
+/** How many records of a sheet have each status. */
+type StatusCounts = Record<'on_time' | 'late' | 'absent' | 'leave', number>;
+/** `counts`: over all records of a closed sheet; null for any other, whose records are not settled. */
+type SheetListItem = ReturnType<typeof toAttendanceJson> & { counts: StatusCounts | null };
+
 /**
  * `recent`: sorted by when each sheet opened or will open, newest first, with only the scheduled sheets of the next day:
  * one schedule makes a term's sheets at once, which would bury today's. `upcoming`: every sheet still to open, the next first.
@@ -524,27 +545,49 @@ export function attendanceListRead(
   db: Database,
   courseId: string,
   q: { cursor?: Cursor | undefined; limit: number; view: 'recent' | 'upcoming' },
-): Read<Page<ReturnType<typeof toAttendanceJson>>> {
+): Read<Page<SheetListItem>> {
   const s = attendanceSessions;
+  const ar = attendanceRecords;
   const c = q.cursor;
   const upcoming = q.view === 'upcoming';
   const at = (r: AttendanceRow) => r.opened_at ?? r.scheduled_open_at ?? r.created_at;
   const key = sql`coalesce(${s.openedAt}, ${s.scheduledOpenAt}, ${s.createdAt})`;
   const after = upcoming ? sql`>` : sql`<`;
+  const listed = and(
+    eq(s.courseId, courseId),
+    isNull(s.deletedAt),
+    upcoming ? eq(s.status, 'scheduled') : or(ne(s.status, 'scheduled'), lt(s.scheduledOpenAt, now() + POLICY.ATT_UPCOMING_WINDOW)),
+    c ? sql`(${key} ${after} ${c.k} OR (${key} = ${c.k} AND ${s.id} ${after} ${c.id}))` : undefined,
+  );
+  const order = upcoming ? [asc(key), asc(s.id)] : [desc(key), desc(s.id)];
   const rows = db
     .select()
     .from(s)
-    .where(
-      and(
-        eq(s.courseId, courseId),
-        isNull(s.deletedAt),
-        upcoming ? eq(s.status, 'scheduled') : or(ne(s.status, 'scheduled'), lt(s.scheduledOpenAt, now() + POLICY.ATT_UPCOMING_WINDOW)),
-        c ? sql`(${key} ${after} ${c.k} OR (${key} = ${c.k} AND ${s.id} ${after} ${c.id}))` : undefined,
-      ),
-    )
-    .orderBy(...(upcoming ? [asc(key), asc(s.id)] : [desc(key), desc(s.id)]))
+    .where(listed)
+    .orderBy(...order)
     .limit(q.limit + 1);
-  return read([rows], ([found]) => toPage(found.map(toRow), q.limit, at, toAttendanceJson));
+  // The closed sheets of this page once more, for their counts in the same statement: one grouped read, not one per sheet.
+  const page = db
+    .select({ id: s.id, status: s.status })
+    .from(s)
+    .where(listed)
+    .orderBy(...order)
+    .limit(q.limit)
+    .as('page');
+  const tallies = db
+    .select({ id: ar.attendanceId, status: ar.status, n: count() })
+    .from(ar)
+    .where(inIds(ar.attendanceId, db.select({ id: page.id }).from(page).where(eq(page.status, 'closed'))))
+    .groupBy(ar.attendanceId, ar.status);
+  const withCounts = (counted: Awaited<typeof tallies>) => (r: AttendanceRow) => {
+    if (r.status !== 'closed') return { ...toAttendanceJson(r), counts: null };
+    const counts: StatusCounts = { on_time: 0, late: 0, absent: 0, leave: 0 };
+    for (const t of counted) if (t.id === r.id) counts[t.status] = t.n;
+    return { ...toAttendanceJson(r), counts };
+  };
+  // A sheet still to open is never closed: nothing to count.
+  if (upcoming) return read([rows], ([found]) => toPage(found.map(toRow), q.limit, at, withCounts([])));
+  return read([rows, tallies], ([found, counted]) => toPage(found.map(toRow), q.limit, at, withCounts(counted)));
 }
 
 // ── records (T-ATT-02, T-ATT-05, T-ATT-06) ──────────────
@@ -567,6 +610,8 @@ interface RecordRow {
   mock_location: number | null;
   /** Another student of the same sheet checked in from the same device. */
   shared_device: boolean;
+  /** Still an active student of the course; one who left keeps the record, and is not among those marked together. */
+  in_class: number;
 }
 
 /** Why staff should look at a record (empty = nothing). Confirmed by staff = reviewed, so nothing is left. */
@@ -594,6 +639,7 @@ export function toRecordJson(r: RecordRow) {
     gps_flag: r.gps_flag,
     needs_review: review_reasons.length > 0,
     review_reasons,
+    in_class: r.in_class === 1,
     rev: r.rev,
   };
 }
@@ -628,6 +674,7 @@ function recordsQuery(db: Database, attendanceId: string, cursor?: Cursor, userI
         sql<boolean>`(${ar.deviceId} IS NOT NULL AND EXISTS (SELECT 1 FROM ${attendanceRecords} o WHERE o.attendance_id = ${ar.attendanceId} AND o.device_id = ${ar.deviceId} AND o.user_id <> ${ar.userId}))`.as(
           'shared_device',
         ),
+      in_class: sql<number>`CASE WHEN ${cm.courseRole} = 'student' AND ${cm.status} = 'active' THEN 1 ELSE 0 END`.as('in_class'),
     })
     .from(ar)
     .innerJoin(users, eq(users.id, ar.userId))
@@ -772,22 +819,74 @@ export async function restoreAttendance(env: Env, courseId: string, id: string, 
 
 /**
  * A staff override of one record: the other staff (records page, summary) and that student (my attendance) re-read once. Two
- * targets, one RPC; students never hear about each other's records.
+ * targets, one RPC; students never hear about each other's records. The statistics go in a call of their own: of one call a
+ * socket hears each type once, so staff would miss the second scope.
  */
 async function recordChanged(env: Env, courseId: string, attendanceId: string, userId: string, stats = false): Promise<void> {
   await notifyContent(env, courseId, 'course.changed', [
-    ...(stats ? changedTargets(courseId, { scope: 'stats', audience: 'staff' }) : []),
     ...changedTargets(courseId, { scope: 'attendance', audience: 'staff', id: attendanceId }),
     ...changedTargets(courseId, { scope: 'attendance', audience: `user:${userId}`, id: attendanceId }),
   ]);
+  if (stats) await notifyCourseChanged(env, courseId, { scope: 'stats', audience: 'staff' });
 }
 
-type OverriddenRecord = Omit<RecordRow, 'id' | 'display_name' | 'student_no' | 'seat_no' | 'mock_location' | 'shared_device'> & {
+type OverriddenRecord = Omit<
+  RecordRow,
+  'id' | 'display_name' | 'student_no' | 'seat_no' | 'mock_location' | 'shared_device' | 'in_class'
+> & {
   attendance_id: string;
   device_id: string | null;
   updated_by: string | null;
   updated_at: number;
 };
+
+/** Whether a person has a record on the sheet in the database, or is an active student of its course; rides the sign-in check. */
+export function onRosterRead(db: Database, id: string, userId: string): Read<boolean> {
+  const s = attendanceSessions;
+  const ar = attendanceRecords;
+  const cm = courseMembers;
+  const record = db
+    .select({ x: sql`1` })
+    .from(ar)
+    .where(and(eq(ar.attendanceId, id), eq(ar.userId, userId)));
+  const member = db
+    .select({ x: sql`1` })
+    .from(cm)
+    .innerJoin(s, eq(s.courseId, cm.courseId))
+    .where(and(eq(s.id, id), eq(cm.userId, userId), eq(cm.courseRole, 'student'), eq(cm.status, 'active')));
+  const stmt = db
+    .select({ known: sql<number>`(${exists(record)} OR ${exists(member)})`.as('known') })
+    .from(s)
+    .where(eq(s.id, id))
+    .limit(1);
+  return read([stmt], ([[row]]) => row?.known === 1);
+}
+
+/** Refuses a change of the settled records of a sheet that is not closed (yet). */
+function mustBeClosed(row: AttendanceRow): void {
+  if (row.status === 'scheduled' || row.status === 'cancelled') throw new AppError('attendance.errNotStarted');
+  if (row.status !== 'closed') throw new AppError('attendance.errSettling');
+}
+
+/**
+ * What goes with a write to the records of a closed sheet, when that is write 0 of the statement and returns `rev`: the sheet's
+ * record_count (rows with rev >= 1, so each row that just got its first rev) and the version of the course's statistics. Added to,
+ * not counted again: two edits at once would each miss the other's row. Records, sheet, course: every writer takes them in this order.
+ */
+const recordsChanged = (db: Database, row: AttendanceRow) => [
+  db
+    .update(attendanceSessions)
+    .set({ recordCount: sql`${attendanceSessions.recordCount} + (SELECT COUNT(*) FROM w0 WHERE w0.rev = 1)` })
+    .where(and(eq(attendanceSessions.id, row.id), sql`EXISTS (SELECT 1 FROM w0 WHERE w0.rev = 1)`)),
+  db
+    .update(courses)
+    .set({ statsRev: sql`${courses.statsRev} + 1` })
+    .where(and(eq(courses.id, row.course_id), wrote(0))),
+];
+
+/** `checked_in_at` of a record staff set to on time or late: a manual sheet has the time of marking, any other only a real check-in. */
+const markedAt = (row: AttendanceRow, t: number) =>
+  row.mode === 'manual' ? sql`COALESCE(${attendanceRecords.checkedInAt}, ${t})` : sql`${attendanceRecords.checkedInAt}`;
 
 export async function patchRecord(
   env: Env,
@@ -801,18 +900,20 @@ export async function patchRecord(
     gps_flag?: 'confirmed' | undefined;
   },
   meta: RequestMeta,
+  /** onRosterRead: a record is never made for somebody who is neither on the sheet nor in the class. */
+  onRoster: boolean,
   known?: AttendanceRow,
 ) {
   const row = await mustGet(env, id, known);
-  if (row.status === 'scheduled' || row.status === 'cancelled') throw new AppError('attendance.errNotStarted');
-  if (SETTLING.includes(row.status)) throw new AppError('attendance.errSettling');
-  if (row.status === 'open') {
+  if (row.status !== 'open') mustBeClosed(row);
+  else {
     const rec = unwrap(
       await liveStub(env, row.course_id).overrideAttendance({
         courseId: row.course_id,
         attendanceId: id,
         userId,
         expectedRev: input.rev,
+        known: onRoster,
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.leave_type !== undefined ? { leaveType: input.leave_type } : {}),
         ...(input.gps_flag !== undefined ? { gpsFlag: input.gps_flag } : {}),
@@ -833,7 +934,7 @@ export async function patchRecord(
       status: newStatus,
       leaveType: sql`CASE WHEN ${newStatus} = 'leave' THEN COALESCE(${input.leave_type ?? null}, ${ar.leaveType}) ELSE NULL END`,
       gpsFlag: sql`COALESCE(${input.gps_flag ?? null}, ${ar.gpsFlag})`,
-      checkedInAt: sql`CASE WHEN ${newStatus} IN ('on_time', 'late') THEN COALESCE(${ar.checkedInAt}, ${t}) ELSE ${ar.checkedInAt} END`,
+      checkedInAt: sql`CASE WHEN ${newStatus} IN ('on_time', 'late') THEN ${markedAt(row, t)} ELSE ${ar.checkedInAt} END`,
       source: 'staff',
       updatedBy: actor.userId,
       updatedAt: t,
@@ -847,14 +948,7 @@ export async function patchRecord(
   );
   const updated = await oneWriteRow<OverriddenRecord>(
     db,
-    [
-      override,
-      db
-        .update(courses)
-        .set({ statsRev: sql`${courses.statsRev} + 1` })
-        .where(and(eq(courses.id, row.course_id), wrote(0))),
-      audit,
-    ],
+    [override, ...recordsChanged(db, row), audit],
     sql`attendance_id, user_id, status, leave_type, checked_in_at, source, lat, lng, accuracy_m, distance_m, gps_flag, device_id,
         updated_by, updated_at, rev`,
   );
@@ -869,6 +963,101 @@ export async function patchRecord(
   }
   await recordChanged(env, row.course_id, id, userId, true);
   return { ...updated, source_of_truth: 'd1' as const };
+}
+
+/**
+ * One write to several records of a closed sheet, with all that goes with it: one audit row, one version of the statistics and one
+ * hint for the sheet and for the statistics, or none of them when no row was hit. Answers the rows that were, with their new rev.
+ */
+async function writeRecords(
+  env: Env,
+  row: AttendanceRow,
+  actorId: string,
+  meta: RequestMeta,
+  write: SQLWrapper,
+  details: Record<string, string>,
+): Promise<{ user_id: string; rev: number }[]> {
+  const db = createDb(env.UNICOU_DB);
+  const audit = auditWhen(
+    { actorId, courseId: row.course_id, action: 'attendance.override', targetType: 'attendance', targetId: row.id, ...meta },
+    wrote(0),
+    sql`(${JSON.stringify(details)}::jsonb || jsonb_build_object('count', (SELECT COUNT(*) FROM w0)))::text`,
+  );
+  const { rows } = await oneWriteRows(db, [write, ...recordsChanged(db, row), audit], sql`user_id, rev`);
+  if (rows.length > 0) {
+    // Two calls: of one call a socket hears each type once, so staff would miss the second scope.
+    await notifyCourseChanged(env, row.course_id, { scope: 'attendance', audience: 'both', id: row.id });
+    await notifyCourseChanged(env, row.course_id, { scope: 'stats', audience: 'staff' });
+  }
+  return rows as { user_id: string; rev: number }[];
+}
+
+/**
+ * POST /attendance/{atid}/records:bulk: on time for every active student nobody has marked: still the `absent` the sheet began
+ * with. What a student or staff wrote stays, also when it is being written at this moment: the rows are locked first (by user, so
+ * that two of these never wait for each other in a circle) and looked at again as they are then.
+ */
+export async function bulkMarkRecords(env: Env, id: string, actorId: string, meta: RequestMeta, known?: AttendanceRow) {
+  const row = await mustGet(env, id, known);
+  mustBeClosed(row);
+  const db = createDb(env.UNICOU_DB);
+  const ar = attendanceRecords;
+  const t = now();
+  const write = db
+    .update(ar)
+    .set({
+      status: 'on_time',
+      checkedInAt: markedAt(row, t),
+      source: 'staff',
+      updatedBy: actorId,
+      updatedAt: t,
+      rev: sql`${ar.rev} + 1`,
+    })
+    .from(
+      sql`(SELECT l.user_id AS uid FROM attendance_records l
+            WHERE l.attendance_id = ${id} AND l.source = 'system' AND l.status = 'absent'
+              AND ${inIds(sql`l.user_id`, db.select({ userId: courseMembers.userId }).from(courseMembers).where(activeStudents(row.course_id)))}
+            ORDER BY l.user_id FOR NO KEY UPDATE) AS g`,
+    )
+    .where(and(eq(ar.attendanceId, id), sql`${ar.userId} = g.uid`, eq(ar.source, 'system'), eq(ar.status, 'absent')));
+  return { changed: await writeRecords(env, row, actorId, meta, write, { op: 'bulk', status: 'on_time' }) };
+}
+
+/** POST /attendance/{atid}/records:bulk-undo: back to an untouched absence, for the rows that are still exactly as the bulk mark left them. */
+export async function undoBulkMark(
+  env: Env,
+  id: string,
+  actorId: string,
+  records: readonly { user_id: string; rev: number }[],
+  meta: RequestMeta,
+  known?: AttendanceRow,
+) {
+  const row = await mustGet(env, id, known);
+  mustBeClosed(row);
+  const db = createDb(env.UNICOU_DB);
+  const ar = attendanceRecords;
+  const marked = jsonRows(JSON.stringify(records), 'j', ['user_id:text', 'rev:bigint']);
+  const write = db
+    .update(ar)
+    .set({ status: 'absent', checkedInAt: null, source: 'system', updatedBy: actorId, updatedAt: now(), rev: sql`${ar.rev} + 1` })
+    .from(
+      sql`(SELECT l.user_id AS uid, l.rev AS at_rev FROM ${marked} JOIN attendance_records l
+              ON l.attendance_id = ${id} AND l.user_id = ${jsonCol('j', 'user_id')} AND l.rev = ${jsonCol('j', 'rev')}
+            ORDER BY l.user_id FOR NO KEY UPDATE OF l) AS g`,
+    )
+    .where(
+      and(
+        eq(ar.attendanceId, id),
+        sql`${ar.userId} = g.uid`,
+        sql`${ar.rev} = g.at_rev`,
+        eq(ar.source, 'staff'),
+        eq(ar.status, 'on_time'),
+        // A check-in staff changed is not a bulk mark: its device, and on a sheet students check in on its time, would be lost.
+        isNull(ar.deviceId),
+        row.mode === 'manual' ? undefined : isNull(ar.checkedInAt),
+      ),
+    );
+  return { reverted: (await writeRecords(env, row, actorId, meta, write, { op: 'bulk_undo' })).length };
 }
 
 // ── check-in (S-ATT-01, S-ATT-02) ───────────────────────

@@ -45,6 +45,14 @@ describe('daily consistency check', () => {
     expect(r.overdue).toContain(stuck);
   });
 
+  it('checks manual sheets too', async () => {
+    const lc = await liveCourse(2);
+    const s = await openSheet(lc, { mode: 'manual' });
+    expect((await consistencyCheck(env)).mismatches).not.toContain(s.id);
+    await d1.prepare(`UPDATE attendance_sessions SET record_count = 1 WHERE id = ?`).bind(s.id).run();
+    expect((await consistencyCheck(env)).mismatches).toContain(s.id);
+  });
+
   it('checks closed activities: D1 responses of the current run must equal response_count', async () => {
     const lc = await liveCourse(2);
     const q = await createQuestion(lc);

@@ -875,7 +875,7 @@ erDiagram
 | radius_m | INTEGER；預設 `ATT_GPS_RADIUS_M`（100），教師可在建立或開放時逐張設定，範圍 `ATT_GPS_RADIUS_MIN_M`～`ATT_GPS_RADIUS_MAX_M`（50～500，建議值；以 zod 驗證，DB 只放寬鬆的 `CHECK (radius_m BETWEEN 10 AND 5000)` 防呆）。開放後不可修改（D-03） |
 | scheduled_open_at | 排程（T-ATT-09） |
 | opened_at, closes_at, closed_at | 伺服器時間；`closes_at = opened_at + (on_time+late) 分`（上限 `ATT_WINDOW_MAX_MIN`，同時是點名單的硬上限） |
-| close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝DO 端 rev ≥ 1 的紀錄筆數 |
+| close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝rev ≥ 1 的紀錄筆數：結算時由 DO 的筆數寫入，之後每次寫入已結束的點名單（含人工點名）都一起更新。更早之前沒計入的修改由 migration 0041 重數一次補正，每日一致性檢查也看人工點名單 |
 | schedule_id NULL | |
 | show_on_home INTEGER | 預設 1；0＝開放中不列入學生的 `GET /me/home`（學生要點開課程才看得到），staff 首頁不受影響；任何狀態皆可切換；由排程展開的點名單繼承排程的值（migration 0001，22.10） |
 | created_by, created_at, deleted_at | |
@@ -889,7 +889,7 @@ erDiagram
 | attendance_id, user_id | 複合 PK |
 | status | `on_time` / `late` / `absent` / `leave`；建立點名單時全班先插入 `absent` |
 | leave_type NULL | 假別（公假、病假…，T-ATT-05） |
-| checked_in_at NULL | 伺服器時間 |
+| checked_in_at NULL | 伺服器時間。學生簽到、開放中由老師記為準時或遲到、或人工點名的登記時間；已結束的快速／GPS 點名單事後更正時不補時間 |
 | source | `self` / `staff` / `system` |
 | lat, lng, accuracy_m, distance_m | GPS 模式才有（座標保留期見政策值） |
 | gps_flag | `none` / `out_of_range`（疑似場外，D-03）/ `low_accuracy` / `confirmed`（教師人工確認） |
@@ -1169,7 +1169,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/attendance?view=&cursor=` | S（`view=recent`：依開放時間新到舊，排程單只列一天內要開的；`view=upcoming`：所有尚未開放的排程單，最近的在前；不帶＝`recent`） | R | — | T-ATT-06、T-ATT-09 |
+| GET | `/courses/{cid}/attendance?view=&cursor=` | S（`view=recent`：依開放時間新到舊，排程單只列一天內要開的；`view=upcoming`：所有尚未開放的排程單，最近的在前；不帶＝`recent`）；每張另帶 `counts: {on_time, late, absent, leave}`（該張所有紀錄；不是 `closed` 為 null） | R | — | T-ATT-06、T-ATT-09 |
 | POST | `/courses/{cid}/attendance` | S（mode, on_time_min?, late_min?, record_late?, code_required?（沒帶＝老師上次的選擇，11.2）, radius_m?（GPS，50～500，預設 100）, center?, show_on_home?（預設 true）） | 30/min | `Idempotency-Key` 選填 | T-ATT-01～04 |
 | GET | `/attendance/{atid}` | S；單張點名單（含 `show_on_home`、`rev`） | R | — | T-ATT-03（點名中面板讀取首頁開關） |
 | PATCH | `/attendance/{atid}` | S（title, on_time_min, late_min, record_late, code_required, radius_m；只在 `scheduled` 或尚未開放時；需 `rev`）；`show_on_home` 任何狀態皆可改（含開放中），只帶 `show_on_home` 時 `rev` 可省略 | 30/min | 樂觀鎖 | T-ATT-01、T-ATT-04、22.10 |
@@ -1177,8 +1177,10 @@ erDiagram
 | POST | `/attendance/{atid}/close` | S；回 `{status, closed_at}` | 30/min | 已在 `closing` 以後回 200 與目前狀態 | T-ATT-03 |
 | DELETE | `/attendance/{atid}` | S | 30/min | — | T-ATT-09（單筆刪除） |
 | POST | `/attendance/{atid}/restore` | S；還原 30 天內刪除的點名單（含紀錄）。原本尚未開放者只在預定開放時間未到時可還原（否則 409 `attendance.errNotOpenable`） | 30/min | 未刪除回 404 | 11 §8 |
-| GET | `/attendance/{atid}/records?cursor=` | S | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
-| PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling` | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
+| GET | `/attendance/{atid}/records?cursor=` | S；每列的 `in_class` 為 false 表示已不在課程的學生，不計入「其餘記為準時」 | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
+| PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling`；這張單上沒有紀錄、也不是課程有效學生的人回 404；`closed` 的單只能改已有的紀錄，結束後才加入的學生也回 404 | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
+| POST | `/attendance/{atid}/records:bulk` | S；`{status: "on_time"}`，把其餘沒有人動過的學生記為準時（10.3.8）；回 `{changed: [{user_id, rev}]}`。只限 `closed`（含人工點名）：尚未開始 409 `attendance.errNotStarted`，開放中或結算中 409 `attendance.errSettling` | 30/min | 沒有可改的列時不寫入 | T-ATT-02、T-ATT-05 |
+| POST | `/attendance/{atid}/records:bulk-undo` | S；`{records: [{user_id, rev}]}`（1～`ROSTER_MAX` 筆，即上一列的回應），還原仍是該 `rev` 的列；回 `{reverted}`；狀態限制同上 | 30/min | 之後被改過的列不動 | T-ATT-02、T-ATT-05 |
 | GET | `/attendance/{atid}/records/{uid}` | S；單一學生的紀錄（不含座標），開放中讀 DO | R | — | 11 §4.3.2 |
 | POST | `/attendance/{atid}/check-in` | M（body: lat?, lng?, accuracy_m?, code?, device_id） | 10/min per user；動態碼 DO fail:10/10分 | **必填** | S-ATT-01、S-ATT-02 |
 | GET | `/attendance/{atid}/code` | S | 30/min | — | 技術需求（A-04，動態點名碼投影） |
@@ -1189,6 +1191,7 @@ erDiagram
 | GET | `/attendance-schedules/{sid}` | S；單一排程 | R | — | 11 §4.3.2 |
 | POST | `/attendance-schedules/{sid}/restore` | S；還原 30 天內刪除的排程，以及當時一併取消、開放時間仍未到的點名單 | 10/min | 未刪除回 404 | 11 §8 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
+| GET | `/courses/{cid}/attendance/matrix` | S；全班 × 已結束點名單：`{in_progress, sheets: [{id, title, mode, opened_at}], students: [{user_id, display_name, student_no, seat_no, marks: [status \| null], on_time, late, absent, leave, attendance_rate}]}`。點名單由舊到新，`marks` 同順序，null＝當時不在名單；學生與 `/summary`、匯出檔相同；不含 email、假別、座標與核對標記。`in_progress`＝有活動或點名單進行中或結算中（未納入） | R | — | T-ATT-06、T-ATT-07 |
 | GET | `/courses/{cid}/attendance/export` | S | 10/min | — | 出缺席 CSV（含學號、姓名、email）；先寫稽核 `attendance.export` 才送出檔案，寫不進去就不給檔案 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
 
@@ -1338,7 +1341,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `stats.update` | staff；revealed 後含學生 | answered_count、roster_count、option_counts、answered_user_ids（記名題、staff 限定） | T-LIVE-04、T-LIVE-05 |
 | `answer.accepted` | 作答者本人的其他裝置（不寫入 `events`，`seq` 0；重連時依目前作答補送：關閉的題目在 `activity.closed` 之前，第一輪投票在開始討論的 `activity.updated`（`discussion_started: true`）之前，其餘在重播之後） | item_id、rev | S-LIVE-05（多裝置同步） |
 | `attendance.opened` | 全體 | attendance_id、mode、closes_at、on_time_until、code_required | T-ATT-03、S-ATT-01 |
-| `attendance.updated` | staff（不寫入 `events`，`seq` 0；最多每 `LIVE_STATS_THROTTLE_MS` 一批，重連時依目前紀錄補送） | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
+| `attendance.updated` | staff（不寫入 `events`，`seq` 0；最多每 `LIVE_STATS_THROTTLE_MS` 一批，重連時依目前紀錄補送） | 計數（準時／遲到／未到／疑似場外）、最近變動的一筆 `changed: {user_id, status, gps_flag, rev, checked_in_at, leave_type}`（重連補送也相同；App 保留 `rev` 最大者） | T-ATT-03、T-ATT-08 |
 | `home.changed` | `hello.home` 為真的連線（不寫入 `events`，`seq` 0） | 與首頁頻道的 `home.changed` 相同（22.10、22.105） | 22.10 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
 | `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
@@ -1524,14 +1527,15 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 | 範圍 | 誰寫入（commit 之後一次 `notifyCourseChanged`） | 受眾 | 重讀的畫面 |
 |---|---|---|---|
 | `attendance` | 新增、修改、刪除點名單；新增、修改、刪除排程 | 老師＋學生（修改排程的 `auto_open` 只送老師） | 點名主控台的歷史列表、排程頁、（學生）我的出缺席 |
-| `attendance` | 老師改一筆紀錄（`patchRecord`，進行中或已結束） | 老師，加上那位學生自己（`user:<id>`），**同一次呼叫** | 紀錄頁、出缺席總表、我的出缺席 |
+| `attendance` | 老師改一筆紀錄（`patchRecord`，進行中或已結束） | 老師，加上那位學生自己（`user:<id>`），**同一次呼叫**（已結束的點名單另送一則 `stats`，分開呼叫：同一次呼叫裡每條連線同類訊息只收到一則） | 紀錄頁、出缺席總表、我的出缺席 |
+| `attendance` | 其餘記為準時、復原（`bulkMarkRecords`、`undoBulkMark`；有改到列才送，每次一則，另送一則 `stats`） | 老師＋學生 | 紀錄頁、出缺席總表、我的出缺席 |
 | `activities` | 建立、修改、刪除活動（考卷 `exam` 不送，屬考卷畫面）；題庫匯入；新增、改名、刪除資料夾 | 老師 | 題庫（活動列表）與資料夾 |
 | `exports` | 匯出工作完成或失敗（`processExport`，佇列消費者） | **只有申請人**（`user:<id>`） | 匯出頁與活動結果匯出對話框 |
 | `settings` | 課程名稱／說明／可見性、上課時間、節次表 | 老師＋學生 | 課程設定頁 |
 | `settings` | 加入碼重設、停用 | 老師 | 課程設定頁 |
 | `slides` | 簡報所有頁面上傳完成（可用）、刪除 | 老師 | 簡報頁 |
 | `alerts` | 處理或關懷預警、早期預警的確認／忽略、夜間檢查新增或清除預警 | 老師 | 預警列表、早期預警頁 |
-| `stats` | 已結束的點名單被刪除、補登已結束點名單的紀錄、手動點名單建立、刪除已結束的活動 | 老師 | 統計分頁（摘要、學生、章節） |
+| `stats` | 已結束的點名單被刪除、補登已結束點名單的紀錄（單筆、其餘記為準時、復原）、手動點名單建立、刪除已結束的活動 | 老師 | 統計分頁（摘要、學生、章節） |
 
 **不是每個寫入都送**（誠實列出）：學生簽到不送（主控台已由 DO 的即時計數更新，1,000 人簽到不該再加 1,000 個提示）；DO 自己結束點名／活動時的 `stats_rev` 變動、名冊與成績造成的 `stats_rev` 變動（B、C 批各自的範圍）不送 `stats`，統計分頁在下次開啟或重新整理時讀到。
 
@@ -1719,6 +1723,11 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 - 結束觸發：教師停止、`closes_at` 到期（`closes_at ≤ opened_at + ATT_WINDOW_MAX_MIN`，即硬上限）、課程刪除；不受課堂結束影響。
 - `closing`～`flush_failed` 期間覆寫回 409 `attendance.errSettling`；`closed` 後覆寫、請假、GPS 確認直接寫 D1 並遞增 `stats_rev`。點名單不支援再次開放（11.2）。
 - 人工點名（T-ATT-02）建立即為 `closed`（`flushed_at = created_at`，不經 DO）。
+- `closed` 後每次寫入紀錄，`record_count` 在同一句內加上「第一次有 rev 的列數」（不重數，兩個同時的修改才不會互相漏算），`stats_rev` 加 1。
+- **不為外人建立紀錄**：覆寫的對象必須在這張單上有紀錄（D1 或 DO），或是課程的有效學生，否則 404 `common.errNotFound`。
+- **其餘記為準時**（`records:bulk`）：一句條件式更新，只改 `source='system'` 且 `absent` 的有效學生（含旁聽），先依使用者鎖列再重看條件，所以學生簽到、請假與老師的任何修改（含同時進行的）都不會被蓋掉。開放中不提供：老師寫過的列會讓學生之後的簽到不生效，位置與裝置資料就沒了。
+- **復原**（`records:bulk-undo`）：仍是該 `rev`、`staff`、`on_time`，且沒有簽到裝置（非人工點名時也沒有簽到時間）的列改回 `absent`／`system`、清空 `checked_in_at`、`rev` 加 1。
+- 兩者各寫一筆稽核 `attendance.override`（`target_type=attendance`，`details` 為 `{op: bulk|bulk_undo, count}`）；沒有列改變時什麼都不寫。
 
 ### 10.4 作答接受規則（DO 內，純函式 `policies/acceptAnswer.ts`）
 
@@ -1765,6 +1774,7 @@ API 層每次讀取都已為授權載入 `activities`（或 `attendance_sessions
 - API 讀到 `ready` 但 DO 正在開放（開放是先 DO 後 D1，10.3.6）：回空結果，數百毫秒內 D1 即為 `open`；前端以 WS `activity.opened` 為準重新查詢。
 - 讀取路由只影響讀；送出永遠由 DO 判定，不依賴 D1 狀態。
 - 課程層統計（T-GRD-01～04、S-GRD-01）**只納入 `closed` 的活動與點名單**；進行中或結算中的單位顯示為「進行中，結束後計入」。因此統計只讀 D1，快取版本只需在 `closed` 與 D1 修改時遞增。
+- **出席率**只有一種算法（`services/attendance/rate.ts` 的 `attendanceRate`）：（準時＋遲到）÷ 該生有紀錄的已結束點名單數。點名單開放時不在名單上、也沒有簽到的學生（之後才加入，或當時已退出）沒有紀錄，不列入分母，與平時成績（22.19）和學習預警一致；請假仍算未出席。沒有可計的點名單時為 null，畫面顯示「—」、檔案留空。用於 `/stats/summary`、`/attendance/summary`、`/attendance/matrix`、`/me/stats`、`/me/attendance` 與匯出檔；`closed_sessions` 仍是課程已結束的點名單總數。
 
 DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 
@@ -2003,7 +2013,7 @@ stateDiagram-v2
 
 **成績統計（D-16，`middleware/cache.ts` 的 `viewerEdgeCache`）**
 
-適用：`/courses/{cid}/stats/students`、`/stats/folders`、`/stats/summary`、`/attendance/summary`（staff）、`/class-sessions`、`/class-sessions/{sid}/report`、`/learning-gain`、`/calibration`（staff）、`/me/stats`、`/me/attendance`（student）；`closed` 活動的 `/activities/{aid}/stats`（只限 staff：學生看到的內容取決於公布狀態，而公布不一定改變 `stats_rev`，所以每次計算）、`/exam-stats`、`/item-analysis`。
+適用：`/courses/{cid}/stats/students`、`/stats/folders`、`/stats/summary`、`/attendance/summary`、`/attendance/matrix`（staff；開放點名或活動不改變 `stats_rev`，所以有無進行中分開存）、`/class-sessions`、`/class-sessions/{sid}/report`、`/learning-gain`、`/calibration`（staff）、`/me/stats`、`/me/attendance`（student）；`closed` 活動的 `/activities/{aid}/stats`（只限 staff：學生看到的內容取決於公布狀態，而公布不一定改變 `stats_rev`，所以每次計算）、`/exam-stats`、`/item-analysis`。
 
 不適用：成績總表 `/grades`（作業評分不改變 `stats_rev`）、`/answer-patterns`（可疑作答）、進行中的活動。
 
@@ -2299,7 +2309,7 @@ sequenceDiagram
 
 | 匯出類型（kind） | 內容 | 格式 | 功能 |
 |---|---|---|---|
-| `attendance` | 每生一列，歷次點名狀態與準時／遲到／未到／請假次數 | CSV（MVP）、xlsx（v1.1） | T-ATT-07 |
+| `attendance` | 每生一列，歷次點名狀態、準時／遲到／未到／請假次數與出席率（%，10.6）；當時不在名單的格子寫「不在名單」（英文 `Not on roster`） | CSV（MVP）、xlsx（v1.1） | T-ATT-07 |
 | `grade_summary` | 每生一列：出席率、作答率、答對率（D-08：不算加權總成績） | CSV、xlsx | T-GRD-04、T-GRD-05、T-GRD-06 |
 | `weighted_grades` | 每生一列：各計分項目得分率（%）與平時成績；沒有資料的項目在欄名註明「未納入」（22.17） | CSV、xlsx | T-GRD-08 |
 | `activity_result` | 單題所有學生回答（匿名題不含身分） | CSV、xlsx | T-LIVE-12 |
@@ -2308,7 +2318,7 @@ sequenceDiagram
 | `roster_groups` | 分組名單 | CSV | T-ROS-11（v2） |
 | `homework_zip` | 全班作業打包 | zip | T-HW-02（v2） |
 
-**流程**：`POST /courses/{cid}/exports` → 寫 `export_jobs(queued)` → `EXPORT_QUEUE` → consumer：以 cursor 分批讀 D1（每批 500 列）→ 串流寫入 R2 multipart → `done`。匯出只讀 D1，**只納入 `closed` 的活動與點名單**；單一活動匯出（T-LIVE-12）在結算完成前回 409 `live.errSettling`，課程層匯出在檔頭註明「進行中的活動未納入」。匯出不需要觸發任何轉存。前端在「下載紀錄」（T-GRD-07）輪詢狀態。小型匯出（< 2,000 列 CSV）可同步產生直接回傳（A-12）。
+**流程**：`POST /courses/{cid}/exports` → 寫 `export_jobs(queued)` → `EXPORT_QUEUE` → consumer：以 cursor 分批讀 D1（每批 500 列）→ 串流寫入 R2 multipart → `done`。匯出只讀 D1，**只納入 `closed` 的活動與點名單**；單一活動匯出（T-LIVE-12）在結算完成前回 409 `live.errSettling`，課程層匯出在檔頭註明「進行中的活動未納入」；`GET /courses/{cid}/attendance/export` 直接下載的 CSV 也有同一行。點名的表格（`/attendance/matrix`）與兩種檔案由同一個函式產生（`services/attendance/summary.ts` 的 `attendanceTable`），學生、欄位、次數與用詞因此相同。匯出不需要觸發任何轉存。前端在「下載紀錄」（T-GRD-07）輪詢狀態。小型匯出（< 2,000 列 CSV）可同步產生直接回傳（A-12）。
 
 **格式規則**
 - 依學生編號（`seat_no`）排序（GRD 規則）。
@@ -6357,7 +6367,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
   - 是的話，App 在課程連線的 `hello.home`（之後改變時用 `home` 訊息）告訴 `CourseLive`，首頁的變動就從這條連線送。推送不計請求。
   - 同一人在另一台裝置也開著首頁、首頁連線斷了、或 App 還沒有回報時，照舊經過 `UserLive`，兩台裝置都會收到。
   - App 端由 `HomeRelay`（`core/realtime/home_relay.dart`）連接兩條頻道，套用方式與原本相同。
-- **點名人數**：簽到不再存 `attendance.updated` 事件，也不再每人重數整張表。`queueAttendance` 以記憶體計時，每 0.5 秒最多重數一次，再逐筆送出這段時間的變動，格式不變。老師重新連線時補送目前人數與最近 200 筆紀錄（`sendAttendance`）。
+- **點名人數**：簽到不再存 `attendance.updated` 事件，也不再每人重數整張表。`queueAttendance` 以記憶體計時，每 0.5 秒最多重數一次，再逐筆送出這段時間的變動。老師重新連線時補送目前人數與最近 200 筆紀錄（`sendAttendance`）。
 - **防重複紀錄**：簽到與一題的第一次作答，把 key、內容雜湊與回應存在該列自己的 `request_json`，不再另寫 `idem`。
   - 修改答案仍寫 `idem`，所以較早請求的重試只會得到當時的回應，不會蓋掉較新的答案。
   - 已簽到的人再簽一次只回目前狀態，不寫任何列。
@@ -6530,7 +6540,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **捲動**：任何寬度都是整頁一起捲動，課程分頁以下沒有固定的區塊，左右兩欄也不各自捲動。例外有兩個：手機的「停止作答／更多」列固定在畫面底部；寬視窗與互評的停止按鈕捲出頂端後，底部出現一行作答人數與「停止作答」（`stop_bar.dart`），捲回後消失。
 - **連按**：開啟提問牆、課堂回饋或 30 秒理解度調查後頁面會捲回頂端，其後半秒不接受點按，避免連按兩下時開放了移到手指下的題目。
 - **按鈕位置**：題目各列的按鈕在文字右側；放不下時（例如手機上的英文）移到文字下方。
-- **點名分頁**：「排程點名」與「出缺席統計」一直顯示；點名進行中可切換「進行中／過去紀錄」。
+- **點名分頁**：「排程點名」、「出缺席統計」與「全班出缺席表」一直顯示；點名進行中可切換「進行中／過去紀錄」。
 - **封存的課程**不顯示任何會開始新活動的按鈕，題目仍可查看。
 - **名稱**：「可開放作答的題目」改為「已備妥的題目」，「即時控制台」按鈕改為「作答畫面」。
 
@@ -6549,7 +6559,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 | 設定 | 無 | 設定 `settings` |
 
 - **按下一組**一律開啟上表的頁面，不記住上次停在哪一頁。前三組的頁面列在導覽之下、頁面之上：圖示加名稱，選中者有淺色底，沒有底線也沒有外框，不會與頁面裡的分段按鈕混淆。
-- **學生與成績**分成兩段，寬視窗並排：「學生」有學生名單（`roster`）、分組（`roster/groups`）、出缺席統計（`stats/attendance`）、學習預警（`stats/alerts`）；「成績與統計」有平時成績（`stats?view=grades`）、作答統計（`stats`）、匯出（`stats/exports`），各有一行說明。出缺席統計頁有「點名紀錄」，前往各次點名查看與更正。從任何寬度進入後，標題是該頁名稱，返回鍵與系統返回都回到清單。
+- **學生與成績**分成兩段，寬視窗並排：「學生」有學生名單（`roster`）、分組（`roster/groups`）、出缺席統計（`stats/attendance`）、學習預警（`stats/alerts`）；「成績與統計」有平時成績（`stats?view=grades`）、作答統計（`stats`）、匯出（`stats/exports`），各有一行說明。出缺席統計頁有「點名紀錄」，前往各次點名查看與更正；另有「全班出缺席表」（`attendance/table`），列出每位學生在每次已結束點名的狀態。從任何寬度進入後，標題是該頁名稱，返回鍵與系統返回都回到清單。
 - **題庫**：頁面上方切換「題目」與「考卷」，各有自己的新增按鈕。考卷以 `kind=exam` 讀取；「題目」由 App 略過考卷，不需 API 變更。
 - **平時成績的網址**：在統計頁切到或離開「平時成績」時網址跟著改，重新整理後留在同一個檢視。其他檢視共用 `stats`。
 - **數字與圓點**：組的數字是組內頁面的合計，頁面列各自顯示；開啟「公告」不會把討論標為已讀，開啟「討論」才會。「學生與成績」顯示即將到期的邀請數，清單的「學生名單」也有（封存的課程沒有）。點名或題目進行中而教師在其他組時，「上課」有圓點；考試不算。

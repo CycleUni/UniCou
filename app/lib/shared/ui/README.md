@@ -57,6 +57,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `LinearProgressIndicator` | `UProgressBar(value:)` | `mark:` puts a notch where what it counts changes its meaning |
 | `RefreshIndicator` | `URefresh(onRefresh:, child:)` | the line is drawn right under the title of the nearest `UPage` head, above its `headerBottom` (at the top of the list without one); pages do not position it |
 | `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:, width:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
+| a table of hundreds of rows and columns | `UFrozenTable(head:, corner:, leadWidth:, columnWidths:, header:, lead:, cell:, label:, onOpen:)` as the whole body of the page | builds only the cells on screen; the first column and the header stay in view |
 | `Badge` | `UBadge(count:, dot:)` | |
 | `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | below the control, or above it where that does not fit; always whole inside the window |
 | `Column` of tools above an `Expanded` list | `UHeadBody(head:, slivers:)`, `PagedListView(head:)` | one scroll for the tools and the list. Loading, empty and error views go in a `UFillSliver` (`AsyncView.sliver` does it). Only what must always be seen (a Save bar) stays outside |

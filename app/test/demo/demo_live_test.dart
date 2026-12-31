@@ -97,6 +97,71 @@ void main() {
     });
   });
 
+  test('attendance: the table agrees with the sheets, the summary and the file; the rest on time and back', () async {
+    final b = DemoBackend(random: Random(3));
+    Future<Map<String, dynamic>> read(String path) async {
+      final (status, body) = await ask(b, 'GET', path);
+      expect(status, 200, reason: path);
+      return mapOf(body);
+    }
+
+    Future<AttendanceMatrix> table() async => AttendanceMatrix.fromJson(await read('/courses/$cid/attendance/matrix'));
+    final before = await table();
+    expect(before.sheets.length, greaterThan(1));
+    expect(before.students, isNotEmpty);
+    final opened = [for (final s in before.sheets) s.openedAt!];
+    expect(opened, [...opened]..sort());
+    expect(before.students.every((s) => s.marks.length == before.sheets.length), isTrue);
+    final summary = {
+      for (final r in listOf((await read('/courses/$cid/attendance/summary'))['results'])) r['user_id']: SummaryRow.fromJson(r),
+    };
+    for (final s in before.students) {
+      expect(s.marks.where((m) => m == 'absent').length, summary[s.who.userId]!.absent);
+    }
+
+    Future<Map<String, dynamic>> listed() async =>
+        listOf((await read('/courses/$cid/attendance'))['results']).singleWhere((s) => s['id'] == closedSheetId);
+    final counts = AttendanceSheet.fromJson(await listed()).counts!;
+    final column = before.sheets.indexWhere((s) => s.id == closedSheetId);
+    expect(counts.absent, before.students.where((s) => s.marks[column] == 'absent').length);
+    expect(counts.absent, greaterThan(0));
+
+    final (status, marked) = await ask(b, 'POST', '/attendance/$closedSheetId/records:bulk', '', {'status': 'on_time'});
+    expect(status, 200);
+    final changed = listOf(mapOf(marked)['changed']);
+    expect(changed, hasLength(counts.absent));
+    expect((await table()).students.where((s) => s.marks[column] == 'absent'), isEmpty);
+    final (_, again) = await ask(b, 'POST', '/attendance/$closedSheetId/records:bulk', '', {'status': 'on_time'});
+    expect(mapOf(again)['changed'], isEmpty);
+    // No check-in is made up on a sheet that students checked in to.
+    final rows = listOf((await read('/attendance/$closedSheetId/records'))['results']);
+    expect(rows.singleWhere((r) => r['user_id'] == changed.first['user_id'])['checked_in_at'], isNull);
+
+    // One of them is changed again: it stays.
+    final kept = changed.first;
+    await ask(b, 'PATCH', '/attendance/$closedSheetId/records/${kept['user_id']}', '', {'rev': kept['rev'], 'status': 'late'});
+    final (_, undone) = await ask(b, 'POST', '/attendance/$closedSheetId/records:bulk-undo', '', {'records': changed});
+    expect(mapOf(undone)['reverted'], changed.length - 1);
+    expect((await table()).students.singleWhere((s) => s.who.userId == kept['user_id']).marks[column], 'late');
+    expect(AttendanceSheet.fromJson(await listed()).counts!.absent, counts.absent - 1);
+
+    // Somebody who was not in the class then: a dash in the table, words in the file.
+    await ask(b, 'POST', '/courses/$otherCid/attendance', '', {'mode': 'quick'});
+    final running = AttendanceMatrix.fromJson(await read('/courses/$otherCid/attendance/matrix'));
+    expect(running.inProgress, isTrue);
+    final (_, file) = await ask(b, 'GET', '/courses/$cid/attendance/export');
+    final lines = const LineSplitter().convert(utf8.decode((file! as List).cast<int>().skip(3).toList()));
+    final head = lines.indexWhere((l) => l.startsWith('座號,學號,姓名,Email,'));
+    expect(head, before.inProgress ? 1 : 0);
+    expect(lines[head], endsWith(',準時,遲到,未到,請假,出席率（%）'));
+    for (final (i, s) in (await table()).students.indexed) {
+      final rate = s.who.attendanceRate!;
+      expect(rate, closeTo((s.who.onTime + s.who.late) / s.marks.nonNulls.length, 0.0001));
+      expect(double.parse(lines[head + 1 + i].split(',').last), closeTo(rate * 100, 0.001));
+    }
+    expect(lines.length - head - 1, before.students.length);
+  });
+
   test('attendance: gps check-in with rotating code, locations, auto-close, overrides on recorded sheets, summary and schedules', () {
     fakeAsync((async) {
       final t0 = DateTime.utc(2027, 4, 1, 2, 0);
@@ -272,6 +337,64 @@ void main() {
 
       unawaited(sub.cancel());
       unawaited(conn.close());
+    });
+  });
+
+  test('attendance: a scheduled sheet started by hand, versions on the events, and a location to review', () {
+    fakeAsync((async) {
+      final t0 = DateTime.utc(2027, 4, 1, 0, 0);
+      final b = DemoBackend(random: Random(11), clock: () => t0.add(async.elapsed));
+      final frames = <Map<String, dynamic>>[];
+      final conn = b.connect(liveUri(otherCid), const []);
+      final sub = conn.stream.listen((f) => frames.add(jsonDecode(f! as String) as Map<String, dynamic>));
+      conn.send(jsonEncode({'type': 'hello'}));
+      (int, Object?) run(String method, String path, [String query = '', Object? data]) {
+        late (int, Object?) answer;
+        unawaited(ask(b, method, path, query, data).then((r) => answer = r));
+        async.flushMicrotasks();
+        return answer;
+      }
+
+      final made = run('POST', '/courses/$otherCid/attendance-schedules', '', {
+        'mode': 'gps',
+        'start_date': '2027-04-02',
+        'end_date': '2027-04-30',
+        'weekdays': [1, 2, 3, 4, 5],
+        'time_of_day': '08:10',
+        'timezone': 'Asia/Taipei',
+        'on_time_min': 3,
+        'late_min': 5,
+        'center': {'lat': 25.033, 'lng': 121.565, 'accuracy_m': 10},
+      });
+      expect(made.$1, 201);
+      final sheet = AttendanceSheet.fromJson(
+        listOf(mapOf(run('GET', '/courses/$otherCid/attendance', 'view=upcoming').$2)['results']).first,
+      );
+      expect(AttendanceSheet.fromJson(mapOf(run('GET', '/attendance/${sheet.id}').$2)).status, 'scheduled');
+      final opened = run('POST', '/attendance/${sheet.id}/open', '', const <String, Object?>{});
+      expect((opened.$1, AttendanceSheet.fromJson(mapOf(opened.$2)).status), (200, 'open'));
+
+      async.elapse(const Duration(minutes: 2));
+      final page = mapOf(run('GET', '/attendance/${sheet.id}/records').$2);
+      final rows = [for (final r in listOf(page['results'])) AttendanceRecord.fromJson(r)];
+      final state = foldFrames(frames);
+      final changes = state.attendanceChanges[sheet.id]!;
+      expect(changes, isNotEmpty);
+      for (final r in rows) {
+        if (changes[r.userId] case final c?) expect((c.rev, c.status, c.details['checked_in_at']), (r.rev, r.status, r.checkedInAt));
+      }
+      final flagged = rows.where((r) => r.suspicious).toList();
+      expect(flagged.single.reviewReasons, ['out_of_range']);
+      expect(state.attendance[sheet.id]!.counts!['needs_review'], 1);
+
+      // Confirmed: nothing left to review, in the answer's row, the list and the counts.
+      final path = '/attendance/${sheet.id}/records/${flagged.single.userId}';
+      final confirmed = mapOf(run('PATCH', path, '', {'rev': flagged.single.rev, 'gps_flag': 'confirmed'}).$2);
+      expect(flagged.single.merge(confirmed).suspicious, isFalse);
+      final again = mapOf(run('GET', '/attendance/${sheet.id}/records').$2);
+      expect([for (final r in listOf(again['results'])) AttendanceRecord.fromJson(r)].where((r) => r.suspicious), isEmpty);
+      expect((again['counts'] as Map)['needs_review'], 0);
+      unawaited(sub.cancel());
     });
   });
 

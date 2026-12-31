@@ -71,7 +71,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-gps')));
     await tester.pumpAndSettle();
     expect(patch, {'rev': 3, 'gps_flag': 'confirmed'});
-    expect(find.text('距中心 260 公尺 · 精度 ±10 公尺 · 位置已確認'), findsOneWidget);
+    expect(find.text('距中心 260 公尺 · 精度 ±10 公尺 · 已確認'), findsOneWidget);
   });
 
   testWidgets('tapping a dot on the plot opens that student; mark absent', (tester) async {
@@ -129,6 +129,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('資料已被其他人修改，請重新載入'), findsOneWidget);
     expect(api.calls('GET', '/attendance/a1/locations'), hasLength(2));
+  });
+
+  testWidgets('a mocked position is named and can be settled like an outside one', (tester) async {
+    Map<String, dynamic>? patch;
+    final api = await mapApi(
+      locationsJson([
+        pinJson('u1'),
+        pinJson('u2', seat: 2, reasons: ['mock_location', 'shared_device']),
+      ]),
+      {
+        'PATCH /attendance/a1/records/u2': (o) async {
+          patch = bodyOf(o);
+          return json({'user_id': 'u2', 'status': 'on_time', 'gps_flag': 'confirmed', 'rev': 2});
+        },
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance/a1/map', size: _wide);
+    expect(find.text('距中心 0 公尺 · 精度 ±10 公尺 · 裝置回報定位由軟體設定 · 同一裝置有多人簽到'), findsOneWidget);
+    // Inside the circle, but not as green as one with nothing to check.
+    Color? dot(String uid) => tester
+        .widget<CircleAvatar>(find.descendant(of: find.byKey(ValueKey('pin-$uid')), matching: find.byType(CircleAvatar)))
+        .backgroundColor;
+    final context = tester.element(find.byKey(const ValueKey('gps-map')));
+    expect(dot('u1'), gpsFlagColor(context, 'none'));
+    expect(dot('u2'), gpsFlagColor(context, 'out_of_range'));
+    expect(find.text('疑似場外或其他異常'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pin-u2')));
+    await tester.pumpAndSettle();
+    expect(find.text('標示為已確認'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-gps')));
+    await tester.pumpAndSettle();
+    expect(patch, {'rev': 1, 'gps_flag': 'confirmed'});
+    expect(find.textContaining('定位由軟體設定'), findsNothing);
+    expect(dot('u2'), gpsFlagColor(context, 'confirmed'));
   });
 
   testWidgets('no positions yet / purged', (tester) async {
