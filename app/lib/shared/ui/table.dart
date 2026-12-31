@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,7 +30,8 @@ class UColumn {
   final void Function(int column, bool ascending)? onSort;
   final String? tooltip;
 
-  /// On a desktop window the column is this wide (wider only for a longer text) and the others share the rest. Null: an equal share.
+  /// On a desktop window the column is this wide (wider only for a longer text) and the others share the rest. Where that would cut
+  /// off the last columns it is narrower, down to its text. Null: an equal share.
   final double? width;
 }
 
@@ -130,11 +134,11 @@ class UTable extends StatelessWidget {
     return UObjectCard(
       child: _Sideways(
         child: Table(
-          defaultColumnWidth: IntrinsicColumnWidth(flex: fixed ? 1 : null),
+          defaultColumnWidth: _TextColumnWidth(flex: fixed ? 1 : null),
           columnWidths: {
             if (fixed)
               for (final (i, col) in columns.indexed)
-                if (col.width case final w?) i: MaxColumnWidth(FixedColumnWidth(w), const IntrinsicColumnWidth()),
+                if (col.width case final w?) i: _PreferredColumnWidth(w),
           },
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
@@ -169,6 +173,66 @@ class UTable extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// As wide as the longest cell; never narrower, so that no text breaks into a second line.
+class _TextColumnWidth extends IntrinsicColumnWidth {
+  const _TextColumnWidth({super.flex});
+
+  @override
+  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) => maxIntrinsicWidth(cells, containerWidth);
+}
+
+/// [width], or as wide as the longest cell: more where that is longer, less where the table has no room.
+class _PreferredColumnWidth extends _TextColumnWidth {
+  const _PreferredColumnWidth(this.width);
+  final double width;
+
+  @override
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
+      math.max(width, super.maxIntrinsicWidth(cells, containerWidth));
+
+  @override
+  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) => super.maxIntrinsicWidth(cells, containerWidth);
+}
+
+/// Lays its child out exactly [room] wide, or as wide as the child has to be. A [Table] in a sideways scroll view has no width
+/// limit and would never narrow a column.
+class _FitWidth extends SingleChildRenderObjectWidget {
+  const _FitWidth({required this.room, required super.child});
+  final double room;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderFitWidth(room);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFitWidth renderObject) => renderObject.room = room;
+}
+
+class _RenderFitWidth extends RenderProxyBox {
+  _RenderFitWidth(this._room);
+
+  double _room;
+  set room(double value) {
+    if (value == _room) return;
+    _room = value;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _inner(BoxConstraints constraints) =>
+      constraints.tighten(width: math.max(_room, child!.getMinIntrinsicWidth(double.infinity)));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => child!.getDryLayout(_inner(constraints));
+
+  @override
+  double? computeDryBaseline(BoxConstraints constraints, TextBaseline baseline) => child!.getDryBaseline(_inner(constraints), baseline);
+
+  @override
+  void performLayout() {
+    child!.layout(_inner(constraints), parentUsesSize: true);
+    size = child!.size;
   }
 }
 
@@ -210,10 +274,7 @@ class _SidewaysState extends State<_Sideways> {
       builder: (_, box) => SingleChildScrollView(
         controller: _scroll,
         scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: box.hasBoundedWidth ? box.maxWidth : 0),
-          child: widget.child,
-        ),
+        child: _FitWidth(room: box.hasBoundedWidth ? box.maxWidth : 0, child: widget.child),
       ),
     );
     if (!mouse) return view;

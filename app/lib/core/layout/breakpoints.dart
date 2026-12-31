@@ -49,4 +49,8 @@ enum WindowSize {
 
   /// Where this share of the width is more than the list's own width, the list grows with the window.
   static const listDetailWideFraction = 0.25;
+
+  /// The widest tables (statistics, a dozen columns) stand their columns well apart only from this width. In a smaller desktop
+  /// window, such as the Mac app's first one (1200), the last columns would be cut off for it.
+  static const roomyTableMinWidth = 1440.0;
 }
