@@ -262,6 +262,7 @@ function otherComponentsRead(
         ne(activities.kind, 'peer'),
         eq(activities.anonymous, false),
         isNotNull(responses.isCorrect),
+        eq(responses.fromGuest, false),
         keyShown,
         inClosedActivities(responses.activityId, courseId),
       ),

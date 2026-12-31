@@ -55,6 +55,9 @@ ScanTarget? parseScan(String raw, {required Uri site}) {
       final exp = int.tryParse(q['exp'] ?? '');
       final withCode = code != null && exp != null && RegExp(r'^\d{1,12}$').hasMatch(code);
       return ScannedPage('${Routes.checkIn(course, sheet: sheet)}${withCode ? '&code=$code&exp=$exp' : ''}');
+    case ['guest']:
+      final code = q['code'];
+      return ScannedPage(Uri(path: Routes.guest, queryParameters: code == null ? null : {'code': code}).toString());
     case ['shared-questions']:
       final token = q['key'];
       return token == null || !_shareToken.hasMatch(token) ? null : ScannedPage(Routes.sharedQuestionSet(token));

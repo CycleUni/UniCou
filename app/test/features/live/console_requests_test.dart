@@ -73,7 +73,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 15));
     expect((_responses(api, 'console'), _learning(api)), (list + 1, panel + 1));
-    expect(find.text('已作答 60 / 30'), findsOneWidget);
+    // More answers than the roster of 30 (guests): the count stands alone.
+    expect(find.text('已作答 60 人'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

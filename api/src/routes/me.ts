@@ -9,6 +9,7 @@ import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
 import { acceptTermsBody, teacherApplicationBody, teacherInviteBody, updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
+import { guestClaimBody } from '../schemas/public';
 import { params } from '../schemas/common';
 import { personalEntry } from '../schemas/timetable';
 import { exportMyData } from '../services/accounts/dataExport';
@@ -23,6 +24,7 @@ import { accountRead, readMe, userRead } from '../services/accounts/users';
 import { timetablePageRead } from '../services/friends/friends';
 import { homeRead, homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
+import { claimGuests } from '../services/public/guestData';
 import {
   addPersonalEntry,
   deletePersonalEntry,
@@ -50,6 +52,10 @@ const signedInHome = signedInWith(homeRead);
 const signedInTimetable = signedInWith(timetablePageRead);
 
 export const meRoutes = new Hono<AppEnv>()
+  // Answers typed as a guest on this device become this account's (SDD: guests). The tokens are the only proof.
+  .post('/guest-claims', requireAuth(), platformRateLimit('guest-claims', '10/min'), validate('json', guestClaimBody), async (c) =>
+    c.json(await claimGuests(c.env, getAuth(c).userId, c.req.valid('json').guest_tokens)),
+  )
   // Answers before the terms are accepted too: `terms.accepted_at` tells the app to ask. `site_notice` is GET /status's
   // `notice`, so a signed-in App need not ask for both when it starts.
   .get('/', signedInMe.guard, (c) => {

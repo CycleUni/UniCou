@@ -24,6 +24,9 @@ Uri checkInLink(Uri site, String courseId, String attendanceId, {String? code, i
   return _inside(site, code == null || expiresAt == null ? route : '$route&code=$code&exp=$expiresAt');
 }
 
+/// `<site>/guest?code=<code>`: the page answering without an account, with the code filled in ([Routes.guest]).
+Uri guestLink(Uri site, {String? code}) => _inside(site, code == null ? Routes.guest : '${Routes.guest}?code=$code');
+
 /// `<site>/shared-questions?key=<token>`: a shared question set (SDD §22.82).
 Uri sharedSetLink(Uri site, String token) => _inside(site, Routes.sharedQuestionSet(token));
 

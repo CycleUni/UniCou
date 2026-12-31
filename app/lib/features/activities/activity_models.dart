@@ -252,6 +252,7 @@ class Activity {
     this.tags = const [],
     this.itemsPerStudent,
     this.myWindow,
+    this.publicCode,
     this.myEndsAt,
     this.endedReason,
     this.resultsPending = false,
@@ -296,6 +297,7 @@ class Activity {
       mySubmission: j['my_submission'] is Map ? MySubmission.fromJson(_map(j['my_submission'])) : null,
       itemsPerStudent: _intOrNull(j['items_per_student']),
       myWindow: j['my_window'] is Map ? MyExamWindow.fromJson(_map(j['my_window'])) : null,
+      publicCode: j['public_code'] as String?,
       myEndsAt: _intOrNull(j['my_ends_at']),
       endedReason: j['ended_reason'] as String?,
       resultsPending: j['results_pending'] == true,
@@ -309,6 +311,9 @@ class Activity {
           : const [],
     );
   }
+
+  /// Staff only: the code guests join this question with; null while guests are not let in.
+  final String? publicCode;
 
   /// Free tags (staff only; set by the question import, SDD §22.27).
   final List<String> tags;
@@ -426,6 +431,7 @@ class Activity {
     bool clearEndsAt = false,
     int? runNo,
     List<ActivityItem>? items,
+    String? Function()? publicCode,
   }) => Activity(
     id: id,
     status: status ?? this.status,
@@ -462,6 +468,7 @@ class Activity {
     tags: tags,
     itemsPerStudent: itemsPerStudent,
     myWindow: myWindow,
+    publicCode: publicCode == null ? this.publicCode : publicCode(),
     myEndsAt: myEndsAt,
     endedReason: endedReason,
     resultsPending: resultsPending,
@@ -1240,3 +1247,8 @@ class MySubmission {
 
   bool get handedIn => status == 'submitted' || status == 'graded';
 }
+
+/// The roster to set an answered count against, or null to say the count alone: guests are not on the roster, so none is
+/// said while they are let in, or once their answers pass it.
+int? rosterBeside(Activity? activity, int answered, int? roster) =>
+    activity?.publicCode != null || (roster != null && answered > roster) ? null : roster;

@@ -57,6 +57,7 @@ import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import '../slides/slide_picture.dart';
 import 'class_feedback.dart';
+import 'option_tile.dart';
 import 'pulse.dart';
 import 'qa_wall.dart';
 import 'vote_bars.dart';
@@ -823,7 +824,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             ),
         ] else if (item.isChoice) ...[
           for (var i = 0; i < item.options.length; i++)
-            _OptionTile(
+            OptionTile(
               key: ValueKey(_k(index, 'option-$i')),
               caption: optionCaption(item.options[i].label, i),
               option: item.options[i],
@@ -846,7 +847,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             ),
           // T-QST-13: "Other" with the student's own words.
           if (item.type == 'single' && item.allowOther) ...[
-            _OptionTile(
+            OptionTile(
               key: ValueKey(_k(index, 'option-other')),
               caption: l10n.liveOtherOption,
               option: ActivityOption(label: l10n.liveOtherOption),
@@ -1283,81 +1284,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 label: Text(l10n.liveRevise),
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _OptionTile extends StatelessWidget {
-  const _OptionTile({
-    super.key,
-    required this.caption,
-    required this.option,
-    required this.multi,
-    required this.selected,
-    required this.showCorrect,
-    required this.onTap,
-  });
-
-  /// "A. text", or "A" alone when the text only repeats the letter.
-  final String caption;
-  final ActivityOption option;
-  final bool multi;
-  final bool selected;
-  final bool showCorrect;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.appColors;
-    final lw = context.ruleWidth;
-    final correct = showCorrect && option.isCorrect == true;
-    final tone = selected ? colors.accent : colors.ink;
-    // A ruled row (no card): a line above, a 3px accent line and accent text when selected.
-    return Semantics(
-      container: true,
-      inMutuallyExclusiveGroup: multi ? null : true,
-      checked: selected,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: colors.line, width: lw),
-            left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
-          ),
-        ),
-        child: URow(
-          onTap: onTap,
-          leading: Icon(
-            multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
-            color: selected ? colors.accent : null,
-          ),
-          title: option.mediaFileId == null
-              ? MathText(caption, style: TextStyle(color: tone))
-              : Row(
-                  children: [
-                    Flexible(
-                      child: MathText(caption, style: TextStyle(color: tone)),
-                    ),
-                    const SizedBox(width: 8),
-                    MediaImage(fileId: option.mediaFileId!, height: 48),
-                  ],
-                ),
-          // Correct is marked with an icon and a label, never by color alone.
-          trailing: correct
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(AppIcons.circleCheck, color: colors.success),
-                    const SizedBox(width: 4),
-                    Text(
-                      AppLocalizations.of(context).liveCorrectAnswer,
-                      style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
-                    ),
-                  ],
-                )
-              : null,
         ),
       ),
     );

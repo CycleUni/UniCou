@@ -1,14 +1,15 @@
 /**
  * Daily cleanup (cron `0 19 * * *`, 03:00 Taipei, SDD §4.2; `cleanupUntilDone`): expired tokens, previews, exports, files, GPS coordinates, old audit,
  * question import Idempotency-Keys, closed teacher applications past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
- * expired passkey challenges / second-factor marks, finished or stuck export jobs, public-play guests that never answered,
+ * expired passkey challenges / second-factor marks, finished or stuck export jobs, unclaimed public-play guests,
  * student numbers past their retention (SDD §22.69), what a deleted activity leaves behind (jobs/deletedData.ts), and every deleted course whole, rows and stored files (jobs/purgeCourses.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
 import { aiChanges } from '../db/aiChanges';
-import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import {
+  activities,
   auditEvents,
   courseCopies,
   courseMembers,
@@ -39,7 +40,6 @@ import {
   ssoHandoffs,
   submissions,
   teacherApplications,
-  users,
   webauthnChallenges,
   type Database,
   runBatch,
@@ -65,6 +65,8 @@ import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './dele
 import { expireAnswerImages, noticeExpiringImages } from '../services/activities/imageRetention';
 import { expireSubmissionFiles, noticeExpiringFiles } from '../services/assignments/fileRetention';
 import { purgeDeletedCourses } from './purgeCourses';
+import { LIVE } from '../services/activities/activities';
+import { bumpGuestCourses, deleteGuests, dropGuestPapers } from '../services/public/guestData';
 
 export interface CleanupReport {
   queueDedupe: number;
@@ -113,7 +115,7 @@ export interface CleanupReport {
   exportJobsDeleted: number;
   /** Queued / running exports older than EXPORT_STUCK_AFTER, marked failed. */
   exportsStuck: number;
-  /** Public-play guests (and their users rows) past GUEST_RETENTION that never answered. */
+  /** Unclaimed public-play guests (and their users rows, answers included) past GUEST_RETENTION. */
   guestsDeleted: number;
   /** Exam monitor events of deleted activities / courses. */
   monitorEventsDeleted: number;
@@ -191,38 +193,26 @@ async function failStuckExports(db: Database, t: number): Promise<{ n: number; m
 }
 
 /**
- * Delete public-play guests (users row + guests row) that joined more than GUEST_RETENTION ago and never answered.
- * A guest with responses / submissions is kept while its activity exists (they feed its statistics); see jobs/deletedData.ts.
+ * Delete the public-play guests nobody claimed within GUEST_RETENTION, answers included: the settled activity's counts follow.
+ * One whose activity is live waits (its answers are still in the Durable Object). Deleted activities: jobs/deletedData.ts.
  */
 async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: boolean }> {
   const rows = await db
     .select({ id: guests.id })
     .from(guests)
-    .where(
-      and(
-        lt(guests.createdAt, t - POLICY.GUEST_RETENTION),
-        notExists(
-          db
-            .select({ x: sql`1` })
-            .from(responses)
-            .where(eq(responses.userId, guests.id)),
-        ),
-        notExists(
-          db
-            .select({ x: sql`1` })
-            .from(submissions)
-            .where(eq(submissions.userId, guests.id)),
-        ),
-      ),
-    )
+    .innerJoin(activities, eq(activities.id, guests.activityId))
+    .where(and(lt(guests.createdAt, t - POLICY.GUEST_RETENTION), notInArray(activities.status, [...LIVE])))
     .orderBy(asc(guests.createdAt))
     .limit(POLICY.CRON_BATCH_LIMIT + 1);
   const ids = rows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length === 0) return { n: 0, more: false };
-  // guests first (it references users); the e-mail pattern is a second guard that only synthetic guest accounts are removed.
+  const due = sql`SELECT id FROM guests WHERE ${inList(guests.id, ids)}`;
   await runBatch(db, [
-    db.delete(guests).where(inList(guests.id, ids)),
-    db.delete(users).where(and(inList(users.id, ids), like(users.email, 'guest-%@guest.invalid'))),
+    dropGuestPapers(sql`SELECT id FROM submissions WHERE ${inList(submissions.userId, ids)}`),
+    // Answers without a submission (none are written so) would otherwise outlive their author.
+    db.delete(responses).where(inList(responses.userId, ids)),
+    bumpGuestCourses(due),
+    deleteGuests(due),
   ]);
   return { n: ids.length, more: rows.length > ids.length };
 }

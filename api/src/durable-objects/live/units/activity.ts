@@ -258,13 +258,15 @@ function responsesStmt(db: Database, unit: UnitRow, rows: readonly AnswerRow[]):
     })),
   );
   // Columns: id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id, answer_json, is_correct,
-  // score, graded_by, graded_at (NULL on insert), submitted_at, rev, grade_rev (its default 0).
+  // score, graded_by, graded_at (NULL on insert), submitted_at, rev, grade_rev (its default 0), from_guest (the sender is a
+  // public-play guest: a claim later moves the answer but keeps the mark).
   return db
     .insert(responses)
     .select(
       sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'sid')}, ${unit.unit_id}, ${jsonCol('j', 'item')}, ${unit.run_no},
                  ${jsonCol('j', 'rk')}, ${jsonCol('j', 'uid')}, ${jsonCol('j', 'gid')}, ${jsonCol('j', 'ans')},
-                 ${jsonCol('j', 'ok')}, ${jsonCol('j', 'sc')}, NULL, NULL, ${jsonCol('j', 'at')}, ${jsonCol('j', 'rev')}, 0
+                 ${jsonCol('j', 'ok')}, ${jsonCol('j', 'sc')}, NULL, NULL, ${jsonCol('j', 'at')}, ${jsonCol('j', 'rev')}, 0,
+                 CASE WHEN EXISTS (SELECT 1 FROM guests gu WHERE gu.id = ${jsonCol('j', 'uid')}) THEN 1 ELSE 0 END
             FROM ${jsonRows(json, 'j', ['ans', 'asg', 'at', 'g', 'gid', 'id', 'item', 'n', 'ok', 'rev', 'rk', 'sc', 'seed', 'sid', 'st', 'start', 'u', 'uid'])} WHERE true`,
     )
     .onConflictDoUpdate({
@@ -280,6 +282,9 @@ function responsesStmt(db: Database, unit: UnitRow, rows: readonly AnswerRow[]):
         score: sql`excluded.score`,
         gradedBy: null,
         gradedAt: null,
+        // Sticky: after a claim the sender is no guest any more, but reopening the question (a second vote marks every answer
+        // anew) must not make the answer count. A new run starts without the mark.
+        fromGuest: sql`GREATEST(${responses.fromGuest}, excluded.from_guest)`,
       },
       setWhere: sql`excluded.rev > ${responses.rev}`,
     });

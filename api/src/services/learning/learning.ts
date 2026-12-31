@@ -62,7 +62,7 @@ export const learningRead = (db: Database, id: string) =>
               eq(activities.status, 'closed'),
               // The kinds `supportsLearning` takes: not a whole exam's answers.
               inArray(activities.kind, ['question', 'quick']),
-              countedResponse(activities.courseId, responses.groupId, responses.userId),
+              countedResponse(activities.courseId, responses.groupId, responses.userId, responses.fromGuest),
             ),
           )
           .orderBy(asc(responses.id)),
@@ -83,7 +83,11 @@ export async function runAnswers(env: Env, a: FullActivity): Promise<{ rows: Lea
     .select(answerCols)
     .from(responses)
     .where(
-      and(eq(responses.activityId, r.id), eq(responses.runNo, r.run_no), countedResponse(r.course_id, responses.groupId, responses.userId)),
+      and(
+        eq(responses.activityId, r.id),
+        eq(responses.runNo, r.run_no),
+        countedResponse(r.course_id, responses.groupId, responses.userId, responses.fromGuest),
+      ),
     )
     .orderBy(asc(responses.id));
   return { rows: answersOf(rows), twoRound: null };

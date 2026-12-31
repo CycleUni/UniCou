@@ -302,7 +302,7 @@ export async function itemAnalysis(env: Env, a: FullActivity) {
         eq(responses.activityId, id),
         eq(responses.runNo, r.run_no),
         // Auditing students are left out (SDD §22.43).
-        countedResponse(r.course_id, responses.groupId, responses.userId),
+        countedResponse(r.course_id, responses.groupId, responses.userId, responses.fromGuest),
         // Public-play guests are not the class (as in course statistics).
         notExists(
           db

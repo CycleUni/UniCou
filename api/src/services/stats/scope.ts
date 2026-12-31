@@ -34,6 +34,6 @@ export const keyShown: SQL = sql`(CASE WHEN ${activities.kind} = 'exam' THEN ${a
   AND COALESCE(${activities.settingsJson}::jsonb->>'review', 'full') = 'full' ELSE TRUE END)`;
 
 /** `countedResponse` (roster/counted.ts) with the auditors read once instead of looked up for every answer. */
-export const countedAnswer = (courseId: string, groupId: SQLWrapper, userId: SQLWrapper): SQL =>
-  sql`(${groupId} IS NOT NULL OR ${userId} <> ALL(ARRAY(SELECT au.user_id FROM course_members au
-        WHERE au.course_id = ${courseId} AND au.auditing = 1)))`;
+export const countedAnswer = (courseId: string, groupId: SQLWrapper, userId: SQLWrapper, fromGuest: SQLWrapper): SQL =>
+  sql`(${fromGuest} = 0 AND (${groupId} IS NOT NULL OR ${userId} <> ALL(ARRAY(SELECT au.user_id FROM course_members au
+        WHERE au.course_id = ${courseId} AND au.auditing = 1))))`;

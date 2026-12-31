@@ -24646,6 +24646,108 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'沒有這個版本'**
   String get v_exports_validation_versionMissing;
+
+  /// No description provided for @guestTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答'**
+  String get guestTitle;
+
+  /// No description provided for @guestCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'代碼'**
+  String get guestCode;
+
+  /// No description provided for @guestNickname.
+  ///
+  /// In zh, this message translates to:
+  /// **'暱稱'**
+  String get guestNickname;
+
+  /// No description provided for @guestJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'進入'**
+  String get guestJoin;
+
+  /// No description provided for @guestWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待老師開放下一題'**
+  String get guestWaiting;
+
+  /// No description provided for @guestRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對了'**
+  String get guestRight;
+
+  /// No description provided for @guestWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯了'**
+  String get guestWrong;
+
+  /// No description provided for @guestSignInToKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入以保留作答'**
+  String get guestSignInToKeep;
+
+  /// No description provided for @guestClaimNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'這台裝置上有訪客作答'**
+  String get guestClaimNotice;
+
+  /// No description provided for @guestClaimMove.
+  ///
+  /// In zh, this message translates to:
+  /// **'併入我的帳號'**
+  String get guestClaimMove;
+
+  /// No description provided for @guestClaimDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'不是我的'**
+  String get guestClaimDismiss;
+
+  /// No description provided for @guestClaimed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已併入你的帳號'**
+  String get guestClaimed;
+
+  /// No description provided for @guestClaimLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答結束後才能併入'**
+  String get guestClaimLater;
+
+  /// No description provided for @guestAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放訪客作答'**
+  String get guestAllow;
+
+  /// No description provided for @guestCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'訪客 {n} 人'**
+  String guestCount(int n);
+
+  /// No description provided for @guestLinkCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製訪客連結'**
+  String get guestLinkCopy;
+
+  /// No description provided for @v_public_validation_nicknameChars.
+  ///
+  /// In zh, this message translates to:
+  /// **'暱稱含有不能使用的字元'**
+  String get v_public_validation_nicknameChars;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

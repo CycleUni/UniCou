@@ -5,7 +5,7 @@
  * the client keeps (stored here only as a hash). Their answers count in that activity's live results,
  * never in course statistics (they are not course members).
  */
-import { and, count, eq, isNull, type SQL } from 'drizzle-orm';
+import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { activities, createDb, guests, users } from '../../db';
 import { read, readTogether, runRead } from '../../db/read';
 import type { Env } from '../../env';
@@ -17,10 +17,10 @@ import { defaultDisplayNameText, renderDisplayName } from '../../lib/defaultName
 import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { hitLimit, outcomeGuard, throttled } from '../../middleware/rateLimit';
+import { bindingLimit, hitLimit, outcomeGuard, throttled } from '../../middleware/rateLimit';
 import { activityRead, found, getActivityFor, type FullActivity } from '../activities/activities';
 import { activityStats, myResponse, submitAnswer } from '../activities/live';
-import { liveStub, unwrap } from '../live/liveClient';
+import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { assertOpenToGuests } from '../seb/access';
 import { settingsStmt } from '../seb/settings';
@@ -35,13 +35,19 @@ function newCode(): string {
   return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 }
 
-/** Single-question live kinds, answered alone, with no image items (guests cannot upload). */
+/** Single-question live kinds, answered alone, with no picture anywhere (guests can neither upload nor download files). */
 function eligible(a: FullActivity): boolean {
   const r = a.row;
   return (
     (r.kind === 'question' || r.kind === 'quick') &&
     r.answer_mode === 'individual' &&
-    a.items.every((i) => (i.type === 'single' || i.type === 'multi' || i.type === 'text') && i.require_image !== 1)
+    a.items.every(
+      (i) =>
+        (i.type === 'single' || i.type === 'multi' || i.type === 'text') &&
+        i.require_image !== 1 &&
+        i.media_file_id === null &&
+        i.options.every((o) => o.media_file_id === null),
+    )
   );
 }
 
@@ -58,6 +64,7 @@ export async function setPublic(
       .where(eq(activities.id, id));
     // Guests still connected stop hearing about it (their next read already fails).
     unwrap(await liveStub(env, a.row.course_id).kickGuests({ activityId: id }));
+    if (a.row.public_enabled === 1) await notifyCourseChanged(env, a.row.course_id, { scope: 'activities', audience: 'staff', id });
     return { public_enabled: false, public_code: null };
   }
   if (!eligible(a)) throw new AppError('public.errNotAllowed');
@@ -70,6 +77,8 @@ export async function setPublic(
         .update(activities)
         .set({ publicEnabled: true, publicCode: code, updatedAt: now() })
         .where(eq(activities.id, id));
+      // Another screen of the class (the projector window) reads the code again.
+      await notifyCourseChanged(env, a.row.course_id, { scope: 'activities', audience: 'staff', id });
       return { public_enabled: true, public_code: code };
     } catch (e) {
       if (!isUniqueViolation(e)) throw e;
@@ -204,6 +213,39 @@ export async function joinPublic(
     guest_token: token,
     display_name: nickname ?? defaultDisplayNameText('guest', locale),
   };
+}
+
+/** GET /activities/{aid}/public (staff): the switch, the code and how many guests joined this question. */
+export async function publicStatus(env: Env, a: FullActivity) {
+  const [row] = await createDb(env.UNICOU_DB).select({ n: count() }).from(guests).where(eq(guests.activityId, a.row.id));
+  const enabled = a.row.public_enabled === 1;
+  return { public_enabled: enabled, public_code: enabled ? (a.row.public_code ?? null) : null, guests: row?.n ?? 0 };
+}
+
+/**
+ * GET /public/next: the newest open guest question of the same course as the question this token joined, so a guest
+ * follows the class without typing again. The token may be of a question that has closed or stopped taking guests.
+ */
+export async function nextPublicActivity(env: Env, token: string | undefined) {
+  if (token === undefined || token === '') throw new AppError('public.errGuestInvalid');
+  const db = createDb(env.UNICOU_DB);
+  const [row] = (await db.execute(sql`
+    SELECT g.id AS guest_id, n.id AS activity_id, n.public_code AS code
+      FROM ${guests} g
+      JOIN ${activities} a ON a.id = g.activity_id
+      LEFT JOIN LATERAL (
+        SELECT b.id, b.public_code FROM ${activities} b
+         WHERE b.course_id = a.course_id AND b.id <> a.id AND b.public_enabled = 1 AND b.deleted_at IS NULL AND b.status = 'open'
+         ORDER BY b.opened_at DESC LIMIT 1
+      ) n ON true
+     WHERE g.token_hash = ${await sha256Hex(token)} AND g.created_at > ${now() - POLICY.GUEST_RETENTION}`)) as unknown as {
+    guest_id: string;
+    activity_id: string | null;
+    code: string | null;
+  }[];
+  if (!row) throw new AppError('public.errGuestInvalid');
+  await bindingLimit(env, '60/min', `public-next:u:${row.guest_id}`);
+  return { next: row.activity_id === null ? null : { activity_id: row.activity_id, code: row.code ?? '' } };
 }
 
 /** The guest behind a request for activity [activityId]; the activity must still be public. */

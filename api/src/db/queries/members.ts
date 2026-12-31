@@ -29,13 +29,30 @@ export const notAuditor = (courseId: string | SQLWrapper, userId: SQLWrapper): S
 export const frozenFlag = (cid: string) =>
   sql<boolean>`(CASE WHEN EXISTS (SELECT 1 FROM roster_freezes rf WHERE rf.course_id = ${cid} AND rf.unfrozen_at IS NULL) THEN 1 ELSE 0 END)`;
 
-/** notAuditor for `responses`: a group's answer is the group's, whoever sent it. */
-export const countedResponse = (courseId: string | SQLWrapper, groupId: SQLWrapper, userId: SQLWrapper): SQL =>
-  or(isNotNull(groupId), notAuditor(courseId, userId)) as SQL;
+/**
+ * For `countedResponse` only: the reader is the one question itself (its result, its list of answers), where an answer given
+ * as a guest shows like any other. Everything that adds up to a person's or a class's figure passes `responses.fromGuest`.
+ */
+export const GUESTS_SHOWN = 'guests shown';
+
+/**
+ * notAuditor for `responses` (a group's answer is the group's, whoever sent it), leaving out answers given as a guest
+ * (SDD §22.115) unless the reader says `GUESTS_SHOWN`.
+ */
+export const countedResponse = (
+  courseId: string | SQLWrapper,
+  groupId: SQLWrapper,
+  userId: SQLWrapper,
+  fromGuest: SQLWrapper | typeof GUESTS_SHOWN,
+): SQL => {
+  const counted = or(isNotNull(groupId), notAuditor(courseId, userId)) as SQL;
+  return fromGuest === GUESTS_SHOWN ? counted : sql`(${fromGuest} = 0 AND ${counted})`;
+};
 
 /**
  * `SELECT u, <columns>` over the answers of each activity's current run (`responses r` JOIN `activities a`), a group's
  * answer attributed to every member the group had then (activity_group_snapshots), so `u` is whose answer it counts as.
+ * Answers given as a guest are never among them (SDD §22.115).
  */
 export const attributedResponses = (columns: SQL, where: SQL): SQL => sql`
   SELECT COALESCE(g.user_id, r.user_id) AS u, ${columns}
@@ -43,4 +60,4 @@ export const attributedResponses = (columns: SQL, where: SQL): SQL => sql`
   JOIN activities a ON a.id = r.activity_id AND a.run_no = r.run_no
   LEFT JOIN activity_group_snapshots g ON r.group_id IS NOT NULL AND g.activity_id = r.activity_id
     AND g.run_no = r.run_no AND g.group_id = r.group_id
-  WHERE ${where}`;
+  WHERE r.from_guest = 0 AND (${where})`;

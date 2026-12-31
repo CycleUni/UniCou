@@ -13,7 +13,7 @@ import * as z from 'zod';
 import { uuid } from '../schemas/common';
 import { publicAnswerBody, publicJoinBody } from '../schemas/public';
 import { liveStub } from '../services/live/liveClient';
-import { joinPublic, publicView, requireGuest, requireGuestById, submitPublicAnswer } from '../services/public/public';
+import { joinPublic, nextPublicActivity, publicView, requireGuest, requireGuestById, submitPublicAnswer } from '../services/public/public';
 import { parseSubprotocols } from './live';
 
 /** Guests send their token in this header (never in the URL). */
@@ -55,6 +55,11 @@ export const publicRoutes = new Hono<AppEnv>()
       ),
     ),
   )
+  // The token alone says which class this guest follows (a question's own id is not needed, nor is it still open).
+  .get('/next', async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await nextPublicActivity(c.env, c.req.header(GUEST_TOKEN_HEADER)));
+  })
   .get('/activities/:aid', validate('param', aidParam), guestAuth(), platformRateLimit('public-read', '120/min'), async (c) => {
     const aid = c.req.valid('param').aid;
     c.header('Cache-Control', 'private, no-store');

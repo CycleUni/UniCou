@@ -74,7 +74,7 @@ export const reasonsRead = (db: Database, id: string) =>
               eq(activities.status, 'closed'),
               // Either the vote's own reason or, after a discussion, the first vote's.
               like(responses.answerJson, '%"reason":%'),
-              countedResponse(activities.courseId, responses.groupId, responses.userId),
+              countedResponse(activities.courseId, responses.groupId, responses.userId, responses.fromGuest),
             ),
           )
           .limit(REASONS_MAX + 1),

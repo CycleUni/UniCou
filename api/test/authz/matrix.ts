@@ -139,6 +139,7 @@ export const ROUTES: Row[] = [
   // auth (public flows: covered by test/routes/auth*.test.ts)
   // Public play: guests are identified by X-Guest-Token (test/routes/publicPlay.test.ts).
   { method: 'POST', path: '/api/v1/public/join', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/public/next', expect: 'pub' },
   { method: 'GET', path: '/api/v1/public/activities/:aid', expect: 'pub' },
   { method: 'POST', path: '/api/v1/public/activities/:aid/responses', expect: 'pub' },
   { method: 'POST', path: '/api/v1/public/activities/:aid/ticket', expect: 'pub' },
@@ -191,6 +192,8 @@ export const ROUTES: Row[] = [
   // personal class-period table (SDD §22.10)
   { method: 'PUT', path: '/api/v1/me/periods', expect: authed, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/me/periods', expect: authed },
+  // A token of no guest is answered 'gone': every signed-in persona passes (test/routes/publicPlay.test.ts).
+  { method: 'POST', path: '/api/v1/me/guest-claims', expect: authed, body: () => ({ guest_tokens: ['x'.repeat(43)] }) },
   // push device tokens (M5-B10)
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
@@ -546,6 +549,7 @@ export const ROUTES: Row[] = [
     },
   },
   { method: 'DELETE', path: '/api/v1/activities/:aid/live-activity/:device_token', expect: courseStudentOnly },
+  { method: 'GET', path: '/api/v1/activities/:aid/public', expect: staff },
   { method: 'PATCH', path: '/api/v1/activities/:aid/public', expect: staff, body: () => ({ enabled: false }) },
   {
     method: 'POST',

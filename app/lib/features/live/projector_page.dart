@@ -22,6 +22,7 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../exam/exam_windows.dart';
+import '../guest/guest_share.dart';
 import '../learning/rounds_chart.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
@@ -415,10 +416,9 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final zone = ref.watch(courseZoneProvider(widget.courseId));
     final live = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[widget.activityId]), _onLive);
-    // The key or the names shown after the question closed: the live channel no longer holds it.
+    // The key or the names shown after the question closed (the live channel no longer holds it), or guests let in.
     ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.changedRevision['activities']), (_, _) {
-      final live = ref.read(liveProvider(widget.courseId));
-      if (live.changedId['activities'] == widget.activityId && live.activities[widget.activityId] == null) _refresh();
+      if (ref.read(liveProvider(widget.courseId)).changedId['activities'] == widget.activityId) _refresh();
     });
     final a = _activity;
     final liveAct = live.activities[widget.activityId];
@@ -442,6 +442,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         ? l10n.liveAnsweredCount(itemStats?.answeredCount ?? 0)
         : (a?.isGroup ?? false)
         ? l10n.liveAnsweredGroupsOf(stats.answeredCount, stats.rosterCount)
+        : rosterBeside(a, stats.answeredCount, stats.rosterCount) == null
+        ? l10n.liveAnsweredCount(stats.answeredCount)
         : l10n.liveAnsweredOf(stats.answeredCount, stats.rosterCount);
     // SDD §22.49: between the votes (and during the second) the distribution stays off the screen.
     final discussEnd = liveAct?.discussionEndsAt;
@@ -469,6 +471,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
             empty: held
                 ? ProjectorEmpty(key: const ValueKey('projector-held'), text: l10n.remoteHeldTitle, hint: l10n.remoteHeldHint)
                 : null,
+            bottom: !held && a?.publicCode != null ? GuestProjectorStrip(code: a!.publicCode!) : null,
             // Sets and exams: Space, → and PageDown go to the next item, ← and PageUp to the previous.
             onStep: multi && !held ? (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)) : null,
             // The answer wall, and a long list of options, scroll: the keys page them.

@@ -40,6 +40,7 @@ import '../exam/exam_actions.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_open.dart';
 import '../exam/exam_windows.dart';
+import '../guest/guest_share.dart';
 import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
@@ -949,7 +950,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   quickChoice: quickChoice,
                   item: item,
                   submitted: liveAct?.submittedCount,
-                  roster: stats?.rosterCount,
+                  roster: rosterBeside(a, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount),
                   closeSheet: closeSheet,
                 );
                 return SingleChildScrollView(
@@ -1066,6 +1067,27 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   /// While answering is open the class must not read the key here, unless it is published to them (an exam's never is by then).
   static bool _hidesKey(Activity a, {required bool open}) => open && (a.isExam || !a.revealed);
 
+  /// Guests only where nothing counts (the server's `eligible`): an open single, multiple or text question without
+  /// pictures, answered by each alone. Left on screen while it is on, to switch it off.
+  static bool _mayLetGuests(Activity a, {required bool open}) {
+    if (a.publicCode != null) return true;
+    final item = a.item;
+    return open &&
+        (a.kind == 'question' || a.kind == 'quick') &&
+        !a.isGroup &&
+        !a.isMultiItem &&
+        item != null &&
+        const {'single', 'multi', 'text'}.contains(item.type) &&
+        item.mediaFileId == null &&
+        item.options.every((o) => o.mediaFileId == null);
+  }
+
+  Future<void> _setGuests(bool on) => _act(() async {
+    final code = await _repo.setPublic(_aid, on);
+    if (mounted) _update(() => _activity = _activity?.copyWith(publicCode: () => code));
+    return const {};
+  }, action: 'guests');
+
   ({List<Widget> answering, List<Widget> display}) _toggles(
     AppLocalizations l10n,
     Activity a, {
@@ -1086,6 +1108,21 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             onSelected: _busy.contains('allow-revise')
                 ? null
                 : (v) => _act(() => _repo.patchLive(_aid, allowRevise: v), action: 'allow-revise'),
+          ),
+        if (_mayLetGuests(a, open: open))
+          UChip(
+            key: const ValueKey('live-guests'),
+            label: l10n.guestAllow,
+            selected: a.publicCode != null,
+            onSelected: _busy.contains('guests') || settling ? null : _setGuests,
+          ),
+        if (a.publicCode case final code?)
+          GuestShare(
+            key: ValueKey('guest-share-$code'),
+            activityId: _aid,
+            code: code,
+            title: a.title,
+            answered: ref.watch(liveProvider(widget.courseId).select((s) => s.activities[_aid]?.answeredCount ?? 0)),
           ),
       ],
       display: [
@@ -1213,7 +1250,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       phase: phase,
       offsetMs: liveState.offsetMs,
       answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
-      roster: stats?.rosterCount,
+      roster: rosterBeside(a, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount),
       group: a.isGroup,
     );
     final controls = Column(
@@ -1230,7 +1267,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           quickChoice: quickChoice,
           item: item,
           submitted: liveAct?.submittedCount,
-          roster: stats?.rosterCount,
+          roster: rosterBeside(a, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount),
         ).indexed) ...[if (i > 0) const SizedBox(height: 8), group],
         if (open && personal && !makeup && durationSec != null) ...[
           const SizedBox(height: 8),
@@ -1359,7 +1396,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                             phase: phase,
                             offsetMs: liveState.offsetMs,
                             answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
-                            roster: stats?.rosterCount,
+                            roster: rosterBeside(a, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount),
                             group: a.isGroup,
                             submitted: a.isExam ? liveAct?.submittedCount : null,
                           ),
@@ -1418,7 +1455,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         stop: _stopButton,
         bar: open
             ? (context) => StopBar(
-                count: _answeredText(l10n, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount, group: a.isGroup),
+                count: _answeredText(
+                  l10n,
+                  stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
+                  rosterBeside(a, stats?.answeredCount ?? liveAct?.answeredCount ?? 0, stats?.rosterCount),
+                  group: a.isGroup,
+                ),
                 onStop: _busy.contains('stop') ? null : () => _stop(a),
               )
             : null,

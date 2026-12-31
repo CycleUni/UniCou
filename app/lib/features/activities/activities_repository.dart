@@ -155,6 +155,18 @@ class ActivitiesRepository {
     ];
   });
 
+  /// Lets guests (no account) answer this question, or stops; answers the code to join with (null when off).
+  Future<String?> setPublic(String aid, bool enabled) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>('/activities/$aid/public', data: {'enabled': enabled});
+    return res.data!['public_code'] as String?;
+  });
+
+  /// How many guests joined this question.
+  Future<int> guestCount(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/public');
+    return (res.data!['guests'] as num).toInt();
+  });
+
   Future<ActivityStats?> stats(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/stats');
     final s = res.data!['stats'];

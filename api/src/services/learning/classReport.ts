@@ -48,7 +48,13 @@ function answersOf(env: Env, courseId: string, activityIds: readonly string[]) {
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
-    .where(and(settled(courseId), inList(activities.id, activityIds), countedResponse(courseId, responses.groupId, responses.userId)));
+    .where(
+      and(
+        settled(courseId),
+        inList(activities.id, activityIds),
+        countedResponse(courseId, responses.groupId, responses.userId, responses.fromGuest),
+      ),
+    );
 }
 
 /**

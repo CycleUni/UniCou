@@ -40,7 +40,7 @@ function answersRead(db: Database, courseId: string, own: string | null) {
         isNull(activities.deletedAt),
         eq(activities.answerMode, 'individual'),
         isNotNull(jsonFieldOfTyped(responses.answerJson, 'confidence')),
-        countedAnswer(courseId, responses.groupId, responses.userId),
+        countedAnswer(courseId, responses.groupId, responses.userId, responses.fromGuest),
         own === null
           ? inClosedActivities(responses.activityId, courseId)
           : and(eq(responses.userId, own), eq(activities.revealed, true), keyShown),

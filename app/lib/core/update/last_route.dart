@@ -29,6 +29,7 @@ final _never = [
   RegExp(r'^/shared-questions$'),
   RegExp(r'^/teacher-invite$'),
   RegExp(r'^/courses/join$'),
+  RegExp(r'^/guest$'),
   RegExp(r'^/courses/[^/]+/(exam|live)(/|$)'),
   RegExp(r'^/courses/[^/]+/attendance/check-in$'),
   RegExp(r'^/courses/[^/]+/attendance/[^/]+/code$'),

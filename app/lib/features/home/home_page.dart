@@ -13,6 +13,7 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../auth/teacher_application.dart';
+import '../guest/guest_claim.dart';
 import '../onboarding/welcome_page.dart';
 import '../outbox/outbox_notices.dart';
 import '../study/study_home_card.dart';
@@ -114,6 +115,7 @@ class _HomeContent extends StatelessWidget {
     final top = <Widget>[
       HomeHeader(summary: s),
       const TeacherApplicationNotice(margin: EdgeInsets.only(top: 12)),
+      const GuestClaimNotice(),
       // After a restart this is the first page: what is still owed to the server (SDD §22.47).
       const OutboxNotices(padding: EdgeInsets.only(top: 12)),
       const StudyHomeCard(),

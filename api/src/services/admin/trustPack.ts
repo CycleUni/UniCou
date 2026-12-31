@@ -410,12 +410,12 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     {
       category: t('免登入訪客', 'Guests without an account'),
       items: t(
-        '公開作答的訪客與其暱稱（公開作答尚未開放）',
-        'Guests answering publicly and their nicknames (public answering is not available yet)',
+        '教師開放訪客時，未登入作答的訪客、其暱稱與答案',
+        'Where a teacher lets guests in: people answering without signing in, their nicknames and answers',
       ),
       retention: t(
-        `從未作答者 ${days(t, POLICY.GUEST_RETENTION)}後刪除；有作答者保留到活動或課程被刪除。`,
-        `Guests who never answered are deleted after ${days(t, POLICY.GUEST_RETENTION)}; those who answered are kept until the activity or course is deleted.`,
+        `未認領者 ${days(t, POLICY.GUEST_RETENTION)}後連同答案刪除；登入認領後成為該帳號的作答紀錄，但仍不計入任何統計或成績。`,
+        `Unclaimed guests are deleted with their answers after ${days(t, POLICY.GUEST_RETENTION)}; once claimed by signing in, the answers are that account's records, and still count in no statistic or grade.`,
       ),
       source: t(
         'jobs/cleanup.ts、jobs/deletedData.ts；POLICY.GUEST_RETENTION',

@@ -13577,6 +13577,59 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_exports_validation_versionMissing => '沒有這個版本';
+
+  @override
+  String get guestTitle => '作答';
+
+  @override
+  String get guestCode => '代碼';
+
+  @override
+  String get guestNickname => '暱稱';
+
+  @override
+  String get guestJoin => '進入';
+
+  @override
+  String get guestWaiting => '等待老師開放下一題';
+
+  @override
+  String get guestRight => '答對了';
+
+  @override
+  String get guestWrong => '答錯了';
+
+  @override
+  String get guestSignInToKeep => '登入以保留作答';
+
+  @override
+  String get guestClaimNotice => '這台裝置上有訪客作答';
+
+  @override
+  String get guestClaimMove => '併入我的帳號';
+
+  @override
+  String get guestClaimDismiss => '不是我的';
+
+  @override
+  String get guestClaimed => '已併入你的帳號';
+
+  @override
+  String get guestClaimLater => '作答結束後才能併入';
+
+  @override
+  String get guestAllow => '開放訪客作答';
+
+  @override
+  String guestCount(int n) {
+    return '訪客 $n 人';
+  }
+
+  @override
+  String get guestLinkCopy => '複製訪客連結';
+
+  @override
+  String get v_public_validation_nicknameChars => '暱稱含有不能使用的字元';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

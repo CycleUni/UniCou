@@ -27,7 +27,7 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { requestExport } from '../exports/exports';
 import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
-import { countedResponse, countedStudents } from '../roster/counted';
+import { countedResponse, countedStudents, GUESTS_SHOWN } from '../roster/counted';
 import {
   insertActivity,
   isSettling,
@@ -305,7 +305,11 @@ export async function reviewActivity(env: Env, a: FullActivity, q: { run_no?: nu
     })
     .from(responses)
     .where(
-      and(eq(responses.activityId, id), eq(responses.runNo, runNo), countedResponse(r.course_id, responses.groupId, responses.userId)),
+      and(
+        eq(responses.activityId, id),
+        eq(responses.runNo, runNo),
+        countedResponse(r.course_id, responses.groupId, responses.userId, GUESTS_SHOWN),
+      ),
     );
   const rosterStmt = db
     .select({

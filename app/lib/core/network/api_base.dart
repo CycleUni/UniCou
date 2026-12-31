@@ -12,6 +12,12 @@ Uri liveSocketUri(String apiBase, Uri page, String courseId) {
   return http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws', path: '/api/v1/courses/$courseId/live/ws');
 }
 
+/// A guest's socket: nudges of one question only (GET /public/activities/{aid}/ws).
+Uri guestSocketUri(String apiBase, Uri page, String activityId) {
+  final http = Uri.parse(apiBase.isEmpty ? page.origin : apiBase);
+  return http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws', path: '/api/v1/public/activities/$activityId/ws');
+}
+
 /// The Home page's live channel (one per user, UserLive).
 Uri homeSocketUri(String apiBase, Uri page) {
   final http = Uri.parse(apiBase.isEmpty ? page.origin : apiBase);

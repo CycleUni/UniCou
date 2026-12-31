@@ -189,7 +189,7 @@ flowchart LR
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | DO alarm | `UNICOU_JOB_ALARM` | 到期時才觸發，無固定週期 | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6）；`17 * * * *` 每小時對帳一次 |
 | Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。沒有事要做的那一小時不碰資料庫（22.77）；其他工作都是每日 |
-| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（72 小時）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」）、超過保存期限的作業繳交檔（12.6） |
+| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、加入滿 7 天仍未認領的公開訪客（連同作答）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」）、超過保存期限的作業繳交檔（12.6） |
 | Cron | — | `0 19 * * *`（同上） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案）；共用學校名冊補同步（`school.changed` 事件已即時處理） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教；學生一年沒用的個人題目集：通知與清除（22.97）；自行啟用教師身分、一直沒有開課的帳號：通知與改回學生（22.108） |
 | Observability | — | `observability`：Workers Logs，取樣 10%，`invocation_logs: false`（22.76） | Workers Logs |
@@ -814,7 +814,7 @@ erDiagram
 索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status IN ('scheduled','ready') AND scheduled_open_at IS NOT NULL`（cron、找下一個排程開放時間；migration 0027 起含 `ready`）。
 約束：`CHECK (status <> 'closed' OR flushed_at IS NOT NULL)`。
 
-**公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
+**公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員，7 天內沒有被認領就連同作答刪除（22.115）：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績（認領後也一樣，22.115）；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
 
 **activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）、`section NULL`（1～100 字，所屬部分的標題，migration 0026，22.96）。索引：`ix_items_activity (activity_id, sort)`；`ix_items_media_file (media_file_id)`、`ix_items_explanation_file (explanation_file_id)`，都只含非 NULL（migration 0027：每次取檔案連結都要找用到該檔的題目）。
 
@@ -1126,12 +1126,15 @@ erDiagram
 | DELETE | `/activities/{aid}/schedule` | S | 60/min | 天然冪等 | 取消排程 |
 | POST | `/activities/{aid}/close` | S；body 可選 `{force}`；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成；考卷有延時學生時只結束班級時段，回 `open` 與 `general_ended_at`，22.32.12） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
 | PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec, correct?（僅快問快答單／多選：A～D，`[]` 清除正解；開放中或已結束皆可，結算中 409 `live.errSettling`；所有作答依新正解重新判定對錯，已結束時遞增 `stats_rev`）） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09、T-QST-07 |
-| PATCH | `/activities/{aid}/public` | S（body: enabled；僅 `question`／`quick`、個人作答、無圖片題；開啟時產生 6 碼公開代碼，關閉時清除；回 `{public_enabled, public_code}`） | 120/min | 已開啟回同一代碼 | 公開作答 |
-| POST | `/public/join` | 免登入（body: code, nickname?（≤ 30）, guest_token?；同一活動的 guest_token 可直接重新加入；回 `{activity_id, guest_token, display_name}`；代碼錯誤或未公開 404 `public.errCodeInvalid`） | 每 IP 300／分（binding）；錯誤代碼 per IP；每場每分鐘與總人數上限（`PUBLIC_*`） | — | 公開作答 |
+| PATCH | `/activities/{aid}/public` | S（body: enabled；僅 `question`／`quick`、個人作答、題目與選項都沒有圖片的單選／多選／文字題；開啟時產生 6 碼公開代碼，關閉時清除；回 `{public_enabled, public_code}`） | 120/min | 已開啟回同一代碼 | 公開作答 |
+| POST | `/public/join` | 免登入（body: code, nickname?（≤ 30，不可含控制、格式、代理與換行類字元，emoji 的 ZWJ 除外）, guest_token?；同一活動的 guest_token 可直接重新加入；回 `{activity_id, guest_token, display_name}`；代碼錯誤或未公開 404 `public.errCodeInvalid`） | 每 IP 300／分（binding）；錯誤代碼 per IP；每場每分鐘與總人數上限（`PUBLIC_*`） | — | 公開作答 |
 | GET | `/public/activities/{aid}` | 訪客（`X-Guest-Token`）；回 `{activity, mine, stats, display_name}`，正解與統計僅在公布後；活動已關閉公開 404 `public.errCodeInvalid`、權杖不符 401 `public.errGuestInvalid` | 每訪客 120/min（先驗證訪客再限流；同一 NAT 的整班不共用額度） | — | 公開作答 |
 | POST | `/public/activities/{aid}/ticket` | 訪客（`X-Guest-Token`）；回 `{ticket, expires_in, protocols}`，票證只綁這個活動（`aid`），課程票證不能用、訪客票證也不能連課程頻道 | 每訪客 30/min | — | 公開作答 |
 | GET | `/public/activities/{aid}/ws` | 訪客 WebSocket（票證放在 `Sec-WebSocket-Protocol`）：接到課程的 CourseLive，但只收到這個活動的事件（開放、更新、公布、結束、結算、重設、統計、自己的作答），且資料一律只剩 `{activity_id}`，snapshot 也只有 `{activity_id}`；收到就重讀 `GET /public/activities/{aid}`，不輪詢。不列入線上名單；關閉公開作答時以 4003 關閉 | — | — | 公開作答 |
 | POST | `/public/activities/{aid}/responses` | 訪客（`X-Guest-Token`；body 同作答，但僅選項或文字） | 每訪客 30/min | **必填** `Idempotency-Key` | 公開作答 |
+| GET | `/public/next` | 訪客（`X-Guest-Token`，加入未滿 7 天）；回 `{next: {activity_id, code} \| null}`：同一課程目前開放中、且開放訪客的另一題 | 每訪客 60/min | — | 公開作答 |
+| GET | `/activities/{aid}/public` | S；回 `{public_enabled, public_code, guests}`（`guests` 為這題的訪客數） | 120/min | — | 公開作答 |
+| POST | `/me/guest-claims` | 登入（body: guest_tokens，1–50 個）；回 `{results}`，順序同請求：`claimed`／`pending`（題目還在進行）／`staff`（該課教職員，不搬）／`gone` | 10/min | 重送已認領的回 `gone` | 公開作答 |
 | POST | `/activities/{aid}/reset` | S（清除紀錄，run_no+1；只能在 `closed`，否則 409 `live.errSettling`／`live.errStillOpen`；考卷有待結時段需 body `{confirm_windows: true}`，補考中 409 `exam.errMakeupOpen`，22.32.12） | 10/min | — | T-LIVE-13 |
 | POST | `/courses/{cid}/quick` | S（建立並立即開放） | 30/min | `Idempotency-Key` 選填 | T-QST-07 |
 | POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |
@@ -2193,7 +2196,7 @@ stateDiagram-v2
 - **不涵蓋**：只刪除活動、作業或公告（課程還在）時的檔案處理不變——公告換掉的附件與作業重繳的舊檔標 `orphaned` 由每日清理刪除；已刪除作業的繳交檔照原期限到期（§12.6）；刪除活動本身仍只清上表「活動」列，題目圖片留到課程刪除時一起清，作答圖片依 §12.7 到期。每門課的 Durable Object 本地副本沿用 `LIVE_PURGE_AFTER`（24 小時，點名以外最多 30 小時）清除。
 - **防漏**：`test/jobs/purgeCourses.test.ts` 以 `information_schema` 檢查每個有 `course_id`／`activity_id` 等欄位的資料表都在清除清單內（`PURGED_TABLES`），新增資料表若沒有加進清單，測試會失敗。
 
-以下沿用 2026-12-10 的決定，**只適用於刪除單一活動**：註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 72 小時後刪除（`GUEST_RETENTION`）。
+以下沿用 2026-12-10 的決定，**只適用於刪除單一活動**：註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，未認領的訪客在加入 7 天後由清理工作刪除，連同作答（`GUEST_RETENTION`，22.115）。
 
 ---
 
@@ -5995,7 +5998,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **管理後台**：只有 CycleUni 帳號（§22.91）。
 - **本機開發與自動化測試**：沒有 CycleUni 可用，所以保留 Email 與密碼。`passwordSignInEnabled`（`AUTH_BACKEND` 不是 `uniauth`，而且 `ENVIRONMENT` 不是 `production`）同時決定 `POST /auth/login` 是否存在（否則 404）與 `GET /config` 的 `password_sign_in`；App 與後台只在後者為 true 時顯示表單。`.dev.vars.example` 已設 `AUTH_BACKEND=local`。正式環境若誤設成本機帳號，`/health` 會對平台管理員列出警告，密碼登入仍是 404。
 - **仍然會輸入密碼的地方**：已登入後的「再次確認身分」（`POST /auth/reauth`）與更換連結帳號（`/auth/rebind`），由 UniAuth 檢查。兩者本來就沒有人機驗證。
-- **訪客公開作答**（`/public/*`，目前沒有任何畫面能開啟或使用）：新訪客不再需要驗證，靠既有上限：每 IP 每分鐘加入次數、錯誤代碼次數（`PUBLIC_CODE_FAIL_LIMIT`）、每場每分鐘新訪客數與總數（`PUBLIC_GUESTS_PER_MINUTE`、`PUBLIC_GUESTS_PER_ACTIVITY`）。做訪客畫面（P2-16）時要重新評估是否需要驗證。
+- **訪客公開作答**（`/public/*`）：新訪客不需要驗證，靠上限（22.115 重新評估過）：每 IP 每分鐘加入次數、錯誤代碼次數（`PUBLIC_CODE_FAIL_LIMIT`）、每場每分鐘新訪客數與總數（`PUBLIC_GUESTS_PER_MINUTE`、`PUBLIC_GUESTS_PER_ACTIVITY`）。
 - 一併移除：`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET`、`/config` 的 `turnstile_site_key` 與 `password_reset_url`、CSP 對 `challenges.cloudflare.com` 的放行、錯誤代碼 `auth.errTurnstileFailed`。
 
 **部署前提**：UniAuth 的 client `unicou` 要有 redirect URI `https://<站台>/api/v1/auth/sso/callback`。沒有的話，手機與桌面 App 的「用 CycleUni 帳號登入」會失敗。**Cloudflare 上的 Turnstile widget 不能刪**：UniAuth 的登入頁用同一個 site key。
@@ -6623,3 +6626,24 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **稽核**：`teacher_invite.create`／`.end`（記學校，校方稽核看得到）；`teacher_application.submit` 的 `details.invite_id`。
 - **資料**：`teacher_invites(id, school_id, token_hash, created_by, created_at, expires_at, ended_at)`；刪除學校時連同刪除，申請的 `invite_id` 設 NULL。下載我的資料的申請多 `invited`。
 - **測試**：`api/test/routes/teacherInvites.test.ts`、授權矩陣；App `test/features/auth/teacher_invite_test.dart`。
+
+### 22.115 訪客即時加入（P2-16；2026-12-31；migration 0045_guest_follow.sql）
+
+- **老師的開關**：上課畫面「作答」組的「開放訪客作答」，預設關。只出現在進行中的 `question`／`quick`、個人作答、單選／多選／文字且沒有任何圖片的題目（訪客不能下載檔案）；考卷、作業、點名、同儕互評、題組、小組題都沒有。已開啟時一直顯示，可隨時關閉。匿名題照常可開（沒有任何現行規則限制）。
+- **老師看到的**：開啟後，上課畫面顯示代碼、網址 `<site>/guest`、訪客人數（與班上人數分開）、複製連結與全螢幕代碼＋QR；投影畫面底部顯示 QR、網址與代碼。投影不顯示暱稱與訪客人數；暱稱只在現行「顯示姓名」規則下出現。人數每 15 秒與有人作答時重讀 `GET /activities/{aid}/public`。
+- **訪客頁** `/guest?code=`（免登入；登入中也可開；App 內掃描可開，系統相機掃到仍開瀏覽器，不列入 App Links）：代碼＋暱稱（選填）→ 題目 → 「答案已送出」→ 公布後顯示對錯與票數。下一題不用再輸入代碼（`GET /public/next`，用原暱稱加入）。老師關閉訪客作答或題目尚未開放時顯示等待。
+- **即時與請求數**：題目的變化走訪客 WebSocket（收到通知才重讀，至多每 3 秒一次）。只有在「沒有可做的事」（已送出且不能改、已公布、已結束、等待中）時才輪詢 `/public/next`，前 2 分鐘每 10 秒、到第 5 分鐘每 20 秒、之後每 30 秒（±20%），等滿 1 小時停止；頁面在背景時停止；socket 連不上時同一節奏重讀題目。
+  - Free plan 估算，60 位訪客 10 分鐘：加入、讀題、票證、WebSocket 各 1 次（240）＋作答與重讀（120）＋公布／結束通知重讀（約 120）＋輪詢最壞情況整段都在等（每人 12＋9＋10＝31 次，1,860），**合計約 2,400 個 Worker 請求**（每日額度 100,000 的 2.4%）。`/public/next` 一次一個 SQL 查詢（`guests.token_hash` 唯一索引、`ix_act_public_open`）。每多一題、每人多約 4 次。
+- **認領**：裝置保存加入時拿到的 `guest_token`（最多 50 個，7 天）。在訪客頁按「登入以保留作答」後，登入完成自動 `POST /me/guest-claims`；其他情況登入後在首頁或訪客頁先詢問（共用裝置不會自動併給下一個人），「不是我的」只清掉本機紀錄。只憑權杖認領，不比對姓名或暱稱。該題帳號已有作答時保留帳號的；兩個訪客權杖答同一題時保留先送出的。題目仍在進行或結算中回 `pending`，之後再併；該課教職員不搬。整批一個交易。
+- **不計分**：以訪客身分給出的作答，不論是否已認領，都不計入任何班級或個人的統計、成績、預警、學習分析與成績匯出（否則成員可用多個訪客試出正解後只認領答對的那個）。`responses.from_guest`（migration 0045）在轉存時對訪客設 1，認領時保持 1；認領後仍是本人的作答：本人的紀錄與資料匯出、該題的即時與結算結果、老師的作答名單與該題作答匯出照常看得到。標記一旦有就保留：老師重開題目、進入第二輪投票或本人改答，同一輪都不改計分；重置後的新一輪沒有標記，照常計分。
+  - 不計：成績簿與正答率（含該成分是否成立）、學生／資料夾／個人統計、預警與警示、課堂報告與前後測、錯題熱點與迷思、信心校準、理由彙整、單題學習分析、題目分析。
+  - 照常顯示：單題回顧頁、作答名單、單題作答匯出、本人的錯題複習與資料下載。考卷相關查詢不涉及訪客。
+- **人數**：開放訪客期間（或作答人數已超過名單時），上課、投影與遙控畫面只顯示「已作答 N 人」，不寫「/ 名單人數」。
+- 老師在「訪客認領的同一瞬間」重開題目時，即時狀態可能沒讀到該筆認領（已接受的邊界情況）。
+- **刪除**：未認領的訪客在加入 7 天後由每日清理刪除，連同作答與交卷紀錄，題目的人數跟著減少（進行中的題目等結束）。因此超過 7 天的題目結果不再包含未認領訪客的答案。
+- **防濫用**：
+  - `PUBLIC_CODE_FAIL_LIMIT` 20 → 100／10 分鐘／IP：300 人講堂共用一個位址、手打代碼會錯幾十次；猜中 31^6 種代碼仍需數百萬次。
+  - `PUBLIC_GUESTS_PER_MINUTE` 60 → 300／題：整個講堂在同一分鐘掃碼或跟到下一題。`PUBLIC_GUESTS_PER_ACTIVITY` 維持 500，`PUBLIC_JOIN_LIMIT` 維持每 IP 300／分。
+  - 剩下的風險：知道代碼的人仍可用程式灌滿一題（最多 500 個假訪客，約 2 分鐘）。上限擋不住這件事；老師可關閉開關或重置題目，這些答案不進任何成績。目前不加 Turnstile，實際發生再評估。
+  - 暱稱拒絕控制與不可見字元。訪客權杖只能用於 `/public/*`，且只綁一題；`/public/next` 只給同一課程目前開放訪客的題目。公開路由不讀 cookie，權杖放在標頭，跨站只放行 `APP_ORIGINS`。
+- **測試**：`api/test/routes/publicPlay.test.ts`、`api/test/jobs/cleanupSteps.test.ts`、授權矩陣；App `test/features/guest/`。

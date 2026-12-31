@@ -352,6 +352,7 @@
     "hw.validation.revealNote",
     "hw.validation.revealPoint",
     "hw.validation.revealUntil",
+    "public.validation.nicknameChars",
     "qset.validation.duplicateItem",
     "qset.validation.itemIds",
     "qset.validation.items",

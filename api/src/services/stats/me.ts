@@ -100,6 +100,7 @@ export function myStatsRead(db: Database, courseId: string, userId: string) {
     .where(
       and(
         scope,
+        eq(responses.fromGuest, false),
         inAnswersOf(responses.id, courseId, userId),
         sql`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId}) = ${userId}`,
       ),

@@ -162,7 +162,7 @@ export function studentStatsRead(
     .from(responses)
     .innerJoin(activities, currentRun)
     .leftJoin(activityGroupSnapshots, groupExpandOn)
-    .where(and(scope, inClosedActivities(responses.activityId, courseId)))
+    .where(and(scope, inClosedActivities(responses.activityId, courseId), eq(responses.fromGuest, false)))
     .groupBy(sql`1`)
     .as('tally');
   // Items per student (applicable.ts): a draw-group item counts pick / |group|.
@@ -242,7 +242,7 @@ export async function folderStats(env: Env, courseId: string) {
         scope,
         inClosedActivities(responses.activityId, courseId),
         notGuest(db),
-        countedAnswer(courseId, responses.groupId, responses.userId),
+        countedAnswer(courseId, responses.groupId, responses.userId, responses.fromGuest),
       ),
     )
     .groupBy(activities.folderId)

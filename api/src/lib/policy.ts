@@ -142,11 +142,20 @@ export const POLICY = {
   /** The same title and body posted again within this long does not push again. */
   ANNOUNCEMENT_PUSH_DEDUPE_MS: 5 * MINUTE,
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: MINUTE },
-  /** Wrong public-play codes per IP: past this the lookup stops (guessing a six-character code needs millions of tries). */
-  PUBLIC_CODE_FAIL_LIMIT: { limit: 20, windowMs: 10 * MINUTE },
-  /** New guests one public activity takes in total, and per minute (a lecture hall of 500 joins in a few minutes). */
+  /**
+   * Wrong public-play codes per IP: past this the lookup stops, for the whole address. A hall of 300 behind one NAT that types
+   * the code by hand mistypes it a few dozen times, so 20 would shut the hall out; at 100 per 10 minutes guessing one of the
+   * 31^6 (887 million) codes still needs millions of tries (SDD §22, guests).
+   */
+  PUBLIC_CODE_FAIL_LIMIT: { limit: 100, windowMs: 10 * MINUTE },
+  /**
+   * New guests one public activity takes in total, and per minute. A hall of 300 scans the code (and follows to the next
+   * question) within the same minute, so the rate matches PUBLIC_JOIN_LIMIT; the total is what bounds somebody filling a question.
+   */
   PUBLIC_GUESTS_PER_ACTIVITY: 500,
-  PUBLIC_GUESTS_PER_MINUTE: { limit: 60, windowMs: MINUTE },
+  PUBLIC_GUESTS_PER_MINUTE: { limit: 300, windowMs: MINUTE },
+  /** Guest tokens one claim takes (one per question a device followed). */
+  GUEST_CLAIM_MAX: 50,
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
@@ -723,13 +732,11 @@ export const POLICY = {
   /** School roster syncs: the summary of one names the e-mail address of every row it could not place (SDD §22.76). */
   ROSTER_SYNC_RETENTION: 90 * DAY,
   /**
-   * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
-   * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
-   * is LIVE_IDLE_CLOSE), so 72 hours is beyond any realistic return visit and keeps join floods from piling up rows. Guests that did answer are kept
-   * as long as their activity (their rows feed its statistics and the daily consistency check). Deleting the activity or
-   * its course has no undo, so its guests then go at the next cleanup run, with no grace period (jobs/deletedData.ts).
+   * A public-play guest nobody claimed (POST /me/guest-claims) is deleted this long after joining, answers included, and the
+   * activity's counts follow (jobs/cleanup.ts). Claiming works until then. Deleting the activity or its course has no undo, so
+   * its guests then go at the next cleanup run, with no grace period (jobs/deletedData.ts).
    */
-  GUEST_RETENTION: 72 * HOUR,
+  GUEST_RETENTION: 7 * DAY,
   /** Failed / expired export_jobs rows are deleted this long after they failed or expired (the file is long gone). */
   EXPORT_JOB_RETENTION: 30 * DAY,
   /** A queued / running export older than this is stuck (lost message, crashed consumer) and is marked failed so it can be requested again. */

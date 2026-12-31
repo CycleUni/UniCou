@@ -36,7 +36,7 @@ import { params, uuid } from '../schemas/common';
 import { setPublicBody } from '../schemas/public';
 import { numericPreviewBody } from '../schemas/questionTypes';
 import { previewNumeric } from '../services/activities/numericPreview';
-import { setPublic } from '../services/public/public';
+import { publicStatus, setPublic } from '../services/public/public';
 import {
   createActivity,
   deleteActivity,
@@ -438,6 +438,10 @@ export const activityRoutes = new Hono<AppEnv>()
     async (c) => c.json(await patchLive(c.env, c.req.valid('param').aid, c.req.valid('json'), activityOf(c), getAuth(c).userId)),
   )
   // Public play: anyone with the code / QR may answer without signing in (off by default).
+  .get('/:aid/public', signedInActivity.guard, validate('param', aidParam), byActivity(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await publicStatus(c.env, activityOf(c)));
+  })
   .patch(
     '/:aid/public',
     signedInActivity.guard,

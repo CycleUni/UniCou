@@ -90,8 +90,11 @@ class Routes {
   /// address it shows the "please update" page.
   static const updateNeeded = '/update';
 
-  /// Pages anyone may open, signed in or out, and stay on after signing in (profile links).
-  static bool isOpen(String path) => path.startsWith('/@') && path.length > 2;
+  /// Answering a teacher's question without an account, `<site>/guest?code=<code>`.
+  static const guest = '/guest';
+
+  /// Pages anyone may open, signed in or out, and stay on after signing in (profile links, guests).
+  static bool isOpen(String path) => path == guest || (path.startsWith('/@') && path.length > 2);
 
   /// Reachable without a session.
   static const public = {login};

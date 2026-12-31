@@ -265,7 +265,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
     final index = items == 0 ? 0 : _item.clamp(0, items - 1);
     final prompt = a == null || a.items.isEmpty ? null : a.items[index.clamp(0, a.items.length - 1)].prompt;
     final answered = liveAct?.answeredCount ?? _stats?.answeredCount ?? 0;
-    final roster = _stats?.rosterCount;
+    final roster = rosterBeside(a, answered, _stats?.rosterCount);
     // Exams (extensions, make-ups, publishing) and peer reviews have their own controls.
     final runs = a != null && !a.isExam && !a.isPeer;
     final canOpen = runs && (phase == 'ready' || phase == 'closed');

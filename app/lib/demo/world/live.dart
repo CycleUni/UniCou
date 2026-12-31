@@ -195,6 +195,21 @@ class LiveDesk {
     'DELETE /activities/:id': (r) => _deleteActivity(r.p[0]),
     'POST /activities/:id/open': (r) => _openActivityRoute(r.p[0], r.body),
     'PATCH /activities/:id/live': (r) => _patchActivityLive(r.p[0], r.body),
+
+    // Guests (no account).
+    'PATCH /activities/:id/public': (r) => _setPublic(r.p[0], r.body),
+    'GET /activities/:id/public': (r) => _publicStatus(r.p[0]),
+    'POST /public/join': (r) => _guestJoin(r.body),
+    'GET /public/next': (_) => (200, {'next': null}),
+    'GET /public/activities/:id': (r) => _guestView(r.p[0]),
+    'POST /public/activities/:id/responses': (r) => _guestAnswer(r.p[0], r.body),
+    'POST /public/activities/:id/ticket': (_) => (200, DemoWorld.ticket),
+    'POST /me/guest-claims': (r) => (
+      200,
+      {
+        'results': [for (final _ in _asStrings(r.body['guest_tokens'])) 'claimed'],
+      },
+    ),
     'POST /activities/:id/close': (r) => _closeActivityRoute(r.p[0]),
     'POST /activities/:id/reset': (r) => _resetActivity(r.p[0]),
     'POST /activities/:id/duplicate': (r) => _duplicateActivity(r.p[0]),
@@ -1607,6 +1622,66 @@ class LiveDesk {
       'items': [for (final it in items) _serializeItem(it, a, staff: true, showKey: true)],
       if (expireAt != null) ...{'images_expire_at': expireAt, 'images_expired': expireAt <= w.now()},
     };
+  }
+
+  // ── guests ────────────────────────────────────────────────
+
+  static const _guestCode = 'GUEST1';
+
+  /// The one guest of the demo: what they answered, per question.
+  final _guestAnswers = <String, DemoJson>{};
+
+  DemoAnswer _setPublic(String id, DemoJson body) {
+    final a = w._activities[id];
+    if (a == null) return DemoWorld._missing;
+    final on = body['enabled'] == true;
+    a['public_code'] = on ? _guestCode : null;
+    return (200, {'public_enabled': on, 'public_code': a['public_code']});
+  }
+
+  DemoAnswer _publicStatus(String id) {
+    final a = w._activities[id];
+    if (a == null) return DemoWorld._missing;
+    return (
+      200,
+      {'public_enabled': a['public_code'] != null, 'public_code': a['public_code'], 'guests': _guestAnswers.containsKey(id) ? 1 : 0},
+    );
+  }
+
+  DemoAnswer _guestJoin(DemoJson body) {
+    final code = '${body['code']}'.toUpperCase();
+    final id = w._activities.entries.where((e) => e.value['public_code'] == code).firstOrNull?.key;
+    if (id == null) return DemoWorld._refusal(404, 'public.errCodeInvalid');
+    return (200, {'activity_id': id, 'guest_token': 'demo-guest-token-00000000', 'display_name': body['nickname'] ?? ''});
+  }
+
+  DemoAnswer _guestView(String id) {
+    final a = w._activities[id];
+    if (a == null || a['public_code'] == null) return DemoWorld._missing;
+    final showKey = _showKeyForStudent(a);
+    final sent = _guestAnswers[id];
+    return (
+      200,
+      {
+        'activity': <String, dynamic>{
+          ...a,
+          'items': [for (final it in _asMaps(a['items'])) _serializeItem(it, a, staff: false, showKey: showKey, studentId: 'demo-guest')],
+        }..remove('public_code'),
+        'mine': {
+          'results': [?sent],
+        },
+        'stats': null,
+        'display_name': '',
+      },
+    );
+  }
+
+  DemoAnswer _guestAnswer(String id, DemoJson body) {
+    final a = w._activities[id];
+    if (a == null) return DemoWorld._missing;
+    if (a['status'] != 'open') return DemoWorld._refusal(409, 'live.errClosed');
+    _guestAnswers[id] = {'item_id': body['item_id'], 'answer': _copyJson(body['answer'])};
+    return (201, {'item_id': body['item_id']});
   }
 
   DemoAnswer _getActivity(String id) {

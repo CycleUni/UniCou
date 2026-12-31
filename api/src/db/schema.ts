@@ -1085,6 +1085,8 @@ export const responses = pgTable('responses', {
   rev: integer('rev').notNull().default(1),
   /** optimistic lock of manual grading (T-EXAM-05); never part of the flush rev sum. */
   gradeRev: integer('grade_rev').notNull().default(0),
+  /** Given as a public-play guest, claimed by an account since or not: counts in no statistic or grade (SDD §22.115). */
+  fromGuest: integer('from_guest', { mode: 'boolean' }).notNull().default(false),
 });
 
 // ── Peer review (v1.1)────────────────────────────────

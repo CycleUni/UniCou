@@ -553,6 +553,7 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_periods_validation_required' => l.v_periods_validation_required,
   'v_periods_validation_timeFormat' => l.v_periods_validation_timeFormat,
   'v_periods_validation_tooMany' => l.v_periods_validation_tooMany,
+  'v_public_validation_nicknameChars' => l.v_public_validation_nicknameChars,
   'v_push_validation_appVersionInvalid' => l.v_push_validation_appVersionInvalid,
   'v_push_validation_platformInvalid' => l.v_push_validation_platformInvalid,
   'v_push_validation_tokenInvalid' => l.v_push_validation_tokenInvalid,

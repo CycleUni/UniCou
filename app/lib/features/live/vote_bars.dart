@@ -174,14 +174,14 @@ class VoteBars extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  // Grows with the text scale (projector) instead of wrapping.
-                                  Padding(
+                                  // Grows with the text scale (projector); wraps only where it would take over a narrow row.
+                                  Container(
+                                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
                                     padding: const EdgeInsetsDirectional.only(start: 12),
                                     child: Text(
                                       l10n.liveVotes(n, pct),
                                       key: ValueKey('bar-count-$i'),
                                       textAlign: TextAlign.end,
-                                      softWrap: false,
                                       style: theme.textTheme.titleMedium?.copyWith(
                                         fontFamily: null,
                                         fontWeight: FontWeight.w700,

@@ -326,7 +326,7 @@ export async function courseHotspots(env: Env, courseId: string) {
         isNull(activities.deletedAt),
         inClosedActivities(responses.activityId, courseId),
         sql`${responses.isCorrect} IS NOT NULL`,
-        countedAnswer(courseId, responses.groupId, responses.userId),
+        countedAnswer(courseId, responses.groupId, responses.userId, responses.fromGuest),
       ),
     )
     .groupBy(responses.itemId, responses.activityId)
@@ -389,7 +389,7 @@ export async function misconceptionPicks(env: Env, courseId: string, itemIds: re
         eq(itemOptions.isCorrect, false),
         sql`${itemOptions.misconception} IS NOT NULL`,
         eq(responses.isCorrect, false),
-        countedResponse(courseId, responses.groupId, responses.userId),
+        countedResponse(courseId, responses.groupId, responses.userId, responses.fromGuest),
         jsonArrayHas(responses.answerJson, 'options', itemOptions.id),
       ),
     )

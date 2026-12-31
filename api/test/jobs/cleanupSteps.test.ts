@@ -7,7 +7,7 @@ import { POLICY } from '../../src/lib/policy';
 import { DAY } from '../../src/lib/time';
 import { testEnv } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
-import { clock, createQuestion, liveCourse } from '../helpers/live';
+import { clock, createQuestion, liveCourse, playQuestion } from '../helpers/live';
 
 const db = d1;
 const ids = <T extends string>(rows: { results: Record<T, string>[] }, col: T) => rows.results.map((r) => r[col]);
@@ -41,19 +41,26 @@ const present = async (table: string, col: string, want: string[]) =>
   );
 
 describe('cleanup: public-play guests', () => {
-  it('deletes old guests that never answered (guest and user row); keeps recent and answering ones', async () => {
+  it('deletes unclaimed guests past the retention, answered or not, and the activity counts follow; keeps recent ones', async () => {
     const lc = await liveCourse(0);
     const q = await createQuestion(lc);
+    const running = await createQuestion(lc);
     const old = clock() - POLICY.GUEST_RETENTION - 1000;
     const oldIdle = await guest(q.id, old);
     const oldAnswered = await guest(q.id, old, true);
-    const recent = await guest(q.id, clock() - DAY);
+    const recent = await guest(q.id, clock() - DAY, true);
+    // Its answers are still in the Durable Object: left until the question has settled.
+    const oldRunning = await guest(running.id, old);
+    await db.prepare(`UPDATE activities SET response_count = 0, submission_count = 2 WHERE id = ?`).bind(q.id).run();
+    await playQuestion(lc, running);
     const report = await cleanup(env);
-    expect(report.guestsDeleted).toBeGreaterThanOrEqual(1);
+    expect(report.guestsDeleted).toBeGreaterThanOrEqual(2);
     expect(report.failedSteps).toEqual([]);
-    const all = [oldIdle, oldAnswered, recent];
-    expect((await present('guests', 'id', all)).sort()).toEqual([oldAnswered, recent].sort());
-    expect((await present('users', 'id', all)).sort()).toEqual([oldAnswered, recent].sort());
+    const all = [oldIdle, oldAnswered, recent, oldRunning];
+    expect((await present('guests', 'id', all)).sort()).toEqual([recent, oldRunning].sort());
+    expect((await present('users', 'id', all)).sort()).toEqual([recent, oldRunning].sort());
+    expect(await present('submissions', 'user_id', all)).toEqual([recent]);
+    expect(await db.prepare(`SELECT submission_count FROM activities WHERE id = ?`).bind(q.id).first()).toEqual({ submission_count: 1 });
   });
 
   it('works in batches of CRON_BATCH_LIMIT and reports the backlog', async () => {

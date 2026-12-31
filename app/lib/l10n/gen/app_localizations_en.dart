@@ -14054,4 +14054,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exports_validation_versionMissing => 'This version does not exist';
+
+  @override
+  String get guestTitle => 'Answer';
+
+  @override
+  String get guestCode => 'Code';
+
+  @override
+  String get guestNickname => 'Nickname';
+
+  @override
+  String get guestJoin => 'Join';
+
+  @override
+  String get guestWaiting => 'Waiting for the next question';
+
+  @override
+  String get guestRight => 'Correct';
+
+  @override
+  String get guestWrong => 'Not correct';
+
+  @override
+  String get guestSignInToKeep => 'Sign in to keep your answers';
+
+  @override
+  String get guestClaimNotice => 'This device has answers given as a guest';
+
+  @override
+  String get guestClaimMove => 'Add to my account';
+
+  @override
+  String get guestClaimDismiss => 'Not mine';
+
+  @override
+  String get guestClaimed => 'Added to your account';
+
+  @override
+  String get guestClaimLater => 'This can be added once the question has closed';
+
+  @override
+  String get guestAllow => 'Let guests answer';
+
+  @override
+  String guestCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n guests', one: '1 guest');
+    return '$_temp0';
+  }
+
+  @override
+  String get guestLinkCopy => 'Copy guest link';
+
+  @override
+  String get v_public_validation_nicknameChars => 'The nickname has characters that are not allowed';
 }

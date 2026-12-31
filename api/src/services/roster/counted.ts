@@ -7,4 +7,4 @@
  * windows, the grading queue) keep the plain filter: an auditing student is in the room.
  */
 // The conditions are plain SQL builders over the schema and live in db/queries; re-exported here so the services keep one import.
-export { attributedResponses, countedResponse, countedStudents, frozenFlag, notAuditor } from '../../db/queries/members';
+export { attributedResponses, countedResponse, countedStudents, frozenFlag, GUESTS_SHOWN, notAuditor } from '../../db/queries/members';

@@ -31,7 +31,7 @@ import { deviceLabel, monitorTotals, signalKey, type MonitorExportRow } from '..
 import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
 import { now } from '../../lib/time';
 import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
-import { countedResponse, countedStudents } from '../roster/counted';
+import { countedResponse, countedStudents, GUESTS_SHOWN } from '../roster/counted';
 import { localized, type UiLocale } from '../../lib/localeText';
 import { versionPapers } from '../exams/versions';
 
@@ -554,7 +554,7 @@ async function* activityResult(env: Env, courseId: string, activityId: string, l
         and(
           eq(responses.activityId, activityId),
           eq(responses.runNo, act.run_no),
-          countedResponse(courseId, responses.groupId, responses.userId),
+          countedResponse(courseId, responses.groupId, responses.userId, GUESTS_SHOWN),
           after,
         ),
       )

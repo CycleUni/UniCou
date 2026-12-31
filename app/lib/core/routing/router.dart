@@ -7,6 +7,7 @@ import '../../features/auth/account_routes.dart';
 import '../../features/auth/auth_routes.dart';
 import '../../features/courses/courses_routes.dart';
 import '../../features/friends/friends_routes.dart';
+import '../../features/guest/guest_routes.dart';
 import '../../features/home/home_routes.dart';
 import '../../features/notifications/notifications_routes.dart';
 import '../../features/onboarding/onboarding_routes.dart';
@@ -77,6 +78,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       profileRoute,
       sharedQuestionsRoute,
       teacherInviteRoute,
+      guestRoute,
       // Top level (SDD §16.5): Home / Courses / Questions / Timetable, each branch keeping its own state.
       StatefulShellRoute(
         navigatorContainerBuilder: selectionGatedBranches,
