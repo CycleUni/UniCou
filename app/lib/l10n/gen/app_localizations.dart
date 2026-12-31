@@ -8171,6 +8171,12 @@ abstract class AppLocalizations {
   /// **'改用對方的分數'**
   String get gradingTheirsUse;
 
+  /// No description provided for @gradeItemActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'約 {duration}，修改 {count} 次'**
+  String gradeItemActivity(String duration, int count);
+
   /// No description provided for @gradingTheirsAnnounce.
   ///
   /// In zh, this message translates to:

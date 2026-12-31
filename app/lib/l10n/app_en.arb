@@ -1482,6 +1482,7 @@
   },
   "gradingTheirsCleared": "not graded",
   "gradingTheirsUse": "Use their score",
+  "gradeItemActivity": "About {duration}, {count, plural, =1{1 change} other{{count} changes}}",
   "gradingTheirsAnnounce": "{n, plural, =1{Another grader changed 1 score you are editing; your edit is kept} other{Another grader changed {n} scores you are editing; your edits are kept}}",
   "@gradingTheirsAnnounce": {
     "placeholders": {

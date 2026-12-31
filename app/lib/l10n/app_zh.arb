@@ -2727,6 +2727,17 @@
   },
   "gradingTheirsCleared": "未評分",
   "gradingTheirsUse": "改用對方的分數",
+  "gradeItemActivity": "約 {duration}，修改 {count} 次",
+  "@gradeItemActivity": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "gradingTheirsAnnounce": "{n} 題的分數已被其他教師修改，你的修改保留中",
   "@gradingTheirsAnnounce": {
     "placeholders": {

@@ -3160,7 +3160,7 @@ class LiveDesk {
     var stored = 0;
     for (final ev in _asMaps(body['events'])) {
       final kind = _asStr(ev['kind']) ?? '';
-      if (kind == 'beat' || kind == 'open') continue;
+      if (kind == 'beat' || kind == 'open' || kind == 'items') continue;
       if (kind == 'away') {
         run.awaySince[uid] = t;
         w.push(cid, 'monitor.away', {'activity_id': id, 'run_no': runNo, ...who, 'away': true, 'at': t});

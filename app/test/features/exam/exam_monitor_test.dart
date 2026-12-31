@@ -647,6 +647,9 @@ void main() {
     expect((bodies.first['events'] as List).map((e) => (e as Map)['kind']), ['open', 'beat']);
     // Remembered for this paper and run (a reload does not ask again).
     expect((await SharedPreferences.getInstance()).getString('uc.v1.g.exam_monitor_ack.q1'), 's1:1');
+    // The last report goes out as the paper goes.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('proctoring off: no notice and nothing reported (T-EXAM-11)', (tester) async {

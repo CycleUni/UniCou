@@ -13,6 +13,7 @@ import '../../core/realtime/live_state.dart' show MonitorEvent;
 import '../../core/storage/local_store.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../activities/activity_models.dart' show MyExamWindow;
+import 'exam_item_activity.dart';
 import 'monitor_browser.dart';
 import 'monitor_device.dart';
 import 'monitor_signals.dart';
@@ -364,6 +365,29 @@ class ExamMonitorStore {
     }
   }
 
+  static StoreKey itemsKeyOf(String activityId) => StoreKey.global('exam_items.$activityId');
+
+  /// The time and changes per question kept for this paper ([ExamItemActivity.toJson]), and the reporter that wrote them
+  /// ([ExamMonitorReporter.tab]). Another user's or run's are none.
+  Future<({Map<String, dynamic> items, String? tab})?> loadItems(String activityId, String userId, int runNo) async {
+    try {
+      final raw = await const LocalStore().getString(itemsKeyOf(activityId));
+      final j = raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+      if (j == null || j['user'] != userId || j['run'] != runNo) return null;
+      return (items: j['items'] as Map<String, dynamic>, tab: j['tab'] as String?);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> saveItems(String activityId, String userId, int runNo, Map<String, Object?> items, {String? tab}) async {
+    try {
+      await const LocalStore().setString(itemsKeyOf(activityId), jsonEncode({'user': userId, 'run': runNo, 'items': items, 'tab': ?tab}));
+    } on Object {
+      // Best effort: after a reload they begin again, and the server keeps the higher ones.
+    }
+  }
+
   static StoreKey ackKeyOf(String activityId) => StoreKey.global('exam_monitor_ack.$activityId');
 
   /// T-EXAM-11: the student accepted the proctoring notice for this paper (`<user id>:<run>`), kept over a reload.
@@ -404,6 +428,9 @@ const examMonitorFoldWindow = Duration(minutes: 5);
 
 /// How often the server hears that the monitor is running (`beat`), so that a gap shows as one.
 const examMonitorBeatEvery = Duration(minutes: 1);
+
+/// How often the time and changes per question are reported (`items`), if they changed; also at the end.
+const examMonitorItemsEvery = Duration(minutes: 5);
 
 /// Time outside full screen up to this long is not recorded.
 const examMonitorOutsideAllowance = Duration(seconds: 5);
@@ -448,6 +475,10 @@ const _maxCount = 1000;
 /// not be sent goes with the next request. With nothing else to report it goes along with the paper's draft
 /// ([ExamMonitorReporter.offerBeat]), so that writing is one request a minute, not two.
 ///
+/// Every [examMonitorItemsEvery] and at the end `items` tells the time and changes per question so far
+/// ([ExamItemActivity]), if they are not those told last. Like the beat it is not queued: it is built when it is sent, so
+/// one that waited has the newest totals. It never goes with the draft; a beat that is due then goes with it.
+///
 /// Weak network: events are queued (persisted per paper) and sent in batches when the server is reachable
 /// again; the server keeps its own receive time, so late events are still in order of arrival and ids make
 /// a resent batch count once. A killed App or reloaded page that left the paper finishes the leave on the
@@ -470,7 +501,7 @@ class ExamMonitorReporter {
     this.focused = browserPageFocused,
     this.tabOpen = browserTabOpen,
     this.onRefused,
-  }) : _elapsed = elapsed ?? _stopwatch(),
+  }) : _elapsed = elapsed ?? stopwatchMs(),
        device = device ?? monitorDeviceType(),
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
        _listen = listen,
@@ -500,11 +531,6 @@ class ExamMonitorReporter {
 
   /// Milliseconds on a clock that is never set.
   final int Function() _elapsed;
-
-  static int Function() _stopwatch() {
-    final w = Stopwatch()..start();
-    return () => w.elapsedMilliseconds;
-  }
 
   /// Whether the page has the focus (always, without a browser).
   final bool Function() focused;
@@ -553,6 +579,35 @@ class ExamMonitorReporter {
 
   /// False once the server turned a beat away as unknown (an older one).
   bool _beats = true;
+
+  /// Time and changes per question as the API takes them; reported every [examMonitorItemsEvery] and at the end, always all
+  /// of them.
+  List<Map<String, Object?>> Function()? items;
+  ExamItemActivity? _activity;
+
+  /// [items] are those of [a], which are also kept over a reload. Before [start].
+  void track(ExamItemActivity a) {
+    _activity = a;
+    items = a.totals;
+  }
+
+  bool _itemsDue = false;
+
+  /// Since the last time they fell due.
+  Duration _sinceItems = Duration.zero;
+
+  /// What the server was told last, as JSON (null: not known, as after a reload).
+  String? _itemsTold;
+
+  /// False once the server turned them away as unknown (an older one).
+  bool _itemsTaken = true;
+
+  /// What was kept is read. Before that nothing is told or written, which would be less than what is there.
+  bool _itemsRead = false;
+
+  /// Another open tab keeps them: they are not written over.
+  bool _sharesItems = false;
+
   bool _started = false;
   bool _stopped = false;
 
@@ -626,6 +681,15 @@ class ExamMonitorReporter {
         if (s != null) _queue.add(_signalEvent(s, value));
       }
     }
+    if (_activity case final a?) {
+      final kept = await store.loadItems(activityId, userId, runNo);
+      // An open tab that owes nothing has no backlog, but its totals.
+      final owner = kept?.tab;
+      _sharesItems = _shares || (owner != null && await tabOpen(owner));
+      if (_stopped) return;
+      if (kept != null) a.restore(kept.items);
+    }
+    _itemsRead = true;
     _queue.add({'id': _uuid.v4(), 'kind': 'open', 'at': _clock()});
     _signalSub = _signals?.listen(onSignal);
     if (_listen && web) {
@@ -636,6 +700,11 @@ class ExamMonitorReporter {
     _beat = Timer.periodic(examMonitorBeatEvery, (_) {
       _foldOutside();
       _beatDue = _beats;
+      _sinceItems += examMonitorBeatEvery;
+      if (_sinceItems >= examMonitorItemsEvery) {
+        _sinceItems = Duration.zero;
+        _dueItems();
+      }
       offerBeat?.call();
       unawaited(flush());
     });
@@ -663,6 +732,7 @@ class ExamMonitorReporter {
     _endBlur();
     _endOutside();
     _closeFold();
+    _dueItems();
     unawaited(_persist());
     if (!_cancelled) unawaited(flush(force: true));
   }
@@ -683,13 +753,14 @@ class ExamMonitorReporter {
     _beat?.cancel();
     _beat = null;
     _beatDue = false;
+    _activity?.running = false;
   }
 
   /// Stops; a pending retry of what is still queued keeps running (bounded) and then ends by itself.
   void dispose() => stop();
 
   /// Stopped, and nothing more will be sent.
-  bool get done => _stopped && !_sending && (_queue.isEmpty || _cancelled || !(_retry?.isActive ?? false));
+  bool get done => _stopped && !_sending && ((_queue.isEmpty && !_itemsDue) || _cancelled || !(_retry?.isActive ?? false));
 
   /// Stops at once and sends nothing more, retries included (sign-out, another account). What was still owed stays on the
   /// device for this account.
@@ -731,6 +802,7 @@ class ExamMonitorReporter {
       _left = joined ? blur : now;
       _leftInPicker = joined ? _blurInPicker : ownPickerExcuses.value;
       unawaited(_persist());
+      _keepItems();
       if (_leftInPicker) return;
       // Live signal only: not queued, never retried.
       unawaited(
@@ -886,6 +958,27 @@ class ExamMonitorReporter {
     if (!_shares) await store.save(activityId, _backlog);
   }
 
+  List<Map<String, Object?>> _itemsNow() {
+    try {
+      return items?.call() ?? const [];
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// The time and changes per question are to be reported, unless the server has just these.
+  void _dueItems() {
+    _keepItems();
+    if (!_itemsRead || !_itemsTaken) return;
+    final now = _itemsNow();
+    if (now.isNotEmpty && jsonEncode(now) != _itemsTold) _itemsDue = true;
+  }
+
+  void _keepItems() {
+    final kept = _itemsRead && !_sharesItems ? _activity?.toJson() : null;
+    if (kept != null && kept.isNotEmpty) unawaited(store.saveItems(activityId, userId, runNo, kept, tab: tab));
+  }
+
   /// A beat's minute, the first one at the start: whoever has a request of its own to send does so now and can [takeBeat]
   /// for it. Offered every time, so that its own minutes run with these.
   void Function()? offerBeat;
@@ -894,10 +987,10 @@ class ExamMonitorReporter {
   bool _beatOut = false;
   bool get _beatReady => _beatDue && !_beatOut;
 
-  /// Whether the caller's request is to carry the beat, which goes with the events when there are any; it then says how
-  /// that went ([beatDone]).
+  /// Whether the caller's request is to carry the beat, which goes with the events or [items] when there are any; it then
+  /// says how that went ([beatDone]).
   bool takeBeat() {
-    if (!_beatReady || _queue.isNotEmpty || _sending || _stopped || _cancelled) return false;
+    if (!_beatReady || _queue.isNotEmpty || _itemsDue || _sending || _stopped || _cancelled) return false;
     return _beatOut = true;
   }
 
@@ -911,33 +1004,46 @@ class ExamMonitorReporter {
     unawaited(flush());
   }
 
-  /// Sends the queue (and a beat that is due) in batches of [_batch]; keeps it on any failure that is not final and
-  /// retries with back-off. A batch the server does not understand goes again event by event, without the one at fault.
+  /// Sends the queue (and a beat and [items] that are due) in batches of [_batch]; keeps it on any failure that is not
+  /// final and retries with back-off. A batch the server does not understand goes again event by event, without the one at
+  /// fault.
   Future<void> flush({bool force = false}) async {
-    if (_cancelled || _sending || (_queue.isEmpty && !_beatReady) || (_stopped && !force)) return;
+    if (_cancelled || _sending || (_queue.isEmpty && !_beatReady && !_itemsDue) || (_stopped && !force)) return;
     _sending = true;
     _retry?.cancel();
     _retry = null;
     var single = false;
     try {
-      while (!_cancelled && (_queue.isNotEmpty || _beatReady)) {
+      while (!_cancelled && (_queue.isNotEmpty || _beatReady || _itemsDue)) {
         final beat = _beatReady && (!single || _queue.isEmpty);
-        final batch = _queue.take(single ? 1 : _batch - (beat ? 1 : 0)).toList();
+        final batch = _queue.take(single ? 1 : _batch - (beat ? 1 : 0) - (_itemsDue ? 1 : 0)).toList();
+        var totals = const <Map<String, Object?>>[];
+        if (_itemsDue && (!single || (batch.isEmpty && !beat))) {
+          // Due again while these are on their way (the end) is another report.
+          _itemsDue = false;
+          totals = _itemsNow();
+        }
+        final count = batch.length + (beat ? 1 : 0) + (totals.isEmpty ? 0 : 1);
+        if (count == 0) continue;
         try {
           await send({
             ..._device,
             'events': [
               ...batch,
               if (beat) {'id': _uuid.v4(), 'kind': 'beat', 'at': _clock()},
+              if (totals.isNotEmpty) {'id': _uuid.v4(), 'kind': 'items', 'at': _clock(), 'items': totals},
             ],
           });
-        } on AppError catch (e) {
-          if (e.status != 400) rethrow;
-          if (batch.length + (beat ? 1 : 0) > 1) {
+          if (totals.isNotEmpty) _itemsTold = jsonEncode(totals);
+        } on Object catch (e) {
+          if (totals.isNotEmpty) _itemsDue = true;
+          if (e is! AppError || e.status != 400) rethrow;
+          if (count > 1) {
             single = true;
             continue;
           }
           if (beat) _beats = false;
+          if (totals.isNotEmpty) _itemsTaken = _itemsDue = false;
         }
         if (_cancelled) return;
         _queue.removeRange(0, batch.length);
@@ -955,7 +1061,9 @@ class ExamMonitorReporter {
         _outsideFrom = null;
         _stopped = true;
         _refused = true;
+        _itemsDue = false;
         _detach();
+        _keepItems();
         await _persist();
         onRefused?.call(e.code);
       } else {

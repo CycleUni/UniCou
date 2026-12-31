@@ -230,6 +230,40 @@ void main() {
     expect(find.textContaining('總分 6.25 / 10 分'), findsOneWidget);
   });
 
+  testWidgets('one student: time and changes under the answer, where they are recorded; not in the view by question', (tester) async {
+    final api = await staffApi({
+      'GET /activities/q1/responses': (o) async => _rows([
+        if (o.queryParameters['item'] == null) gradeRow('r0', item: 'i1', text: null, options: ['i1a'], score: 5),
+        gradeRow('r1', activeMs: 192400, changes: 3),
+      ]),
+      'PATCH /responses/r1/grade': (o) async => json({
+        'response_id': 'r1',
+        'item_id': 'i2',
+        'score': 4,
+        'graded_by': 'u1',
+        'graded_at': 1,
+        'grade_rev': 1,
+        'submission_id': 'sub1',
+        'submission_status': 'graded',
+        'total_score': 9,
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/grading?user=s1', size: const Size(900, 1600));
+    final line = find.text('約 3 分 12 秒，修改 3 次');
+    expect(line, findsOneWidget);
+    expect(find.textContaining('修改'), findsOneWidget, reason: 'nothing of the one without a record');
+    expect(tester.getTopLeft(line).dy, greaterThan(tester.getBottomLeft(find.byKey(const ValueKey('grade-text-r1'))).dy));
+    // A grade changes nothing of it.
+    await typeIn(tester, 'grade-r1', '4');
+    await tapKey(tester, 'grading-save');
+    expect(api.calls('PATCH', '/responses/r1/grade'), hasLength(1));
+    expect(line, findsOneWidget);
+    await tester.tap(find.text('依題目批改'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('grade-row-r1')), findsOneWidget);
+    expect(find.textContaining('修改'), findsNothing);
+  });
+
   testWidgets('one student: a 409 conflict is reported and the student reloaded', (tester) async {
     var loads = 0;
     final api = await staffApi({

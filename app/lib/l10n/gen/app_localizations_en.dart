@@ -4545,6 +4545,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gradingTheirsUse => 'Use their score';
 
   @override
+  String gradeItemActivity(String duration, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count changes', one: '1 change');
+    return 'About $duration, $_temp0';
+  }
+
+  @override
   String gradingTheirsAnnounce(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

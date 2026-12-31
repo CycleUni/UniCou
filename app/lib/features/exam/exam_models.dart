@@ -50,6 +50,8 @@ class GradeEntry {
     this.gradedBy,
     this.gradedAt,
     this.gradeRev = 0,
+    this.activeMs,
+    this.changes,
   });
 
   factory GradeEntry.fromJson(Map<String, dynamic> j) => GradeEntry(
@@ -64,6 +66,8 @@ class GradeEntry {
     gradedBy: j['graded_by'] as String?,
     gradedAt: _intOrNull(j['graded_at']),
     gradeRev: _int(j['grade_rev']),
+    activeMs: _intOrNull(j['active_ms']),
+    changes: _intOrNull(j['changes']),
   );
 
   final String responseId;
@@ -79,6 +83,11 @@ class GradeEntry {
 
   /// Optimistic lock of grading (`PATCH /responses/{rid}/grade` `rev`).
   final int gradeRev;
+
+  /// A monitored exam: about how long the student was at this question, and how often the answer changed (null: not
+  /// recorded, or graded without names).
+  final int? activeMs;
+  final int? changes;
 
   /// Has a score: graded by hand, or scored automatically (choice items, keyed text items T-EXAM-07).
   bool get graded => score != null;
@@ -101,6 +110,8 @@ class GradeEntry {
     gradedBy: gradedBy,
     gradedAt: gradedAt,
     gradeRev: gradeRev,
+    activeMs: activeMs,
+    changes: changes,
   );
 }
 

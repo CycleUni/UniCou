@@ -640,6 +640,8 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         await leaveRoom(tester);
+        // The monitor's last report goes out.
+        await tester.pump(const Duration(seconds: 1));
         SharedPreferences.setMockInitialValues({});
       }
     });

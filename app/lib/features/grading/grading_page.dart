@@ -30,6 +30,7 @@ import '../activities/media_image.dart';
 import '../ai_changes/ai_mark.dart';
 import '../clustering/cluster_grading.dart';
 import '../exam/exam_models.dart';
+import '../exam/exam_monitor_page.dart' show monitorDuration;
 import '../exam/exam_repository.dart';
 import '../question_types/numeric.dart';
 import 'grading_live.dart';
@@ -599,6 +600,16 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           ],
           const SizedBox(height: 8),
           _answer(context, r, item),
+          if (!byItem)
+            if (r.activeMs case final ms?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l10n.gradeItemActivity(monitorDuration(l10n, ms), r.changes ?? 0),
+                  key: ValueKey('grade-activity-${r.responseId}'),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.inkSoft),
+                ),
+              ),
           if (manual && item != null) ...[
             const SizedBox(height: 8),
             Align(

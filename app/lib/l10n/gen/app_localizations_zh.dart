@@ -4420,6 +4420,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gradingTheirsUse => '改用對方的分數';
 
   @override
+  String gradeItemActivity(String duration, int count) {
+    return '約 $duration，修改 $count 次';
+  }
+
+  @override
   String gradingTheirsAnnounce(int n) {
     return '$n 題的分數已被其他教師修改，你的修改保留中';
   }

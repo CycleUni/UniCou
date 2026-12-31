@@ -48,6 +48,7 @@ import 'exam_draft_store.dart';
 import 'exam_entry.dart';
 import 'exam_focus.dart';
 import 'exam_fullscreen.dart';
+import 'exam_item_activity.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
 import 'exam_native_protection.dart';
@@ -229,6 +230,20 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   /// S-EXAM-03: reports leaving the paper while it can be answered (one per run).
   ExamMonitorReporter? _monitor;
+
+  /// Time and changes per question for [_monitor], one each. Nothing here waits for it or shows it.
+  ExamItemActivity? _activity;
+
+  /// The question last touched or jumped to, and the one the student is at: the only one on the page, else [_touched]
+  /// if it is there.
+  String? _touched;
+  String? _at;
+
+  /// The App or the tab is in view, also while its window is not in use; and whether [_activity] runs.
+  late bool _visible = _inView(WidgetsBinding.instance.lifecycleState);
+  bool _counting = false;
+
+  static bool _inView(AppLifecycleState? s) => s == null || s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
 
   /// What the last build wanted of [_monitor]; [_syncMonitor] follows after the frame.
   ({bool on, int runNo, bool fullscreen, int? endsAt, String? window})? _monitorWant;
@@ -414,7 +429,13 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       held: true,
     )..startUpload();
     // Back from another device, perhaps: this page may be older than what was written there.
-    _resumed = AppLifecycleListener(onResume: () => unawaited(_readDraft()));
+    _resumed = AppLifecycleListener(
+      onResume: () => unawaited(_readDraft()),
+      onStateChange: (s) {
+        _visible = _inView(s);
+        _runActivity();
+      },
+    );
     _load(initial: true);
   }
 
@@ -467,6 +488,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (m != null && (!want.on || m.runNo != want.runNo || m.refused)) {
       m.dispose();
       m = _monitor = null;
+      _activity = null;
     }
     if (!want.on) return;
     final fresh = m == null;
@@ -487,10 +509,29 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       m.offerBeat = () {
         if (mounted) _drafts.turn();
       };
+      m.track(_activity = ref.read(examItemActivityProvider)());
+      _counting = false;
+      _runActivity();
       ref.read(examMonitorsProvider).add(m);
     }
     _tellFullscreen();
     if (fresh) unawaited(m.start());
+  }
+
+  /// The time per question runs while the paper is monitored, in view and not covered. Coming back to it is a sign of the
+  /// student, as a touch is.
+  void _runActivity() {
+    final on = (_monitorWant?.on ?? false) && _visible && !_full.covered && !_focus.covered;
+    if (on == _counting) return;
+    _counting = on;
+    _activity?.running = on;
+    if (on) _activity?.active(_at);
+  }
+
+  /// The student is at this question: pressed or focused something of it, or went there.
+  void _touch(String itemId) {
+    _touched = _at = itemId;
+    _activity?.active(itemId);
   }
 
   void _tellFullscreen() {
@@ -504,11 +545,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   void _onFullscreen() {
     if (!mounted) return;
     _tellFullscreen();
+    _runActivity();
     setState(() {});
   }
 
   void _onFocus() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _runActivity();
+    setState(() {});
   }
 
   /// A re-read after something the whole class hears at once (settled, results released), spread by [spreadFetch].
@@ -785,8 +829,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   }
 
   /// The hand-in that went without them did not go through: the pictures are answers now. Inside a [setState].
-  void _takeLate() {
-    if (_late.isEmpty) return;
+  /// Their questions, for [_activity] once the paper has them.
+  List<String> _takeLate() {
+    if (_late.isEmpty) return const [];
+    final taken = _late.keys.toList();
     for (final e in _late.entries) {
       _input(e.key).fileId = e.value;
     }
@@ -794,16 +840,18 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _dirty = _written = true;
     _key = null;
     _drafts.changed();
+    return taken;
   }
 
   /// A picture finished uploading, or ([fileId] null) was taken away.
   void _picture(String itemId, String? fileId) {
-    if (!_paperItems.any((i) => i.id == itemId)) return; // the questions are gone
+    final item = _paperItems.where((i) => i.id == itemId).firstOrNull;
+    if (item == null) return; // the questions are gone
     if (fileId != null && (_busy || (_pending && _sentWithout.contains(itemId)))) {
       setState(() => _late[itemId] = fileId);
       return;
     }
-    _changed(() => _input(itemId).fileId = fileId);
+    _changed(item, () => _input(itemId).fileId = fileId, arrived: fileId != null);
   }
 
   /// A draft of this student and run, while the paper can still be answered.
@@ -871,6 +919,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _marks = {};
     _page = 0;
     _placed = false;
+    _touched = null;
     _reviewing = false;
   }
 
@@ -924,6 +973,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final items = _paperItems;
     if (index >= items.length) return;
     final id = items[index].id!;
+    _touch(id);
     _goTo(_pages.pages.indexWhere((p) => p.any((i) => i.id == id)), itemId: id);
   }
 
@@ -937,15 +987,22 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     });
   }
 
-  void _changed(VoidCallback f) {
+  /// The student changed the answer to [item] in [f], or by typing it ([typed]: the field has it already).
+  /// [arrived]: a picture finished uploading, wherever the student is by now.
+  void _changed(ActivityItem item, VoidCallback f, {bool typed = false, bool arrived = false}) {
     // In the frame the paper went out: too late for it, and it must not withdraw it.
     if (_busy) {
       _typedLate = true;
       return;
     }
+    final id = item.id!, input = _input(id);
+    var late = const <String>[];
+    var same = false;
     setState(() {
-      _takeLate();
+      late = _takeLate();
+      final before = input.answerFor(item);
       f();
+      same = sameAnswer(before, input.answerFor(item));
       _dirty = _written = true;
       _key = null; // a different paper is a different request (body hash)
       _error = null;
@@ -953,6 +1010,21 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     // What was waiting to be sent is no longer what the paper says: it takes another hand-in.
     unawaited(_outbox.discard(_aid));
     _drafts.changed();
+    // Last: whatever goes wrong in the counting, the answer is on the paper.
+    for (final i in late) {
+      _activity?.arrived(i);
+    }
+    if (arrived) {
+      _activity?.arrived(id);
+      return;
+    }
+    _touch(id);
+    if (typed) {
+      _activity?.typed(id);
+    } else if (!same) {
+      // The same choice once more is none.
+      _activity?.changed(id);
+    }
   }
 
   void _onLive(LiveActivity? prev, LiveActivity? next) {
@@ -1202,6 +1274,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     // [_busy] ends below.
     if (accepted) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _withhold() : null);
     final again = _ranOut && !accepted && !_pending && forNow;
+    var late = const <String>[];
     setState(() {
       _busy = false;
       if (_ranOut && !again) _autoTried = true;
@@ -1221,7 +1294,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           _key = null;
           _drafts.changed();
         }
-        _takeLate();
+        late = _takeLate();
         _takeDraft();
       }
       _toHandedIn();
@@ -1230,6 +1303,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _revWhileBusy = 0;
     if (rev > _rev) _heardRev(rev);
     if (again) _timeUp();
+    for (final i in late) {
+      _activity?.arrived(i);
+    }
   }
 
   /// T-EXAM-14: a pending make-up opens at [startsAt] (server time); the paper is read again then.
@@ -1354,10 +1430,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final child = Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (focused) {
-        if (!focused) _drafts.syncRemote();
-      },
-      child: _question(context, index, item, heading: heading, canEdit: canEdit, showScore: showScore, showKey: showKey),
+      onFocusChange: (focused) => focused ? _touch(item.id!) : _drafts.syncRemote(),
+      child: Listener(
+        onPointerDown: (_) => _touch(item.id!),
+        child: _question(context, index, item, heading: heading, canEdit: canEdit, showScore: showScore, showKey: showKey),
+      ),
     );
     return Visibility(
       key: ValueKey('exam-slot-${item.id}'),
@@ -1457,7 +1534,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               controller: input.text,
               enabled: canEdit && !_busy,
               expected: showKey ? item.expected : null,
-              onChanged: () => _changed(() {}),
+              onChanged: () => _changed(item, () {}, typed: true),
             )
           else if (item.isHotspot && item.mediaFileId != null) ...[
             if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
@@ -1466,7 +1543,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               fileId: item.mediaFileId!,
               mine: canEdit ? input.point : (mine?.answer.point ?? input.point),
               regions: showKey ? item.hotspot?.regions ?? const [] : const [],
-              onTap: canEdit && !_busy ? (p, _) => _changed(() => input.point = p) : null,
+              onTap: canEdit && !_busy ? (p, _) => _changed(item, () => input.point = p) : null,
             ),
           ] else if (item.isChoice) ...[
             for (var i = 0; i < item.options.length; i++)
@@ -1478,7 +1555,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 selected: input.chosen.contains(item.options[i].id),
                 showCorrect: showKey,
                 onTap: canEdit && !_busy
-                    ? () => _changed(() {
+                    ? () => _changed(item, () {
                         final id = item.options[i].id!;
                         if (item.type == 'single') {
                           input.other = false;
@@ -1501,7 +1578,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 selected: input.other,
                 showCorrect: false,
                 onTap: canEdit && !_busy
-                    ? () => _changed(() {
+                    ? () => _changed(item, () {
                         input.chosen.clear();
                         input.other = true;
                       })
@@ -1517,7 +1594,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                           enabled: !_busy,
                           maxLength: 200,
                           hint: l10n.liveOtherHint,
-                          onChanged: (_) => _changed(() {}),
+                          onChanged: (_) => _changed(item, () {}, typed: true),
                         )
                       : Text(input.otherText.text, key: ValueKey(_k(index, 'exam-my-other'))),
                 ),
@@ -1556,7 +1633,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     if (!_busy)
                       UButton.quiet(
                         key: ValueKey(_k(index, 'exam-image-late-add')),
-                        onPressed: () => _changed(() {}),
+                        onPressed: () => _changed(item, () {}),
                         label: Text(l10n.examPictureLateAdd),
                       ),
                   ],
@@ -1570,7 +1647,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 enabled: !_busy,
                 maxLength: item.maxChars ?? 1000,
                 label: l10n.liveImageNote,
-                onChanged: (_) => _changed(() {}),
+                onChanged: (_) => _changed(item, () {}, typed: true),
               )
             else if (input.note.text.trim().isNotEmpty)
               ReadOnlyAnswer(input.note.text, key: ValueKey(_k(index, 'exam-my-note'))),
@@ -1583,7 +1660,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               maxLines: 10,
               maxLength: item.maxChars ?? 1000,
               hint: l10n.liveTextHint,
-              onChanged: (_) => _changed(() {}),
+              onChanged: (_) => _changed(item, () {}, typed: true),
             )
           else
             ReadOnlyAnswer(input.text.text, key: ValueKey(_k(index, 'exam-my-text'))),
@@ -1737,6 +1814,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       if (!reviewing)
         for (final i in paged ? pages[page] : items) i.id!,
     };
+    final at = here.length == 1
+        ? here.single
+        : here.contains(_touched)
+        ? _touched
+        : null;
+    if (at != _at) {
+      _at = at;
+      _activity?.active(at);
+    }
+    _runActivity();
     final questions = [
       for (final i in items) (answered: _input(i.id!).touched(i), marked: _marks.contains(i.id), onPage: here.contains(i.id)),
     ];
