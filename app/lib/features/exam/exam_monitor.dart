@@ -629,7 +629,7 @@ class ExamMonitorReporter {
     _queue.add({'id': _uuid.v4(), 'kind': 'open', 'at': _clock()});
     _signalSub = _signals?.listen(onSignal);
     if (_listen && web) {
-      _stopBrowser = listenBrowserSignals(report);
+      _stopBrowser = listenBrowserSignals(report, paper: '$activityId:$userId:$runNo');
       _stopFocus = listenBrowserFocus(onFocus);
     }
     _beatDue = _beats;

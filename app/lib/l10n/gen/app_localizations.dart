@@ -23405,6 +23405,42 @@ abstract class AppLocalizations {
   /// **'系統回報畫面正在錄影或投放。也可能是裝置原本已投放至其他螢幕。'**
   String get examMonitorWhyRecording;
 
+  /// No description provided for @examPrintBlank.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試頁面無法列印'**
+  String get examPrintBlank;
+
+  /// No description provided for @examMonitorSignalDrop.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖放文字'**
+  String get examMonitorSignalDrop;
+
+  /// No description provided for @examMonitorSignalDropInternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖放本考卷的文字'**
+  String get examMonitorSignalDropInternal;
+
+  /// No description provided for @examMonitorSignalPrint.
+  ///
+  /// In zh, this message translates to:
+  /// **'列印'**
+  String get examMonitorSignalPrint;
+
+  /// No description provided for @examMonitorSignalMultiScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用多個螢幕'**
+  String get examMonitorSignalMultiScreen;
+
+  /// No description provided for @examMonitorWhyPrint.
+  ///
+  /// In zh, this message translates to:
+  /// **'曾在作答時開啟列印。也可能是誤按 Ctrl+P。'**
+  String get examMonitorWhyPrint;
+
   /// No description provided for @examMonitorSignalPicker.
   ///
   /// In zh, this message translates to:

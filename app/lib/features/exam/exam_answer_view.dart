@@ -56,6 +56,7 @@ import 'exam_review.dart';
 import 'exam_room.dart';
 import 'exam_rules.dart';
 import 'explanation_field.dart';
+import 'monitor_browser.dart';
 import 'my_corrections_card.dart';
 
 /// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
@@ -71,6 +72,9 @@ const _lastSeconds = 5000;
 
 /// How long before the end of the time what is unsent goes to the server once more: 8 to 12 s, so a class is spread.
 Duration _endSyncLead() => withJitter(const Duration(seconds: 8));
+
+/// Puts a blank page in place of a paper that is printed ([blankPrint]). Tests give one of their own.
+final examPrintProvider = Provider<void Function() Function(String text)>((ref) => blankPrint);
 
 class _Input {
   final Set<String> chosen = {};
@@ -228,6 +232,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   /// What the last build wanted of [_monitor]; [_syncMonitor] follows after the frame.
   ({bool on, int runNo, bool fullscreen, int? endsAt, String? window})? _monitorWant;
+
+  /// The line a print of this paper shows in its place now, and what ends that.
+  String? _blankText;
+  void Function()? _endBlank;
 
   /// The server said the paper is closed while it can be answered here: asked again a while later.
   Timer? _monitorAgain;
@@ -425,6 +433,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _focus.dispose();
     _monitorAgain?.cancel();
     _monitor?.dispose();
+    _blankPrint(null);
     _desktop?.answering(this, false);
     for (final i in _inputs.values) {
       i.dispose();
@@ -440,6 +449,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   /// macOS and Windows: no writing help and no menu commands while the paper can be answered.
   DesktopShell? _desktop;
+
+  /// Printing the page gives [text] alone; null: it prints as it is.
+  void _blankPrint(String? text) {
+    if (text == _blankText) return;
+    _endBlank?.call();
+    _blankText = text;
+    _endBlank = text == null ? null : ref.read(examPrintProvider)(text);
+  }
 
   /// Proctoring runs exactly while the paper can be answered; a new run gets a new reporter,
   /// and so does a paper the server had closed and that is open again (more time, a make-up, a reopened exam).
@@ -1664,6 +1681,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final showResult = revealed && phase == 'closed';
     final review = _reviewOf(a, live);
     final showKey = showResult && review == 'full';
+    // What the watermark and the blank print go by: open, or only my own time over, and no results yet. A make-up still
+    // to come reads time over too, with no question shown.
+    final onPaper = (open || endedForMe) && !pendingMakeup && !showResult;
     // Not while it is written on: then the questions are neither shown nor, once it is handed in, held here ([_withhold]).
     final withheld = review == 'score' && !canEdit && !pendingMakeup;
     final online = ref.watch(onlineProvider).value ?? true;
@@ -1735,6 +1755,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         ? (account.displayName.trim().isEmpty ? account.email : account.displayName.trim())
         : '';
     final studentNo = entry?.studentNo?.trim() ?? '';
+    // A monitored paper whose questions show, also once handed in, does not print while [onPaper].
+    final mine = account is SignedIn && account.userId == _draftUser;
+    _blankPrint(monitorOn && onPaper && !gate && mine ? l10n.examPrintBlank : null);
 
     final outbox = Semantics(
       // Heard when it changes: pressing "hand in" without a connection is answered here.
@@ -1799,7 +1822,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               notice: owed ? outbox : null,
               // Over the view, not in it: it covers what is in sight and stays put as the paper scrolls.
               child: PaperWatermark(
-                text: open && a.exam?.watermark == true ? (studentNo.isNotEmpty ? studentNo : name) : null,
+                text: onPaper && a.exam?.watermark == true ? (studentNo.isNotEmpty ? studentNo : name) : null,
                 child: SingleChildScrollView(
                   controller: _scroll,
                   padding: const EdgeInsets.all(16),

@@ -395,6 +395,34 @@ void main() {
     });
   });
 
+  group('printing, dropped text and several screens', () {
+    test('each goes with its kind, action and internal, and no length', () {
+      run((async, m) {
+        for (final s in [MonitorSignal.drop, MonitorSignal.dropInternal, MonitorSignal.print, MonitorSignal.multiScreen]) {
+          m.onSignal(s);
+        }
+        m.stop();
+        async.flushMicrotasks();
+        const common = {'id', 'kind', 'at', 'count'};
+        final [outside, inside] = events('clipboard');
+        expect(outside.keys, unorderedEquals([...common, 'action']));
+        expect(outside, containsPair('action', 'drop'));
+        expect(inside.keys, unorderedEquals([...common, 'action', 'internal']));
+        expect(inside, allOf(containsPair('action', 'drop'), containsPair('internal', true)));
+        expect(events('print').single.keys, unorderedEquals(common));
+        expect(events('multi_screen').single.keys, unorderedEquals(common));
+      });
+    });
+
+    test('the printed line is one CSS string, whatever is in it', () {
+      expect(cssString('考試 Exam'), '"考試 Exam"');
+      expect(cssString('a"b\'c'), r'''"a\22 b'c"''');
+      expect(cssString(r'a\b'), r'"a\5c b"');
+      expect(cssString('a\r\nb\fc'), r'"a\d \a b\c c"');
+      expect(cssString('</style><b>'), r'"\3c /style\3e \3c b\3e "');
+    });
+  });
+
   /// [body] with a started reporter of its own making.
   void withReporter(ExamMonitorReporter Function() make, void Function(FakeAsync async, ExamMonitorReporter m) body) => fakeAsync((async) {
     final m = make();

@@ -3199,7 +3199,10 @@ class LiveDesk {
         'count': _asInt(ev['count']) ?? 1,
         'received_at': t,
         'duration_ms': _asInt(ev['duration_ms']),
-        'suspicious': kind == 'fullscreen_exit' || (kind == 'clipboard' && ev['action'] == 'paste' && ev['internal'] != true),
+        'suspicious':
+            kind == 'fullscreen_exit' ||
+            kind == 'print' ||
+            (kind == 'clipboard' && (ev['action'] == 'paste' || ev['action'] == 'drop') && ev['internal'] != true),
         'internal': ev['internal'] == true,
         'after_submit': false,
         'picker': false,

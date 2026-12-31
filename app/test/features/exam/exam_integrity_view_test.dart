@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/features/activities/activity_models.dart' show ExamSettings;
 import 'package:unicou_app/features/exam/exam_answer_view.dart';
 import 'package:unicou_app/features/exam/exam_focus.dart';
@@ -270,6 +271,175 @@ void main() {
   });
 
   final handedInJson = submissionJson(status: 'submitted', submittedAt: DateTime.now().millisecondsSinceEpoch - 1000);
+
+  group('printing gives a blank page', () {
+    /// What was asked to print in place of the paper, and how many of those are over.
+    late List<String> blanked;
+    late int ended;
+    setUp(() {
+      blanked = [];
+      ended = 0;
+    });
+    List<Override> printer() => [
+      examPrintProvider.overrideWithValue((text) {
+        blanked.add(text);
+        return () => ended++;
+      }),
+    ];
+
+    /// The blank prints in force: the page can be built anew, ending one and beginning the next.
+    int inForce() => blanked.length - ended;
+
+    testWidgets('from the questions on, over the hand-in, until the page goes', (tester) async {
+      await open(tester, accept: false, extra: printer());
+      expect(blanked, isEmpty, reason: 'the notice shows no question');
+      await tapKey(tester, 'exam-monitor-accept');
+      expect(blanked, ['考試頁面無法列印']);
+      expect(inForce(), 1);
+      await handIn(tester);
+      await tester.pumpAndSettle();
+      expect(inForce(), 1);
+      await close(tester);
+      expect(inForce(), 0);
+    });
+
+    testWidgets('a handed-in paper on a device that never agreed', (tester) async {
+      await open(tester, submission: handedInJson, accept: false, extra: printer());
+      expect(inForce(), 1);
+      await close(tester);
+      expect(inForce(), 0);
+    });
+
+    testWidgets('not without the monitor', (tester) async {
+      await open(tester, exam: {..._asks, 'monitor': false}, accept: false, extra: printer());
+      expect(question, findsOneWidget);
+      await close(tester);
+      expect(blanked, isEmpty);
+    });
+
+    testWidgets('ended when the exam closes', (tester) async {
+      await open(tester, extra: printer());
+      expect(inForce(), 1);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      api.live.last.push(
+        'snapshot',
+        seq: 5,
+        ts: now,
+        data: {
+          'server_now': now,
+          'attendance': <Object>[],
+          'activities': [
+            {...liveExam(), 'phase': 'closed'},
+          ],
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(inForce(), 0);
+      await close(tester);
+      expect(inForce(), 0);
+    });
+
+    final mark = keyed('paper-watermark');
+    const marked = {..._asks, 'watermark': true};
+
+    Future<void> myTimeIsUp(WidgetTester tester) async {
+      api.live.last.push(
+        'activity.updated',
+        seq: 5,
+        data: {'activity_id': 'q1', 'run_no': 1, 'phase': 'closed', 'ended_reason': 'time_up'},
+      );
+      await tester.pump();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('my own time over while others write: still blank and marked, until the results show', (tester) async {
+      await open(tester, exam: marked, extra: printer());
+      expect((inForce(), mark.evaluate().length), (1, 1));
+      await myTimeIsUp(tester);
+      expect(keyed('exam-time-up-card'), findsOneWidget);
+      expect(question, findsOneWidget);
+      expect((inForce(), mark.evaluate().length), (1, 1));
+      api.live.last.push('activity.updated', seq: 6, data: {'activity_id': 'q1', 'run_no': 1, 'phase': 'closed', 'revealed': true});
+      await tester.pumpAndSettle();
+      expect((inForce(), mark.evaluate().length), (0, 0));
+      await close(tester);
+    });
+
+    testWidgets('a make-up still to come: neither, on the page with its date', (tester) async {
+      await open(tester, exam: marked, extra: printer());
+      expect((inForce(), mark.evaluate().length), (1, 1));
+      final starts = DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch;
+      api.live.last.push(
+        'activity.updated',
+        seq: 5,
+        data: {
+          'activity_id': 'q1',
+          'run_no': 1,
+          'phase': 'closed',
+          'ended_reason': 'time_up',
+          'my_window': {'state': 'pending', 'makeup_starts_at': starts},
+        },
+      );
+      paper = {
+        ...paper,
+        'status': 'closed',
+        'time_up_for_me': true,
+        'items': <Object>[],
+        'my_window': {'state': 'pending', 'starts_at': starts},
+      };
+      api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'exam_limits', 'id': 'q1'});
+      await tester.pumpAndSettle();
+      expect(keyed('exam-makeup-pending'), findsOneWidget);
+      expect(question, findsNothing);
+      expect((inForce(), mark.evaluate().length), (0, 0));
+      await close(tester);
+    });
+
+    testWidgets('closed for everybody: neither', (tester) async {
+      await open(tester, exam: marked, extra: printer());
+      expect((inForce(), mark.evaluate().length), (1, 1));
+      api.live.last.push('activity.updated', seq: 5, data: {'activity_id': 'q1', 'run_no': 1, 'phase': 'closed'});
+      final now = DateTime.now().millisecondsSinceEpoch;
+      api.live.last.push(
+        'snapshot',
+        seq: 6,
+        ts: now,
+        data: {
+          'server_now': now,
+          'attendance': <Object>[],
+          'activities': [
+            {...liveExam(), 'phase': 'closed'},
+          ],
+        },
+      );
+      await tester.pumpAndSettle();
+      expect((inForce(), mark.evaluate().length), (0, 0));
+      await close(tester);
+    });
+
+    testWidgets('ended when the monitor is turned off', (tester) async {
+      await open(tester, extra: printer());
+      expect(inForce(), 1);
+      paper = {
+        ...paper,
+        'exam': {..._asks, 'monitor': false},
+      };
+      api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'exam_limits', 'id': 'q1'});
+      await tester.pumpAndSettle();
+      expect(inForce(), 0);
+      await close(tester);
+    });
+
+    testWidgets('ended with the account', (tester) async {
+      await open(tester, extra: printer());
+      expect(inForce(), 1);
+      container.read(authStateProvider.notifier).set(const SignedIn(userId: 's2', role: GlobalRole.student, displayName: '另一人'));
+      await tester.pumpAndSettle();
+      expect(inForce(), 0);
+      await close(tester);
+      expect(inForce(), 0);
+    });
+  });
 
   testWidgets('a handed-in paper shows its questions without full screen', (tester) async {
     await open(tester, submission: handedInJson, accept: false);

@@ -13343,6 +13343,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'The system reported that the screen was being recorded or mirrored. It can also be a device that was already connected to another screen.';
 
   @override
+  String get examPrintBlank => 'Exam pages cannot be printed';
+
+  @override
+  String get examMonitorSignalDrop => 'Dropped text';
+
+  @override
+  String get examMonitorSignalDropInternal => 'Dropped text of this paper';
+
+  @override
+  String get examMonitorSignalPrint => 'Printing';
+
+  @override
+  String get examMonitorSignalMultiScreen => 'Several screens';
+
+  @override
+  String get examMonitorWhyPrint => 'Printing was opened during the exam. It may also be an accidental Ctrl+P.';
+
+  @override
   String get examMonitorSignalPicker => 'Camera, photo or file picker for an answer';
 
   @override

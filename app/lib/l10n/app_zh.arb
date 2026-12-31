@@ -8656,6 +8656,12 @@
   "examMonitorWhyMultiWindow": "考卷與其他 App 並排顯示。也可能是誤觸系統手勢，或裝置原本已處於分割畫面。",
   "examMonitorWhyScreenshot": "系統回報有截圖。也可能是誤觸按鍵。",
   "examMonitorWhyRecording": "系統回報畫面正在錄影或投放。也可能是裝置原本已投放至其他螢幕。",
+  "examPrintBlank": "考試頁面無法列印",
+  "examMonitorSignalDrop": "拖放文字",
+  "examMonitorSignalDropInternal": "拖放本考卷的文字",
+  "examMonitorSignalPrint": "列印",
+  "examMonitorSignalMultiScreen": "使用多個螢幕",
+  "examMonitorWhyPrint": "曾在作答時開啟列印。也可能是誤按 Ctrl+P。",
   "examMonitorSignalPicker": "開啟相機、相簿或檔案視窗上傳作答",
   "examMonitorPickerTotal": "上傳用的相機或檔案視窗共 {duration}",
   "@examMonitorPickerTotal": {

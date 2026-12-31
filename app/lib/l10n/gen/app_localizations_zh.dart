@@ -12900,6 +12900,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorWhyRecording => '系統回報畫面正在錄影或投放。也可能是裝置原本已投放至其他螢幕。';
 
   @override
+  String get examPrintBlank => '考試頁面無法列印';
+
+  @override
+  String get examMonitorSignalDrop => '拖放文字';
+
+  @override
+  String get examMonitorSignalDropInternal => '拖放本考卷的文字';
+
+  @override
+  String get examMonitorSignalPrint => '列印';
+
+  @override
+  String get examMonitorSignalMultiScreen => '使用多個螢幕';
+
+  @override
+  String get examMonitorWhyPrint => '曾在作答時開啟列印。也可能是誤按 Ctrl+P。';
+
+  @override
   String get examMonitorSignalPicker => '開啟相機、相簿或檔案視窗上傳作答';
 
   @override

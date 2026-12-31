@@ -183,9 +183,15 @@ void main() {
           signal('shot', 'screenshot', suspicious: true),
           signal('rec', 'recording', suspicious: true),
           signal('new', 'something_new'),
+          signal('drop', 'clipboard', action: 'drop', suspicious: true),
+          signal('drop-own', 'clipboard', action: 'drop', internal: true),
+          signal('print', 'print', count: 2, suspicious: true),
+          signal('screens', 'multi_screen'),
+          signal('cut', 'clipboard', action: 'cut'),
+          signal('odd', 'clipboard', action: 'something_new'),
         ],
       ),
-      size: const Size(1280, 4000),
+      size: const Size(1280, 6000),
     );
     await tester.tap(keyed('exam-monitor-tab-feed'));
     await tester.pumpAndSettle();
@@ -200,14 +206,23 @@ void main() {
     expect(line('unsupported'), '瀏覽器不支援全螢幕');
     expect(line('picker'), '開啟相機、相簿或檔案視窗上傳作答 2 次 · 共 40 秒');
     expect(line('new'), '其他紀錄 1 次');
+    expect(line('drop'), '拖放文字 1 次');
+    expect(line('drop-own'), '拖放本考卷的文字 1 次');
+    expect(line('print'), '列印 2 次');
+    expect(line('screens'), '使用多個螢幕 1 次');
+    expect(line('cut'), '剪下 1 次');
+    expect(line('odd'), '其他紀錄 1 次');
+    expect(text(tester, 'exam-monitor-why-drop'), text(tester, 'exam-monitor-why-paste'));
+    expect(text(tester, 'exam-monitor-why-print'), '曾在作答時開啟列印。也可能是誤按 Ctrl+P。');
 
-    const why = {'gone', 'left', 'two', 'paste', 'exit', 'split', 'shot', 'rec'};
+    const why = {'gone', 'left', 'two', 'paste', 'exit', 'split', 'shot', 'rec', 'print'};
     for (final id in why) {
       expect(keyed('exam-monitor-flag-$id'), findsOneWidget, reason: id);
       expect(text(tester, 'exam-monitor-why-$id'), contains('也可能是'), reason: id);
     }
+    expect(keyed('exam-monitor-flag-drop'), findsOneWidget);
     expect({for (final id in why) text(tester, 'exam-monitor-why-$id')}, hasLength(why.length));
-    for (final id in ['lost', 'late', 'own', 'blur', 'out', 'unsupported', 'picker', 'new']) {
+    for (final id in ['lost', 'late', 'own', 'blur', 'out', 'unsupported', 'picker', 'new', 'drop-own', 'screens', 'cut', 'odd']) {
       expect(keyed('exam-monitor-flag-$id'), findsNothing, reason: id);
       expect(keyed('exam-monitor-why-$id'), findsNothing, reason: id);
     }
