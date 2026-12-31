@@ -5855,6 +5855,234 @@ abstract class AppLocalizations {
   /// **'預定 {time} 開放'**
   String attScheduledFor(String time);
 
+  /// No description provided for @attScheduleAutoOpenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉時，須由教師自行開始每次點名；逾時未開始的點名單會自動取消。'**
+  String get attScheduleAutoOpenHint;
+
+  /// No description provided for @attStartNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即開始點名'**
+  String get attStartNow;
+
+  /// No description provided for @attStartEarlyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'提前開始點名'**
+  String get attStartEarlyTitle;
+
+  /// No description provided for @attStartEarlyConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'這張點名單預定 {time} 開放。現在開始後，學生即可簽到。確定要提前開始嗎？'**
+  String attStartEarlyConfirm(String time);
+
+  /// No description provided for @attScheduledHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'若排程未設定自動開放，請在此開始點名；逾時未開始的點名單會自動取消。'**
+  String get attScheduledHint;
+
+  /// No description provided for @attScheduledGpsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以建立排程時的位置為中心點，不會讀取你目前的位置。'**
+  String get attScheduledGpsHint;
+
+  /// No description provided for @attNotOpenedYet.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未開放'**
+  String get attNotOpenedYet;
+
+  /// No description provided for @attCancelledNeverOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'此點名單未曾開放，沒有出缺席紀錄'**
+  String get attCancelledNeverOpened;
+
+  /// No description provided for @attCancelledWas.
+  ///
+  /// In zh, this message translates to:
+  /// **'原定 {time} 開放'**
+  String attCancelledWas(String time);
+
+  /// No description provided for @attFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get attFilterAll;
+
+  /// No description provided for @attFilterReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'待確認'**
+  String get attFilterReview;
+
+  /// No description provided for @attRecordsSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋姓名或學號'**
+  String get attRecordsSearchHint;
+
+  /// No description provided for @attRecordsNoMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有符合搜尋或篩選條件的學生'**
+  String get attRecordsNoMatch;
+
+  /// No description provided for @attReviewSharedDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一裝置有多人簽到'**
+  String get attReviewSharedDevice;
+
+  /// No description provided for @attReviewMockLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置回報定位由軟體設定'**
+  String get attReviewMockLocation;
+
+  /// No description provided for @attReviewOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'有其他事項待確認'**
+  String get attReviewOther;
+
+  /// No description provided for @attReviewNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'以上是供核對的跡象，並非違規的證明。'**
+  String get attReviewNote;
+
+  /// No description provided for @attReviewConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'標示為已確認'**
+  String get attReviewConfirm;
+
+  /// No description provided for @attReviewed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認'**
+  String get attReviewed;
+
+  /// No description provided for @attTable.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班出缺席表'**
+  String get attTable;
+
+  /// No description provided for @attTableHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'點選日期或任一格，可開啟該次點名紀錄。'**
+  String get attTableHint;
+
+  /// No description provided for @attTableSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋姓名或學號'**
+  String get attTableSearchHint;
+
+  /// No description provided for @attTableNoMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有符合搜尋條件的學生'**
+  String get attTableNoMatch;
+
+  /// No description provided for @attTableNoStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程尚無學生'**
+  String get attTableNoStudents;
+
+  /// No description provided for @attTableInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'有點名、題目或考試正在進行或結算中，尚未納入此表。'**
+  String get attTableInProgress;
+
+  /// No description provided for @attTableExcel.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往匯出 Excel'**
+  String get attTableExcel;
+
+  /// No description provided for @attTableStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get attTableStudent;
+
+  /// No description provided for @attNotOnRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在名單'**
+  String get attNotOnRoster;
+
+  /// No description provided for @attTableCell.
+  ///
+  /// In zh, this message translates to:
+  /// **'{student}，{sheet}，{status}'**
+  String attTableCell(String student, String sheet, String status);
+
+  /// No description provided for @attTableTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'{student}，{status} {n} 次'**
+  String attTableTotal(String student, String status, int n);
+
+  /// No description provided for @attMarkRest.
+  ///
+  /// In zh, this message translates to:
+  /// **'其餘 {n} 人記為準時'**
+  String attMarkRest(int n);
+
+  /// No description provided for @attMarkRestTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'其餘學生記為準時'**
+  String get attMarkRestTitle;
+
+  /// No description provided for @attMarkRestConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 位未到的學生尚未簽到，也未經教師更改，將記為準時。已簽到、請假或已更改的紀錄不受影響。'**
+  String attMarkRestConfirm(int n);
+
+  /// No description provided for @attMarkRestDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已將 {n} 位學生記為準時'**
+  String attMarkRestDone(int n);
+
+  /// No description provided for @attMarkRestNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有需要更改的紀錄'**
+  String get attMarkRestNone;
+
+  /// No description provided for @attMarkRestUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已復原 {n} 位學生的紀錄'**
+  String attMarkRestUndone(int n);
+
+  /// No description provided for @attMarkRestPartlyUndone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已復原 {n} 位學生的紀錄，其餘在這之後已有更改，維持不變'**
+  String attMarkRestPartlyUndone(int n);
+
+  /// No description provided for @attUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原'**
+  String get attUndo;
+
   /// No description provided for @attWeekday0.
   ///
   /// In zh, this message translates to:

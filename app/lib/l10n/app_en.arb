@@ -1040,6 +1040,105 @@
   "attScheduleDeleteConfirm": "Sheets that have not opened yet are canceled; opened and closed ones stay. Delete?",
   "attScheduleDeleted": "Schedule deleted; {n, plural, =1{1 pending sheet} other{{n} pending sheets}} canceled",
   "attScheduledFor": "Opens {time}",
+  "attScheduleAutoOpenHint": "When off, you start each sheet yourself; a sheet nobody starts in time is canceled.",
+  "attStartNow": "Start now",
+  "attStartEarlyTitle": "Start early",
+  "attStartEarlyConfirm": "This sheet is due to open {time}. Once started, students can check in. Start it now?",
+  "attScheduledHint": "If the schedule does not open sheets automatically, start this one here; a sheet nobody starts in time is canceled.",
+  "attScheduledGpsHint": "The center is the position saved with the schedule, not where you are now.",
+  "attNotOpenedYet": "Not open yet",
+  "attCancelledNeverOpened": "This sheet never opened, so it has no records",
+  "attCancelledWas": "It was due to open {time}",
+  "attFilterAll": "All",
+  "attFilterReview": "To review",
+  "attRecordsSearchHint": "Search name or student number",
+  "attRecordsNoMatch": "No students match the search or filter",
+  "attReviewSharedDevice": "Same device used by several students",
+  "attReviewMockLocation": "Device reported a simulated location",
+  "attReviewOther": "Something else to check",
+  "attReviewNote": "These are signs to check, not proof of anything.",
+  "attReviewConfirm": "Mark as checked",
+  "attReviewed": "Checked",
+  "attTable": "Attendance table",
+  "attTableHint": "Select a date or a cell to open that sheet.",
+  "attTableSearchHint": "Search name or student number",
+  "attTableNoMatch": "No students match the search",
+  "attTableNoStudents": "This course has no students yet",
+  "attTableInProgress": "Attendance, a question or an exam is still in progress or being finalized. It is not included in this table yet.",
+  "attTableExcel": "Go to Excel export",
+  "attTableStudent": "Student",
+  "attNotOnRoster": "Not on roster",
+  "attTableCell": "{student}, {sheet}, {status}",
+  "@attTableCell": {
+    "placeholders": {
+      "student": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "attTableTotal": "{student}, {status}: {n}",
+  "@attTableTotal": {
+    "placeholders": {
+      "student": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRest": "Mark the other {n} on time",
+  "@attMarkRest": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestTitle": "Mark the rest on time",
+  "attMarkRestConfirm": "{n, plural, =1{1 absent student has} other{{n} absent students have}} not checked in and not been changed by staff. Mark them on time? Check-ins, leave and changed records stay as they are.",
+  "@attMarkRestConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestDone": "{n, plural, =1{1 student} other{{n} students}} marked on time",
+  "@attMarkRestDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestNone": "There was nothing left to change",
+  "attMarkRestUndone": "{n, plural, =1{1 student} other{{n} students}} restored to absent",
+  "@attMarkRestUndone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attMarkRestPartlyUndone": "{n, plural, =1{1 student} other{{n} students}} restored to absent. The others were changed since and stay as they are.",
+  "@attMarkRestPartlyUndone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attUndo": "Undo",
   "attWeekday0": "Sun",
   "attWeekday1": "Mon",
   "attWeekday2": "Tue",

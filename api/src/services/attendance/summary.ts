@@ -1,11 +1,13 @@
 /**
- * Attendance statistics (T-ATT-06) and synchronous CSV export (T-ATT-07). Only `closed`, non-deleted
+ * Attendance statistics (T-ATT-06), the table of the whole class and its files (T-ATT-07). Only `closed`, non-deleted
  * sheets count (SDD §10.6: live sheets are "in progress, counted when settled").
  */
 import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { attendanceRecords, attendanceSessions, courseMembers, createDb, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
+import { read, readTogether, runRead } from '../../db/read';
+import { inProgressNote, liveUnitsRead } from '../live/inProgress';
 import { countedStudents } from '../roster/counted';
 import { localized, type UiLocale } from '../../lib/localeText';
 import { localeOf } from '../accounts/users';
@@ -57,10 +59,88 @@ export async function attendanceSummary(env: Env, courseId: string) {
   };
 }
 
-/** Attendance status labels, paired by locale; the Chinese variants are the historical output. */
-const LABEL: Record<UiLocale, Record<string, string>> = {
-  'zh-TW': { on_time: '準時', late: '遲到', absent: '未到', leave: '請假' },
-  en: { on_time: 'On time', late: 'Late', absent: 'Absent', leave: 'Leave' },
+type Status = typeof attendanceRecords.$inferSelect.status;
+interface Mark {
+  status: Status;
+  leave_type: string | null;
+}
+
+/**
+ * Students x closed sheets (oldest first): what the table in the app (`attendanceMatrix`) and both files (`attendanceRows`) are
+ * made of, so they cannot say different things. A null mark: no record, the student was not on the roster of that sheet.
+ */
+async function attendanceTable(env: Env, courseId: string) {
+  const db = createDb(env.UNICOU_DB);
+  const s = attendanceSessions;
+  const ar = attendanceRecords;
+  const cm = courseMembers;
+  const { rows, in_progress } = await runRead(
+    db,
+    readTogether({
+      in_progress: liveUnitsRead(db, courseId),
+      rows: read(
+        [
+          db
+            .select({ id: s.id, title: s.title, mode: s.mode, opened_at: s.openedAt })
+            .from(s)
+            .where(closedOf(courseId))
+            .orderBy(sql`COALESCE(${s.openedAt}, ${s.createdAt})`, asc(s.id)),
+          db
+            .select({
+              user_id: cm.userId,
+              display_name: users.displayName,
+              email: users.email,
+              student_no: cm.studentNo,
+              seat_no: cm.seatNo,
+            })
+            .from(cm)
+            .innerJoin(users, eq(users.id, cm.userId))
+            .where(countedStudents(courseId))
+            .orderBy(seatKey, asc(cm.userId)),
+          db
+            .select({ attendance_id: ar.attendanceId, user_id: ar.userId, status: ar.status, leave_type: ar.leaveType })
+            .from(ar)
+            .innerJoin(s, eq(s.id, ar.attendanceId))
+            .where(closedOf(courseId)),
+        ],
+        ([sheets, students, records]) => ({ sheets, students, records }),
+      ),
+    }),
+  );
+  const records = new Map<string, Mark>(rows.records.map((r) => [`${r.attendance_id}:${r.user_id}`, r]));
+  const students = rows.students.map((student: StudentRow) => {
+    const totals: Record<Status, number> = { on_time: 0, late: 0, absent: 0, leave: 0 };
+    const marks = rows.sheets.map((sheet) => {
+      const mark = records.get(`${sheet.id}:${student.user_id}`) ?? null;
+      if (mark !== null) totals[mark.status] += 1;
+      return mark;
+    });
+    return { ...student, marks, totals };
+  });
+  return { in_progress, sheets: rows.sheets, students };
+}
+
+/** GET /courses/{cid}/attendance/matrix. Neither addresses nor the reason of a leave: the page does not show them. */
+export async function attendanceMatrix(env: Env, courseId: string) {
+  const { in_progress, sheets, students } = await attendanceTable(env, courseId);
+  return {
+    in_progress,
+    sheets,
+    students: students.map((st) => ({
+      user_id: st.user_id,
+      display_name: st.display_name,
+      student_no: st.student_no,
+      seat_no: st.seat_no,
+      marks: st.marks.map((m) => m?.status ?? null),
+      ...st.totals,
+    })),
+  };
+}
+
+/** Words of a cell, paired by locale; the Chinese variants of the statuses are the historical output. */
+const LABEL: Record<UiLocale, Record<Status | 'not_on_roster', string>> = {
+  'zh-TW': { on_time: '準時', late: '遲到', absent: '未到', leave: '請假', not_on_roster: '不在名單' },
+  en: { on_time: 'On time', late: 'Late', absent: 'Absent', leave: 'Leave', not_on_roster: 'Not on roster' },
 };
 
 /** Student identity column titles, paired by locale. */
@@ -80,54 +160,32 @@ export async function attendanceCsv(env: Env, courseId: string, actorId: string,
   return csv;
 }
 
-/** Header + one row per active student (shared by the sync CSV and the export pipeline). */
+/**
+ * The rows of the file, shared by the sync CSV and the export pipeline: a line saying so while something is still in progress,
+ * the header, then one row per active student.
+ */
 export async function attendanceRows(env: Env, courseId: string, locale: UiLocale = 'zh-TW'): Promise<unknown[][]> {
   const label = localized(locale, LABEL['zh-TW'], LABEL.en);
-  const db = createDb(env.UNICOU_DB);
-  const s = attendanceSessions;
-  const ar = attendanceRecords;
-  const cm = courseMembers;
-  const [sessions, students, recordRows] = await runBatch(db, [
-    db
-      .select({ id: s.id, title: s.title })
-      .from(s)
-      .where(closedOf(courseId))
-      .orderBy(sql`COALESCE(${s.openedAt}, ${s.createdAt})`, asc(s.id)),
-    db
-      .select({ user_id: cm.userId, display_name: users.displayName, email: users.email, student_no: cm.studentNo, seat_no: cm.seatNo })
-      .from(cm)
-      .innerJoin(users, eq(users.id, cm.userId))
-      .where(countedStudents(courseId))
-      .orderBy(seatKey, asc(cm.userId)),
-    db
-      .select({ attendance_id: ar.attendanceId, user_id: ar.userId, status: ar.status, leave_type: ar.leaveType })
-      .from(ar)
-      .innerJoin(s, eq(s.id, ar.attendanceId))
-      .where(closedOf(courseId)),
-  ]);
-  const records = new Map<string, { status: string; leave_type: string | null }>();
-  for (const r of recordRows) records.set(`${r.attendance_id}:${r.user_id}`, r);
-
+  const { in_progress, sheets, students } = await attendanceTable(env, courseId);
+  const cell = (m: Mark | null): string => {
+    if (m === null) return label.not_on_roster;
+    // The leave type is entered by staff and passes through as given.
+    return m.status === 'leave' && m.leave_type
+      ? localized(locale, `${label.leave}（${m.leave_type}）`, `${label.leave} (${m.leave_type})`)
+      : label[m.status];
+  };
   const header = [
     ...localized(locale, STUDENT_HEADER['zh-TW'], STUDENT_HEADER.en),
-    ...sessions.map((s) => s.title),
+    ...sheets.map((s) => s.title),
     label.on_time,
     label.late,
     label.absent,
     label.leave,
   ];
-  const body = students.map((st) => {
-    const totals = { on_time: 0, late: 0, absent: 0, leave: 0 } as Record<string, number>;
-    const cells = sessions.map((s) => {
-      const r = records.get(`${s.id}:${st.user_id}`);
-      if (!r) return '';
-      totals[r.status] = (totals[r.status] ?? 0) + 1;
-      // The leave type is entered by staff and passes through as given.
-      return r.status === 'leave' && r.leave_type
-        ? localized(locale, `${label.leave ?? ''}（${r.leave_type}）`, `${label.leave ?? ''} (${r.leave_type})`)
-        : (label[r.status] ?? r.status);
-    });
-    return [st.seat_no, st.student_no, st.display_name, st.email, ...cells, totals.on_time, totals.late, totals.absent, totals.leave];
-  });
-  return [header, ...body];
+  const body = students.map((st) => [
+    ...[st.seat_no, st.student_no, st.display_name, st.email],
+    ...st.marks.map(cell),
+    ...[st.totals.on_time, st.totals.late, st.totals.absent, st.totals.leave],
+  ]);
+  return [...(in_progress ? [[inProgressNote(locale)]] : []), header, ...body];
 }

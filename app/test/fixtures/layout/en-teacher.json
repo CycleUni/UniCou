@@ -55,6 +55,7 @@
   "c-attendance-code": "/courses/00000000-0000-7000-8000-000000000002/attendance/00000000-0000-7000-8000-000000000009/code",
   "c-attendance-closed": "/courses/00000000-0000-7000-8000-000000000002/attendance/00000000-0000-7000-8000-000000000010",
   "c-attendance-summary": "/courses/00000000-0000-7000-8000-000000000002/attendance/summary",
+  "c-attendance-table": "/courses/00000000-0000-7000-8000-000000000002/attendance/table",
   "c-attendance-schedules": "/courses/00000000-0000-7000-8000-000000000002/attendance/schedules",
   "c-assignments": "/courses/00000000-0000-7000-8000-000000000002/assignments",
   "c-assignment-new": "/courses/00000000-0000-7000-8000-000000000002/assignments/new",
@@ -4593,6 +4594,30 @@
     }
    ]
   },
+  "GET /attendance/00000000-0000-7000-8000-000000000010": {
+   "id": "00000000-0000-7000-8000-000000000010",
+   "course_id": "00000000-0000-7000-8000-000000000002",
+   "title": "2026-12-23 13:31",
+   "mode": "quick",
+   "status": "closed",
+   "on_time_min": 5,
+   "late_min": 5,
+   "record_late": true,
+   "code_required": false,
+   "radius_m": 100,
+   "center": null,
+   "scheduled_open_at": null,
+   "schedule_id": null,
+   "opened_at": 1798003862895,
+   "on_time_until": 1798004162895,
+   "closes_at": 1798004462895,
+   "closed_at": 1798003863035,
+   "close_reason": "manual",
+   "record_count": 1,
+   "show_on_home": true,
+   "rev": 0,
+   "created_at": 1798003862869
+  },
   "GET /attendance/00000000-0000-7000-8000-000000000010/records": {
    "results": [
     {
@@ -4674,6 +4699,58 @@
      "display_name": "Alexandria Montgomery-Featherstone",
      "student_no": "S113003",
      "seat_no": 3,
+     "on_time": 0,
+     "late": 0,
+     "absent": 1,
+     "leave": 0
+    }
+   ]
+  },
+  "GET /courses/00000000-0000-7000-8000-000000000002/attendance/matrix": {
+   "in_progress": true,
+   "sheets": [
+    {
+     "id": "00000000-0000-7000-8000-000000000010",
+     "title": "2026-12-23 13:31",
+     "mode": "quick",
+     "opened_at": 1798003862895
+    }
+   ],
+   "students": [
+    {
+     "user_id": "00000000-0000-7000-8000-000000000014",
+     "display_name": "林同學",
+     "student_no": "S113001",
+     "seat_no": 1,
+     "marks": [
+      "on_time"
+     ],
+     "on_time": 1,
+     "late": 0,
+     "absent": 0,
+     "leave": 0
+    },
+    {
+     "user_id": "00000000-0000-7000-8000-000000000066",
+     "display_name": "張同學",
+     "student_no": "S113002",
+     "seat_no": 2,
+     "marks": [
+      "absent"
+     ],
+     "on_time": 0,
+     "late": 0,
+     "absent": 1,
+     "leave": 0
+    },
+    {
+     "user_id": "00000000-0000-7000-8000-000000000064",
+     "display_name": "Alexandria Montgomery-Featherstone",
+     "student_no": "S113003",
+     "seat_no": 3,
+     "marks": [
+      "absent"
+     ],
      "on_time": 0,
      "late": 0,
      "absent": 1,

@@ -41,10 +41,11 @@ describe('attendance summary and export', () => {
     const bytes = new Uint8Array(await csv.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM on the wire
     const text = new TextDecoder('utf-8', { ignoreBOM: true, fatal: false }).decode(bytes.slice(3));
-    expect(text.startsWith('座號,學號,姓名,Email,')).toBe(true);
+    // The live sheet is not in the file, which says so before the header.
+    expect(text.startsWith('註：進行中或結算中的活動與點名未納入\r\n座號,學號,姓名,Email,')).toBe(true);
     expect(text).toContain(`"'=HYPERLINK(""x"")"`); // sheet title neutralised
     expect(text).toContain('請假（公假）');
-    expect(text.split('\r\n').filter(Boolean)).toHaveLength(3); // header + 2 students
+    expect(text.split('\r\n').filter(Boolean)).toHaveLength(4); // note + header + 2 students
   });
 
   it('exports English labels for an English-locale teacher', async () => {

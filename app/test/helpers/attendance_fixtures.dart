@@ -30,6 +30,7 @@ Map<String, dynamic> sheetJson({
   String mode = 'quick',
   String status = 'closed',
   int? records = 30,
+  Map<String, int>? counts,
   bool showOnHome = true,
 }) => {
   'id': id,
@@ -49,25 +50,62 @@ Map<String, dynamic> sheetJson({
   'closed_at': null,
   'close_reason': null,
   'record_count': records,
+  'counts': ?counts,
   'show_on_home': showOnHome,
   'rev': 0,
   'created_at': _now - 86400000,
 };
 
-Map<String, dynamic> recordJson(String uid, {String status = 'absent', String gps = 'none', int rev = 0, int seat = 1, double? distance}) =>
-    {
-      'user_id': uid,
-      'display_name': '學生$uid',
-      'student_no': 'B$uid',
-      'seat_no': seat,
-      'status': status,
-      'leave_type': null,
-      'checked_in_at': status == 'absent' ? null : _now,
-      'source': 'student',
-      'gps': distance == null ? null : {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10, 'distance_m': distance},
-      'gps_flag': gps,
-      'rev': rev,
-    };
+/// [inClass]: null leaves `in_class` out, as an older server does. [reasons]: `review_reasons`; null leaves both review fields out, as an older server does.
+Map<String, dynamic> recordJson(
+  String uid, {
+  String status = 'absent',
+  String gps = 'none',
+  int rev = 0,
+  int seat = 1,
+  double? distance,
+  List<String>? reasons,
+  String source = 'student',
+  bool? inClass,
+}) => {
+  'user_id': uid,
+  'display_name': '學生$uid',
+  'student_no': 'B$uid',
+  'seat_no': seat,
+  'status': status,
+  'leave_type': null,
+  'checked_in_at': status == 'absent' ? null : _now,
+  'source': source,
+  'gps': distance == null ? null : {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10, 'distance_m': distance},
+  'gps_flag': gps,
+  if (reasons != null) ...{'needs_review': reasons.isNotEmpty, 'review_reasons': reasons},
+  'in_class': ?inClass,
+  'rev': rev,
+};
+
+/// `GET /courses/c1/attendance/matrix`: [sheets] by id, and for each student the marks in their order.
+Map<String, dynamic> matrixJson(List<Map<String, Object?>> sheets, Map<String, List<String?>> marks, {bool inProgress = false}) => {
+  'in_progress': inProgress,
+  'sheets': sheets,
+  'students': [
+    for (final (i, e) in marks.entries.indexed)
+      {
+        'user_id': e.key,
+        'display_name': '學生${e.key}',
+        'student_no': 'B${e.key}',
+        'seat_no': i + 1,
+        'marks': e.value,
+        for (final s in const ['on_time', 'late', 'absent', 'leave']) s: e.value.where((m) => m == s).length,
+      },
+  ],
+};
+
+Map<String, Object?> matrixSheet(String id, {String title = '', String mode = 'quick', int? openedAt}) => {
+  'id': id,
+  'title': title,
+  'mode': mode,
+  'opened_at': openedAt,
+};
 
 /// Course c1 (as [role]) + live ticket + an attendance history.
 Routes attendanceRoutes({
@@ -122,6 +160,7 @@ Map<String, dynamic> pinJson(
   int rev = 1,
   double? distance,
   int seat = 1,
+  List<String>? reasons,
 }) => {
   'user_id': uid,
   'display_name': '學生$uid',
@@ -134,6 +173,7 @@ Map<String, dynamic> pinJson(
   'accuracy_m': 10,
   'distance_m': distance ?? math.sqrt(north * north + east * east),
   'gps_flag': gps,
+  if (reasons != null) ...{'needs_review': reasons.isNotEmpty, 'review_reasons': reasons},
   'rev': rev,
 };
 

@@ -176,8 +176,11 @@ class LiveDesk {
     'GET /attendance/:id/code': (r) => _attendanceCode(r.p[0]),
     'GET /attendance/:id/records': (r) => _attendanceRecords(r.p[0]),
     'PATCH /attendance/:id/records/:uid': (r) => _patchAttendanceRecord(r.p[0], r.p[1], r.body),
+    'POST /attendance/:id/records:bulk': (r) => _bulkOnTime(r.p[0]),
+    'POST /attendance/:id/records:bulk-undo': (r) => _undoBulk(r.p[0], r.body),
     'GET /attendance/:id/locations': (r) => _attendanceLocations(r.p[0]),
     'GET /courses/:cid/attendance/summary': (r) => _attendanceSummary(r.p[0]),
+    'GET /courses/:cid/attendance/matrix': (r) => _attendanceMatrix(r.p[0]),
     'GET /courses/:cid/attendance/export': (r) => _attendanceExport(r.p[0]),
     'GET /courses/:cid/attendance-schedules': (r) => _listSchedules(r.p[0]),
     'POST /courses/:cid/attendance-schedules': (r) => _createSchedule(r.p[0], r.body),
@@ -319,14 +322,46 @@ class LiveDesk {
 
   // ── attendance ────────────────────────────────────────────
 
+  /// `review_reasons` of a record as the server works them out: the location flag, then the signs that have no flag; none once confirmed.
+  List<String> _reviewReasons(DemoJson r) {
+    final flag = r['gps_flag'];
+    if (flag == 'confirmed') return const [];
+    return [
+      if (flag == 'out_of_range' || flag == 'low_accuracy') flag as String,
+      for (final x in r['review_reasons'] as List? ?? const [])
+        if (x == 'mock_location' || x == 'shared_device') x as String,
+    ];
+  }
+
+  DemoJson _withReview(DemoJson r) {
+    final reasons = _reviewReasons(r);
+    return {...r, 'needs_review': reasons.isNotEmpty, 'review_reasons': reasons};
+  }
+
+  /// `changed` of `attendance.updated`.
+  DemoJson _changedRecord(DemoJson r) => {
+    'user_id': r['user_id'],
+    'status': r['status'],
+    'gps_flag': r['gps_flag'] ?? 'none',
+    'rev': r['rev'],
+    'checked_in_at': r['checked_in_at'],
+    'leave_type': r['leave_type'],
+  };
+
   Map<String, int> _sheetCounts(_Sheet s) {
-    final c = {'on_time': 0, 'late': 0, 'leave': 0, 'absent': 0, 'out_of_range': 0, 'roster': s.records.length};
+    final c = {'on_time': 0, 'late': 0, 'leave': 0, 'absent': 0, 'out_of_range': 0, 'needs_review': 0, 'roster': s.records.length};
     for (final r in s.records.values) {
       final st = r['status'] as String? ?? 'absent';
       c[st] = (c[st] ?? 0) + 1;
       if (r['gps_flag'] == 'out_of_range') c['out_of_range'] = (c['out_of_range'] ?? 0) + 1;
+      if (_reviewReasons(r).isNotEmpty) c['needs_review'] = (c['needs_review'] ?? 0) + 1;
     }
     return c;
+  }
+
+  Map<String, int> _statusCounts(_Sheet s) {
+    final all = _sheetCounts(s);
+    return {for (final k in _statuses) k: all[k]!};
   }
 
   DemoJson _sheetSummary(_Sheet s) {
@@ -347,7 +382,11 @@ class LiveDesk {
     };
   }
 
-  DemoJson _sheetJson(_Sheet s) => {...s.data, 'record_count': s.data['status'] == 'open' ? 0 : s.records.length};
+  DemoJson _sheetJson(_Sheet s) => {
+    ...s.data,
+    // Records somebody wrote; an absence nobody touched is not one.
+    'record_count': s.data['status'] == 'open' ? 0 : s.records.values.where((r) => r['source'] != 'system').length,
+  };
 
   DemoAnswer _postAttendance(String cid, DemoJson body) {
     if (_checkActiveCourse(cid) case final err?) return err;
@@ -483,13 +522,10 @@ class LiveDesk {
           ..['checked_in_at'] = nowMs
           ..['source'] = 'student'
           ..['gps'] = gps
-          ..['gps_flag'] = gpsFlag;
+          ..['gps_flag'] = gpsFlag
+          ..['rev'] = (_asInt(r['rev']) ?? 0) + 1;
         if (w.student) continue;
-        w.push(cid, 'attendance.updated', {
-          'attendance_id': id,
-          'counts': _sheetCounts(sheet),
-          'changed': {'user_id': r['user_id'], 'status': r['status'], 'gps_flag': gpsFlag},
-        });
+        w.push(cid, 'attendance.updated', {'attendance_id': id, 'counts': _sheetCounts(sheet), 'changed': _changedRecord(r)});
       }
     });
   }
@@ -545,7 +581,9 @@ class LiveDesk {
     return (
       200,
       {
-        'results': [for (final s in rows) _sheetJson(s)],
+        'results': [
+          for (final s in rows) {..._sheetJson(s), 'counts': view != 'upcoming' && s.data['status'] == 'closed' ? _statusCounts(s) : null},
+        ],
         'next_cursor': null,
       },
     );
@@ -726,7 +764,7 @@ class LiveDesk {
       w.push(s.data['course_id'] as String, 'attendance.updated', {
         'attendance_id': id,
         'counts': _sheetCounts(s),
-        'changed': {'user_id': uid, 'status': r['status'], 'gps_flag': gpsFlag},
+        'changed': _changedRecord(r),
       });
     }
     return (200, {'status': r['status'], 'checked_in_at': r['checked_in_at'], 'gps_flag': gpsFlag});
@@ -743,12 +781,77 @@ class LiveDesk {
   DemoAnswer _attendanceRecords(String id) {
     final s = _sheets[id];
     if (s == null) return DemoWorld._missing;
-    final rows = [for (final r in s.records.values) DemoJson.from(r)]..sort(_seatCmp);
+    final active = _activeIn(s);
+    final rows = [
+      for (final r in s.records.values) {..._withReview(r), 'in_class': active.contains(r['user_id'])},
+    ]..sort(_seatCmp);
     final open = s.data['status'] == 'open';
     return (
       200,
       {'results': rows, 'next_cursor': null, 'phase': s.data['status'], 'source': open ? 'live' : 'd1', 'counts': _sheetCounts(s)},
     );
+  }
+
+  /// What the course is told after a closed sheet was corrected.
+  void _recordsChanged(_Sheet s) {
+    final cid = s.data['course_id'] as String;
+    w.push(cid, 'course.changed', {'course_id': cid, 'scope': 'attendance', 'id': s.data['id']});
+    w.push(cid, 'course.changed', {'course_id': cid, 'scope': 'stats'});
+  }
+
+  /// The sheet [id] when it is closed; otherwise the refusal.
+  (_Sheet?, DemoAnswer?) _closedSheet(String id) {
+    final s = _sheets[id];
+    if (s == null) return (null, DemoWorld._missing);
+    if (_checkActiveCourse(s.data['course_id'] as String) case final err?) return (null, err);
+    return switch (s.data['status']) {
+      'closed' => (s, null),
+      'scheduled' || 'cancelled' => (null, DemoWorld._refusal(409, 'attendance.errNotStarted')),
+      _ => (null, DemoWorld._refusal(409, 'attendance.errSettling')),
+    };
+  }
+
+  Set<Object?> _activeIn(_Sheet s) => {for (final m in w.studentsOf(s.data['course_id'] as String)) m['user_id']};
+
+  DemoAnswer _bulkOnTime(String id) {
+    final (s, refused) = _closedSheet(id);
+    if (s == null) return refused!;
+    final active = _activeIn(s);
+    final changed = <DemoJson>[];
+    for (final r in s.records.values) {
+      if (r['source'] != 'system' || r['status'] != 'absent' || !active.contains(r['user_id'])) continue;
+      r
+        ..['status'] = 'on_time'
+        ..['source'] = 'staff'
+        ..['rev'] = (_asInt(r['rev']) ?? 0) + 1;
+      _markedNow(s, r);
+      changed.add({'user_id': r['user_id'], 'rev': r['rev']});
+    }
+    if (changed.isNotEmpty) _recordsChanged(s);
+    return (200, {'changed': changed});
+  }
+
+  DemoAnswer _undoBulk(String id, DemoJson body) {
+    final (s, refused) = _closedSheet(id);
+    if (s == null) return refused!;
+    var reverted = 0;
+    for (final m in _asMaps(body['records'])) {
+      final r = s.records[m['user_id']];
+      if (r == null || r['rev'] != m['rev'] || r['source'] != 'staff' || r['status'] != 'on_time') continue;
+      r
+        ..['status'] = 'absent'
+        ..['source'] = 'system'
+        ..['checked_in_at'] = null
+        ..['rev'] = (_asInt(r['rev']) ?? 0) + 1;
+      reverted++;
+    }
+    if (reverted > 0) _recordsChanged(s);
+    return (200, {'reverted': reverted});
+  }
+
+  /// A mark by staff has a time only where staff do the marking; on any other closed sheet it is no check-in.
+  void _markedNow(_Sheet s, DemoJson r) {
+    if (s.data['mode'] == 'manual' || s.data['status'] == 'open') r['checked_in_at'] ??= w.now();
   }
 
   DemoAnswer _patchAttendanceRecord(String id, String uid, DemoJson body) {
@@ -768,7 +871,7 @@ class LiveDesk {
       r['leave_type'] = null;
     }
     if (body['gps_flag'] is String) r['gps_flag'] = body['gps_flag'];
-    if ((newStatus == 'on_time' || newStatus == 'late') && r['checked_in_at'] == null) r['checked_in_at'] = w.now();
+    if (newStatus == 'on_time' || newStatus == 'late') _markedNow(s, r);
     r
       ..['source'] = 'staff'
       ..['rev'] = (_asInt(r['rev']) ?? 0) + 1;
@@ -776,10 +879,18 @@ class LiveDesk {
       w.push(s.data['course_id'] as String, 'attendance.updated', {
         'attendance_id': id,
         'counts': _sheetCounts(s),
-        'changed': {'user_id': uid, 'status': r['status'], 'gps_flag': r['gps_flag'] ?? 'none'},
+        'changed': _changedRecord(r),
       });
+    } else {
+      _recordsChanged(s);
     }
-    return (200, {...r, 'source_of_truth': st == 'open' ? 'live' : 'd1'});
+    // Like the server, without the review fields: a confirmed record has nothing left to review.
+    return (
+      200,
+      {...r, 'source_of_truth': st == 'open' ? 'live' : 'd1'}
+        ..remove('needs_review')
+        ..remove('review_reasons'),
+    );
   }
 
   DemoAnswer _attendanceLocations(String id) {
@@ -789,6 +900,7 @@ class LiveDesk {
     for (final r in s.records.values) {
       final gps = _asMap(r['gps']);
       if (gps == null || gps['lat'] is! num || gps['lng'] is! num) continue;
+      final reasons = _reviewReasons(r);
       pins.add({
         'user_id': r['user_id'],
         'display_name': r['display_name'],
@@ -801,6 +913,8 @@ class LiveDesk {
         'accuracy_m': gps['accuracy_m'],
         'distance_m': gps['distance_m'],
         'gps_flag': r['gps_flag'] ?? 'none',
+        'needs_review': reasons.isNotEmpty,
+        'review_reasons': reasons,
         'rev': r['rev'],
       });
     }
@@ -819,43 +933,92 @@ class LiveDesk {
     );
   }
 
-  DemoAnswer _attendanceSummary(String cid) {
-    if (!w.courses.containsKey(cid)) return DemoWorld._missing;
-    final closed = [
+  static const _statuses = ['on_time', 'late', 'absent', 'leave'];
+
+  /// The students of a course by its closed sheets, the oldest first: what the summary, the table and the file are made of.
+  ({List<_Sheet> sheets, List<({DemoJson who, List<DemoJson?> marks, Map<String, int> totals})> students}) _attendanceTable(String cid) {
+    int at(_Sheet s) => _asInt(s.data['opened_at']) ?? _asInt(s.data['created_at']) ?? 0;
+    final sheets = [
       for (final s in _sheets.values)
         if (s.data['course_id'] == cid && s.data['status'] == 'closed') s,
-    ];
+    ]..sort((a, b) => at(a) != at(b) ? at(a).compareTo(at(b)) : (a.data['id'] as String).compareTo(b.data['id'] as String));
     final students = [...w.studentsOf(cid)]..sort(_seatCmp);
-    final results = <DemoJson>[];
-    for (final st in students) {
-      final uid = st['user_id'] as String;
-      var onTime = 0, late = 0, absent = 0, leave = 0;
-      for (final s in closed) {
-        switch (s.records[uid]?['status']) {
-          case 'on_time':
-            onTime++;
-          case 'late':
-            late++;
-          case 'leave':
-            leave++;
-          case 'absent':
-            absent++;
-        }
-      }
-      results.add({...w._who(st), 'on_time': onTime, 'late': late, 'absent': absent, 'leave': leave});
-    }
-    return (200, {'closed_sessions': closed.length, 'results': results});
+    return (
+      sheets: sheets,
+      students: [
+        for (final st in students)
+          if ([for (final s in sheets) s.records[st['user_id']]] case final marks)
+            (who: w._who(st), marks: marks, totals: {for (final k in _statuses) k: marks.where((m) => m?['status'] == k).length}),
+      ],
+    );
+  }
+
+  /// Attendance, a question or an exam is running.
+  bool _somethingOpen(String cid) =>
+      _sheets.values.any((s) => s.data['course_id'] == cid && s.data['status'] == 'open') ||
+      w._activities.values.any((a) => a['course_id'] == cid && a['status'] == 'open');
+
+  DemoAnswer _attendanceSummary(String cid) {
+    if (!w.courses.containsKey(cid)) return DemoWorld._missing;
+    final t = _attendanceTable(cid);
+    return (
+      200,
+      {
+        'closed_sessions': t.sheets.length,
+        'results': [
+          for (final s in t.students) {...s.who, ...s.totals},
+        ],
+      },
+    );
+  }
+
+  DemoAnswer _attendanceMatrix(String cid) {
+    if (!w.courses.containsKey(cid)) return DemoWorld._missing;
+    final t = _attendanceTable(cid);
+    return (
+      200,
+      {
+        'in_progress': _somethingOpen(cid),
+        'sheets': [
+          for (final s in t.sheets)
+            {'id': s.data['id'], 'title': s.data['title'], 'mode': s.data['mode'], 'opened_at': s.data['opened_at']},
+        ],
+        'students': [
+          for (final s in t.students)
+            {
+              ...s.who,
+              'marks': [for (final m in s.marks) m?['status']],
+              ...s.totals,
+            },
+        ],
+      },
+    );
   }
 
   DemoAnswer _attendanceExport(String cid) {
-    final (_, summary) = _attendanceSummary(cid);
-    if (summary is! Map<String, dynamic> || summary['results'] is! List) return DemoWorld._missing;
-    final lines = [
-      w.t('學號,姓名,準時,遲到,缺席,請假', 'Student no.,Name,On time,Late,Absent,Leave'),
-      for (final r in _asMaps(summary['results']))
-        '${r['student_no'] ?? ''},${r['display_name'] ?? ''},${r['on_time']},${r['late']},${r['absent']},${r['leave']}',
+    if (!w.courses.containsKey(cid)) return DemoWorld._missing;
+    final t = _attendanceTable(cid);
+    final word = {'on_time': w.t('準時', 'On time'), 'late': w.t('遲到', 'Late'), 'absent': w.t('未到', 'Absent'), 'leave': w.t('請假', 'Leave')};
+    String mark(DemoJson? m) {
+      if (m == null) return w.t('不在名單', 'Not on roster');
+      final type = m['status'] == 'leave' ? _asStr(m['leave_type']) : null;
+      return type == null || type.isEmpty ? word[m['status']]! : w.t('${word['leave']}（$type）', '${word['leave']} ($type)');
+    }
+
+    String cell(Object? v) {
+      final s = '${v ?? ''}';
+      return s.contains(RegExp('[",\r\n]')) ? '"${s.replaceAll('"', '""')}"' : s;
+    }
+
+    final emails = {for (final s in w.studentsOf(cid)) s['user_id']: s['email']};
+    final rows = <List<Object?>>[
+      if (_somethingOpen(cid))
+        [w.t('註：進行中或結算中的活動與點名未納入', 'Note: activities and attendance sheets in progress or being settled are not included')],
+      [...w.t('座號,學號,姓名,Email', 'Seat no.,Student no.,Name,Email').split(','), for (final s in t.sheets) s.data['title'], ...word.values],
+      for (final s in t.students)
+        [s.who['seat_no'], s.who['student_no'], s.who['display_name'], emails[s.who['user_id']], ...s.marks.map(mark), ...s.totals.values],
     ];
-    return (200, DemoWorld.csv(lines.join('\r\n')));
+    return (200, DemoWorld.csv([for (final r in rows) r.map(cell).join(',')].join('\r\n')));
   }
 
   DemoAnswer _myAttendance(String cid) {

@@ -281,6 +281,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               value: _autoOpen,
               onChanged: _busy ? null : (v) => setState(() => _autoOpen = v),
               title: Text(l10n.attScheduleAutoOpen),
+              subtitle: Text(l10n.attScheduleAutoOpenHint),
             ),
             USwitchRow(
               value: _recordLate,
