@@ -726,6 +726,12 @@ class _StateCell extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: c.danger, fontWeight: FontWeight.w600),
           ),
         if (student.removed) Text(l10n.examMonitorRemoved, style: theme.textTheme.bodySmall),
+        if (student.noLimits)
+          Text(
+            l10n.examMonitorNoLimits,
+            key: ValueKey('exam-monitor-student-${student.userId}-no-limits'),
+            style: theme.textTheme.bodySmall,
+          ),
         if (examWindowStateLabel(l10n, student.window?.state) case final w?)
           Text(w, key: ValueKey('exam-monitor-student-${student.userId}-window'), style: theme.textTheme.bodySmall),
         if (student.capped)

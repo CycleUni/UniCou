@@ -89,6 +89,11 @@ class _ExamDesk {
 
   // ── exam security ─────────────────────────────────────────
 
+  /// The students the exam page's limits are lifted for, by activity.
+  final _noLimits = <String, Set<String>>{};
+
+  bool noLimits(String aid, Object? userId) => _noLimits[aid]?.contains(userId) ?? false;
+
   late final Map<String, DemoHandler> routes = {
     'GET /activities/:id/seb/settings': _settings,
     'GET /activities/:id/seb/status': _status,
@@ -102,12 +107,39 @@ class _ExamDesk {
         : _readOnly,
     'POST /activities/:id/take-a-test/launch': (r) =>
         DemoExam.byId(r.p[0]) == DemoExam.tat ? (200, {'launch_url': demoTatLink(w.page, english: w.en)}) : _readOnly,
+    'PUT /activities/:id/exam-students/:uid': _putStudent,
+    'PATCH /activities/:id/exam-limits': _liftCover,
   };
+
+  DemoAnswer _putStudent(DemoRequest r) {
+    final a = w._activity(r.p[0]);
+    if (a == null || !w.studentsOf(a['course_id'] as String).any((s) => s['user_id'] == r.p[1])) return DemoWorld._missing;
+    final on = r.body['no_limits'] == true;
+    final students = _noLimits.putIfAbsent(r.p[0], () => {});
+    on ? students.add(r.p[1]) : students.remove(r.p[1]);
+    return (200, {'no_limits': on});
+  }
+
+  DemoAnswer _liftCover(DemoRequest r) {
+    final a = w._activity(r.p[0]);
+    if (a == null) return DemoWorld._missing;
+    a['exam'] = {...w.liveDesk._normalizeExamSettings(a['exam']), 'cover_on_blur': false};
+    return (200, {'cover_on_blur': false});
+  }
 
   static final _readOnly = DemoWorld._refusal(403, 'client.errDemoReadOnly');
 
   DemoAnswer _settings(DemoRequest r) {
-    final (status, body) = w._base['GET /activities/:id/seb/settings']!(r);
+    final (status, base) = w._base['GET /activities/:id/seb/settings']!(r);
+    final course = w._activity(r.p[0])?['course_id'] as String?;
+    final body = {
+      ...base! as DemoJson,
+      'student_rules': [
+        if (course != null)
+          for (final s in w.studentsOf(course))
+            if (noLimits(r.p[0], s['user_id'])) {'user_id': s['user_id'], 'display_name': s['display_name'], 'no_limits': true},
+      ],
+    };
     final e = DemoExam.byId(r.p[0]);
     if (e == null) return (status, body);
     final a = w._activities[e.id];
@@ -116,7 +148,7 @@ class _ExamDesk {
     return (
       status,
       {
-        ...body! as DemoJson,
+        ...body,
         if (e == DemoExam.seb) ...{'mode': 'required', 'config_key': _hash},
         if (e == DemoExam.tat) ...{
           'take_a_test': {'mode': 'required', 'enforce_lockdown': true},
@@ -125,7 +157,10 @@ class _ExamDesk {
         'monitor': {
           'enabled': exam['monitor'],
           'fullscreen': exam['monitor_fullscreen'],
+          'cover_on_blur': exam['monitor'] == true && exam['cover_on_blur'] == true,
+          'watermark': exam['monitor'] == true && exam['watermark'] == true,
           'locked': a['status'] != 'draft' && a['status'] != 'ready',
+          'can_uncover': a['status'] == 'open' && exam['monitor'] == true && exam['cover_on_blur'] == true,
         },
       },
     );

@@ -213,6 +213,7 @@ void main() {
       Duration left = const Duration(minutes: 10),
       ExamItemActivity Function()? tracker,
       List<Override> extra = const [],
+      Routes routes = const {},
     }) async {
       final endsAt = DateTime.now().millisecondsSinceEpoch + left.inMilliseconds;
       api = await studentApi(
@@ -239,6 +240,7 @@ void main() {
             await uploading;
             return json({'file_id': 'f1', 'size': 1}, 201);
           },
+          ...routes,
         },
         exam: examJson(
           student: true,
@@ -388,6 +390,70 @@ void main() {
       await leaveRoom(tester);
       await tester.pump(const Duration(minutes: 1));
     });
+
+    for (final reopened in [false, true]) {
+      testWidgets('a picture that missed a hand-in ${reopened ? 'given more time' : 'turned away'} is counted when it joins the paper', (
+        tester,
+      ) async {
+        final gate = Completer<void>();
+        uploading = gate.future;
+        final endsAt = DateTime.now().millisecondsSinceEpoch + const Duration(minutes: 10).inMilliseconds;
+        FakeResponse? answer = FakeResponse.error(503, 'common.errUnavailable');
+        var makeup = false;
+        await open(
+          tester,
+          pageSize: null,
+          extra: [pickPng],
+          routes: {
+            'POST /activities/q1/submission': (o) async => answer!,
+            'GET /activities/q1': (o) async => json({
+              ...examJson(
+                student: true,
+                items: items,
+                endsAt: endsAt,
+                mySubmission: submissionJson(),
+                exam: const {'multi_scoring': 'all_or_nothing', 'monitor': true},
+              ),
+              if (makeup) 'my_window': {'state': 'makeup', 'ends_at': endsAt + 600000},
+              if (makeup) 'my_ends_at': endsAt + 600000,
+            }),
+          },
+        );
+        await tester.ensureVisible(keyed('item5-exam-image-pick'));
+        await tester.tap(keyed('item5-exam-image-pick'));
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        if (keyed('pick-gallery').evaluate().isNotEmpty) await tester.tap(keyed('pick-gallery'));
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        await tapKey(tester, 'exam-submit');
+        await tapKey(tester, 'exam-hand-in');
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        await tapKey(tester, 'exam-review-back');
+        gate.complete();
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        expect(keyed('item5-exam-image-late'), findsOneWidget);
+        expect(totals(made.last)['p']?.$2 ?? 0, 0);
+        if (reopened) {
+          makeup = true;
+        } else {
+          answer = FakeResponse.error(409, 'live.errClosed');
+        }
+        for (var i = 0; i < 90; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        expect(keyed('item5-exam-image-late'), findsNothing);
+        expect(totals(made.last)['p']?.$2, 1);
+        await leaveRoom(tester);
+        await tester.pump(const Duration(minutes: 1));
+      });
+    }
 
     testWidgets('a failure of what counts costs no answer', (tester) async {
       await open(tester, pageSize: null, tracker: _Broken.new);

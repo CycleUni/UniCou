@@ -1001,6 +1001,7 @@ class DemoWorld {
         for (final (i, s) in scores.indexed)
           {
             ..._who(s),
+            'no_limits': _examDesk.noLimits(aid, s['user_id']),
             'state': s['submission_id'] == null ? 'not_entered' : 'submitted',
             'devices': [
               if (s['submission_id'] != null)
@@ -1830,7 +1831,14 @@ class DemoWorld {
         'config_key': null,
         'start_url': 'https://demo.invalid/courses/$cid/exam/${r.p[0]}',
         'take_a_test': {'mode': 'off'},
-        'monitor': {'enabled': true, 'fullscreen': false, 'locked': false},
+        'monitor': {
+          'enabled': true,
+          'fullscreen': false,
+          'cover_on_blur': false,
+          'watermark': false,
+          'locked': false,
+          'can_uncover': false,
+        },
         'take_a_test_url': null,
         'strict_nonce': false,
         'ip_allow': <Object>[],

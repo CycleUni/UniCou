@@ -133,22 +133,51 @@ class TatSettings {
   };
 }
 
-/// The standard level: the exam monitor (SDD §22.28) on the Web, Android and iOS, and its Web full-screen option. Kept in the
-/// exam's own settings (the exam editor's proctoring setting is the same switch) and fixed once the exam is played ([locked]).
+/// The standard level: the exam monitor (SDD §22.28) on the Web, Android and iOS, and its options (Web full screen, the
+/// cover over a window not in use, the watermark). Kept in the exam's own settings (the exam editor's proctoring setting is
+/// the same switch) and fixed once the exam is played ([locked]), but for lifting the cover ([canUncover]).
 class SebMonitor {
-  const SebMonitor({this.enabled = false, this.fullscreen = false, this.locked = false});
+  const SebMonitor({
+    this.enabled = false,
+    this.fullscreen = false,
+    this.coverOnBlur = false,
+    this.watermark = false,
+    this.locked = false,
+    this.canUncover = false,
+  });
 
-  factory SebMonitor.fromJson(Map<String, dynamic> j) =>
-      SebMonitor(enabled: j['enabled'] == true, fullscreen: j['fullscreen'] == true, locked: j['locked'] == true);
+  factory SebMonitor.fromJson(Map<String, dynamic> j) => SebMonitor(
+    enabled: j['enabled'] == true,
+    fullscreen: j['fullscreen'] == true,
+    coverOnBlur: j['cover_on_blur'] == true,
+    watermark: j['watermark'] == true,
+    locked: j['locked'] == true,
+    canUncover: j['can_uncover'] == true,
+  );
 
   final bool enabled;
   final bool fullscreen;
+  final bool coverOnBlur;
+  final bool watermark;
   final bool locked;
+  final bool canUncover;
 
-  SebMonitor copyWith({bool? enabled, bool? fullscreen}) =>
-      SebMonitor(enabled: enabled ?? this.enabled, fullscreen: fullscreen ?? this.fullscreen, locked: locked);
+  SebMonitor copyWith({bool? enabled, bool? fullscreen, bool? coverOnBlur, bool? watermark}) => SebMonitor(
+    enabled: enabled ?? this.enabled,
+    fullscreen: fullscreen ?? this.fullscreen,
+    coverOnBlur: coverOnBlur ?? this.coverOnBlur,
+    watermark: watermark ?? this.watermark,
+    locked: locked,
+    canUncover: canUncover,
+  );
 
-  Map<String, dynamic> toJson() => {'enabled': enabled, 'fullscreen': enabled && fullscreen};
+  /// With the monitor off the cover and the watermark are not named: the server keeps what it stores.
+  Map<String, dynamic> toJson() => {
+    'enabled': enabled,
+    'fullscreen': enabled && fullscreen,
+    if (enabled) 'cover_on_blur': coverOnBlur,
+    if (enabled) 'watermark': watermark,
+  };
 }
 
 class SebExempt {
@@ -176,6 +205,7 @@ class SebSettings {
     this.strictNonce = false,
     this.ipAllow = const [],
     this.hasProctorPassword = false,
+    this.noLimits = const [],
   });
 
   factory SebSettings.fromJson(Map<String, dynamic> j) => SebSettings(
@@ -198,6 +228,10 @@ class SebSettings {
       for (final e in (j['exempt'] as List<dynamic>? ?? const []))
         SebExempt(userId: (e as Map)['user_id'] as String, displayName: e['display_name'] as String? ?? ''),
     ],
+    noLimits: [
+      for (final r in (j['student_rules'] as List<dynamic>? ?? const []))
+        if ((r as Map)['no_limits'] == true) SebExempt(userId: r['user_id'] as String, displayName: r['display_name'] as String? ?? ''),
+    ],
   );
 
   final SebMode mode;
@@ -214,6 +248,9 @@ class SebSettings {
   /// The uploaded template's own start URL (null without one): what SEB opens when it is used as it is.
   final String? templateStartUrl;
   final List<SebExempt> exempt;
+
+  /// The students the exam page's limits (full screen, cover, watermark) are lifted for.
+  final List<SebExempt> noLimits;
   final TatSettings tat;
   final SebMonitor monitor;
 

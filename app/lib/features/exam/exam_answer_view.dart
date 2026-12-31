@@ -843,6 +843,15 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     return taken;
   }
 
+  /// [_takeLate] for a hand-in settled in the background, counted once the paper has them.
+  void _keepLate() {
+    var late = const <String>[];
+    setState(() => late = _takeLate());
+    for (final i in late) {
+      _activity?.arrived(i);
+    }
+  }
+
   /// A picture finished uploading, or ([fileId] null) was taken away.
   void _picture(String itemId, String? fileId) {
     final item = _paperItems.where((i) => i.id == itemId).firstOrNull;
@@ -1392,11 +1401,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       // The new time is mine to use: it hands itself in again when it runs out.
       _key = null;
       _autoTried = _ranOut = false;
-      setState(_takeLate);
+      _keepLate();
       _load();
     } else if (next == SendState.refused || next == SendState.reset) {
       _key = null;
-      setState(_takeLate);
+      _keepLate();
       _load();
     } else if (next == null && !_busy && (prev == SendState.waiting || prev == SendState.sending)) {
       // Given up without a word: a newer hand-in of mine is at the server, from another device. (Or withdrawn here.)
@@ -1865,7 +1874,15 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           title: a.title,
           who: [name, studentNo].where((t) => t.isNotEmpty).join(' '),
           time: endsAt == null ? null : ExamTime(endsAt: endsAt, offsetMs: liveState.offsetMs, onDone: _timeUp),
-          protection: gate ? null : (short) => ExamProtectionRow(monitorOn: monitorOn, fullscreen: fullscreen, short: short),
+          protection: gate
+              ? null
+              : (short) => ExamProtectionRow(
+                  monitorOn: monitorOn,
+                  fullscreen: fullscreen,
+                  cover: a.exam?.coverOnBlur == true,
+                  watermark: a.exam?.watermark == true,
+                  short: short,
+                ),
           draft: gate ? null : _drafts.status,
           questions: gate || covered ? null : questions,
           sections: sections,
@@ -2264,7 +2281,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ExamMonitorNotice(fullscreen: fullscreen),
+          ExamMonitorNotice(fullscreen: fullscreen, cover: _exam?.exam?.coverOnBlur == true, watermark: _exam?.exam?.watermark == true),
           const SizedBox(height: 12),
           UWidePrimary(
             alignment: AlignmentDirectional.centerStart,

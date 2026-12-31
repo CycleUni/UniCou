@@ -70,6 +70,7 @@ class MonitorStudent {
     this.pickerMs = 0,
     this.afterSubmit = const (leaves: 0, awayMs: 0, signals: 0, noFullscreenMs: 0),
     this.endsAt,
+    this.noLimits = false,
   });
 
   factory MonitorStudent.fromJson(Map<String, dynamic> j) => MonitorStudent(
@@ -96,6 +97,7 @@ class MonitorStudent {
     window: j['window'] is Map ? MyExamWindow.fromJson(Map<String, dynamic>.from(j['window'] as Map)) : null,
     capped: j['capped'] == true,
     endsAt: (j['ends_at'] as num?)?.toInt(),
+    noLimits: j['no_limits'] == true,
     data: switch (j['data']) {
       null => null,
       'none' => MonitorData.none,
@@ -129,6 +131,9 @@ class MonitorStudent {
   /// Started, and their time is over at [nowMs] without a paper handed in. A moment is left for one on its way.
   bool timeUp(int nowMs) => state == PaperState.inProgress && endsAt != null && nowMs > endsAt! + timeUpAfterMs;
   static const timeUpAfterMs = 3000;
+
+  /// The exam page's limits are lifted for this student.
+  final bool noLimits;
 
   /// The run's event cap (500) is reached: later events are not stored.
   final bool capped;

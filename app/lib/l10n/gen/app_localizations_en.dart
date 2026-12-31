@@ -6882,7 +6882,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examMonitorRecordOnly(int seconds) {
-    return 'Leaving the paper for more than $seconds s is marked suspicious. Recorded for the teacher\'s reference only; nothing happens automatically.';
+    return 'Leaving the paper for more than $seconds s is marked suspicious. It never takes off points or hands in.';
   }
 
   @override
@@ -6916,7 +6916,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only) and whether monitoring data is missing. The Web adds paste, copy and cut (never what) and the window losing focus; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou\'s own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps. For reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start. Turning it on also turns on “Hide questions when the window is not in use” and “Watermark”; both can be changed under Exam environment security. It never takes off points or hands in. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only), roughly how long is spent on each question and how often it is changed, and whether monitoring data is missing. The Web adds paste, copy and cut (never what), the window losing focus, printing, dropped text and the use of several screens; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou\'s own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -6949,14 +6949,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Web: how often you paste, copy or cut on the paper (never what); pasting text you copied on this paper is marked as such and not suspicious';
 
   @override
-  String get examMonitorGateBlur => 'Web: how often and how long the browser window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateBlur => 'Web: how often and how long the browser window loses focus (not suspicious)';
 
   @override
   String get examMonitorGateFullscreen =>
       'Web: this exam asks for full screen. While you are not in it the questions are covered and the time runs; leaving it and the time outside it are recorded';
 
   @override
-  String get examMonitorGateDesktop => 'Desktop app: how often and how long the window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateDesktop => 'Desktop app: how often and how long the window loses focus (not suspicious)';
 
   @override
   String get examMonitorGatePicker =>
@@ -6973,12 +6973,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebMonitorTitle => 'Proctoring';
 
   @override
-  String get sebMonitorHelp =>
-      'Same switch as the exam\'s Proctoring setting. Recorded for teacher reference only; nothing happens automatically.';
+  String get sebMonitorHelp => 'Same switch as the exam\'s Proctoring setting. It never takes off points or hands in.';
 
   @override
   String get sebMonitorLocked =>
-      'The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.';
+      'The exam has been opened, so proctoring, full screen and the watermark cannot be changed; the other settings still save.';
 
   @override
   String get examFullscreenEnter => 'Enter full screen';
@@ -8045,7 +8044,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'UniCou\'s own proctoring on the Web and in the apps; nothing to install. It records leaving the paper, more than one device and whether monitoring data is missing. The Web adds clipboard use and the window losing focus, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus. For the teacher to review; nothing happens automatically. It cannot stop a second device or a photo of the screen.';
+      'UniCou\'s own proctoring on the Web and in the apps; nothing to install. It records leaving the paper, more than one device, roughly how long is spent on each question and how often it is changed, and whether monitoring data is missing. The Web adds clipboard use, the window losing focus, printing, dropped text and the use of several screens, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus. It never takes off points or hands in. It cannot stop a second device or a photo of the screen.';
 
   @override
   String get secLevelFullHelp =>
@@ -8310,9 +8309,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebExemptAdd => 'Add an exemption';
-
-  @override
-  String get sebExemptRemove => 'Remove the exemption';
 
   @override
   String get sebExemptNone => 'No students to add';
@@ -13225,7 +13221,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorNotRecordedWeb =>
-      'Not recorded: what you paste or copy, screenshots, screen recording, and what you do in other tabs or programs.';
+      'Not recorded: what you paste, copy or drop, screenshots, screen recording, and what you do in other tabs or programs.';
 
   @override
   String get examMonitorNotRecordedApp => 'Not recorded: copying and pasting, and what you do in other apps.';
@@ -13870,4 +13866,45 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tatUnlockedItLog =>
       'Log (enable it first): Event Viewer > Applications and Services Logs > Microsoft > Windows > Management-SecureAssessment > Operational';
+
+  @override
+  String get examCoverSetting => 'Hide questions when the window is not in use';
+
+  @override
+  String get examWatermarkSetting => 'Watermark';
+
+  @override
+  String get sebUncoverConfirm => 'It cannot be turned on again during this exam.';
+
+  @override
+  String get examNoLimitsTitle => 'Students without limits';
+
+  @override
+  String get examNoLimitsAdd => 'Add a student';
+
+  @override
+  String sebStudentRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get sebUncoverOk => 'Turn off';
+
+  @override
+  String get examMonitorNoLimits => 'No limits';
+
+  @override
+  String get examMonitorGateCover => 'Questions are hidden while the window is not in use; time and saving go on';
+
+  @override
+  String get examMonitorGateWatermark => 'Your student number is shown over the paper, or your name if you have none';
+
+  @override
+  String get examMonitorGatePrint => 'Printing and dropped text; prints come out blank';
+
+  @override
+  String get examMonitorGateScreens => 'Whether several screens are in use (Chrome and Edge only)';
+
+  @override
+  String get examMonitorGateItems => 'Roughly how long you spend on each question and how often you change it';
 }

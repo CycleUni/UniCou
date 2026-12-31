@@ -12326,7 +12326,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorRecordOnly.
   ///
   /// In zh, this message translates to:
-  /// **'離開作答畫面超過 {seconds} 秒記為可疑。僅記錄供教師參考，不會自動處置。'**
+  /// **'離開作答畫面超過 {seconds} 秒記為可疑。不會自動扣分或交卷。'**
   String examMonitorRecordOnly(int seconds);
 
   /// No description provided for @examMonitorAwayNow.
@@ -12374,7 +12374,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorSettingHint.
   ///
   /// In zh, this message translates to:
-  /// **'預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟、裝置類型（僅記錄平台與瀏覽器種類）與監控資料中斷。網頁版另記錄複製、貼上、剪下（不含內容）與視窗失焦；Android 與 iOS App 另記錄分割畫面、截圖與螢幕錄影（依系統支援）；Windows 與 macOS App 另記錄視窗失焦。透過 UniCou 的相機、相簿或檔案視窗上傳作答會記錄次數與時間，不計為離開。網頁版與電腦版 App 無法偵測截圖。紀錄僅供教師參考，不會自動處置。'**
+  /// **'預設關閉。開啟後，學生作答前會先看到告知。開啟時會一併開啟「失去焦點時遮住題目」與「浮水印」，可在考試防護設定中變更。不會自動扣分或交卷。系統將記錄離開作答畫面、多裝置開啟、每題大約的作答時間與修改次數、裝置類型（僅記錄平台與瀏覽器種類）與監控資料中斷。網頁版另記錄複製、貼上、剪下（不含內容）、視窗失焦、列印、拖放文字與使用多個螢幕；Android 與 iOS App 另記錄分割畫面、截圖與螢幕錄影（依系統支援）；Windows 與 macOS App 另記錄視窗失焦。透過 UniCou 的相機、相簿或檔案視窗上傳作答會記錄次數與時間，不計為離開。網頁版與電腦版 App 無法偵測截圖。'**
   String get examMonitorSettingHint;
 
   /// No description provided for @examMonitorSettingLocked.
@@ -12434,7 +12434,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorGateBlur.
   ///
   /// In zh, this message translates to:
-  /// **'網頁版：瀏覽器視窗失去焦點的次數與時間長度（僅記錄，不列為可疑）'**
+  /// **'網頁版：瀏覽器視窗失去焦點的次數與時間長度（不列為可疑）'**
   String get examMonitorGateBlur;
 
   /// No description provided for @examMonitorGateFullscreen.
@@ -12446,7 +12446,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorGateDesktop.
   ///
   /// In zh, this message translates to:
-  /// **'電腦版 App：視窗失去焦點的次數與時間長度（僅記錄，不列為可疑）'**
+  /// **'電腦版 App：視窗失去焦點的次數與時間長度（不列為可疑）'**
   String get examMonitorGateDesktop;
 
   /// No description provided for @examMonitorGatePicker.
@@ -12476,13 +12476,13 @@ abstract class AppLocalizations {
   /// No description provided for @sebMonitorHelp.
   ///
   /// In zh, this message translates to:
-  /// **'與考試設定中的「作答監控」為同一設定。僅記錄供教師參考，不會自動處置。'**
+  /// **'與考試設定中的「作答監控」為同一設定。不會自動扣分或交卷。'**
   String get sebMonitorHelp;
 
   /// No description provided for @sebMonitorLocked.
   ///
   /// In zh, this message translates to:
-  /// **'考卷已開放，無法變更作答監控與全螢幕設定；其他設定仍可儲存。'**
+  /// **'考卷已開放，無法變更作答監控、全螢幕與浮水印設定；其他設定仍可儲存。'**
   String get sebMonitorLocked;
 
   /// No description provided for @examFullscreenEnter.
@@ -14384,7 +14384,7 @@ abstract class AppLocalizations {
   /// No description provided for @secLevelStandardHelp.
   ///
   /// In zh, this message translates to:
-  /// **'使用 UniCou 內建的作答監控，適用於網頁版與各平台 App，無須安裝其他程式。記錄離開作答畫面、多裝置開啟與監控資料中斷；網頁版另記錄複製貼上與視窗失焦，Android 與 iOS App 另記錄分割畫面、截圖與錄影（依系統支援），電腦版 App 另記錄視窗失焦。供教師事後查閱，不會自動處置。無法防範使用第二台裝置或以手機拍攝螢幕。'**
+  /// **'使用 UniCou 內建的作答監控，適用於網頁版與各平台 App，無須安裝其他程式。記錄離開作答畫面、多裝置開啟、每題大約的作答時間與修改次數，以及監控資料中斷；網頁版另記錄複製貼上、視窗失焦、列印、拖放文字與使用多個螢幕，Android 與 iOS App 另記錄分割畫面、截圖與錄影（依系統支援），電腦版 App 另記錄視窗失焦。不會自動扣分或交卷。無法防範使用第二台裝置或以手機拍攝螢幕。'**
   String get secLevelStandardHelp;
 
   /// No description provided for @secLevelFullHelp.
@@ -14878,12 +14878,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增豁免'**
   String get sebExemptAdd;
-
-  /// No description provided for @sebExemptRemove.
-  ///
-  /// In zh, this message translates to:
-  /// **'移除豁免'**
-  String get sebExemptRemove;
 
   /// No description provided for @sebExemptNone.
   ///
@@ -23216,7 +23210,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorNotRecordedWeb.
   ///
   /// In zh, this message translates to:
-  /// **'不會記錄：貼上或複製的內容、截圖、螢幕錄影，以及在其他分頁或程式中的操作。'**
+  /// **'不會記錄：貼上、複製或拖放的內容、截圖、螢幕錄影，以及在其他分頁或程式中的操作。'**
   String get examMonitorNotRecordedWeb;
 
   /// No description provided for @examMonitorNotRecordedApp.
@@ -24322,6 +24316,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational'**
   String get tatUnlockedItLog;
+
+  /// No description provided for @examCoverSetting.
+  ///
+  /// In zh, this message translates to:
+  /// **'失去焦點時遮住題目'**
+  String get examCoverSetting;
+
+  /// No description provided for @examWatermarkSetting.
+  ///
+  /// In zh, this message translates to:
+  /// **'浮水印'**
+  String get examWatermarkSetting;
+
+  /// No description provided for @sebUncoverConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉後，考試期間無法再開啟。'**
+  String get sebUncoverConfirm;
+
+  /// No description provided for @examNoLimitsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'不受限制的學生'**
+  String get examNoLimitsTitle;
+
+  /// No description provided for @examNoLimitsAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增學生'**
+  String get examNoLimitsAdd;
+
+  /// No description provided for @sebStudentRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除「{name}」'**
+  String sebStudentRemove(String name);
+
+  /// No description provided for @sebUncoverOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉'**
+  String get sebUncoverOk;
+
+  /// No description provided for @examMonitorNoLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'不受限制'**
+  String get examMonitorNoLimits;
+
+  /// No description provided for @examMonitorGateCover.
+  ///
+  /// In zh, this message translates to:
+  /// **'視窗失去焦點時題目會被遮住，計時與儲存照常進行'**
+  String get examMonitorGateCover;
+
+  /// No description provided for @examMonitorGateWatermark.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷上會顯示學號；沒有學號時顯示姓名'**
+  String get examMonitorGateWatermark;
+
+  /// No description provided for @examMonitorGatePrint.
+  ///
+  /// In zh, this message translates to:
+  /// **'列印與拖放文字；列印只會印出空白頁'**
+  String get examMonitorGatePrint;
+
+  /// No description provided for @examMonitorGateScreens.
+  ///
+  /// In zh, this message translates to:
+  /// **'是否使用多個螢幕（限 Chrome、Edge）'**
+  String get examMonitorGateScreens;
+
+  /// No description provided for @examMonitorGateItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'每題大約的作答時間與修改次數'**
+  String get examMonitorGateItems;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

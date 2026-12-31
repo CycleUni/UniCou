@@ -1133,6 +1133,8 @@ class LiveDesk {
       'multi_scoring': (m['multi_scoring'] ?? base['multi_scoring']) == 'per_option' ? 'per_option' : 'all_or_nothing',
       'monitor': monitor,
       'monitor_fullscreen': monitor && (m['monitor_fullscreen'] ?? base['monitor_fullscreen']) == true,
+      'cover_on_blur': (m['cover_on_blur'] ?? base['cover_on_blur']) == true,
+      'watermark': (m['watermark'] ?? base['watermark']) == true,
       'page_size': m.containsKey('page_size') ? _asInt(m['page_size']) : _asInt(base['page_size']),
       'draw_groups': drawGroups,
       'review': review,
@@ -3240,6 +3242,7 @@ class LiveDesk {
       if (susp > 0) suspicious++;
       rows.add({
         ...w._who(s),
+        'no_limits': w._examDesk.noLimits(id, uid),
         'state': state,
         'started_at': sub?['started_at'],
         'submitted_at': sub?['submitted_at'],

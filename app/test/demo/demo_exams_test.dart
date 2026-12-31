@@ -87,6 +87,47 @@ void main() {
     }
   });
 
+  test('the security page: the monitor\'s options, and students without limits added and taken off', () async {
+    final b = DemoBackend();
+    final aid = DemoExam.fullscreen.id;
+    Future<SebSettings> settings() async => SebSettings.fromJson(mapOf((await ask(b, 'GET', '/activities/$aid/seb/settings')).$2));
+    Future<bool> marked(String uid) async =>
+        MonitorView.fromJson(mapOf((await ask(b, 'GET', '/activities/$aid/monitor')).$2)).students
+            .singleWhere((s) => s.userId == uid)
+            .noLimits;
+    final before = await settings();
+    expect((before.monitor.coverOnBlur, before.monitor.watermark, before.monitor.canUncover), (false, false, false));
+    expect(before.noLimits, isEmpty);
+
+    final members = mapOf((await ask(b, 'GET', '/courses/$demoCourseId/members', 'limit=100')).$2)['results'] as List;
+    final student = members.cast<Map<Object?, Object?>>().firstWhere((m) => m['course_role'] == 'student');
+    final uid = student['user_id']! as String;
+    final put = await ask(b, 'PUT', '/activities/$aid/exam-students/$uid', '', {'no_limits': true});
+    expect(put.$1, 200);
+    expect(put.$2, {'no_limits': true});
+    expect([for (final s in (await settings()).noLimits) (s.userId, s.displayName)], [(uid, student['display_name'])]);
+    expect(await marked(uid), isTrue);
+    await ask(b, 'PUT', '/activities/$aid/exam-students/$uid', '', {'no_limits': false});
+    expect((await settings()).noLimits, isEmpty);
+    expect(await marked(uid), isFalse);
+    expect((await ask(b, 'PUT', '/activities/$aid/exam-students/nobody', '', {'no_limits': true})).$1, 404);
+
+    // A cover the visitor turned on in the exam's own settings shows, and can be lifted while the exam is open.
+    final exam = mapOf((await ask(b, 'GET', '/activities/$aid')).$2);
+    await ask(b, 'PUT', '/activities/$aid', '', {
+      'rev': exam['rev'],
+      'exam': {...exam['exam'] as Map, 'cover_on_blur': true, 'watermark': true},
+    });
+    await ask(b, 'POST', '/activities/$aid/open');
+    final open = await settings();
+    expect((open.monitor.coverOnBlur, open.monitor.watermark, open.monitor.canUncover), (true, true, true));
+    final lift = await ask(b, 'PATCH', '/activities/$aid/exam-limits', '', {'cover_on_blur': false});
+    expect(lift.$1, 200);
+    expect(lift.$2, {'cover_on_blur': false});
+    final after = await settings();
+    expect((after.monitor.coverOnBlur, after.monitor.watermark, after.monitor.canUncover), (false, true, false));
+  });
+
   test('the Take a Test exam says how to leave it', () async {
     for (final (english, title) in [
       (false, 'Take a Test 考試（按 Ctrl+Alt+Delete 離開）'),

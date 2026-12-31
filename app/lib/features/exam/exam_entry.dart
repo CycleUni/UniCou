@@ -59,6 +59,8 @@ class ExamEntry {
     this.latestEndAt,
     this.monitor = false,
     this.fullscreen = false,
+    this.cover = false,
+    this.watermark = false,
   });
 
   factory ExamEntry.fromJson(Map<String, dynamic> j) => ExamEntry(
@@ -76,6 +78,8 @@ class ExamEntry {
     latestEndAt: (j['latest_end_at'] as num?)?.toInt(),
     monitor: j['monitor'] == true,
     fullscreen: j['monitor_fullscreen'] == true,
+    cover: j['cover_on_blur'] == true,
+    watermark: j['watermark'] == true,
   );
 
   final ExamEntryState state;
@@ -100,6 +104,10 @@ class ExamEntry {
   final int? latestEndAt;
   final bool monitor;
   final bool fullscreen;
+
+  /// The questions are hidden while the window is not in use, and the student's number stands over the paper.
+  final bool cover;
+  final bool watermark;
 }
 
 /// The run a student started, as far as this device knows, so losing the network afterwards does not keep them out.
@@ -506,7 +514,7 @@ class _EntryPage extends StatelessWidget {
                       key: const ValueKey('exam-entry-monitor'),
                       margin: const EdgeInsets.only(top: 16),
                       padding: const EdgeInsets.all(16),
-                      child: ExamMonitorNotice(fullscreen: entry.fullscreen),
+                      child: ExamMonitorNotice(fullscreen: entry.fullscreen, cover: entry.cover, watermark: entry.watermark),
                     ),
                   const SizedBox(height: 16),
                   if (over)

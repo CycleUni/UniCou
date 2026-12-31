@@ -61,6 +61,22 @@ void main() {
     });
   }
 
+  for (final size in const [Size(1280, 1600), Size(390, 2400)]) {
+    testWidgets('a student without limits is marked (${size.width.toInt()} wide)', (tester) async {
+      await open(
+        tester,
+        view({
+          's1': {'no_limits': true},
+          's2': {'no_limits': false},
+        }),
+        size: size,
+      );
+      expect(text(tester, 'exam-monitor-student-s1-no-limits'), '不受限制');
+      expect(keyed('exam-monitor-student-s2-no-limits'), findsNothing);
+      expect(keyed('exam-monitor-student-s3-no-limits'), findsNothing);
+    });
+  }
+
   testWidgets('complete and unknown data; missing data makes nobody suspicious', (tester) async {
     await open(
       tester,
