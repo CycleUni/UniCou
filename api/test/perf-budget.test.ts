@@ -8,6 +8,7 @@ import { setQueryProbe } from '../src/db';
 import { call } from './helpers/app';
 import { bearer } from './helpers/fixtures';
 import { answer, checkIn, createQuestion, liveCourse, opt, openSheet, playQuestion } from './helpers/live';
+import { settled, shortHints } from './helpers/statements';
 
 interface Count {
   status: number;
@@ -29,22 +30,7 @@ async function counted(name: string, send: () => Promise<Response>): Promise<Cou
   }
 }
 
-const QUIET = 500;
-
-/**
- * Lets the background work of the requests before (waitUntil: notices, nudges) end, so that it is not counted with the next one:
- * until nothing was sent for QUIET ms. A fixed wait was too short on a busy machine.
- */
-async function settled(): Promise<void> {
-  let last = Date.now();
-  const giveUp = last + 20 * QUIET;
-  setQueryProbe({ query: () => undefined, batch: () => undefined, sent: () => (last = Date.now()) });
-  try {
-    while (Date.now() - last < QUIET && Date.now() < giveUp) await new Promise((r) => setTimeout(r, 50));
-  } finally {
-    setQueryProbe(undefined);
-  }
-}
+shortHints();
 
 describe('statements per request', () => {
   it('Home with an exam open: its window and its title come in the same statement', async () => {
@@ -111,6 +97,7 @@ describe('statements per request', () => {
     const [first = lc.teacher, second = lc.teacher] = lc.students;
     const list = `/courses/${lc.cid}/announcements`;
     const { id } = await (await call('POST', list, { body: { title: 'A', body: 'B' }, headers: lc.staffHeaders })).json<{ id: string }>();
+    await settled(); // the notices of the announcement and its hint to Home
     const get = async (path: string, user: { id: string }) => {
       const headers = await bearer(user);
       return (await counted(`GET ${path === list ? 'announcements' : 'announcement'}`, () => call('GET', path, { headers }))).statements;
