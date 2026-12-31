@@ -749,15 +749,23 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
     const known = new Set(rightOptions.map((o) => o.ident));
     // varsubset order corresponds to the left labels' order (docs/09 §14.4); varequal is read the same way.
     const pairs = key.subsets.length > 0 ? key.subsets : key.equals.map((e) => e.value);
+    // Position is all that ties a pair to its left item: with one missing or extra, any of them could be off by one.
+    const aligned = pairs.length === left.length;
+    // The file's own codes mean nothing to a teacher: name the right items they stand for.
+    const texts = new Map(rightOptions.map((o) => [o.ident, o.frag.text || o.ident]));
+    const named = (pair: string) =>
+      pair
+        .split(',')
+        .map((v) => texts.get(v.trim()) ?? v.trim())
+        .join(', ');
     return left.map((l, i) => {
       const q = base(row + i, [...meta.tags, groupTag]);
       q.type = 'single';
-      const keys = new Set(
-        (pairs[i] ?? '')
-          .split(',')
-          .map((v) => v.trim())
-          .filter((v) => v !== ''),
-      );
+      // Exactly one right item, or no key at all: the preview then shows the original pairing.
+      const pair = aligned ? (pairs[i] ?? '') : '';
+      const keys = new Set(known.has(pair) ? [pair] : []);
+      if (keys.size === 0 && pairs.length > 0)
+        warn12(q, { code: 'matchingUnclear', detail: (aligned ? named(pair) : pairs.map(named).join(' / ')).slice(0, 300) });
       rightOptions.forEach((o, j) => {
         const image = firstPicture(ctx, o.frag.images, (n) => {
           warn12(q, n);

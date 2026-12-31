@@ -6546,6 +6546,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpFieldFile => '檔案';
 
   @override
+  String get qimpWmHint => '從智慧大師匯入題目：請選擇匯出的 .zip，或其中的 .xml（QTI）；單獨的 CSV 無法匯入。';
+
+  @override
   String get qimpZuvioHint => '從 Zuvio 匯入題目：在各題點選「更多」→「下載數據」，再於此處一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。支援單選、多選與問答題；學生作答不會匯入。';
 
   @override
@@ -10861,6 +10864,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String qimpNoteMatching(String detail) {
+    return '配合題的配對無法確定，未設定正確答案。原檔的答案：$detail';
+  }
+
+  @override
   String qimpNoteAnswers(String detail) {
     return '學生作答紀錄不會匯入（共 $detail 筆）';
   }
@@ -10910,6 +10918,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_qtiFormula => '公式沒有附 LaTeX 原始碼，匯入會讓題目失真';
+
+  @override
+  String get qimpAttendanceFile => '這是出缺席紀錄，不是題目檔。如要匯入學生名單，請改用課程的「匯入名單」。';
 
   @override
   String get v_qimport_validation_notQuestionFile => '此檔案為作答或出缺席紀錄，不是題目檔，無法匯入為題目。請改選題目檔案。';

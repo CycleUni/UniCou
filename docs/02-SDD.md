@@ -4927,7 +4927,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **正解**：QTI 3.0 以 `correct-response` 為準；沒有時看 `mapping`，單選取分數最高的選項（同分時該題不匯入，回報 `singleOneCorrect`，QTI 1.2 亦同），多選取所有正分選項。QTI 1.2 中 `setvar action="Subtract"` 的條件不算正解；單選取分數最高的條件（部分給分不算），多選保留所有正分選項。
 - **內容**：標記一律轉純文字（`script`／`style` 連內容丟掉；`<sup>`／`<sub>` 轉 `^`／`_`）。MathML 有附 TeX（`annotation encoding="application/x-tex"`）時轉成 §22.53.1 的 `\( … \)`；沒有附的題目不匯入（拿掉標籤後的字元會讓題目變成另一題）。
 - **圖片**：題幹與每個選項各取第一張，依檔頭（`sniff`）限 jpeg／png／webp／heic、≤10 MB。提交時走 §22.31 的做法：先寫 `pending` 的 `files` 列（`item_media`／`option_media`）、放進 R2，再和題目同一個 batch 改為 `committed`；中途失敗由既有的上傳清理刪掉。只有圖片的選項補上 alt 或字母當文字。
-- **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
+- **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`、`matchingUnclear`（QTI 1.2 配合題的配對無法確定，不寫正解，docs/09 §14.7）。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
 - **提交**：CSV／xlsx 仍是全有或全無。QTI 套件通常沒辦法由老師改檔，所以 `?skip_invalid=1` 時匯入可匯入的題目，回應多 `skipped`；沒帶而有錯誤時照舊 422。
 
 **不可信輸入**：

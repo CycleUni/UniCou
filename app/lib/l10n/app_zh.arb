@@ -4126,6 +4126,7 @@
   "qimpFieldFolder": "章節",
   "qimpFieldTags": "標籤",
   "qimpFieldFile": "檔案",
+  "qimpWmHint": "從智慧大師匯入題目：請選擇匯出的 .zip，或其中的 .xml（QTI）；單獨的 CSV 無法匯入。",
   "qimpZuvioHint": "從 Zuvio 匯入題目：在各題點選「更多」→「下載數據」，再於此處一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。支援單選、多選與問答題；學生作答不會匯入。",
   "qimpFilesPicked": "已選擇 {n} 個檔案",
   "@qimpFilesPicked": {
@@ -7182,6 +7183,14 @@
       }
     }
   },
+  "qimpNoteMatching": "配合題的配對無法確定，未設定正確答案。原檔的答案：{detail}",
+  "@qimpNoteMatching": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "qimpNoteAnswers": "學生作答紀錄不會匯入（共 {detail} 筆）",
   "@qimpNoteAnswers": {
     "placeholders": {
@@ -7221,6 +7230,7 @@
   "v_qimport_validation_qtiUnsupportedType": "不支援的題型",
   "v_qimport_validation_qtiEmptyOption": "有選項沒有可匯入的文字或圖片",
   "v_qimport_validation_qtiFormula": "公式沒有附 LaTeX 原始碼，匯入會讓題目失真",
+  "qimpAttendanceFile": "這是出缺席紀錄，不是題目檔。如要匯入學生名單，請改用課程的「匯入名單」。",
   "v_qimport_validation_notQuestionFile": "此檔案為作答或出缺席紀錄，不是題目檔，無法匯入為題目。請改選題目檔案。",
   "qchkNotice": "匯入檢核僅檢查重複、答案矛盾與格式殘留，不驗證題目內容的正確性（包含 AI 或其他來源的題目）。匯入前，請教師逐題審閱。",
   "qchkDuplicateInFile": "和{label}重複",

@@ -269,6 +269,9 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           // Below the button, so that it stays on screen on a phone.
           const SizedBox(height: 16),
           UHelpText(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          // Never folded: it says what cannot be imported.
+          Text(l10n.qimpWmHint, key: const ValueKey('qimp-wm-hint'), style: theme.textTheme.bodyMedium),
         ],
       ),
     );
@@ -298,9 +301,18 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     'groupFlagDropped' => l10n.qimpNoteGroup,
     'anonymousFlagDropped' => l10n.qimpNoteAnonymous,
     'correctUnmapped' => l10n.qimpNoteCorrectUnmapped(n.detail ?? ''),
+    'matchingUnclear' => l10n.qimpNoteMatching(n.detail ?? ''),
     'answersNotImported' => l10n.qimpNoteAnswers(n.detail ?? ''),
     _ => l10n.qimpNoteOther,
   };
+
+  /// Why a row cannot be imported. A file that holds no questions names its kind as `detail`: a code, not for display.
+  String _errorText(AppLocalizations l10n, ImportRowError e) {
+    final notQuestions = e.message == 'qimport.validation.notQuestionFile';
+    if (notQuestions && e.detail == 'attendance') return l10n.qimpAttendanceFile;
+    final text = l10n.qimpFieldError(_fieldLabel(l10n, e.field), ErrorCodeMapper.field(l10n, e.message));
+    return notQuestions || e.detail == null ? text : '$text${l10n.qimpParenthetical(e.detail!)}';
+  }
 
   /// SDD §22.56.3: what the server's import check found.
   String _checkLabel(AppLocalizations l10n, ImportNote n, bool canSkip) {
@@ -405,8 +417,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                         ),
                       for (final e in q.errors)
                         Text(
-                          '${l10n.qimpFieldError(_fieldLabel(l10n, e.field), ErrorCodeMapper.field(l10n, e.message))}'
-                          '${e.detail == null ? '' : l10n.qimpParenthetical(e.detail!)}',
+                          _errorText(l10n, e),
                           key: ValueKey('qimp-error-${q.row}-${e.field}'),
                           style: TextStyle(color: scheme.error),
                         ),

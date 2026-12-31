@@ -210,8 +210,9 @@ function notQuestionPreview(row: number, format: string, prompt: string, folder:
 
 /** Attendance summary header (docs/09 §7): no metadata block, recognized by its count columns. */
 function isAttendanceHeader(cells: readonly string[]): boolean {
-  const t = trimmed(cells);
-  return t.includes('學號') && t.includes('全部（記錄次數）') && t.includes('準時次數');
+  // Real downloads have half-width brackets in the count column; full-width ones are accepted too.
+  const t = trimmed(cells).map((c) => c.replaceAll('（', '(').replaceAll('）', ')'));
+  return t.includes('學號') && t.includes('全部(記錄次數)') && t.includes('準時次數');
 }
 
 interface ZuvioOption {

@@ -195,6 +195,39 @@ describe('QTI 1.2 (Wisdom Master) import', () => {
     expect(questions[7]?.warnings).toEqual([{ code: 'feedbackDropped', detail: '無正確答案，由學員自行發揮' }]);
   });
 
+  describe('a matching item whose pairs do not line up with its left items', () => {
+    const withPairs = (...pairs: string[]) =>
+      MATCHING.replace(/<varsubset[\s\S]*<\/varsubset>/, pairs.map((v) => `<varsubset respident="PAIR01">${v}</varsubset>`).join(''));
+    const read = (...pairs: string[]) => readQti(strToU8(`<questestinterop>${withPairs(...pairs)}</questestinterop>`)).questions;
+    const keys = (qs: ReturnType<typeof read>) => qs.map((q) => q.options.findIndex((o) => o.is_correct));
+
+    it.each([
+      ['a pair is missing', ['1', '3'], '巴黎 / 倫敦'],
+      ['a pair is empty', ['', '1', '3'], '巴黎 / 倫敦'],
+      ['there is one too many', ['2', '1', '3', '1'], '東京 / 巴黎 / 倫敦 / 巴黎'],
+      ['they are one list', ['2,1,3'], '東京, 巴黎, 倫敦'],
+    ])('leaves every part without a key when %s', (_name, pairs, detail) => {
+      const qs = read(...pairs);
+      expect(qs).toHaveLength(3);
+      expect(keys(qs)).toEqual([-1, -1, -1]);
+      for (const q of qs) {
+        expect(q.errors).toEqual([]);
+        expect(q.warnings).toEqual([{ code: 'matchingUnclear', detail }]);
+      }
+    });
+
+    it.each([
+      ['9', '9'],
+      ['2,9', '東京, 9'],
+      ['2,3', '東京, 倫敦'],
+    ])('leaves only the part paired with "%s" without a key', (bad, detail) => {
+      const qs = read(bad, '1', '3');
+      expect(keys(qs)).toEqual([-1, 0, 2]);
+      expect(qs.map((q) => q.errors)).toEqual([[], [], []]);
+      expect(qs.map((q) => q.warnings)).toEqual([[{ code: 'matchingUnclear', detail }], [], []]);
+    });
+  });
+
   it('reads the guide shape with a default namespace as well as the export shape', () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?><questestinterop>
       <item ident="WM_ITEM1_1000100000_9_9_9" title="選一個" ${WM}

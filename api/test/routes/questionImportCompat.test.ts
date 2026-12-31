@@ -181,6 +181,15 @@ describe('question import: Zuvio single-question sheet compatibility', () => {
     expect(p.rows[0]?.errors).toEqual([{ field: 'type', message: 'qimport.validation.notQuestionFile', detail: 'attendance' }]);
   });
 
+  it('recognises the header of a real attendance download, whose brackets are half-width', () => {
+    const p = parse([
+      ['編號', '學號', '信箱', '姓名', '全部(記錄次數)', '準時次數', '遲到次數', '未到次數', '請假次數'],
+      ['1', 'chihlee_1001', 'a@mail.example.edu.tw', '甲(1001)', '11', '10', '0', '1', '0'],
+    ]);
+    expect(p).toMatchObject({ format: 'sheet', total: 1, valid_count: 0, error_count: 1, new_folders: [] });
+    expect(p.rows[0]?.errors).toEqual([{ field: 'type', message: 'qimport.validation.notQuestionFile', detail: 'attendance' }]);
+  });
+
   it.each(['正解', '正確答案', '標準答案', '答案', 'Correct answer', 'correct', 'Answer'])(
     'takes the key from a column named %s',
     (head) => {

@@ -24,6 +24,12 @@ if [[ "$ENV" == staging ]]; then
   ENV=production
 fi
 
+# A missing package would stop the script after the long Flutter build, with nothing in build/site. Cloudflare's build command
+# is set in its dashboard and may not install every project either.
+for project in api admin site; do
+  [[ -d "$ROOT/$project/node_modules" ]] || (cd "$ROOT/$project" && npm ci)
+done
+
 (cd "$ROOT/app" && tool/build_web.sh --mode root --env "$ENV")
 if [[ "${SKIP_DEMO:-}" != 1 ]]; then
   # The demo's policy names its origin (a path needs one): the deployed site's, or `wrangler dev`'s.
@@ -38,8 +44,6 @@ if [[ "${SKIP_DEMO:-}" != 1 ]]; then
 fi
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
-# Cloudflare's build command is set in its dashboard and may not install this project's packages.
-[[ -d "$ROOT/site/node_modules" ]] || (cd "$ROOT/site" && npm ci)
 (cd "$ROOT/site" && npm run build)
 
 rm -rf "$OUT"

@@ -12029,6 +12029,12 @@ abstract class AppLocalizations {
   /// **'檔案'**
   String get qimpFieldFile;
 
+  /// No description provided for @qimpWmHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從智慧大師匯入題目：請選擇匯出的 .zip，或其中的 .xml（QTI）；單獨的 CSV 無法匯入。'**
+  String get qimpWmHint;
+
   /// No description provided for @qimpZuvioHint.
   ///
   /// In zh, this message translates to:
@@ -19787,6 +19793,12 @@ abstract class AppLocalizations {
   /// **'正確答案「{detail}」無法對應至任何選項，未設定正確答案。請於匯入後確認並設定正確答案。'**
   String qimpNoteCorrectUnmapped(String detail);
 
+  /// No description provided for @qimpNoteMatching.
+  ///
+  /// In zh, this message translates to:
+  /// **'配合題的配對無法確定，未設定正確答案。原檔的答案：{detail}'**
+  String qimpNoteMatching(String detail);
+
   /// No description provided for @qimpNoteAnswers.
   ///
   /// In zh, this message translates to:
@@ -19876,6 +19888,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'公式沒有附 LaTeX 原始碼，匯入會讓題目失真'**
   String get v_qimport_validation_qtiFormula;
+
+  /// No description provided for @qimpAttendanceFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是出缺席紀錄，不是題目檔。如要匯入學生名單，請改用課程的「匯入名單」。'**
+  String get qimpAttendanceFile;
 
   /// No description provided for @v_qimport_validation_notQuestionFile.
   ///

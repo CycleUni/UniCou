@@ -220,6 +220,25 @@ describe('Zuvio attendance download', () => {
     ]);
   });
 
+  it('reads the file the question import refuses: the header of a real download, with half-width brackets', async () => {
+    const head = ['編號', '學號', '信箱', '姓名', '全部(記錄次數)', '準時次數', '遲到次數', '未到次數', '請假次數'];
+    const numbers = [1, 2, 3, 4, 5, 6].map((n) => `1090000${n}`);
+    const rows = numbers.map((no, i) => [
+      `${i + 1}`,
+      `chihlee_${no}`,
+      `${no}@mail.example.edu`,
+      `學生${i + 1}(${no})`,
+      '3',
+      '3',
+      '0',
+      '0',
+      '0',
+    ]);
+    const p = await preview(xlsx([head, ...rows, [], ['*請假(未註記請假事由)']]));
+    expect(p.source).toBe('zuvio_attendance');
+    expect(people(p)).toEqual(numbers.map((no, i) => [i + 2, no, `學生${i + 1}`]));
+  });
+
   it('an odd or blank student number does not cut off the students after it', async () => {
     const p = await preview(
       xlsx([

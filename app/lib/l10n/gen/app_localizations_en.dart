@@ -6717,6 +6717,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpFieldFile => 'File';
 
   @override
+  String get qimpWmHint =>
+      'Moving from Wisdom Master: choose the exported .zip, or the .xml (QTI) inside it. The CSV cannot be imported on its own.';
+
+  @override
   String get qimpZuvioHint =>
       'Moving from Zuvio: on each question choose More → Download data, then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
 
@@ -11230,6 +11234,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String qimpNoteMatching(String detail) {
+    return 'The pairs of this matching question are unclear, so no correct answer is set. Answers in the file: $detail';
+  }
+
+  @override
   String qimpNoteAnswers(String detail) {
     return 'Student answer records are not imported ($detail in total).';
   }
@@ -11280,6 +11289,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_qtiFormula => 'A formula has no LaTeX source, so importing it would change the question';
+
+  @override
+  String get qimpAttendanceFile =>
+      'This is an attendance record, not a question file. To import the students, use \"Import roster\" in the course instead.';
 
   @override
   String get v_qimport_validation_notQuestionFile =>
