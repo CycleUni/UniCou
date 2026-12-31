@@ -8,6 +8,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../activities/activity_page_nav.dart';
 import 'exam_repository.dart';
 import 'my_corrections_card.dart';
 import 'score_correction_models.dart';
@@ -17,6 +18,10 @@ final examAppealsProvider = FutureProvider.autoDispose.family<ExamAppeals, (Stri
   listenCourseChangedRef(ref, key.$1, 'grades', ref.invalidateSelf);
   return ref.watch(examRepositoryProvider).appeals(key.$2);
 });
+
+/// How many appeals wait for an answer (0 while it is read).
+int openAppeals(WidgetRef ref, String courseId, String activityId) =>
+    ref.watch(examAppealsProvider((courseId, activityId))).value?.results.where((a) => a.status == 'open').length ?? 0;
 
 /// The way to the appeals of a settled exam, with how many wait for an answer.
 class ExamAppealsButton extends ConsumerWidget {
@@ -28,7 +33,7 @@ class ExamAppealsButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final open = ref.watch(examAppealsProvider((courseId, activityId))).value?.results.where((a) => a.status == 'open').length ?? 0;
+    final open = openAppeals(ref, courseId, activityId);
     return UButton.secondary(
       key: const ValueKey('exam-appeals'),
       onPressed: onPressed,
@@ -82,6 +87,7 @@ class _ExamAppealsPageState extends ConsumerState<ExamAppealsPage> {
     final page = '/courses/${widget.courseId}/activities/${widget.activityId}';
     return UPage(
       title: Text(l10n.appealsTitle),
+      strip: const ActivityPageNav(),
       body: value == null
           ? (data.hasError ? ErrorView(error: data.error!, onRetry: () => ref.invalidate(examAppealsProvider(_key))) : const ULoading())
           : ListView(

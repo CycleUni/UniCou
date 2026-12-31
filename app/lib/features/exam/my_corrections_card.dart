@@ -96,7 +96,23 @@ class MyQuestionRecord extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (by != null) Text(by, style: soft),
+          Row(
+            children: [
+              Expanded(child: by == null ? const SizedBox.shrink() : Text(by, style: soft)),
+              if (q.canAppeal)
+                UButton.quiet(
+                  key: ValueKey('my-appeal-$number'),
+                  onPressed: () async {
+                    final sent = await showUDialog<bool>(
+                      context: context,
+                      builder: (_) => _AppealDialog(activityId: activityId, itemId: itemId),
+                    );
+                    if (sent == true) ref.invalidate(_myScoresProvider((courseId, activityId)));
+                  },
+                  label: Text(l10n.appealAsk),
+                ),
+            ],
+          ),
           for (final c in q.changes)
             Text([l10n.scoreChanged(formatScore(c.from ?? 0), formatScore(c.to ?? 0)), ?c.reason].join(' · '), style: soft),
           if (appeal != null) ...[
@@ -113,18 +129,6 @@ class MyQuestionRecord extends ConsumerWidget {
                 child: Text(appeal.answer!, style: theme.textTheme.bodyMedium),
               ),
           ],
-          if (q.canAppeal)
-            UButton.quiet(
-              key: ValueKey('my-appeal-$number'),
-              onPressed: () async {
-                final sent = await showUDialog<bool>(
-                  context: context,
-                  builder: (_) => _AppealDialog(activityId: activityId, itemId: itemId),
-                );
-                if (sent == true) ref.invalidate(_myScoresProvider((courseId, activityId)));
-              },
-              label: Text(l10n.appealAsk),
-            ),
         ],
       ),
     );

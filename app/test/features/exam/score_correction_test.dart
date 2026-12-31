@@ -255,6 +255,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets("the exam's page shows the appeals while one waits, else only in the menu (SDD §22.58.7)", (tester) async {
+    var status = 'open';
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1': (o) async => json(examJson(status: 'closed', items: [examItem('i1')])),
+      'GET /activities/q1/appeals': (o) async => json({
+        'enabled': true,
+        'results': [
+          {'id': 'p1', 'item_id': 'i1', 'item_no': 1, 'display_name': '學生甲', 'category': 'key', 'text': '請再看一次這一題。', 'status': status},
+        ],
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(360, 900));
+    expect(find.text('申訴（1）'), findsOneWidget);
+    status = 'accepted';
+    await _tap(tester, 'exam-appeals');
+    expect(find.byKey(const ValueKey('act-nav-appeals')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(360, 900));
+    expect(find.byKey(const ValueKey('exam-appeals')), findsNothing);
+    await _tap(tester, 'act-more');
+    expect(find.byKey(const ValueKey('exam-appeals')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('published versions: the first one says no count (SDD §22.58.5)', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(),

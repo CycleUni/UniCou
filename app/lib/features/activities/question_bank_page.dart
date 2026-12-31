@@ -31,6 +31,7 @@ import '../courses/courses_repository.dart';
 import '../deleted/deleted_repository.dart' show DeletedKind;
 import '../deleted/deleted_undo.dart';
 import '../exam/exam_actions.dart';
+import '../exam/exam_appeals_page.dart';
 import '../exam/exam_open.dart';
 import '../exam/exam_windows.dart' show examClassEndOf;
 import '../exam/try_exam.dart';
@@ -754,6 +755,9 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     final closed = a.status == 'closed';
     final results = closed || a.runNo > 1;
     final gradable = a.isExam && closed;
+    // SDD §22.58.7: a button while one waits for an answer, else an entry of the menu.
+    final waiting = gradable ? openAppeals(ref, widget.courseId, a.id) : 0;
+    void appeals() => context.push('$page/appeals');
     final play = PageAction(
       key: const ValueKey('act-play'),
       section: l10n.groupAnswering,
@@ -810,6 +814,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
             )
           : UButton(key: play.key, onPressed: play.onPressed, icon: play.icon, label: Text(play.label)),
       secondary: [
+        if (waiting > 0) ExamAppealsButton(courseId: widget.courseId, activityId: a.id, onPressed: appeals),
         if (results) ...[
           UButton.secondary(
             key: const ValueKey('act-review'),
@@ -874,6 +879,14 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     icon: AppIcons.trophy,
                     label: l10n.examStatsTitle,
                   ),
+                  if (waiting == 0)
+                    PageAction(
+                      key: const ValueKey('exam-appeals'),
+                      section: l10n.groupAnalysis,
+                      onPressed: appeals,
+                      icon: AppIcons.messageSquareQuote,
+                      label: l10n.appealsTitle,
+                    ),
                 ],
                 PageAction(
                   key: const ValueKey('act-duplicate'),

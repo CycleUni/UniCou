@@ -9,7 +9,7 @@ import '../../shared/ui/ui.dart';
 enum ActivityPageGroup { grade, monitor, stats }
 
 const _pages = <ActivityPageGroup, List<String>>{
-  ActivityPageGroup.grade: ['review', 'grading', 'clusters', 'corrections', 'answer-patterns'],
+  ActivityPageGroup.grade: ['review', 'grading', 'clusters', 'corrections', 'appeals', 'answer-patterns'],
   ActivityPageGroup.monitor: ['monitor', 'windows', 'seb'],
   ActivityPageGroup.stats: ['exam-stats', 'item-analysis'],
 };
@@ -19,6 +19,7 @@ String _pageLabel(AppLocalizations l10n, String segment) => switch (segment) {
   'grading' => l10n.gradingTitle,
   'clusters' => l10n.clusterTitle,
   'corrections' => l10n.corrTitle,
+  'appeals' => l10n.appealsTitle,
   'answer-patterns' => l10n.patternsTitle,
   'monitor' => l10n.examMonitorTitle,
   'windows' => l10n.examWindowsTitle,
