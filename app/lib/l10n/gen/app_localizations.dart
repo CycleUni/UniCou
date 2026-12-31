@@ -3671,6 +3671,36 @@ abstract class AppLocalizations {
   /// **'收合'**
   String get helpLess;
 
+  /// No description provided for @learnMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'了解更多'**
+  String get learnMore;
+
+  /// No description provided for @qimpFormatHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'格式說明'**
+  String get qimpFormatHelp;
+
+  /// No description provided for @qimpFormatTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入題目的檔案格式'**
+  String get qimpFormatTitle;
+
+  /// No description provided for @examSecurityHelpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答監控與考試防護'**
+  String get examSecurityHelpTitle;
+
+  /// No description provided for @dataPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生資料處理方式'**
+  String get dataPageTitle;
+
   /// No description provided for @actDelete.
   ///
   /// In zh, this message translates to:
@@ -12062,7 +12092,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpIntro.
   ///
   /// In zh, this message translates to:
-  /// **'每列一題。必填欄位：題型（single 單選、multi 多選、text 問答）、題目，以及選擇題的選項1、選項2…（也可使用選項A、選項B…、A、B… 或 Option A）。選填欄位：正確答案、開放其他（是／否）、章節、標籤（以逗號分隔）與迷思1、迷思2…（對應相同編號的選項，僅教師與助教可見）。正確答案可填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身為數字時，請使用字母。'**
+  /// **'每列一題，可匯入 Excel、CSV、QTI 題庫，或從 Zuvio 下載的題目檔案（可一次選取多個）。建議下載範本填寫。'**
   String get qimpIntro;
 
   /// No description provided for @qimpLimits.
@@ -12070,12 +12100,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 {max} 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。'**
   String qimpLimits(int max);
-
-  /// No description provided for @qimpFormats.
-  ///
-  /// In zh, this message translates to:
-  /// **'Excel 可能將 1/2、3-4 等內容轉為日期，或將 50% 與分數轉為小數，匯入時會讀取轉換後的值。範本欄位已設為文字格式；自行建立檔案時，請先將欄位設為「文字」再輸入，或改用 CSV。'**
-  String get qimpFormats;
 
   /// No description provided for @qimpTemplateXlsx.
   ///
@@ -12268,12 +12292,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'檔案'**
   String get qimpFieldFile;
-
-  /// No description provided for @qimpZuvioHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'從 Zuvio 匯入題目：在各題點選「更多」→「下載數據」，再於此處一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。支援單選、多選與問答題；學生作答不會匯入。'**
-  String get qimpZuvioHint;
 
   /// No description provided for @qimpFilesPicked.
   ///
@@ -12608,7 +12626,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorSettingHint.
   ///
   /// In zh, this message translates to:
-  /// **'預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟、裝置類型（僅記錄平台與瀏覽器種類）與監控資料中斷。網頁版另記錄複製、貼上、剪下（不含內容）與視窗失焦；Android 與 iOS App 另記錄分割畫面、截圖與螢幕錄影（依系統支援）；Windows 與 macOS App 另記錄視窗失焦。透過 UniCou 的相機、相簿或檔案視窗上傳作答會記錄次數與時間，不計為離開。網頁版與電腦版 App 無法偵測截圖。紀錄僅供教師參考，不會自動處置。'**
+  /// **'預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟等情形，僅供教師參考，不會自動處置。'**
   String get examMonitorSettingHint;
 
   /// No description provided for @examMonitorSettingLocked.
@@ -12698,7 +12716,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorFullscreenSettingHint.
   ///
   /// In zh, this message translates to:
-  /// **'預設關閉，僅適用網頁版。未處於全螢幕時，題目會被遮蔽，計時與答案儲存持續進行，相關時間會列入紀錄。瀏覽器不支援全螢幕（例如 iPhone 的 Safari）或兩次未能進入時，題目仍會正常顯示，並留下紀錄。不適用於 App、Safe Exam Browser 與 Take a Test。'**
+  /// **'預設關閉，僅適用網頁版。未處於全螢幕時，題目會被遮蔽，計時持續進行，相關時間會列入紀錄。'**
   String get examMonitorFullscreenSettingHint;
 
   /// No description provided for @sebMonitorTitle.
@@ -14618,19 +14636,19 @@ abstract class AppLocalizations {
   /// No description provided for @secLevelStandardHelp.
   ///
   /// In zh, this message translates to:
-  /// **'使用 UniCou 內建的作答監控，適用於網頁版與各平台 App，無須安裝其他程式。記錄離開作答畫面、多裝置開啟與監控資料中斷；網頁版另記錄複製貼上與視窗失焦，Android 與 iOS App 另記錄分割畫面、截圖與錄影（依系統支援），電腦版 App 另記錄視窗失焦。供教師事後查閱，不會自動處置。無法防範使用第二台裝置或以手機拍攝螢幕。'**
+  /// **'使用 UniCou 內建的作答監控，無須安裝其他程式。僅記錄供事後查閱，無法防範使用第二台裝置或以手機拍攝螢幕。'**
   String get secLevelStandardHelp;
 
   /// No description provided for @secLevelFullHelp.
   ///
   /// In zh, this message translates to:
-  /// **'要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。未附相符金鑰的請求會被拒絕並留下紀錄。金鑰仍可能遭偽造，因此僅能提高作弊難度，無法完全防止。同時保留作答監控，並停用拼字檢查與文字建議等輔助功能。'**
+  /// **'要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。金鑰仍可能遭偽造，因此僅能提高作弊難度，無法完全防止。'**
   String get secLevelFullHelp;
 
   /// No description provided for @secLevelStrictHelp.
   ///
   /// In zh, this message translates to:
-  /// **'在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。'**
+  /// **'在完整等級之上，進一步限制結束程式、重新整理等操作，並要求全螢幕。僅適用於 Safe Exam Browser。'**
   String get secLevelStrictHelp;
 
   /// No description provided for @secPresetNote.
@@ -14660,13 +14678,13 @@ abstract class AppLocalizations {
   /// No description provided for @secSebHelp.
   ///
   /// In zh, this message translates to:
-  /// **'考生須以 Safe Exam Browser（SEB）開啟考試，並須事先安裝。系統會檢查每個請求附帶的設定金鑰，拒絕未附或不符的請求並留下紀錄。金鑰由考生電腦計算，仍可能在一般瀏覽器中偽造，因此無法保證考生確實在 SEB 內作答。從 UniCou 點選「以 SEB 開啟」會自動登入。'**
+  /// **'考生須事先安裝 Safe Exam Browser（SEB）。系統會拒絕金鑰不符的請求，但無法保證考生確實在 SEB 內作答。'**
   String get secSebHelp;
 
   /// No description provided for @secTatHelp.
   ///
   /// In zh, this message translates to:
-  /// **'考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。'**
+  /// **'僅適用於 Windows。伺服器無法驗證其鎖定狀態，故屬於提醒與紀錄性質，不具強制效力。'**
   String get secTatHelp;
 
   /// No description provided for @sebVerifyLabel.
@@ -14702,7 +14720,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebVerifyBothHelp.
   ///
   /// In zh, this message translates to:
-  /// **'適用於高風險考試。此模式的設定檔無法自動登入，學生須在 SEB 中輸入考試登入碼（可由其他已登入的裝置，或於開啟 SEB 前從考試頁面取得）。一般考試建議使用「設定金鑰」。'**
+  /// **'適用於高風險考試。學生無法自動登入，須在 SEB 中輸入考試登入碼。'**
   String get sebVerifyBothHelp;
 
   /// No description provided for @sebConfigKeyLabel.
@@ -15074,7 +15092,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebStrictNonceHelp.
   ///
   /// In zh, this message translates to:
-  /// **'拒絕固定值或逾時重送的 SEB 標頭（例如以瀏覽器擴充套件偽造）。驗證值約一分鐘內有效，期間仍可能被重送。此功能尚未以 SEB 完整測試，正式考試前請先自行試考。'**
+  /// **'拒絕固定值或逾時重送的 SEB 標頭。此功能尚未以 SEB 完整測試，正式考試前請先自行試考。'**
   String get sebStrictNonceHelp;
 
   /// No description provided for @sebStrictNonceTatOff.
@@ -15350,7 +15368,7 @@ abstract class AppLocalizations {
   /// No description provided for @secEitherHelp.
   ///
   /// In zh, this message translates to:
-  /// **'學生可選用 Safe Exam Browser 或 Windows Take a Test，通過任一項即可作答。整體防護強度等同 Take a Test：其狀態由頁面自行回報，一般瀏覽器可能偽造。嚴格等級的額外限制僅適用於 SEB。'**
+  /// **'學生通過任一項即可作答。整體防護強度等同 Take a Test，其狀態可能遭一般瀏覽器偽造。'**
   String get secEitherHelp;
 
   /// No description provided for @tatGateNeedWindows.
@@ -15428,7 +15446,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebOptNarrowFilterHelp.
   ///
   /// In zh, this message translates to:
-  /// **'預設允許本站所有網址。開啟後，僅允許考試頁面、登入、本站 API、App 檔案（開書考另含課程公告）與上方允許的其他網站。此功能尚未以實機 SEB 驗證，使用前請先在 Windows 與 macOS 的 SEB 自行試考。'**
+  /// **'僅允許考試所需與上方列出的網址。此功能尚未以實機 SEB 驗證，使用前請先在 Windows 與 macOS 的 SEB 自行試考。'**
   String get sebOptNarrowFilterHelp;
 
   /// No description provided for @sebProctorPasswordLabel.
@@ -16424,7 +16442,7 @@ abstract class AppLocalizations {
   /// No description provided for @dupAdviceRemoveSelfJoined.
   ///
   /// In zh, this message translates to:
-  /// **'此帳號以加課碼自行加入，{email} 則是名單中尚未認領的邀請。與學生確認為同一人後，請學生以 {email} 登入認領，再自行合併兩個帳號。也可直接移除此帳號，但未合併時，其在本課程的紀錄不會轉移。'**
+  /// **'此帳號以加課碼自行加入，{email} 則是名單中尚未認領的邀請。與學生確認為同一人後，請學生以 {email} 登入認領，並約定之後使用哪一個帳號。帳號中心目前尚未提供合併功能；移除此帳號時，其在本課程的紀錄不會轉移。'**
   String dupAdviceRemoveSelfJoined(String email);
 
   /// No description provided for @dupAdviceTwinActivated.
@@ -16436,13 +16454,13 @@ abstract class AppLocalizations {
   /// No description provided for @dupAdviceBothActivated.
   ///
   /// In zh, this message translates to:
-  /// **'兩個帳號皆已啟用。與學生確認為同一人後，請學生自行合併帳號。僅移除其中一個帳號，不會轉移其紀錄。'**
+  /// **'兩個帳號皆已啟用。與學生確認為同一人後，請約定之後使用哪一個帳號。帳號中心目前尚未提供合併功能；移除其中一個帳號，不會轉移其紀錄。'**
   String get dupAdviceBothActivated;
 
   /// No description provided for @dupAdviceCheck.
   ///
   /// In zh, this message translates to:
-  /// **'請與學生確認使用的信箱。若為同一人，認領邀請後可由學生自行合併；僅移除帳號不會轉移其紀錄。'**
+  /// **'請與學生確認使用的信箱。帳號中心目前尚未提供合併功能；移除帳號不會轉移其紀錄。'**
   String get dupAdviceCheck;
 
   /// No description provided for @dupRemoveSelfJoined.
@@ -16450,18 +16468,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'移除這個自行加入的帳號'**
   String get dupRemoveSelfJoined;
-
-  /// No description provided for @dupAccountCenter.
-  ///
-  /// In zh, this message translates to:
-  /// **'合併須由學生本人在帳號中心操作。出缺席與成績將合併；同一筆紀錄重複時，保留學校信箱帳號的紀錄，並刪除另一筆，無法復原。兩個帳號在同一課程中分別為教職員與學生時，無法合併。'**
-  String get dupAccountCenter;
-
-  /// No description provided for @dupCopyAccountCenter.
-  ///
-  /// In zh, this message translates to:
-  /// **'複製帳號中心網址'**
-  String get dupCopyAccountCenter;
 
   /// No description provided for @mergeRefused.
   ///
@@ -17465,143 +17471,11 @@ abstract class AppLocalizations {
   /// **'教師常見問題'**
   String get faqTitle;
 
-  /// No description provided for @faqJoinQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'學生如何加入課程？'**
-  String get faqJoinQ;
-
-  /// No description provided for @faqJoinA.
-  ///
-  /// In zh, this message translates to:
-  /// **'在課程中點選「邀請學生」，將加課碼提供給學生；或在「學生與成績」的「學生名單」匯入名單。匯入名單不會寄信，請通知學生以名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。'**
-  String get faqJoinA;
-
-  /// No description provided for @faqZuvioQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'可以匯入 Zuvio 的資料嗎？'**
-  String get faqZuvioQ;
-
-  /// No description provided for @faqZuvioA.
-  ///
-  /// In zh, this message translates to:
-  /// **'可以匯入題目。在 Zuvio 的各題點選「更多」→「下載數據」，再於「評量」的「題庫」使用匯入功能，一次選取所有檔案；支援單選、多選與問答，匯入前請檢查正確答案。名單可在網頁版以 Excel、CSV 或 Zuvio 的出缺席檔匯入，也可直接貼上。過去的作答與出席紀錄無法匯入，請在 Zuvio 停止服務前自行下載保存。'**
-  String get faqZuvioA;
-
-  /// No description provided for @faqAppQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'學生是否需要安裝 App？'**
-  String get faqAppQ;
-
-  /// No description provided for @faqAppA.
-  ///
-  /// In zh, this message translates to:
-  /// **'不需要，使用手機瀏覽器即可簽到與作答。'**
-  String get faqAppA;
-
-  /// No description provided for @faqProxyQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'如何降低代為簽到的情形？'**
-  String get faqProxyQ;
-
-  /// No description provided for @faqProxyA.
-  ///
-  /// In zh, this message translates to:
-  /// **'快速點名可要求輸入每 10 秒更新的點名碼，或改用 GPS 點名，將簽到位置限制在教室附近。上述方式可提高代簽難度，但無法完全防止。'**
-  String get faqProxyA;
-
-  /// No description provided for @faqGpsQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'學生的定位資料會保存多久？'**
-  String get faqGpsQ;
-
-  /// No description provided for @faqGpsA.
-  ///
-  /// In zh, this message translates to:
-  /// **'每次點名結束滿 30 天後清除該次的座標，出席結果會保留。'**
-  String get faqGpsA;
-
-  /// No description provided for @faqExportQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'如何匯出成績？'**
-  String get faqExportQ;
-
-  /// No description provided for @faqExportA.
-  ///
-  /// In zh, this message translates to:
-  /// **'在課程的「學生與成績」開啟「匯出」，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。'**
-  String get faqExportA;
-
-  /// No description provided for @faqDeleteQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'刪除課程後，資料是否會保留？'**
-  String get faqDeleteQ;
-
-  /// No description provided for @faqDeleteA.
-  ///
-  /// In zh, this message translates to:
-  /// **'主授教師可在課程「設定」中刪除課程，刪除後無法復原。課程將不再顯示，但學生的作答、成績、出席紀錄與上傳的檔案仍會保留於系統中。UniCou 目前不提供永久刪除這些資料的功能。'**
-  String get faqDeleteA;
-
-  /// No description provided for @faqContactTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'聯絡客服'**
-  String get faqContactTitle;
-
-  /// No description provided for @faqContactNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'本服務尚未提供客服聯絡信箱，請聯絡學校或單位管理者。'**
-  String get faqContactNone;
-
   /// No description provided for @dataBadge.
   ///
   /// In zh, this message translates to:
   /// **'不使用第三方 AI 模型'**
   String get dataBadge;
-
-  /// No description provided for @dataDialogTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'學生資料處理方式'**
-  String get dataDialogTitle;
-
-  /// No description provided for @dataDialogNoAi.
-  ///
-  /// In zh, this message translates to:
-  /// **'UniCou 不會將作答、名單與成績傳送至任何 AI 模型服務。僅當使用者自行連接 AI 工具時，資料才會傳送至該工具；教師連接並勾選後，可能包含學生的姓名、學號、作答與成績。'**
-  String get dataDialogNoAi;
-
-  /// No description provided for @dataDialogHosting.
-  ///
-  /// In zh, this message translates to:
-  /// **'帳號、名單、作答與成績等文字資料存放在 Neon 代管的資料庫，資料中心在台灣境外。上傳的檔案與進行中的課堂資料存放在 Cloudflare，可能在台灣境內或境外。登入由 CycleUni 帳號處理；登入、推播與錯誤回報等功能可能用到 Google、Apple、Sentry 等第三方服務。'**
-  String get dataDialogHosting;
-
-  /// No description provided for @dataDialogAnalytics.
-  ///
-  /// In zh, this message translates to:
-  /// **'UniCou 另外使用分析服務（{names}），它會收到使用紀錄，處理方式依該服務的條款。'**
-  String dataDialogAnalytics(String names);
-
-  /// No description provided for @dataDialogPack.
-  ///
-  /// In zh, this message translates to:
-  /// **'完整的服務清單與保存期限，請向學校的系統管理者索取資料審查包。'**
-  String get dataDialogPack;
-
-  /// No description provided for @dataDialogClose.
-  ///
-  /// In zh, this message translates to:
-  /// **'關閉'**
-  String get dataDialogClose;
 
   /// No description provided for @err_courses_errNotSample.
   ///
@@ -19925,12 +19799,6 @@ abstract class AppLocalizations {
   /// **'選取的人工分數已不適用，請重新試算'**
   String get v_exam_validation_correctionOverride;
 
-  /// No description provided for @qimpQtiHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'也可匯入 QTI 3.0／2.x／1.2 題庫（.zip 套件或單一 .xml，含圖片），最多 200 題、20 MB。智慧大師題庫的 QTI 1.2 格式亦可匯入，其分類將對應為章節與標籤。支援單選、多選、是非、填空與簡答；其他題型會在預覽中列出。'**
-  String get qimpQtiHint;
-
   /// No description provided for @qimpItem.
   ///
   /// In zh, this message translates to:
@@ -20975,54 +20843,6 @@ abstract class AppLocalizations {
   /// **'學生常見問題'**
   String get faqStudentTitle;
 
-  /// No description provided for @faqStudentJoinQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'如何加入課程？'**
-  String get faqStudentJoinQ;
-
-  /// No description provided for @faqStudentJoinA.
-  ///
-  /// In zh, this message translates to:
-  /// **'請向教師取得加課碼，於首頁或「課程」點選「加入課程」並輸入加課碼。加入時請填寫學校核發的學號，教師將以學號核對名單。'**
-  String get faqStudentJoinA;
-
-  /// No description provided for @faqStudentNoQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'學號顯示待確認或衝突時，應如何處理？'**
-  String get faqStudentNoQ;
-
-  /// No description provided for @faqStudentNoA.
-  ///
-  /// In zh, this message translates to:
-  /// **'學號僅能由教師確認或更正，請聯絡教師處理。確認前，成績可能無法對應至本人帳號。'**
-  String get faqStudentNoA;
-
-  /// No description provided for @faqStudentSebQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'為何考試需要安裝 Safe Exam Browser（SEB）？'**
-  String get faqStudentSebQ;
-
-  /// No description provided for @faqStudentSebA.
-  ///
-  /// In zh, this message translates to:
-  /// **'教師已為本次考試啟用考試防護。SEB 將於作答期間限制切換至其他程式與網站。請於考試前安裝並測試開啟；無法安裝時，請事先聯絡教師，勿於開考時才處理。'**
-  String get faqStudentSebA;
-
-  /// No description provided for @faqStudentMissingQ.
-  ///
-  /// In zh, this message translates to:
-  /// **'找不到課程或考試時，應如何處理？'**
-  String get faqStudentMissingQ;
-
-  /// No description provided for @faqStudentMissingA.
-  ///
-  /// In zh, this message translates to:
-  /// **'請先確認已以加課碼加入正確課程，再查看課程中的「即時」與「考試」。仍未顯示時，請聯絡教師確認課程與開放時間。'**
-  String get faqStudentMissingA;
-
   /// No description provided for @sebGateWhy.
   ///
   /// In zh, this message translates to:
@@ -21454,12 +21274,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'每個檔案最多 {rows} 題、每份題目集最多 {max} 題；試算表最大 1 MB（CSV 請以 UTF-8 儲存），QTI 或 .zip 最大 20 MB。'**
   String qsetImportLimits(int rows, int max);
-
-  /// No description provided for @qsetImportQtiHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片會一起匯入。'**
-  String get qsetImportQtiHint;
 
   /// No description provided for @qsetOpen.
   ///

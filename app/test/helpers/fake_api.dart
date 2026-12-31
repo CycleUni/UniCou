@@ -90,6 +90,9 @@ class FakeApi {
   /// Documents opened through the legal links (url, title).
   final opened = <(String, String)>[];
 
+  /// Whether a page can hold a document (false: Windows, the demo).
+  bool embedsDocuments = true;
+
   List<RequestOptions> get requests => adapter.requests;
   List<RequestOptions> calls(String method, String path) => [
     for (final r in requests)
@@ -124,6 +127,7 @@ class FakeApi {
     deviceIdProvider.overrideWithValue('device-1'),
     attendanceCameraProvider.overrideWithValue(attendanceCamera),
     openLegalDocumentProvider.overrideWithValue((context, url, title) => opened.add((url, title))),
+    documentViewProvider.overrideWithValue((url, title) => embedsDocuments ? Text(url, key: const ValueKey('embedded-document')) : null),
   ];
 
   /// What Sign in with Apple answers (null = the user closed Apple's sheet).

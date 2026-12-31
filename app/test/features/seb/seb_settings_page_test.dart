@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/config/env.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -34,6 +36,23 @@ Future<void> expandAdvanced(WidgetTester tester) async {
 
 void main() {
   const route = '/courses/c1/activities/a1/seb';
+
+  testWidgets('each section leads to its part of the help centre page, and keeps what the level cannot prevent', (tester) async {
+    final api = await _api(_settings(tat: true, quitPassword: true));
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await expandAdvanced(tester);
+    expect(find.textContaining('無法完全防止作弊'), findsOneWidget);
+    expect(find.textContaining('無法完全防止。'), findsOneWidget);
+    for (final (key, anchor) in [
+      ('sec-level-help', 'levels'),
+      ('seb-monitor-help', 'monitoring'),
+      ('seb-verify-help', 'verification'),
+      ('sec-extra-help', 'extra'),
+    ]) {
+      await tester.tap(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(UButton)));
+      expect(api.opened.last, ('${Env.aboutBase}/guide/teacher/exam-security?embed&theme=light#$anchor', '作答監控與考試防護'));
+    }
+  });
 
   testWidgets('SEB required: level, method, the monitor, SEB sections, actions, exemptions and events all show', (tester) async {
     final api = await _api(

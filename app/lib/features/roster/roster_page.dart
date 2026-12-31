@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/away_from_list.dart';
@@ -384,9 +383,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   }
 
   Future<void> _showDuplicates(Member m) async {
-    final remove = await _modally(
-      () => showDuplicatesDialog(context, member: m, accountCenterUrl: ref.read(appConfigProvider).accountCenterUrl),
-    );
+    final remove = await _modally(() => showDuplicatesDialog(context, member: m));
     if (remove && mounted) await _remove(m);
   }
 

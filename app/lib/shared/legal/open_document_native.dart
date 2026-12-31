@@ -17,6 +17,11 @@ void openDocument(BuildContext context, String url, String title) {
   _push(context, url, title);
 }
 
+/// The same page as a view, for a page of the app that has more than the document on it; null where [openDocument] opens
+/// the browser.
+Widget? documentView(String url, String title) =>
+    url.isNotEmpty && PlatformCapabilities.current().webView ? _DocumentView(url: url, title: title) : null;
+
 void _push(BuildContext context, String url, String title, {bool linked = false}) => Navigator.of(context, rootNavigator: true).push(
   MaterialPageRoute<void>(
     builder: (_) => _DocumentPage(url: url, title: title, linked: linked),
@@ -36,6 +41,32 @@ class _DocumentPage extends StatefulWidget {
 }
 
 class _DocumentPageState extends State<_DocumentPage> {
+  String? _pageTitle;
+
+  @override
+  Widget build(BuildContext context) => UPage(
+    title: Text(_pageTitle ?? widget.title),
+    body: _DocumentView(
+      url: widget.url,
+      title: widget.title,
+      onTitle: widget.linked ? (title) => setState(() => _pageTitle = title) : null,
+    ),
+  );
+}
+
+class _DocumentView extends StatefulWidget {
+  const _DocumentView({required this.url, required this.title, this.onTitle});
+  final String url;
+  final String title;
+
+  /// Told the page's own title once it has one.
+  final ValueChanged<String>? onTitle;
+
+  @override
+  State<_DocumentView> createState() => _DocumentViewState();
+}
+
+class _DocumentViewState extends State<_DocumentView> {
   String? _pageTitle;
 
   /// The web view's load progress (0–100), until the page has finished.
@@ -62,10 +93,12 @@ class _DocumentPageState extends State<_DocumentPage> {
         onPageFinished: (_) async {
           _loaded = true;
           if (mounted) setState(() => _loading = false);
-          if (!widget.linked) return;
+          if (widget.onTitle == null) return;
           // "Page | Site": the page's part.
           final title = (await _controller.getTitle())?.split(' | ').first.trim();
-          if (mounted && title != null && title.isNotEmpty) setState(() => _pageTitle = title);
+          if (!mounted || title == null || title.isEmpty) return;
+          _pageTitle = title;
+          widget.onTitle?.call(title);
         },
       ),
     )
@@ -88,12 +121,9 @@ class _DocumentPageState extends State<_DocumentPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UPage(
-    title: Text(_pageTitle ?? widget.title),
-    body: DocumentBody(
-      loading: _loading,
-      progress: _progress > 0 ? _progress / 100 : null,
-      child: WebViewWidget(controller: _controller),
-    ),
+  Widget build(BuildContext context) => DocumentBody(
+    loading: _loading,
+    progress: _progress > 0 ? _progress / 100 : null,
+    child: WebViewWidget(controller: _controller),
   );
 }

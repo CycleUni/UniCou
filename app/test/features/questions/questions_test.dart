@@ -286,7 +286,7 @@ void main() {
       });
       final c = await bootApp(tester, api, location: '/questions?tab=sets', extra: [file]);
       await tapKey(tester, 'qset-import');
-      expect(find.textContaining('圖片會一起匯入'), findsOneWidget);
+      expect(find.byKey(const ValueKey('qimp-format-help')), findsOneWidget);
       await tapKey(tester, 'qimp-pick');
       expect(find.byKey(const ValueKey('qimp-row-2')), findsOneWidget);
       // Questions of an own set have no draft or ready state.

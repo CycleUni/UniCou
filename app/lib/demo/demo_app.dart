@@ -19,6 +19,7 @@ import '../features/attendance/scan_camera.dart';
 import '../features/exam/try_exam.dart';
 import '../features/seb/seb_lock.dart';
 import '../features/timetable/calendar_feed.dart';
+import '../shared/legal/legal_links.dart';
 import 'demo_backend.dart';
 import 'demo_exams.dart';
 import 'demo_frame.dart';
@@ -70,6 +71,8 @@ Future<Widget> demoApp(
       projectorWindowAvailableProvider.overrideWithValue(false),
       // There is no code to scan here, so no visitor is asked for their camera.
       attendanceCameraProvider.overrideWithValue(AttendanceCamera.none),
+      // Documents open in a tab of their own.
+      documentViewProvider.overrideWithValue((_, _) => null),
       tokenStoreProvider.overrideWithValue(store),
       apiClientProvider.overrideWith(
         (ref) => ApiClient(

@@ -107,6 +107,7 @@ void main() {
     await tapKey(tester, 'exam-monitor-setting');
     expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-fullscreen-setting'))).value, isFalse);
     await tapKey(tester, 'exam-monitor-fullscreen-setting');
+    expect(find.byKey(const ValueKey('exam-monitor-help')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('exam-multi-scoring')));
     await tester.tap(find.text('各選項獨立計分'));
     await tester.pumpAndSettle();

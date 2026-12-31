@@ -4,7 +4,8 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/core/config/env.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/features/exports/exports_page.dart';
 import 'package:unicou_app/features/onboarding/onboarding_card.dart';
 import 'package:unicou_app/features/roster/roster_import_page.dart';
@@ -165,37 +166,41 @@ void main() {
     expect(currentPath(c), '/courses');
   });
 
-  testWidgets('the FAQ says so when there is no support address, and shows it when there is', (tester) async {
+  testWidgets('the teacher FAQ is the help centre page, below the sample course', (tester) async {
     final api = await signedInApi(courseRoutes());
-    await bootApp(tester, api, location: '/help/teacher', size: const Size(390, 3000));
-    expect(find.byKey(const ValueKey('faq-no-contact')), findsOneWidget);
-
-    final api2 = await signedInApi(courseRoutes());
-    // A new App, not the same one with other overrides.
-    await tester.pumpWidget(const SizedBox());
-    await bootApp(
-      tester,
-      api2,
-      location: '/help/teacher',
-      size: const Size(390, 3000),
-      config: const AppConfig(supportEmail: 'help@example.edu'),
-    );
-    expect(find.text('help@example.edu'), findsOneWidget);
+    await bootApp(tester, api, location: '/help/teacher');
+    expect(find.text('${Env.aboutBase}/faq-teachers?embed&theme=light'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-sample-course')), findsOneWidget);
+    expect(find.byKey(const ValueKey('faq-open')), findsNothing);
   });
 
-  testWidgets('the course settings badge explains where data goes', (tester) async {
+  testWidgets('where a page cannot hold it, the teacher FAQ has a button that opens it', (tester) async {
+    final api = await signedInApi(courseRoutes())
+      ..embedsDocuments = false;
+    await bootApp(tester, api, location: '/help/teacher');
+    expect(find.byKey(const ValueKey('embedded-document')), findsNothing);
+    expect(find.byKey(const ValueKey('create-sample-course')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('faq-open')));
+    expect(api.opened, [('${Env.aboutBase}/faq-teachers?embed&theme=light', '教師常見問題')]);
+  });
+
+  testWidgets('a student opens the student FAQ of the help centre, in the UI language', (tester) async {
+    final api = await signedInApi(courseRoutes(), me: meJson(role: 'student'))
+      ..language = LanguagePref.en;
+    await bootApp(tester, api, size: const Size(390, 1800));
+    await tester.tap(find.byKey(const ValueKey('account-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('account-student-faq')));
+    expect(api.opened.single.$1, '${Env.aboutBase}/en/faq-students?embed&theme=light');
+  });
+
+  testWidgets('the course settings badge opens where data goes', (tester) async {
     final api = await signedInApi(
       courseRoutes(detail: courseDetail(role: 'student')),
       me: meJson(role: 'student'),
     );
     await bootApp(tester, api, location: '/courses/c1/settings', settle: false);
     await tester.tap(find.byKey(const ValueKey('data-badge')));
-    await pumpFrames(tester);
-    expect(find.byKey(const ValueKey('data-dialog')), findsOneWidget);
-    // Where the data is: the database is Neon's, the files are on Cloudflare (as in the privacy policy).
-    expect(find.textContaining('Neon'), findsOneWidget);
-    expect(find.textContaining('Cloudflare'), findsOneWidget);
-    // No analytics in this build, so none is mentioned.
-    expect(find.textContaining('分析服務'), findsNothing);
+    expect(api.opened, [('${Env.aboutBase}/student-data?embed&theme=light', '學生資料處理方式')]);
   });
 }

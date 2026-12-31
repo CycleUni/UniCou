@@ -13,7 +13,7 @@ import 'same_site_link.dart';
 void openDocument(BuildContext context, String url, String title) => _open(context, url, title);
 
 void _open(BuildContext context, String url, String title, {bool linked = false}) {
-  if (Env.demo || Env.aboutBase.isEmpty || Uri.parse(url).origin != Uri.parse(Env.aboutBase).origin) {
+  if (!_framed(url)) {
     _newTab(browserUrl(Uri.parse(url)).toString());
     return;
   }
@@ -23,6 +23,11 @@ void _open(BuildContext context, String url, String title, {bool linked = false}
     ),
   );
 }
+
+/// The same page as a view, for a page of the app that has more than the document on it; null where [openDocument] opens a tab.
+Widget? documentView(String url, String title) => _framed(url) ? _DocumentView(url: url, title: title) : null;
+
+bool _framed(String url) => !Env.demo && Env.aboutBase.isNotEmpty && Uri.parse(url).origin == Uri.parse(Env.aboutBase).origin;
 
 void _newTab(String url) => web.window.open(url, '_blank', 'noopener');
 
@@ -39,6 +44,32 @@ class _DocumentPage extends StatefulWidget {
 }
 
 class _DocumentPageState extends State<_DocumentPage> {
+  String? _pageTitle;
+
+  @override
+  Widget build(BuildContext context) => UPage(
+    title: Text(_pageTitle ?? widget.title),
+    body: _DocumentView(
+      url: widget.url,
+      title: widget.title,
+      onTitle: widget.linked ? (title) => setState(() => _pageTitle = title) : null,
+    ),
+  );
+}
+
+class _DocumentView extends StatefulWidget {
+  const _DocumentView({required this.url, required this.title, this.onTitle});
+  final String url;
+  final String title;
+
+  /// Told the page's own title once the page sends it.
+  final ValueChanged<String>? onTitle;
+
+  @override
+  State<_DocumentView> createState() => _DocumentViewState();
+}
+
+class _DocumentViewState extends State<_DocumentView> {
   web.HTMLIFrameElement? _frame;
   String? _pageTitle;
 
@@ -62,8 +93,9 @@ class _DocumentPageState extends State<_DocumentPage> {
         } else {
           _newTab(link.toString());
         }
-      case ('uc-title', _, final String title) when widget.linked && title.isNotEmpty:
-        setState(() => _pageTitle = title);
+      case ('uc-title', _, final String title) when widget.onTitle != null && title.isNotEmpty:
+        _pageTitle = title;
+        widget.onTitle!(title);
     }
   }).toJS;
 
@@ -80,29 +112,26 @@ class _DocumentPageState extends State<_DocumentPage> {
   }
 
   @override
-  Widget build(BuildContext context) => UPage(
-    title: Text(_pageTitle ?? widget.title),
-    body: DocumentBody(
-      loading: _loading,
-      child: HtmlElementView.fromTagName(
-        tagName: 'iframe',
-        onElementCreated: (el) {
-          final frame = (el as web.HTMLIFrameElement)
-            ..src = widget.url
-            ..title = widget.title;
-          frame.style
-            ..border = '0'
-            ..width = '100%'
-            ..height = '100%';
-          frame.addEventListener(
-            'load',
-            ((web.Event _) {
-              if (mounted) setState(() => _loading = false);
-            }).toJS,
-          );
-          _frame = frame;
-        },
-      ),
+  Widget build(BuildContext context) => DocumentBody(
+    loading: _loading,
+    child: HtmlElementView.fromTagName(
+      tagName: 'iframe',
+      onElementCreated: (el) {
+        final frame = (el as web.HTMLIFrameElement)
+          ..src = widget.url
+          ..title = widget.title;
+        frame.style
+          ..border = '0'
+          ..width = '100%'
+          ..height = '100%';
+        frame.addEventListener(
+          'load',
+          ((web.Event _) {
+            if (mounted) setState(() => _loading = false);
+          }).toJS,
+        );
+        _frame = frame;
+      },
     ),
   );
 }
