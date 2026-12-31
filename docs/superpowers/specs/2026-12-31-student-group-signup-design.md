@@ -1,7 +1,7 @@
 # Student group sign-up
 
-Status: draft, waiting for the user's approval. The user handed the choice of approach to the lead and a reviewing agent; every choice
-below is theirs and can be overruled.
+Status: approved by the user on 2026-12-31. The user had handed the choice of approach to the lead and a reviewing agent;
+the choices below come from that review.
 
 ## Why
 
