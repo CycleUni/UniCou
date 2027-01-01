@@ -7,11 +7,11 @@ import type { NumericSpec } from '../policies/numeric';
 import type { OrderingSpec } from '../policies/ordering';
 import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { activities, activityGroupSnapshots, activityItems, examItemAssignments, responses, submissions, type Database } from '../../../db';
-import { inList, jsonCol, jsonColumnRows, jsonRows, jsonValue } from '../../../lib/sql';
+import { inList, jsonCol, jsonColumnRows, jsonRows, jsonValue, typedJson } from '../../../lib/sql';
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import { withStatsBump, type FlushRow, type RunStmt, type Stmt, type UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
-import { playedSettingsJson, type ExamSettings } from '../policies/exam';
+import type { ExamSettings } from '../policies/exam';
 import type { HotspotSpec, ItemType } from '../policies/questionTypes';
 import type { TwoRound } from './learning';
 import { examScores, examScoresForKeys } from './examScores';
@@ -287,6 +287,15 @@ function responsesStmt(db: Database, unit: UnitRow, rows: readonly AnswerRow[]):
 /** Respondent keys of individual students. */
 export const keysOf = (userIds: readonly string[]) => userIds.map((u) => `u:${u}`);
 
+/**
+ * settings_json of a `personal` exam already being played, with the run's class end and added time moved (SDD §22.94). Only those
+ * two are written: the cover may have been lifted since the caller took its copy of the settings (services/exams/limits.ts).
+ */
+export const playedSettingsSql = (classEnd: number | null, addedSec: number) => {
+  const moved = JSON.stringify({ latest_end_at: classEnd, ...(addedSec > 0 ? { added_sec: addedSec } : {}) });
+  return sql`(COALESCE(${typedJson(activities.settingsJson)}, '{}')::jsonb - 'added_sec' || ${moved}::jsonb)::text`;
+};
+
 /** The verify statement just closed this run (same transaction). */
 const verifiedNow = (db: Database, unit: UnitRow, now: number) =>
   exists(
@@ -333,7 +342,7 @@ export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: 
           allowRevise: c.allow_revise,
           showNames: c.show_names,
           endsAt: unit.ends_at,
-          ...(c.exam?.timing === 'personal' ? { settingsJson: playedSettingsJson(c.exam, unit.ends_at, c.added_sec ?? 0) } : {}),
+          ...(c.exam?.timing === 'personal' ? { settingsJson: playedSettingsSql(unit.ends_at, c.added_sec ?? 0) } : {}),
           // SDD §22.32: the class period ended no later than the close; a reveal while open counts as the first reveal.
           ...(exam
             ? {

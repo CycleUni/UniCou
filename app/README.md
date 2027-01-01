@@ -94,7 +94,7 @@ tool/build_native.sh macos     # build/macos/pkg/*.pkg，上傳 App Store Connec
 
 ### 雲端打包（GitHub Actions）
 
-**發布 GitHub Release 就會打包並上傳三個平台**（`.github/workflows/release-native.yml`）：Android 進 Play 的內部測試，iOS 與 macOS 進 TestFlight。三個平台各自執行，一個失敗不影響其他。macOS 第一次上傳前要先在 App Store Connect 加上 macOS 平台（[`docs/runbook-launch.md`](../docs/runbook-launch.md) §13）。不會自動送審，也不會公開：之後在 Play Console 把版本推到封閉測試或正式版，在 App Store Connect 選建置版本送審。
+**發布 GitHub Release 就會打包並上傳三個平台**（`.github/workflows/release-native.yml`）：Android 進 Play 的內部測試，iOS 與 macOS 進 TestFlight。三個平台各自執行，一個失敗不影響其他。macOS 公開上架前的步驟見 [`docs/runbook-launch.md`](../docs/runbook-launch.md) §13。不會自動送審，也不會公開：之後在 Play Console 把版本推到封閉測試或正式版，在 App Store Connect 選建置版本送審。
 
 1. 要發布的內容先合併到 `main`。**不用改版本號的檔案。**
 2. GitHub › Releases › Draft a new release，標籤填新版本（例如 `v1.0.1`），Target 選 `main`，按 Publish release。App 的版本就是標籤，建置編號是這個 workflow 的執行次數，會自動增加。標籤格式不對，或 commit 不在 `main`，會在打包前就停止。草稿和勾了 pre-release 的不會觸發。

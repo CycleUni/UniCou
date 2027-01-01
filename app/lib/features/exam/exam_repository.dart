@@ -148,6 +148,16 @@ class ExamRepository {
     await _api.dio.post<Map<String, dynamic>>('/activities/$aid/monitor-events', data: body);
   });
 
+  /// Takes the cover over a window not in use off for everyone while the exam is open; it cannot be put back.
+  Future<void> liftCover(String aid) => apiCall(() async {
+    await _api.dio.patch<Map<String, dynamic>>('/activities/$aid/exam-limits', data: {'cover_on_blur': false});
+  });
+
+  /// Lifts the exam page's limits for one student, or puts them back.
+  Future<void> setNoLimits(String aid, String userId, {required bool noLimits}) => apiCall(() async {
+    await _api.dio.put<Map<String, dynamic>>('/activities/$aid/exam-students/$userId', data: {'no_limits': noLimits});
+  });
+
   /// SDD §22.70: the server's copy of the paper in progress (best effort; [seq] orders the requests). Never retried
   /// here and never shown: the caller ignores a failure.
   /// [base]: the server's draft this one goes on from (null: none known). Is there another one by now, nothing is stored

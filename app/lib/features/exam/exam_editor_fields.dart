@@ -153,7 +153,10 @@ class ExamSettingsFields extends StatelessWidget {
             key: const ValueKey('exam-monitor-setting-hint'),
           ),
           value: settings.monitor,
-          onChanged: enabled ? (v) => onChanged(settings.copyWith(monitor: v)) : null,
+          // The cover and the watermark come on with it; the security page adjusts them.
+          onChanged: enabled
+              ? (v) => onChanged(settings.copyWith(monitor: v, coverOnBlur: v ? true : null, watermark: v ? true : null))
+              : null,
         ),
         if (settings.monitor)
           USwitchRow(

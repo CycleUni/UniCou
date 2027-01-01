@@ -166,6 +166,8 @@ describe('settings, precision, window', () => {
       multi_scoring: 'all_or_nothing',
       monitor: false,
       monitor_fullscreen: false,
+      cover_on_blur: false,
+      watermark: false,
       draw_groups: [],
       page_size: null,
       review: 'full',

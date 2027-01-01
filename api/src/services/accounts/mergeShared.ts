@@ -363,6 +363,26 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     sql`${jsonCol('j', 'ref')}, ${jsonCol('j', 'run')}, ${jsonCol('j', 'u')}`,
   );
   await twins(
+    'exam_item_activity',
+    `SELECT act.course_id, a.activity_id AS ref, a.run_no, a.device_id AS mine_key, b.device_id AS their_key
+       FROM exam_item_activity b
+       JOIN exam_item_activity a ON a.activity_id = b.activity_id AND a.run_no = b.run_no AND a.device_id = b.device_id
+       JOIN activities act ON act.id = a.activity_id
+      WHERE b.user_id = ? AND a.user_id = ?`,
+    '(activity_id, run_no, user_id, device_id)',
+    sql`${jsonCol('j', 'ref')}, ${jsonCol('j', 'run')}, ${jsonCol('j', 'u')}, ${jsonCol('j', 'k')}`,
+  );
+  await twins(
+    'exam_student_rules',
+    `SELECT act.course_id, a.activity_id AS ref, NULL AS run_no, '' AS mine_key, '' AS their_key
+       FROM exam_student_rules a
+       JOIN exam_student_rules b ON b.activity_id = a.activity_id AND b.user_id = ?
+       JOIN activities act ON act.id = a.activity_id
+      WHERE a.user_id = ?`,
+    '(activity_id, user_id)',
+    byRefUser,
+  );
+  await twins(
     'seb_exemptions',
     `SELECT act.course_id, a.activity_id AS ref, NULL AS run_no, '' AS mine_key, '' AS their_key
        FROM seb_exemptions a
@@ -532,6 +552,8 @@ export function rekeyCourseRows(me: string, other: string, courseIds: readonly s
     move('discussion_replies', 'author_id', sql`topic_id IN (SELECT id FROM discussion_topics WHERE course_id IN ${courses})`),
     move('seb_exemptions', 'user_id', inActs),
     move('seb_exemptions', 'set_by', inActs),
+    move('exam_student_rules', 'user_id', inActs),
+    move('exam_student_rules', 'set_by', inActs),
     move('seb_events', 'user_id', inActs),
     // One-time sign-in codes of the retired account.
     sql`DELETE FROM seb_logins WHERE user_id = ${other} AND ${inActs}`,

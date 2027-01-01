@@ -31,17 +31,10 @@ import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import type { ActivityLiveState, LiveAnswer, SubmitResult } from '../../durable-objects/live/CourseLive';
 import { computeStats, type ActivityStats } from '../../durable-objects/live/policies/stats';
-import {
-  addedSecOf,
-  earlyScoreOf,
-  examSettingsOf,
-  playedSettingsJson,
-  type EarlyScore,
-  type ExamSettings,
-} from '../../durable-objects/live/policies/exam';
+import { addedSecOf, earlyScoreOf, type EarlyScore, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { choiceCorrectness, type Answer } from '../../durable-objects/live/policies/acceptAnswer';
-import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
+import { playedSettingsSql, type ActivityConfig, type LiveGroup } from '../../durable-objects/live/units/activity';
 import { withStatsBump } from '../../durable-objects/live/units/adapter';
 import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
@@ -56,6 +49,7 @@ import { reasonStmt } from '../learning/explainSetting';
 import { confidenceStmt } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { imagesExpired } from './imageRetention';
+import { itemActivityOf } from '../exams/itemActivity';
 import { liveStub, notifyCourseChanged, refusedWith, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { notifyCourseStudents } from '../notify/inbox';
@@ -489,7 +483,7 @@ export async function patchLive(
       ...(input.allow_revise !== undefined ? { allowRevise: state.allow_revise } : {}),
       ...(input.extend_sec !== undefined ? { endsAt: state.ends_at } : {}),
       ...(input.extend_sec !== undefined && state.timing === 'personal'
-        ? { settingsJson: playedSettingsJson(examSettingsOf(r.settings_json), state.ends_at, state.added_sec ?? 0) }
+        ? { settingsJson: playedSettingsSql(state.ends_at, state.added_sec ?? 0) }
         : {}),
       ...(input.revealed === true ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
       updatedAt: now(),
@@ -899,6 +893,9 @@ export async function activityResponses(
   const groupNames = new Map(groupList.map((g) => [g.id, g.name]));
   const last = page.at(-1);
   const expired = await imagesExpired(env, r);
+  // Per-question activity: recorded for exams only, and like the names never shown for an anonymous activity.
+  const authorIds = [...new Set(page.map((p) => p.user_id))];
+  const activity = exam && !anonymous && page.length > 0 ? await itemActivityOf(db, id, r.run_no, authorIds) : null;
   return {
     source,
     phase: r.status,
@@ -915,6 +912,8 @@ export async function activityResponses(
         // Serialisation-layer de-identification (SDD §7 #37): no user id or name for anonymous items.
         ...(anonymous ? {} : { user_id: p.user_id }),
         ...(hideNames ? {} : { display_name: names.get(p.user_id) ?? null }),
+        active_ms: activity?.get(`${p.user_id}:${p.item_id}`)?.active_ms ?? null,
+        changes: activity?.get(`${p.user_id}:${p.item_id}`)?.changes ?? null,
         ...(group && !anonymous
           ? { group_id: p.group_id, group_name: p.group_id === null ? null : (groupNames.get(p.group_id) ?? null) }
           : {}),

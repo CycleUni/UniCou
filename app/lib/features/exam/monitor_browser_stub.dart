@@ -3,7 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'monitor_signals.dart';
 
 /// Native builds have no browser: nothing to listen to.
-void Function() listenBrowserSignals(void Function(MonitorSignal) report) => () {};
+void Function() listenBrowserSignals(void Function(MonitorSignal) report, {required String paper}) => () {};
+
+/// Makes a print of the page show [text] alone; returns the function that ends it.
+void Function() blankPrint(String text) => () {};
 
 /// Whether the page has the focus; without a browser the App's lifecycle says it all.
 bool browserPageFocused() => true;

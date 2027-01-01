@@ -27,6 +27,7 @@ import {
   deviceTokens,
   examItemAssignments,
   examMonitorBeats,
+  examItemActivity,
   examMonitorEvents,
   examMonitorSignals,
   examWindows,
@@ -298,6 +299,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
     db.update(examMonitorSignals).set({ userId: me }).where(eq(examMonitorSignals.userId, other)),
     db.update(examMonitorBeats).set({ userId: me }).where(eq(examMonitorBeats.userId, other)),
+    db.update(examItemActivity).set({ userId: me }).where(eq(examItemActivity.userId, other)),
     // T-EXAM-13 / 14: drawn items and windows follow the paper (`submissions.assigned_json` moves with its row).
     db.update(examItemAssignments).set({ userId: me }).where(eq(examItemAssignments.userId, other)),
     db.update(examWindows).set({ userId: me }).where(eq(examWindows.userId, other)),

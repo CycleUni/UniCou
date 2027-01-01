@@ -67,6 +67,8 @@ Map<String, dynamic> gradeRow(
   double? score,
   int rev = 0,
   bool graded = false,
+  int? activeMs,
+  int? changes,
 }) => {
   'response_id': id,
   'item_id': item,
@@ -80,6 +82,8 @@ Map<String, dynamic> gradeRow(
   'graded_by': graded ? 'u1' : null,
   'graded_at': graded ? _now : null,
   'grade_rev': rev,
+  'active_ms': activeMs,
+  'changes': changes,
 };
 
 /// `GET /activities/q1/exam-stats`: 3 students (s3 never opened the paper), items i1 (choice) / i2 (text).
