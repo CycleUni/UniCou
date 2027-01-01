@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_drop_area.dart';
 import '../questions/question_set_models.dart';
 import '../questions/question_sets_repository.dart';
+import 'activity_editor.dart' show teacherNoteMaxChars;
 import 'activity_labels.dart';
 import 'quality_hints.dart';
 import 'question_import.dart';
@@ -269,6 +271,9 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           // Below the button, so that it stays on screen on a phone.
           const SizedBox(height: 16),
           UHelpText(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          // Never folded: it says what cannot be imported.
+          Text(l10n.qimpWmHint, key: const ValueKey('qimp-wm-hint'), style: theme.textTheme.bodyMedium),
         ],
       ),
     );
@@ -288,7 +293,8 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   };
 
   String _noteLabel(AppLocalizations l10n, ImportNote n) => switch (n.code) {
-    'textKeyDropped' => l10n.qimpNoteTextKey(n.detail ?? ''),
+    'noteDropped' => l10n.qimpNoteDropped(n.detail ?? ''),
+    'noteCut' => l10n.qimpNoteCut(teacherNoteMaxChars),
     'imageDropped' => l10n.qimpNoteImage(n.detail ?? ''),
     'extraImageDropped' => l10n.qimpNoteExtraImage(n.detail ?? ''),
     'optionLabelAdded' => l10n.qimpNoteOptionLabel(n.detail ?? ''),
@@ -298,9 +304,45 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     'groupFlagDropped' => l10n.qimpNoteGroup,
     'anonymousFlagDropped' => l10n.qimpNoteAnonymous,
     'correctUnmapped' => l10n.qimpNoteCorrectUnmapped(n.detail ?? ''),
+    'matchingUnclear' => l10n.qimpNoteMatching(n.detail ?? ''),
     'answersNotImported' => l10n.qimpNoteAnswers(n.detail ?? ''),
     _ => l10n.qimpNoteOther,
   };
+
+  /// A text the question cannot hold is only here: it can be copied whole, however much of it shows.
+  Widget _noteLine(AppLocalizations l10n, ImportNote n, String id, ColorScheme scheme) {
+    final copied = n.code == 'noteDropped' || n.code == 'noteCut';
+    final text = Text(
+      _noteLabel(l10n, n),
+      key: ValueKey('qimp-note-$id'),
+      maxLines: copied ? 5 : null,
+      overflow: copied ? TextOverflow.ellipsis : null,
+      style: TextStyle(color: scheme.tertiary),
+    );
+    if (!copied) return text;
+    return Row(
+      children: [
+        Expanded(child: text),
+        UIconButton(
+          key: ValueKey('qimp-copy-$id'),
+          tooltip: l10n.copy,
+          icon: AppIcons.copy,
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: n.detail ?? ''));
+            showToast(context, l10n.copied);
+          },
+        ),
+      ],
+    );
+  }
+
+  /// Why a row cannot be imported. A file that holds no questions names its kind as `detail`: a code, not for display.
+  String _errorText(AppLocalizations l10n, ImportRowError e) {
+    final notQuestions = e.message == 'qimport.validation.notQuestionFile';
+    if (notQuestions && e.detail == 'attendance') return l10n.qimpAttendanceFile;
+    final text = l10n.qimpFieldError(_fieldLabel(l10n, e.field), ErrorCodeMapper.field(l10n, e.message));
+    return notQuestions || e.detail == null ? text : '$text${l10n.qimpParenthetical(e.detail!)}';
+  }
 
   /// SDD §22.56.3: what the server's import check found.
   String _checkLabel(AppLocalizations l10n, ImportNote n, bool canSkip) {
@@ -391,12 +433,9 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                     children: [
                       if (details.isNotEmpty) Text(details),
                       if (warnings.isNotEmpty) QualityHints(key: ValueKey('qimp-warnings-${q.row}'), warnings: warnings),
-                      for (final (i, n) in q.warnings.indexed)
-                        Text(
-                          _noteLabel(l10n, n),
-                          key: ValueKey('qimp-note-${q.row}-$i'),
-                          style: TextStyle(color: scheme.tertiary),
-                        ),
+                      if (q.teacherNote != null)
+                        Text(q.teacherNote!, key: ValueKey('qimp-teacher-note-${q.row}'), maxLines: 4, overflow: TextOverflow.ellipsis),
+                      for (final (i, n) in q.warnings.indexed) _noteLine(l10n, n, '${q.row}-$i', scheme),
                       for (final (i, c) in q.checks.indexed)
                         Text(
                           _checkLabel(l10n, c, p.canSkip),
@@ -405,8 +444,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                         ),
                       for (final e in q.errors)
                         Text(
-                          '${l10n.qimpFieldError(_fieldLabel(l10n, e.field), ErrorCodeMapper.field(l10n, e.message))}'
-                          '${e.detail == null ? '' : l10n.qimpParenthetical(e.detail!)}',
+                          _errorText(l10n, e),
                           key: ValueKey('qimp-error-${q.row}-${e.field}'),
                           style: TextStyle(color: scheme.error),
                         ),

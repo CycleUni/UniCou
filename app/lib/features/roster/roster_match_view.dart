@@ -7,6 +7,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import 'roster_name_edit.dart';
 import 'roster_repository.dart';
 
 /// Preview of a list that only has student numbers (SDD §22.88). Rows whose number and name both agree start selected;
@@ -22,6 +23,8 @@ class RosterMatchView extends StatefulWidget {
     required this.onKeep,
     this.fileName,
     this.error,
+    this.onEditName,
+    this.corrected = const {},
   });
 
   final ImportPreview preview;
@@ -35,6 +38,12 @@ class RosterMatchView extends StatefulWidget {
   final bool kept;
   final VoidCallback onKeep;
 
+  /// Corrects an unreadable name; null when the preview cannot be edited. The new [preview] replaces the old in place.
+  final Future<void> Function(ImportRow row)? onEditName;
+
+  /// Lines whose name was corrected here.
+  final Set<int> corrected;
+
   @override
   State<RosterMatchView> createState() => _RosterMatchViewState();
 }
@@ -42,26 +51,62 @@ class RosterMatchView extends StatefulWidget {
 /// What staff have to look at comes first.
 const _order = ['name_differs', 'confirm', 'conflict', 'error', 'not_joined', 'matched'];
 
+/// Staff can tick this member.
+bool _open(ImportRow r) => r.userId != null && (r.status == 'confirm' || r.status == 'name_differs');
+
 class _RosterMatchViewState extends State<RosterMatchView> {
-  late final List<ImportRow> _rows = [
-    ...widget.preview.rows.where((r) => r.status == 'name_differs' && !r.noName),
-    ...widget.preview.rows.where((r) => r.noName),
-    ...widget.preview.rows.where((r) => r.status == 'confirm' && !r.noName),
-    for (final s in const ['conflict', 'error', 'not_joined', 'matched']) ...widget.preview.rows.where((r) => r.status == s && !r.noName),
-    ...widget.preview.rows.where((r) => !_order.contains(r.status) && !r.noName),
-  ];
-  late final Set<String> _chosen = {
-    for (final r in widget.preview.rows)
-      if (r.status == 'confirm' && !r.noName) ?r.userId,
-  };
-  late final Set<String> _differs = {
-    for (final r in widget.preview.rows)
-      if (r.status == 'name_differs' && !r.noName) ?r.userId,
-  };
-  late final Set<String> _noNames = {
-    for (final r in widget.preview.rows)
-      if (r.noName && (r.status == 'confirm' || r.status == 'name_differs')) ?r.userId,
-  };
+  late List<ImportRow> _rows;
+  late Set<String> _chosen;
+  late Set<String> _differs;
+  late Set<String> _noNames;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+    _chosen = {
+      for (final r in widget.preview.rows)
+        if (_startsChosen(r)) ?r.userId,
+    };
+  }
+
+  /// A corrected name brings a new preview: a tick stays where the row can still be ticked and says the same, any other
+  /// row starts as it would in a first preview.
+  @override
+  void didUpdateWidget(RosterMatchView old) {
+    super.didUpdateWidget(old);
+    if (identical(old.preview, widget.preview)) return;
+    final before = {
+      for (final r in old.preview.rows)
+        if (_open(r)) r.userId!: (r.status, r.noName),
+    };
+    _read();
+    _chosen = {
+      for (final r in widget.preview.rows)
+        if (_open(r) && (before[r.userId] == (r.status, r.noName) ? _chosen.contains(r.userId) : _startsChosen(r))) r.userId!,
+    };
+  }
+
+  static bool _startsChosen(ImportRow r) => r.status == 'confirm' && !r.noName;
+
+  void _read() {
+    final rows = widget.preview.rows;
+    _rows = [
+      ...rows.where((r) => r.status == 'name_differs' && !r.noName),
+      ...rows.where((r) => r.noName),
+      ...rows.where((r) => r.status == 'confirm' && !r.noName),
+      for (final s in const ['conflict', 'error', 'not_joined', 'matched']) ...rows.where((r) => r.status == s && !r.noName),
+      ...rows.where((r) => !_order.contains(r.status) && !r.noName),
+    ];
+    _differs = {
+      for (final r in rows)
+        if (r.status == 'name_differs' && !r.noName) ?r.userId,
+    };
+    _noNames = {
+      for (final r in rows)
+        if (r.noName && _open(r)) r.userId!,
+    };
+  }
 
   void _set(Iterable<String> ids, bool on) => setState(() => on ? _chosen.addAll(ids) : _chosen.removeAll(ids));
 
@@ -133,7 +178,10 @@ class _RosterMatchViewState extends State<RosterMatchView> {
                         if (p.source == 'zuvio_attendance') ...[const SizedBox(height: 8), Text(l10n.importFromZuvio)],
                         if (unclear > 0) ...[
                           const SizedBox(height: 8),
-                          Text(l10n.importUnclearNames(unclear), key: const ValueKey('import-unclear-names')),
+                          Text(
+                            (widget.onEditName == null ? l10n.importUnclearNames : l10n.importUnclearNamesHere)(unclear),
+                            key: const ValueKey('import-unclear-names'),
+                          ),
                         ],
                         if (_rows.any((r) => !r.isError)) _keepCard(l10n, enabled),
                         if (p.missing.isNotEmpty)
@@ -261,13 +309,18 @@ class _RosterMatchViewState extends State<RosterMatchView> {
           : [statusText, if (account.isNotEmpty) account, if (r.nameUnclear) l10n.importNameUnclear].join('\n'),
       style: r.isError ? TextStyle(color: scheme.error) : null,
     );
-    final open = id != null && (r.status == 'confirm' || r.status == 'name_differs');
     return UObjectCard(
       key: ValueKey('match-row-${r.line}'),
       frame: r.isError ? scheme.error : null,
-      child: open
-          ? UCheckRow(title: title, subtitle: detail, value: _chosen.contains(id), onChanged: enabled ? (v) => _set([id], v) : null)
-          : URow(title: title, subtitle: detail),
+      child: UnclearNameRow(
+        row: r,
+        busy: widget.busy,
+        onEdit: widget.onEditName,
+        corrected: widget.corrected.contains(r.line),
+        child: _open(r)
+            ? UCheckRow(title: title, subtitle: detail, value: _chosen.contains(id), onChanged: enabled ? (v) => _set([id!], v) : null)
+            : URow(title: title, subtitle: detail),
+      ),
     );
   }
 }

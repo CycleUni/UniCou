@@ -180,6 +180,8 @@ export interface ItemRow {
   section: string | null;
   /** T-EXAM-13: the item's draw group key (null = every student gets it). */
   draw_group: string | null;
+  /** SDD §22.56.1: the marking reference. Staff only, whatever has been revealed. */
+  teacher_note: string | null;
 }
 
 export interface OptionRow {
@@ -263,6 +265,7 @@ const itemRowCols = {
   draw_group: activityItems.drawGroup,
   full_credit_run: activityItems.fullCreditRun,
   section: activityItems.section,
+  teacher_note: activityItems.teacherNote,
 };
 
 const optionRowCols = {
@@ -343,6 +346,7 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     correct_text: i.correct_text,
     draw_group: i.draw_group,
     section: i.section,
+    teacher_note: i.teacher_note,
     ...specFields(i.type, i.spec_json),
     options: i.options.map((o) => ({
       label: o.label,
@@ -488,6 +492,8 @@ export function toActivityJson(
       media_file_id: i.media_file_id,
       // SDD §22.96: with the item itself, so whoever may not see the item sees no heading either.
       ...(i.section !== null ? { section: i.section } : {}),
+      // Not `showCorrect`: that is true for students once the answers are out.
+      ...(view === 'staff' && i.teacher_note !== null ? { teacher_note: i.teacher_note } : {}),
       // P1-5 / P1-6: the definition holds the answer key.
       ...specView(i, view, showCorrect, seed),
       ...(exam !== null
@@ -744,6 +750,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
       other: it.type === 'single' && it.allow_other === true,
       draw: it.draw_group ?? null,
       section: it.section ?? null,
+      note: it.teacher_note ?? null,
     };
   });
   const options = items.flatMap((it, i) =>
@@ -761,8 +768,8 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
   const stmts: Statement[] = [
     db.insert(activityItems).select(
       sql`SELECT ${c('id')}, ${activityId}, ${c('sort')}, ${c('type')}, ${c('prompt')}, ${c('media')}, ${c('points')}, ${c('correct')},
-                 ${c('image')}, ${c('max')}, ${c('explanation')}, ${c('other')}, ${c('draw')}, ${c('ext')}, ${c('spec')}, NULL, ${c('kind')}, ${c('section')}
-            FROM ${jsonRows(JSON.stringify(rows), 'j', ['media:text', 'points:double precision', 'correct:text', 'explanation:text', 'draw:text', 'ext:text', 'spec:text', 'kind:text', 'section:text'])}
+                 ${c('image')}, ${c('max')}, ${c('explanation')}, ${c('other')}, ${c('draw')}, ${c('ext')}, ${c('spec')}, NULL, ${c('kind')}, ${c('section')}, ${c('note')}
+            FROM ${jsonRows(JSON.stringify(rows), 'j', ['media:text', 'points:double precision', 'correct:text', 'explanation:text', 'draw:text', 'ext:text', 'spec:text', 'kind:text', 'section:text', 'note:text'])}
            WHERE ${when}`,
     ),
   ];

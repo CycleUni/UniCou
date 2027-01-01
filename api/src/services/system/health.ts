@@ -58,6 +58,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0041_attendance_record_count.sql',
   '0042_exam_page_protection.sql',
   '0043_exam_page_protection_validate.sql',
+  '0044_item_teacher_note.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

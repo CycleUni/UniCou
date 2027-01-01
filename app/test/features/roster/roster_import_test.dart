@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:unicou_app/features/roster/convert/roster_converter.dart';
 import 'package:unicou_app/features/roster/roster_file_picker.dart';
 import 'package:unicou_app/features/roster/roster_page.dart';
 import 'package:unicou_app/features/roster/roster_repository.dart';
+import 'package:unicou_app/shared/forms/form_card.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -616,5 +618,326 @@ void main() {
     expect(find.textContaining('A組'), findsOneWidget);
     expect(find.byIcon(AppIcons.plus), findsOneWidget);
     expect(find.byIcon(AppIcons.sparkles), findsNothing);
+  });
+
+  group('correcting a name that could not be read (SDD §22.87)', () {
+    String converted(List<Map<String, dynamic>> rows) => jsonEncode({'source': 'table', 'rows': rows});
+    Map<String, dynamic> fileRow(int line, String name, String no, {String account = ''}) => {
+      'line': line,
+      'name': name,
+      'student_no': no,
+      'account': account,
+      'group': null,
+    };
+
+    /// As the API answers for [rows]: by e-mail when any row has one, else a comparison where u<line> holds the number
+    /// and `names[line]` is on that account.
+    Map<String, dynamic> answer(List<dynamic> rows, {Map<int, String> names = const {}, String id = 'imp1'}) {
+      final byEmail = rows.any((r) => ((r as Map)['account'] as String? ?? '').contains('@'));
+      final out = [
+        for (final r in rows.cast<Map<dynamic, dynamic>>())
+          {
+            'line': r['line'],
+            'name': r['name'],
+            'student_no': r['student_no'],
+            'email': byEmail ? r['account'] : 'u${r['line']}@example.edu',
+            if ((r['name'] as String).contains('〓')) 'name_unclear': true,
+            if (byEmail) 'status': 'new_account',
+            if (!byEmail) ...{
+              'status': names[r['line']] == r['name'] ? 'confirm' : 'name_differs',
+              'user_id': 'u${r['line']}',
+              'display_name': names[r['line']],
+            },
+          },
+      ];
+      return {
+        'import_id': id,
+        'expires_at': 1,
+        if (!byEmail) 'mode': 'match',
+        'summary': {
+          'total': out.length,
+          if (byEmail) 'new_accounts': out.length,
+          if (!byEmail) 'confirm': out.where((r) => r['status'] == 'confirm').length,
+          if (!byEmail) 'name_differs': out.where((r) => r['status'] == 'name_differs').length,
+        },
+        'rows': out,
+      };
+    }
+
+    Future<void> open(WidgetTester tester, FakeApi api, String file, {Size size = const Size(1280, 2000)}) async {
+      await bootApp(
+        tester,
+        api,
+        location: '/courses/c1/roster/import',
+        size: size,
+        extra: [
+          rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('名單.xls', Uint8List(4))),
+          rosterConverterProvider.overrideWithValue((_) async => file),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('pick-roster')));
+      await tester.pumpAndSettle();
+    }
+
+    Finder edit(int line) => find.byKey(ValueKey('edit-name-$line'));
+
+    Future<void> rename(WidgetTester tester, int line, String name) async {
+      await tester.tap(edit(line));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('name-field')), name);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    List<String> sentNames(Object? body) => [for (final r in (body! as Map)['rows'] as List) (r as Map)['name'] as String];
+
+    testWidgets('e-mail preview: the rows are sent again with the new name, and edits add up', (tester) async {
+      final sent = <Object?>[];
+      var ids = 0;
+      String? committed;
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'POST /courses/c1/roster-imports': (o) async {
+          sent.add(bodyOf(o));
+          return json(answer(bodyOf(o)['rows'] as List, id: 'imp${++ids}'), 201);
+        },
+        'POST /roster-imports/imp4/commit': (o) async {
+          committed = 'imp4';
+          return json({'created_accounts': 2, 'added': 2, 'pending_invitations': 0});
+        },
+      });
+      await open(
+        tester,
+        api,
+        converted([fileRow(2, '李〓', 'B1', account: 'a@example.edu'), fileRow(3, '王〓明', 'B2', account: 'b@example.edu')]),
+      );
+      expect(find.textContaining('2 位的姓名含有無法辨識的字'), findsOneWidget);
+      expect(find.textContaining('重新匯入'), findsNothing, reason: 'it can be corrected here');
+
+      await tester.tap(edit(2));
+      await tester.pumpAndSettle();
+      expect(tester.widget<UTextField>(find.byKey(const ValueKey('name-field'))).controller!.text, '李〓');
+      await tester.enterText(find.byKey(const ValueKey('name-field')), '  李堃  ');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('name-save')));
+      await tester.pumpAndSettle();
+      expect(sentNames(sent.last), ['李堃', '王〓明']);
+      expect((sent.last! as Map)['source'], 'table');
+      expect(find.textContaining('李堃 · a@example.edu'), findsOneWidget);
+      expect(find.textContaining('1 位的姓名含有無法辨識的字'), findsOneWidget);
+
+      await rename(tester, 3, '王喆明');
+      expect(sentNames(sent.last), ['李堃', '王喆明']);
+      expect(find.byKey(const ValueKey('import-unclear-names')), findsNothing);
+      expect(find.text('姓名含有無法辨識的字'), findsNothing);
+
+      // A slip in the correction needs no second import either.
+      await rename(tester, 2, '李坤');
+      expect(sentNames(sent.last), ['李坤', '王喆明']);
+      await tester.tap(find.byKey(const ValueKey('commit-import')));
+      await tester.pumpAndSettle();
+      expect(committed, 'imp4');
+    });
+
+    testWidgets('comparison: ticks set by hand stay, a row whose status changed takes the default', (tester) async {
+      const names = {2: '李堃', 3: 'Mary', 4: '陳大文', 5: '林同學'};
+      Object? confirmed;
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'POST /courses/c1/roster-imports': (o) async => json(answer(bodyOf(o)['rows'] as List, names: names), 201),
+        'POST /roster-imports/imp1/confirm-numbers': (o) async {
+          confirmed = bodyOf(o);
+          return json({'confirmed': 3, 'grouped': 0, 'changed': 0});
+        },
+      });
+      await open(
+        tester,
+        api,
+        converted([fileRow(2, '李〓', 'B1'), fileRow(3, 'Ma〓', 'B2'), fileRow(4, '陳大文', 'B3'), fileRow(5, '林同學', 'B4')]),
+      );
+      expect(
+        [
+          for (final l in const [2, 3, 4, 5]) checked(tester, l),
+        ],
+        [false, false, true, true],
+      );
+      await tester.tap(find.byKey(const ValueKey('match-row-3')));
+      await tester.tap(find.byKey(const ValueKey('match-row-4')));
+      await tester.pumpAndSettle();
+
+      // The button sits in the row and leaves its tick alone.
+      await tester.tap(edit(3));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(checked(tester, 3), isTrue);
+      expect(api.calls('POST', '/courses/c1/roster-imports'), hasLength(1));
+
+      await rename(tester, 2, '李堃');
+      expect(
+        [
+          for (final l in const [2, 3, 4, 5]) checked(tester, l),
+        ],
+        [true, true, false, true],
+      );
+      expect(edit(5), findsNothing);
+      expect(find.text('確認 3 位的學號'), findsOneWidget);
+      await tester.tap(find.text('確認 3 位的學號'));
+      await tester.pumpAndSettle();
+      expect(((confirmed! as Map)['user_ids'] as List).toSet(), {'u2', 'u3', 'u5'});
+    });
+
+    testWidgets('while the new preview loads nothing can be confirmed; a failed one keeps the old preview', (tester) async {
+      final second = Completer<FakeResponse>();
+      var n = 0;
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'POST /courses/c1/roster-imports': (o) async =>
+            n++ == 0 ? json(answer(bodyOf(o)['rows'] as List, names: const {2: '李堃', 3: 'Ken'}), 201) : second.future,
+      });
+      await open(tester, api, converted([fileRow(2, '李〓', 'B1'), fileRow(3, '王〓', 'B2')]));
+      await tester.tap(find.byKey(const ValueKey('match-row-3')));
+      await tester.pumpAndSettle();
+      await tester.tap(edit(2));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('name-field')), '李堃');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.widget<SubmitButton>(find.byKey(const ValueKey('confirm-numbers'))).busy, isTrue);
+      expect(tester.widget<UIconButton>(edit(3)).onPressed, isNull);
+      expect(tester.widget<UButton>(find.byKey(const ValueKey('keep-roster'))).onPressed, isNull);
+
+      second.complete(FakeResponse.error(500, 'common.errInternal'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
+      expect(find.textContaining('李〓'), findsOneWidget);
+      expect(find.textContaining('李堃 ·'), findsNothing);
+      expect(edit(2), findsOneWidget);
+      expect(checked(tester, 3), isTrue);
+    });
+
+    testWidgets('a refused name is said under the list', (tester) async {
+      var n = 0;
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'POST /courses/c1/roster-imports': (o) async => n++ == 0
+            ? json(answer(bodyOf(o)['rows'] as List), 201)
+            : FakeResponse.error(
+                400,
+                'common.errValidation',
+                extra: {
+                  'fields': {'csv': 'roster.validation.csvEmpty'},
+                },
+              ),
+      });
+      await open(tester, api, converted([fileRow(2, '李〓', 'B1', account: 'a@example.edu')]));
+      await rename(tester, 2, '李堃');
+      expect(find.text('檔案沒有資料列'), findsOneWidget);
+      expect(edit(2), findsOneWidget);
+    });
+
+    testWidgets('a kept list holds the old name, so keeping is offered again', (tester) async {
+      final kept = <Object?>[];
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'POST /courses/c1/roster-imports': (o) async => json(answer(bodyOf(o)['rows'] as List), 201),
+        'PUT /courses/c1/roster-list': (o) async {
+          kept.add(bodyOf(o));
+          return const FakeResponse(204);
+        },
+      });
+      await open(tester, api, converted([fileRow(2, '李〓', 'B1')]));
+      await tester.tap(find.byKey(const ValueKey('keep-roster')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('keep-roster')), findsNothing);
+      await rename(tester, 2, '李堃');
+      await tester.tap(find.byKey(const ValueKey('keep-roster')));
+      await tester.pumpAndSettle();
+      expect(sentNames(kept.last), ['李堃']);
+    });
+
+    testWidgets('an empty or too long name cannot be saved', (tester) async {
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'POST /courses/c1/roster-imports': (o) async => json(answer(bodyOf(o)['rows'] as List), 201),
+      });
+      await open(tester, api, converted([fileRow(2, '〓' * 51, 'B1', account: 'a@example.edu')]));
+      await tester.tap(edit(2));
+      await tester.pumpAndSettle();
+      UButton save() => tester.widget<UButton>(find.byKey(const ValueKey('name-save')));
+      expect(save().onPressed, isNull);
+      expect(find.text('姓名過長'), findsOneWidget);
+      for (final bad in const ['', '   ']) {
+        await tester.enterText(find.byKey(const ValueKey('name-field')), bad);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(save().onPressed, isNull);
+        expect(find.byKey(const ValueKey('name-field')), findsOneWidget);
+      }
+      expect(api.calls('POST', '/courses/c1/roster-imports'), hasLength(1));
+    });
+
+    testWidgets('no edit action where the App holds no rows: csv text, pasted and kept lists', (tester) async {
+      final unclear = answer([fileRow(2, '李〓', 'B1')]);
+      final api = await signedInApi({
+        ...courseRoutes(),
+        'GET /courses/c1/roster-list': (o) async => json({'saved': true, 'rows': 1, 'saved_at': 1790000000000, 'to_confirm': 0}),
+        'POST /courses/c1/roster-imports': (o) async => json(unclear, 201),
+      });
+      await bootApp(
+        tester,
+        api,
+        location: '/courses/c1/roster/import',
+        size: const Size(1280, 2000),
+        extra: [rosterFilePickerProvider.overrideWithValue(() async => PickedRoster('roster.csv', utf8.encode(csv)))],
+      );
+      Future<void> check() async {
+        await tester.pumpAndSettle();
+        expect(find.textContaining('重新匯入'), findsOneWidget);
+        expect(edit(2), findsNothing);
+        await tester.tap(find.text('重新選擇檔案'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byKey(const ValueKey('pick-roster')));
+      await check();
+      await tester.tap(find.byKey(const ValueKey('compare-saved')));
+      await check();
+      await tester.tap(find.byIcon(AppIcons.clipboardPaste));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('paste-roster')), 'B1\t李〓');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('preview-paste')));
+      await check();
+    });
+
+    for (final byEmail in const [true, false]) {
+      testWidgets('the ${byEmail ? 'e-mail preview' : 'comparison'} fits a narrow screen with large text; keyboard opens the dialog', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final api = await signedInApi({
+          ...courseRoutes(),
+          'POST /courses/c1/roster-imports': (o) async => json(answer(bodyOf(o)['rows'] as List), 201),
+        });
+        await open(
+          tester,
+          api,
+          converted([fileRow(2, '${'歐陽' * 20}〓', 'B11200001', account: byEmail ? 'a-rather-long-address@students.example.edu' : '')]),
+          size: const Size(360, 2400),
+        );
+        expect(tester.takeException(), isNull);
+        final icon = find.descendant(of: edit(2), matching: find.byType(Icon));
+        await tester.ensureVisible(edit(2));
+        Focus.of(tester.element(icon)).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('name-field')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

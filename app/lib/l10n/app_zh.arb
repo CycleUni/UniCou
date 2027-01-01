@@ -4252,6 +4252,7 @@
   "qimpFieldFolder": "章節",
   "qimpFieldTags": "標籤",
   "qimpFieldFile": "檔案",
+  "qimpWmHint": "從智慧大師匯入題目：請選擇匯出的 .zip，或其中的 .xml（QTI）；單獨的 CSV 無法匯入。",
   "qimpZuvioHint": "從 Zuvio 匯入題目：在各題點選「更多」→「下載數據」，再於此處一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。支援單選、多選與問答題；學生作答不會匯入。",
   "qimpFilesPicked": "已選擇 {n} 個檔案",
   "@qimpFilesPicked": {
@@ -5774,6 +5775,7 @@
   "claimSignOut": "登出，改用學校信箱登入",
   "actMisconceptionToggle": "標記錯誤選項的迷思概念（選填）",
   "actMisconceptionHint": "填寫選擇此選項的學生可能有的誤解，結果會納入題目品質檢查。僅教師與助教可查看。",
+  "actTeacherNote": "批改參考（學生看不到）",
   "actMisconceptionLabel": "選項 {letter} 的迷思概念",
   "@actMisconceptionLabel": {
     "placeholders": {
@@ -5832,6 +5834,8 @@
     }
   },
   "v_activities_validation_misconceptionTooLong": "迷思概念最多 60 個字",
+  "v_activities_validation_teacherNoteTooLong": "批改參考最多 2000 個字",
+  "v_activities_validation_teacherNoteInvalid": "批改參考含有無法儲存的字元",
   "v_activities_validation_sectionTooLong": "部分標題最多 100 個字",
   "v_activities_validation_sectionInvalid": "部分標題僅能有一行，且不可包含換行或控制字元",
   "v_activities_validation_sectionKind": "僅考卷與題組可劃分部分",
@@ -7262,14 +7266,6 @@
       }
     }
   },
-  "qimpNoteTextKey": "正確答案不會匯入（只有考卷能自動批改）：{answers}",
-  "@qimpNoteTextKey": {
-    "placeholders": {
-      "answers": {
-        "type": "String"
-      }
-    }
-  },
   "qimpNoteImage": "圖片無法使用，未匯入：{file}",
   "@qimpNoteImage": {
     "placeholders": {
@@ -7294,6 +7290,22 @@
       }
     }
   },
+  "qimpNoteDropped": "以下內容不會匯入：\n{detail}",
+  "@qimpNoteDropped": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpNoteCut": "批改參考最多 {max} 字，超過的部分不會匯入",
+  "@qimpNoteCut": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "qimpNoteFeedback": "作答回饋與評分說明不會匯入",
   "qimpNoteMedia": "影音或嵌入內容不會匯入",
   "qimpNoteTitle": "沒有題目內文，以標題代替",
@@ -7302,6 +7314,14 @@
   "qimpNoteAnonymous": "原題目為匿名作答，匿名設定不會匯入",
   "qimpNoteCorrectUnmapped": "正確答案「{detail}」無法對應至任何選項，未設定正確答案。請於匯入後確認並設定正確答案。",
   "@qimpNoteCorrectUnmapped": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpNoteMatching": "配合題的配對無法確定，未設定正確答案。原檔的答案：{detail}",
+  "@qimpNoteMatching": {
     "placeholders": {
       "detail": {
         "type": "String"
@@ -7347,6 +7367,7 @@
   "v_qimport_validation_qtiUnsupportedType": "不支援的題型",
   "v_qimport_validation_qtiEmptyOption": "有選項沒有可匯入的文字或圖片",
   "v_qimport_validation_qtiFormula": "公式沒有附 LaTeX 原始碼，匯入會讓題目失真",
+  "qimpAttendanceFile": "這是出缺席紀錄，不是題目檔。如要匯入學生名單，請改用課程的「匯入名單」。",
   "v_qimport_validation_notQuestionFile": "此檔案為作答或出缺席紀錄，不是題目檔，無法匯入為題目。請改選題目檔案。",
   "qchkNotice": "匯入檢核僅檢查重複、答案矛盾與格式殘留，不驗證題目內容的正確性（包含 AI 或其他來源的題目）。匯入前，請教師逐題審閱。",
   "qchkDuplicateInFile": "和{label}重複",
@@ -8550,6 +8571,15 @@
   },
   "importUnclearNames": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。",
   "@importUnclearNames": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importEditName": "修改姓名",
+  "importUnclearNamesHere": "有 {n} 位的姓名含有無法辨識的字，以「〓」表示。",
+  "@importUnclearNamesHere": {
     "placeholders": {
       "n": {
         "type": "int"

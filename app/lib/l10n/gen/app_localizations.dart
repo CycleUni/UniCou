@@ -12275,6 +12275,12 @@ abstract class AppLocalizations {
   /// **'檔案'**
   String get qimpFieldFile;
 
+  /// No description provided for @qimpWmHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'從智慧大師匯入題目：請選擇匯出的 .zip，或其中的 .xml（QTI）；單獨的 CSV 無法匯入。'**
+  String get qimpWmHint;
+
   /// No description provided for @qimpZuvioHint.
   ///
   /// In zh, this message translates to:
@@ -16571,6 +16577,12 @@ abstract class AppLocalizations {
   /// **'填寫選擇此選項的學生可能有的誤解，結果會納入題目品質檢查。僅教師與助教可查看。'**
   String get actMisconceptionHint;
 
+  /// No description provided for @actTeacherNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'批改參考（學生看不到）'**
+  String get actTeacherNote;
+
   /// No description provided for @actMisconceptionLabel.
   ///
   /// In zh, this message translates to:
@@ -16630,6 +16642,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'迷思概念最多 60 個字'**
   String get v_activities_validation_misconceptionTooLong;
+
+  /// No description provided for @v_activities_validation_teacherNoteTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'批改參考最多 2000 個字'**
+  String get v_activities_validation_teacherNoteTooLong;
+
+  /// No description provided for @v_activities_validation_teacherNoteInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'批改參考含有無法儲存的字元'**
+  String get v_activities_validation_teacherNoteInvalid;
 
   /// No description provided for @v_activities_validation_sectionTooLong.
   ///
@@ -19967,12 +19991,6 @@ abstract class AppLocalizations {
   /// **'已略過 {n} 題'**
   String qimpDoneSkipped(int n);
 
-  /// No description provided for @qimpNoteTextKey.
-  ///
-  /// In zh, this message translates to:
-  /// **'正確答案不會匯入（只有考卷能自動批改）：{answers}'**
-  String qimpNoteTextKey(String answers);
-
   /// No description provided for @qimpNoteImage.
   ///
   /// In zh, this message translates to:
@@ -19990,6 +20008,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'選項只有圖片，文字補上「{label}」'**
   String qimpNoteOptionLabel(String label);
+
+  /// No description provided for @qimpNoteDropped.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下內容不會匯入：\n{detail}'**
+  String qimpNoteDropped(String detail);
+
+  /// No description provided for @qimpNoteCut.
+  ///
+  /// In zh, this message translates to:
+  /// **'批改參考最多 {max} 字，超過的部分不會匯入'**
+  String qimpNoteCut(int max);
 
   /// No description provided for @qimpNoteFeedback.
   ///
@@ -20032,6 +20062,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正確答案「{detail}」無法對應至任何選項，未設定正確答案。請於匯入後確認並設定正確答案。'**
   String qimpNoteCorrectUnmapped(String detail);
+
+  /// No description provided for @qimpNoteMatching.
+  ///
+  /// In zh, this message translates to:
+  /// **'配合題的配對無法確定，未設定正確答案。原檔的答案：{detail}'**
+  String qimpNoteMatching(String detail);
 
   /// No description provided for @qimpNoteAnswers.
   ///
@@ -20122,6 +20158,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'公式沒有附 LaTeX 原始碼，匯入會讓題目失真'**
   String get v_qimport_validation_qtiFormula;
+
+  /// No description provided for @qimpAttendanceFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是出缺席紀錄，不是題目檔。如要匯入學生名單，請改用課程的「匯入名單」。'**
+  String get qimpAttendanceFile;
 
   /// No description provided for @v_qimport_validation_notQuestionFile.
   ///
@@ -23194,6 +23236,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'有 {n} 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。'**
   String importUnclearNames(int n);
+
+  /// No description provided for @importEditName.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改姓名'**
+  String get importEditName;
+
+  /// No description provided for @importUnclearNamesHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 位的姓名含有無法辨識的字，以「〓」表示。'**
+  String importUnclearNamesHere(int n);
 
   /// No description provided for @importNameUnclear.
   ///

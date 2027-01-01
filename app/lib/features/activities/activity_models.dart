@@ -71,6 +71,7 @@ class ActivityItem {
     this.correctText,
     this.drawGroup,
     this.section,
+    this.teacherNote,
     this.hotspot,
     this.numeric,
     this.expected,
@@ -93,6 +94,7 @@ class ActivityItem {
     correctText: j['correct_text'] as String?,
     drawGroup: j['draw_group'] as String?,
     section: j['section'] as String?,
+    teacherNote: j['teacher_note'] as String?,
     hotspot: HotspotSpec.fromJson(j['hotspot']),
     numeric: j['numeric'] as Map<String, dynamic>?,
     expected: _doubleOrNull(j['expected']),
@@ -131,6 +133,9 @@ class ActivityItem {
 
   /// SDD §22.96: heading of the part of an exam or set this item belongs to; null = outside any part.
   final String? section;
+
+  /// SDD §22.56.1: what an imported file said about the answer. Staff only (never sent to students).
+  final String? teacherNote;
 
   /// P1-5: the correct regions (the key: null for students before reveal).
   final HotspotSpec? hotspot;
@@ -189,6 +194,7 @@ class ActivityItem {
     if (type == 'single' && allowOther) 'allow_other': true,
     if (type == 'text' && !requireImage && textKeyAnswers.isNotEmpty) 'correct_text': textKeyAnswers.join('\n'),
     'draw_group': ?drawGroup,
+    'teacher_note': ?teacherNote,
     if (isHotspot) 'hotspot': ?hotspot?.toJson(),
     if (isNumeric) 'numeric': ?numeric,
     if (isOrdering) 'ordering': ?ordering?.toJson(),

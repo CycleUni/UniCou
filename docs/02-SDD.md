@@ -816,7 +816,7 @@ erDiagram
 
 **公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
 
-**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）、`section NULL`（1～100 字，所屬部分的標題，migration 0026，22.96）。索引：`ix_items_activity (activity_id, sort)`；`ix_items_media_file (media_file_id)`、`ix_items_explanation_file (explanation_file_id)`，都只含非 NULL（migration 0027：每次取檔案連結都要找用到該檔的題目）。
+**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）、`section NULL`（1～100 字，所屬部分的標題，migration 0026，22.96）、`teacher_note NULL`（1～2000 字，批改參考，僅教職員，migration 0044，22.56.1）。索引：`ix_items_activity (activity_id, sort)`；`ix_items_media_file (media_file_id)`、`ix_items_explanation_file (explanation_file_id)`，都只含非 NULL（migration 0027：每次取檔案連結都要找用到該檔的題目）。
 
 **item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`；`ix_opts_media_file (media_file_id) WHERE media_file_id IS NOT NULL`（migration 0027）。快問快答直接產生 A～D 四個選項列（T-QST-07）。
 
@@ -4926,7 +4926,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 **測試**：`api/test/routes/scoreCorrections.test.ts`、授權矩陣；App `test/features/exam/score_correction_test.dart`、`exam_answer_test.dart`。
 
-### 22.56 題庫互通與匯入檢核（P1-3、P2-23；不需 migration）
+### 22.56 題庫互通與匯入檢核（P1-3、P2-23；批改參考：migration 0044_item_teacher_note.sql）
 
 #### 22.56.1 QTI 匯入（P1-3）
 
@@ -4939,14 +4939,18 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 |---|---|
 | choice，`cardinality=single`（含是非題） | `single` |
 | choice，`cardinality=multiple` 或 `max-choices≠1` | `multi` |
-| text entry（一個填空；句中的空格顯示為 `____`） | `text`，標準答案**不匯入**（只有考卷能存，§22.31），預覽列出被捨棄的答案 |
+| text entry（一個填空；句中的空格顯示為 `____`） | `text`，標準答案存為批改參考，不自動批改（只有考卷能，§22.31） |
 | extended text | `text` |
 | 其他題型、一題多個作答欄位、沒有作答欄位 | 該題不匯入，預覽寫出原因 |
 
 - **正解**：QTI 3.0 以 `correct-response` 為準；沒有時看 `mapping`，單選取分數最高的選項（同分時該題不匯入，回報 `singleOneCorrect`，QTI 1.2 亦同），多選取所有正分選項。QTI 1.2 中 `setvar action="Subtract"` 的條件不算正解；單選取分數最高的條件（部分給分不算），多選保留所有正分選項。
 - **內容**：標記一律轉純文字（`script`／`style` 連內容丟掉；`<sup>`／`<sub>` 轉 `^`／`_`）。MathML 有附 TeX（`annotation encoding="application/x-tex"`）時轉成 §22.53.1 的 `\( … \)`；沒有附的題目不匯入（拿掉標籤後的字元會讓題目變成另一題）。
 - **圖片**：題幹與每個選項各取第一張，依檔頭（`sniff`）限 jpeg／png／webp／heic、≤10 MB。提交時走 §22.31 的做法：先寫 `pending` 的 `files` 列（`item_media`／`option_media`）、放進 R2，再和題目同一個 batch 改為 `committed`；中途失敗由既有的上傳清理刪掉。只有圖片的選項補上 alt 或字母當文字。
-- **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
+- **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`noteCut`、`noteDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`、`matchingUnclear`（QTI 1.2 配合題的配對無法確定，不寫正解，docs/09 §14.7）。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
+- **批改參考**（`activity_items.teacher_note`，≤ `TEACHER_NOTE_MAX_CHARS`）：問答題的答案，以及 QTI 1.2 的詳解、提示、回饋與參考連結，題目沒有欄位可放，就以匯入者的語言逐行存在這裡（多個空格時逐空編號）。配合題拆出的每一題都有。
+  - **只給教職員**：`GET /activities/{aid}` 只在教職員檢視帶 `teacher_note`，沒有內容時不帶；不看 `showCorrect`，所以公布答案後學生也看不到。不進 Durable Object、即時訊息、訪客作答與任何匯出檔；不用於自動批改。
+  - 複製活動、複製課程、從其他課程挑題與 AI 工具改題都會保留。編輯器只在題目有批改參考時顯示欄位，清空即移除；播放過的題目唯讀。
+  - 超過上限時截斷並回 `noteCut`；題目集沒有這個欄位，一律回 `noteDropped`。兩者的 `detail` 是全文（原檔過長時最多 10,000 字），App 在預覽提供一鍵複製。
 - **提交**：CSV／xlsx 仍是全有或全無。QTI 套件通常沒辦法由老師改檔，所以 `?skip_invalid=1` 時匯入可匯入的題目，回應多 `skipped`；沒帶而有錯誤時照舊 422。
 
 **不可信輸入**：
@@ -5986,7 +5990,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 | PDF、Crystal Reports 原始檔、其他 XML | 以 `fileUnsupported` 或 `fileUnreadable` 拒絕 |
 
 - 缺曠與請假紀錄不讀取。「班級」是學生的原班級，不當成組別；老師在點名表自行加上的 Email、組別欄會讀取。
-- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒在檔案中改正姓名。
+- **Big5 造字**：`TextDecoder('big5')` 會把 cp950 的造字區讀成香港字，姓名會無聲變成別的字。這些字（以及 Unicode 私用區字元）改以「〓」表示，該列回 `name_unclear: true`，由 App 提醒改正姓名。網頁版可在預覽中就地修改：以新姓名重送轉檔後的 `rows`、重新預覽（手動勾選保留；已保留的名單要再按一次保留）。CSV、貼上與保留名單的預覽沒有 `rows`，仍要在原處改正後再匯入。
 - 回應的 `source`：`table`、`chihlee`、`zuvio_attendance`。
 - **範本下載**：`GET /api/v1/courses/{cid}/roster-imports/template?format=csv|xlsx&kind=full|numbers&lang=zh|en`（教職員限定、不寫入資料）。App 先抓網站的靜態檔 `/templates/roster-{import|numbers}-template[-en].{csv|xlsx}`（`site/templates/`，內容相同、不執行 Worker），抓不到才呼叫這個 API。`full` 含學號、姓名、電子郵件、組別與兩筆虛構範例列（`example.edu`）；`numbers` 只有學號欄與兩筆範例。xlsx 的學號欄設為文字格式（`numFmtId="49"` `@`）以保留前導零；CSV 附 UTF-8 BOM 方便 Excel 開啟中文。兩種範本都能直接通過匯入解析。App 在選檔頁提供「範本」區（各含 Excel 與 CSV）與兩種格式的範例。
 - **測試**：`api/test/routes/rosterFile.test.ts`、`api/test/services/rosterXls.test.ts`（檔案在測試中組成，人名與學號皆為虛構）、`app/test/features/roster/roster_import_test.dart`。

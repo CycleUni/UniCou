@@ -37,6 +37,8 @@ export interface QtiQuestion {
   folder: string | null;
   /** Source metadata kept as tags (QTI 1.2 `wm:class` / `wm:hardlevel`, matching groups). */
   tags: string[];
+  /** What the source says about the answer and the question cannot hold: text answers, explanation, hint (staff only). */
+  note: string | null;
   errors: { field: string; message: string; detail?: string }[];
   warnings: ImportNote[];
 }
@@ -53,6 +55,8 @@ export interface QtiPackage {
 }
 
 const OPTION_MAX_CHARS = 500;
+/** Longest note read from an item. More than the column takes, so that what is cut there can still be copied from the preview. */
+const NOTE_READ_MAX_CHARS = 10_000;
 const IMAGE_NAME = /\.(jpe?g|png|webp|hei[cf])$/i;
 const XML_NAME = /\.(xml|qti)$/i;
 /** What macOS adds beside the files of a zip it makes. */
@@ -287,6 +291,19 @@ function renderChildren(e: XmlElement, r: Rendered, onInteraction: (i: XmlElemen
   for (const c of e.children) render(c, r, onInteraction, e);
 }
 
+type NoteLine = readonly [label: string, text: string];
+
+/** The lines that have a text, as one note that a save takes again (`teacherNote` in schemas/activities.ts). */
+function noteOf(lines: readonly NoteLine[]): string | null {
+  const text = lines
+    .filter(([, t]) => t.trim() !== '')
+    .map(([label, t]) => `${label}${t.trim()}`)
+    .join('\n')
+    .replace(/[^\P{Cc}\n\t]|\p{Cs}/gu, '');
+  if (text === '') return null;
+  return text.length <= NOTE_READ_MAX_CHARS ? text : `${text.slice(0, NOTE_READ_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
 // ── one item ────────────────────────────────────────────
 interface ItemContext {
   dir: string;
@@ -359,6 +376,7 @@ export function parseItem(root: XmlElement, row: number, source: string, ctx: It
     image: null,
     folder: null,
     tags: [],
+    note: null,
     errors: [],
     warnings: [],
   };
@@ -436,9 +454,8 @@ export function parseItem(root: XmlElement, row: number, source: string, ctx: It
     if (q.type === 'single' && q.options.filter((o) => o.is_correct).length > 1) err('correct', 'singleOneCorrect');
   } else if (kind === 'textentryinteraction' || kind === 'extendedtextinteraction') {
     q.type = 'text';
-    // Only a scored exam has an answer key for text (SDD §22.31): say which answers are left behind.
-    const answers = [...new Set([...correct, ...mapped])];
-    if (answers.length > 0) warn({ code: 'textKeyDropped', detail: answers.join(' / ').slice(0, 300) });
+    // Only a scored exam has an answer key for text (SDD §22.31).
+    q.note = noteOf([[localized(ctx.locale, '答案：', 'Answer: '), [...new Set([...correct, ...mapped])].join(' / ')]]);
   } else err('type', 'qtiUnsupportedType', interaction.name.slice(0, 60));
 
   q.image = firstPicture(ctx, prompt.images, warn);
@@ -608,19 +625,40 @@ function wmMeta(item: XmlElement, locale: UiLocale): { folder: string | null; ta
   return { folder, tags };
 }
 
-/** Explanation / hint / reference URL from `itemfeedback`: UniCou has no field for them, so they are reported, not kept. */
-function feedbackTexts(item: XmlElement): string[] {
-  const texts: string[] = [];
+/** Explanation, hint, feedback text and reference URL from `itemfeedback`, each on its line of the note. `lost`: one was too long to read. */
+function feedbackLines(item: XmlElement, locale: UiLocale): { lines: NoteLine[]; lost: boolean } {
+  const found = { solution: new Set<string>(), hint: new Set<string>(), flow_mat: new Set<string>(), refurl: new Set<string>() };
+  let lost = false;
+  const read = (e: XmlElement): string => {
+    const f = fragment(e);
+    lost ||= f.overflow;
+    return f.text;
+  };
   for (const fb of children(item, 'itemfeedback')) {
     const flowMat = child(fb, 'flow_mat');
     const material = flowMat === undefined ? undefined : [...descendants(flowMat)].find((d) => tag(d) === 'material');
-    if (material !== undefined) texts.push(fragment(material).text);
+    if (material !== undefined) found.flow_mat.add(read(material));
     for (const e of descendants(fb)) {
-      if (!['solution', 'hint', 'refurl'].includes(tag(e))) continue;
-      texts.push(fragment(e).text);
+      const name = tag(e);
+      if (name === 'solution' || name === 'hint') found[name].add(read(e));
+      // Wisdom Master writes a bare scheme when no address was given.
+      else if (name === 'refurl') found.refurl.add(read(e).replace(/^https?:\/\/$/, ''));
     }
   }
-  return [...new Set(texts.filter((t) => t !== '' && !/^https?:\/\/$/.test(t)))];
+  const text = (s: ReadonlySet<string>) => [...s].filter((t) => t !== '').join('\n');
+  const lines: NoteLine[] = [
+    [localized(locale, '詳解：', 'Explanation: '), text(found.solution)],
+    [localized(locale, '提示：', 'Hint: '), text(found.hint)],
+    [localized(locale, '回饋：', 'Feedback: '), text(found.flow_mat)],
+    [localized(locale, '參考連結：', 'Reference: '), text(found.refurl)],
+  ];
+  return { lines, lost };
+}
+
+/** Answers in the order of the blanks (null = the file gives none for that one); numbered when there are several blanks. */
+function answersLine(answers: readonly (string | null)[], locale: UiLocale): NoteLine {
+  const text = answers.length > 1 ? answers.flatMap((a, i) => (a === null ? [] : [`(${i + 1}) ${a}`])).join(' ') : (answers[0] ?? '');
+  return [localized(locale, '答案：', 'Answer: '), text];
 }
 
 /** The prompt materials of a presentation, in order; fill-in blanks stay visible as ＿＿ between the fragments. */
@@ -702,6 +740,7 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
     image: null,
     folder: meta.folder,
     tags: [...tags],
+    note: null,
     errors: [],
     warnings: [],
   });
@@ -715,17 +754,17 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
     presentation === undefined
       ? []
       : [...descendants(presentation)].filter((e) => ['response_lid', 'response_str', 'response_grp'].includes(tag(e)));
-  const feedback = feedbackTexts(item);
-  const noteFeedback = (q: QtiQuestion): void => {
-    if (feedback.length > 0) warn12(q, { code: 'feedbackDropped', detail: feedback.join(' / ').slice(0, 300) });
-  };
+  const { lines: feedback, lost } = feedbackLines(item, ctx.locale);
   if (presentation === undefined || responses.length === 0) {
     const q = base(row);
     q.prompt = title;
     err12(q, 'type', 'qtiUnsupportedType', responses[0]?.name.slice(0, 60) ?? 'item');
-    noteFeedback(q);
     return [q];
   }
+  const keepNote = (q: QtiQuestion, note: string | null): void => {
+    q.note = note;
+    if (lost) warn12(q, { code: 'feedbackDropped' });
+  };
   const key = correctValues12(item);
   const grp = responses.find((e) => tag(e) === 'response_grp');
   const lid = responses.find((e) => tag(e) === 'response_lid');
@@ -741,23 +780,33 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
       const q = base(row);
       err12(q, 'type', 'qtiUnsupportedType', 'response_grp');
       finish12(q, prompt, title, ctx);
-      noteFeedback(q);
       return [q];
     }
+    const note = noteOf(feedback);
     const groupTag = `wm-matching:${(attr(item, 'ident') ?? `row${row}`).slice(0, 100)}`;
     const rightOptions = right.map((l) => ({ ident: identOf(l), frag: labelFragment(l) }));
     const known = new Set(rightOptions.map((o) => o.ident));
     // varsubset order corresponds to the left labels' order (docs/09 §14.4); varequal is read the same way.
     const pairs = key.subsets.length > 0 ? key.subsets : key.equals.map((e) => e.value);
+    // Position is all that ties a pair to its left item: with one missing or extra, any of them could be off by one.
+    const aligned = pairs.length === left.length;
+    // The file's own codes mean nothing to a teacher: name the right items they stand for.
+    const texts = new Map(rightOptions.map((o) => [o.ident, o.frag.text || o.ident]));
+    const named = (pair: string) =>
+      pair
+        .split(',')
+        .map((v) => texts.get(v.trim()) ?? v.trim())
+        .join(', ');
     return left.map((l, i) => {
       const q = base(row + i, [...meta.tags, groupTag]);
       q.type = 'single';
-      const keys = new Set(
-        (pairs[i] ?? '')
-          .split(',')
-          .map((v) => v.trim())
-          .filter((v) => v !== ''),
-      );
+      // Each becomes a question of its own, so each keeps the explanation.
+      keepNote(q, note);
+      // Exactly one right item, or no key at all: the preview then shows the original pairing.
+      const pair = aligned ? (pairs[i] ?? '') : '';
+      const keys = new Set(known.has(pair) ? [pair] : []);
+      if (keys.size === 0 && pairs.length > 0)
+        warn12(q, { code: 'matchingUnclear', detail: (aligned ? named(pair) : pairs.map(named).join(' / ')).slice(0, 300) });
       rightOptions.forEach((o, j) => {
         const image = firstPicture(ctx, o.frag.images, (n) => {
           warn12(q, n);
@@ -779,7 +828,6 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
       const leftFrag = labelFragment(l);
       const text = [prompt.text, leftFrag.text].filter((t) => t !== '').join('\n');
       finish12(q, { ...prompt, text, images: [...prompt.images, ...leftFrag.images] }, title, ctx);
-      if (i === 0) noteFeedback(q);
       return q;
     });
   }
@@ -827,7 +875,7 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
     }
     validateOptions12(q, new Set(idents), keys);
     finish12(q, prompt, title, ctx);
-    noteFeedback(q);
+    keepNote(q, noteOf(feedback));
     return [q];
   }
 
@@ -840,14 +888,17 @@ function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemCon
   });
   const prompt = presentationPrompt(presentation, !essay);
   prompt.text = hideBlanks(prompt.text).text;
-  const byRespident = new Map(key.equals.filter((e) => e.respident !== undefined).map((e) => [e.respident as string, e.value]));
-  const ordered = strs.map((s) => byRespident.get(attr(s, 'ident') ?? '')).filter((v): v is string => v !== undefined);
-  const answers = ordered.length > 0 ? ordered : key.equals.map((e) => e.value);
-  const fromTitle = blanked.answers.map((v) => v.trim()).filter((v) => v !== '');
-  const dropped = [...new Set(answers.length > 0 ? answers : fromTitle)];
-  if (dropped.length > 0) warn12(q, { code: 'textKeyDropped', detail: dropped.join(' / ').slice(0, 300) });
+  const accepted = new Map<string, Set<string>>();
+  for (const e of key.equals)
+    if (e.respident !== undefined) accepted.set(e.respident, (accepted.get(e.respident) ?? new Set()).add(e.value));
+  const ordered = strs.map((s) => {
+    const values = accepted.get(attr(s, 'ident') ?? '');
+    return values === undefined ? null : [...values].join(' / ');
+  });
+  const fromTitle = blanked.answers.map((v) => v.trim() || null);
+  const answers = ordered.some((v) => v !== null) ? ordered : key.equals.length > 0 ? key.equals.map((e) => e.value) : fromTitle;
   finish12(q, prompt, title, ctx);
-  noteFeedback(q);
+  keepNote(q, noteOf([answersLine(answers, ctx.locale), ...feedback]));
   return [q];
 }
 
@@ -917,6 +968,7 @@ export function readQti(bytes: Uint8Array, locale: UiLocale = 'zh-TW'): QtiPacka
           image: null,
           folder: null,
           tags: [],
+          note: null,
           errors: [{ field: 'type', message: 'qimport.validation.qtiUnreadableItem' }],
           warnings: [],
         }

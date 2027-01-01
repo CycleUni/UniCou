@@ -107,6 +107,7 @@ class ImportedQuestion {
     this.checks = const [],
     this.source,
     this.sourceRow,
+    this.teacherNote,
   });
 
   factory ImportedQuestion.fromJson(Map<String, dynamic> j) => ImportedQuestion(
@@ -134,6 +135,7 @@ class ImportedQuestion {
     checks: _notes(j['checks']),
     source: j['source'] as String?,
     sourceRow: (j['source_row'] as num?)?.toInt(),
+    teacherNote: j['teacher_note'] as String?,
   );
 
   /// Row number in the file (the header is row 1 in the template).
@@ -147,6 +149,9 @@ class ImportedQuestion {
   final String? folder;
   final List<String> tags;
   final List<ImportRowError> errors;
+
+  /// SDD §22.56.1: answers, explanation and hints of the file, kept with the question for staff.
+  final String? teacherNote;
 
   /// The question has a picture (QTI).
   final bool hasImage;

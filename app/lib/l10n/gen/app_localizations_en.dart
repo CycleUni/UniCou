@@ -6867,6 +6867,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpFieldFile => 'File';
 
   @override
+  String get qimpWmHint =>
+      'Moving from Wisdom Master: choose the exported .zip, or the .xml (QTI) inside it. The CSV cannot be imported on its own.';
+
+  @override
   String get qimpZuvioHint =>
       'Moving from Zuvio: on each question choose More → Download data, then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
 
@@ -9330,6 +9334,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Note what a student choosing this answer has probably misunderstood; the question check-up counts it. Only teachers and TAs see this.';
 
   @override
+  String get actTeacherNote => 'Marking reference (students never see it)';
+
+  @override
   String actMisconceptionLabel(String letter) {
     return 'Misconception behind option $letter';
   }
@@ -9370,6 +9377,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_activities_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_activities_validation_teacherNoteTooLong => 'A marking reference can be at most 2000 characters';
+
+  @override
+  String get v_activities_validation_teacherNoteInvalid => 'The marking reference has characters that cannot be saved';
 
   @override
   String get v_activities_validation_sectionTooLong => 'A part heading can be at most 100 characters';
@@ -11337,11 +11350,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String qimpNoteTextKey(String answers) {
-    return 'The accepted answers are not imported (only exams score text): $answers';
-  }
-
-  @override
   String qimpNoteImage(String file) {
     return 'A picture cannot be used and is left out: $file';
   }
@@ -11354,6 +11362,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String qimpNoteOptionLabel(String label) {
     return 'A picture-only option was given the text \"$label\"';
+  }
+
+  @override
+  String qimpNoteDropped(String detail) {
+    return 'Not imported:\n$detail';
+  }
+
+  @override
+  String qimpNoteCut(int max) {
+    return 'The marking reference holds up to $max characters; the rest is not imported';
   }
 
   @override
@@ -11377,6 +11395,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String qimpNoteCorrectUnmapped(String detail) {
     return 'The correct answer \"$detail\" does not match any option, so no correct answer is set. Confirm and set the correct answer after importing.';
+  }
+
+  @override
+  String qimpNoteMatching(String detail) {
+    return 'The pairs of this matching question are unclear, so no correct answer is set. Answers in the file: $detail';
   }
 
   @override
@@ -11430,6 +11453,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_qtiFormula => 'A formula has no LaTeX source, so importing it would change the question';
+
+  @override
+  String get qimpAttendanceFile =>
+      'This is an attendance record, not a question file. To import the students, use \"Import roster\" in the course instead.';
 
   @override
   String get v_qimport_validation_notQuestionFile =>
@@ -13195,6 +13222,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String importUnclearNames(int n) {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n names have', one: '1 name has');
     return '$_temp0 a character that could not be read, shown as 〓. Correct the name in the file and import it again.';
+  }
+
+  @override
+  String get importEditName => 'Edit name';
+
+  @override
+  String importUnclearNamesHere(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n names have', one: '1 name has');
+    return '$_temp0 a character that could not be read, shown as 〓.';
   }
 
   @override

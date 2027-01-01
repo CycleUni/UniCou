@@ -6689,6 +6689,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpFieldFile => '檔案';
 
   @override
+  String get qimpWmHint => '從智慧大師匯入題目：請選擇匯出的 .zip，或其中的 .xml（QTI）；單獨的 CSV 無法匯入。';
+
+  @override
   String get qimpZuvioHint => '從 Zuvio 匯入題目：在各題點選「更多」→「下載數據」，再於此處一次選取所有檔案（最多 200 個，每個 1 MB、合計 20 MB 以內）。支援單選、多選與問答題；學生作答不會匯入。';
 
   @override
@@ -9048,6 +9051,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actMisconceptionHint => '填寫選擇此選項的學生可能有的誤解，結果會納入題目品質檢查。僅教師與助教可查看。';
 
   @override
+  String get actTeacherNote => '批改參考（學生看不到）';
+
+  @override
   String actMisconceptionLabel(String letter) {
     return '選項 $letter 的迷思概念';
   }
@@ -9088,6 +9094,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_activities_validation_misconceptionTooLong => '迷思概念最多 60 個字';
+
+  @override
+  String get v_activities_validation_teacherNoteTooLong => '批改參考最多 2000 個字';
+
+  @override
+  String get v_activities_validation_teacherNoteInvalid => '批改參考含有無法儲存的字元';
 
   @override
   String get v_activities_validation_sectionTooLong => '部分標題最多 100 個字';
@@ -10961,11 +10973,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String qimpNoteTextKey(String answers) {
-    return '正確答案不會匯入（只有考卷能自動批改）：$answers';
-  }
-
-  @override
   String qimpNoteImage(String file) {
     return '圖片無法使用，未匯入：$file';
   }
@@ -10978,6 +10985,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String qimpNoteOptionLabel(String label) {
     return '選項只有圖片，文字補上「$label」';
+  }
+
+  @override
+  String qimpNoteDropped(String detail) {
+    return '以下內容不會匯入：\n$detail';
+  }
+
+  @override
+  String qimpNoteCut(int max) {
+    return '批改參考最多 $max 字，超過的部分不會匯入';
   }
 
   @override
@@ -11001,6 +11018,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String qimpNoteCorrectUnmapped(String detail) {
     return '正確答案「$detail」無法對應至任何選項，未設定正確答案。請於匯入後確認並設定正確答案。';
+  }
+
+  @override
+  String qimpNoteMatching(String detail) {
+    return '配合題的配對無法確定，未設定正確答案。原檔的答案：$detail';
   }
 
   @override
@@ -11053,6 +11075,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_qtiFormula => '公式沒有附 LaTeX 原始碼，匯入會讓題目失真';
+
+  @override
+  String get qimpAttendanceFile => '這是出缺席紀錄，不是題目檔。如要匯入學生名單，請改用課程的「匯入名單」。';
 
   @override
   String get v_qimport_validation_notQuestionFile => '此檔案為作答或出缺席紀錄，不是題目檔，無法匯入為題目。請改選題目檔案。';
@@ -12770,6 +12795,14 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String importUnclearNames(int n) {
     return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。請在檔案中改正這些姓名，再重新匯入。';
+  }
+
+  @override
+  String get importEditName => '修改姓名';
+
+  @override
+  String importUnclearNamesHere(int n) {
+    return '有 $n 位的姓名含有無法辨識的字，以「〓」表示。';
   }
 
   @override

@@ -304,6 +304,8 @@ export const POLICY = {
   /** T-EXAM-07 (SDD §22.31): accepted answers of a keyed exam text item (one per line) / characters of the whole key. */
   TEXT_KEY_ANSWERS_MAX: 20,
   TEXT_KEY_MAX_CHARS: 2000,
+  /** SDD §22.56.1: the marking reference of a question, as the column's CHECK has it. */
+  TEACHER_NOTE_MAX_CHARS: 2000,
   /**
    * Copying questions between courses (T-CRS-07, T-EXAM-08; SDD §22.31): activities per copy, items per pick,
    * and the pictures / explanation files copied along per request (count / bytes).

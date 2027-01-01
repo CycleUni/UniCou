@@ -677,6 +677,7 @@ class _CourseDesk {
         'explanation_file_id': it['explanation_file_id'],
         'correct_text': it['type'] == 'text' && it['require_image'] != true ? it['correct_text'] : null,
         if (it['numeric'] != null) 'numeric': it['numeric'],
+        if (it['teacher_note'] != null) 'teacher_note': it['teacher_note'],
         'options': [
           for (final o in DemoWorld._rows(it, 'options'))
             {

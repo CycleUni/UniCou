@@ -93,6 +93,15 @@ const sectionTitle = z
   .refine((t) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(t), 'activities.validation.sectionInvalid')
   .transform((v) => v || null);
 
+/** The marking reference (SDD §22.56.1): any lines of text; blank = none. */
+const teacherNote = z
+  .string('activities.validation.teacherNoteInvalid')
+  .trim()
+  .max(POLICY.TEACHER_NOTE_MAX_CHARS, 'activities.validation.teacherNoteTooLong')
+  // Postgres can hold neither U+0000 nor half of a surrogate pair.
+  .refine((t) => !/[^\P{Cc}\n\r\t]|\p{Cs}/u.test(t), 'activities.validation.teacherNoteInvalid')
+  .transform((v) => v || null);
+
 export const optionInput = z.object({
   label: z.string().trim().min(1, 'activities.validation.optionLabelRequired').max(500, 'activities.validation.optionLabelTooLong'),
   is_correct: z.boolean().default(false),
@@ -135,6 +144,8 @@ export const itemInput = z
      * outside any part. Left out of every item by a client that does not know parts: the stored ones stay (`keptSections`).
      */
     section: sectionTitle.nullable().optional(),
+    /** SDD §22.56.1: what an imported file said about the answer (staff only). Blank = none. */
+    teacher_note: teacherNote.nullable().optional(),
     /**
      * T-EXAM-07 (SDD §22.31): accepted answers of an exam text item, one per line; scored automatically
      * (full points or 0). Blank / null = graded by hand. Stored with each line trimmed and blank lines dropped.

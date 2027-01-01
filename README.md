@@ -137,6 +137,8 @@ cd app && flutter pub get && flutter analyze && flutter test --exclude-tags gold
 cd api && npm start
 ```
 
+`api/`、`admin/`、`site/` 還沒裝套件時，建置腳本會先各自執行 `npm ci`。不要手動拼湊 `build/site`：名單轉檔（`/roster/convert.js`）等檔案只由 `scripts/build-site.sh` 產生，缺了它，上傳名單會顯示離線錯誤。
+
 第一次另外在 `api/` 執行 `node scripts/seed-local.mjs` 建立本機測試帳號（帳號清單見 [`api/README.md`](api/README.md)）。`npm run dev`（`npm start` 也會呼叫）第一次會自動建立 `api/.dev.vars`，每次啟動前套用本機 Postgres migration（需先啟動本機 Postgres，見 docs/database.md）。
 
 手動套用本機 migration（只套 migration、不啟動 dev server）時，在 `api/` 執行：

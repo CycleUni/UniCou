@@ -166,6 +166,50 @@ void main() {
     expect(find.byKey(const ValueKey('qimp-pick')), findsOneWidget);
   });
 
+  testWidgets('an attendance download is refused and points to the roster import; the Wisdom Master format is named', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'POST /courses/c1/question-imports/preview': (o) async => json({
+        'total': 2,
+        'valid_count': 0,
+        'error_count': 2,
+        'new_folders': <String>[],
+        'rows': [
+          for (final (i, kind) in ['attendance', 'evaluation'].indexed)
+            row(
+              i + 1,
+              type: null,
+              prompt: '',
+              errors: [
+                {'field': 'type', 'message': 'qimport.validation.notQuestionFile', 'detail': kind},
+              ],
+            ),
+        ],
+      }),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      size: const Size(1280, 900),
+      extra: [
+        questionFilePickerProvider.overrideWithValue(
+          () async => [
+            PickedSheet('a.xlsx', Uint8List.fromList([0x50, 0x4b, 3, 4])),
+          ],
+        ),
+      ],
+    );
+    expect(find.textContaining('單獨的 CSV 無法匯入'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(find.text('這是出缺席紀錄，不是題目檔。如要匯入學生名單，請改用課程的「匯入名單」。'), findsOneWidget);
+    expect(find.textContaining('此檔案為作答或出缺席紀錄'), findsOneWidget);
+    // The kind is a code for the app, not a word for the teacher.
+    expect(find.textContaining('attendance'), findsNothing);
+    expect(find.textContaining('evaluation'), findsNothing);
+  });
+
   testWidgets('preview: quality heads-ups and misconception tags show, and the import is still allowed', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(list: [activityRow()]),
@@ -226,8 +270,9 @@ void main() {
           'rows': [
             {
               ...row(1, type: 'text', prompt: 'Capital of France?'),
+              'teacher_note': '答案：Paris',
               'warnings': [
-                {'code': 'textKeyDropped', 'detail': 'Paris'},
+                {'code': 'matchingUnclear', 'detail': '巴黎 / 倫敦'},
               ],
             },
             row(
@@ -258,7 +303,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
     expect(contentType, 'application/zip');
-    expect(find.textContaining('正確答案不會匯入（只有考卷能自動批改）：Paris'), findsOneWidget);
+    expect(find.text('答案：Paris'), findsOneWidget);
+    expect(find.textContaining('配合題的配對無法確定，未設定正確答案。原檔的答案：巴黎 / 倫敦'), findsOneWidget);
     expect(find.textContaining('不支援的題型（qti-match-interaction）'), findsOneWidget);
     expect(find.text('匯入 1 題（略過 1 題）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('qimp-commit')));

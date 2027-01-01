@@ -60,6 +60,9 @@ class _OptionEdit {
 /// Longest misconception tag (POLICY.MISCONCEPTION_MAX_CHARS).
 const misconceptionMaxChars = 60;
 
+/// Longest marking reference (POLICY.TEACHER_NOTE_MAX_CHARS).
+const teacherNoteMaxChars = 2000;
+
 /// A part being edited (SDD §22.96). Its items hold it, so it goes with them when others are added or removed.
 class _SectionEdit {
   _SectionEdit([String title = '']) : title = TextEditingController(text: title);
@@ -81,6 +84,7 @@ class _ItemEdit {
       explanationFileId = item?.explanationFileId,
       correctText = TextEditingController(text: item?.textKeyAnswers.join('\n') ?? ''),
       drawGroup = item?.drawGroup,
+      teacherNote = item?.teacherNote == null ? null : TextEditingController(text: item!.teacherNote),
       hotspot = item?.hotspot ?? const HotspotSpec(),
       numeric = NumericDraft(item?.numeric),
       ordering = OrderingDraft(item?.ordering),
@@ -112,6 +116,9 @@ class _ItemEdit {
   /// T-EXAM-13: the draw group (a key of the exam's groups); null = every student gets it.
   String? drawGroup;
 
+  /// SDD §22.56.1: the marking reference. Null when the question came with none: only an import makes one.
+  final TextEditingController? teacherNote;
+
   /// The part it belongs to; consecutive items share one.
   _SectionEdit? section;
 
@@ -132,6 +139,7 @@ class _ItemEdit {
     points: exam ? parseScore(points.text).value : null,
     explanationFileId: exam ? explanationFileId : null,
     drawGroup: exam ? drawGroup : null,
+    teacherNote: (teacherNote?.text.trim().isEmpty ?? true) ? null : teacherNote!.text.trim(),
     hotspot: type == 'hotspot' ? hotspot : null,
     numeric: type == 'numeric' ? numeric.toJson() : null,
     ordering: type == 'ordering' ? ordering.toSpec() : null,
@@ -184,6 +192,7 @@ class _ItemEdit {
     prompt.dispose();
     points.dispose();
     correctText.dispose();
+    teacherNote?.dispose();
     for (final o in options) {
       o.dispose();
     }
@@ -431,6 +440,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       i.prompt,
       i.points,
       i.correctText,
+      ?i.teacherNote,
       for (final o in i.options) ...[o.text, o.misconception],
     ],
     for (final s in _sections) s.title,
@@ -972,6 +982,20 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               onChanged: null,
             ),
         ],
+        if (item.teacherNote != null)
+          UTextField(
+            key: ValueKey(_k(index, 'act-teacher-note')),
+            controller: item.teacherNote,
+            enabled: !_busy,
+            // Still to be read and copied once the question has been played.
+            readOnly: !editable,
+            minLines: 1,
+            maxLines: 8,
+            maxLength: teacherNoteMaxChars,
+            showCounter: false,
+            label: l10n.actTeacherNote,
+            error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.teacher_note'),
+          ),
         // T-EXAM-13: which draw group the item is in (only once the exam has groups).
         if (_isExam && _exam.drawGroups.isNotEmpty)
           Align(
