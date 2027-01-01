@@ -2,17 +2,23 @@
 // the server, so what matters most is that nothing asks for the paper before that.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/exam/exam_entry.dart';
+import 'package:unicou_app/features/exam/exam_fullscreen.dart';
+import 'package:unicou_app/features/seb/exam_protection.dart';
+import 'package:unicou_app/l10n/gen/app_localizations.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import 'exam_answer_test.dart' show liveExam, studentApi, tapKey;
 import 'exam_fixtures.dart';
+import 'exam_fullscreen_test.dart' show FakeExamBrowser;
 
 final _now = DateTime.now().millisecondsSinceEpoch;
 const _path = 'GET /activities/q1/exam-entry';
@@ -23,6 +29,8 @@ Map<String, Object?> entryJson({
   String? studentNo = 'S001',
   bool monitor = false,
   bool fullscreen = false,
+  bool cover = false,
+  bool watermark = false,
   int? endsAt = 0,
 }) => {
   'state': state,
@@ -36,6 +44,8 @@ Map<String, Object?> entryJson({
   'ends_at': endsAt == 0 ? _now + 600000 : endsAt,
   'monitor': monitor,
   'monitor_fullscreen': fullscreen,
+  'cover_on_blur': cover,
+  'watermark': watermark,
 };
 
 final _entry = find.byKey(const ValueKey('exam-entry'));
@@ -49,8 +59,9 @@ Future<void> _open(
   String location = '/courses/c1/exam/q1',
   List<Object>? live,
   Size size = const Size(600, 1800),
+  List<Override> extra = const [],
 }) async {
-  await bootApp(tester, api, location: location, settle: false, size: size);
+  await bootApp(tester, api, location: location, settle: false, size: size, extra: extra);
   await connectLive(tester, api, activities: live ?? [liveExam()]);
   await tester.pumpAndSettle();
 }
@@ -174,6 +185,149 @@ void main() {
     expect(find.byKey(const ValueKey('exam-monitor-gate')), findsNothing);
     expect(_paper, findsOneWidget);
     expect(api.calls('POST', '/activities/q1/monitor-events'), isNotEmpty);
+    await _done(tester);
+  });
+
+  Future<AppLocalizations> zh() => AppLocalizations.delegate.load(const Locale('zh', 'TW'));
+
+  test('the notice names what this device does: a cover off phones, printing and several screens on the Web only', () async {
+    final l10n = await zh();
+    List<String> lines({required bool web, bool cover = true, bool watermark = true}) =>
+        examMonitorLines(l10n, fullscreen: false, cover: cover, watermark: watermark, web: web);
+    final web = lines(web: true);
+    for (final line in [
+      l10n.examMonitorGateCover,
+      l10n.examMonitorGateWatermark,
+      l10n.examMonitorGatePrint,
+      l10n.examMonitorGateScreens,
+      l10n.examMonitorGateItems,
+    ]) {
+      expect(web, contains(line));
+    }
+    final phone = lines(web: false);
+    expect(phone, containsAll([l10n.examMonitorGateWatermark, l10n.examMonitorGateItems]));
+    for (final line in [l10n.examMonitorGateCover, l10n.examMonitorGatePrint, l10n.examMonitorGateScreens]) {
+      expect(phone, isNot(contains(line)));
+    }
+    final plain = lines(web: true, cover: false, watermark: false);
+    expect(plain, isNot(contains(l10n.examMonitorGateCover)));
+    expect(plain, isNot(contains(l10n.examMonitorGateWatermark)));
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final desktop = lines(web: false);
+    expect(desktop, contains(l10n.examMonitorGateCover));
+    expect(desktop, isNot(contains(l10n.examMonitorGatePrint)));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final limited in [true, false]) {
+    testWidgets('the entry notice ${limited ? 'names' : 'leaves out'} the cover, the watermark and full screen', (tester) async {
+      final l10n = await zh();
+      final api = await studentApi({
+        _path: (o) async => json(entryJson(monitor: true, fullscreen: limited, cover: limited, watermark: limited)),
+      });
+      await _open(tester, api, extra: [examBrowserProvider.overrideWithValue(FakeExamBrowser())]);
+      for (final line in [l10n.examMonitorGateCover, l10n.examMonitorGateWatermark, l10n.examMonitorGateFullscreen]) {
+        expect(find.text('• $line'), limited ? findsOneWidget : findsNothing, reason: line);
+      }
+      for (final line in [l10n.examMonitorGatePrint, l10n.examMonitorGateScreens, l10n.examMonitorGateItems]) {
+        expect(find.text('• $line'), findsOneWidget, reason: line);
+      }
+      await _done(tester);
+    });
+  }
+
+  testWidgets('exam-only session: no cover is promised, the watermark is', (tester) async {
+    final l10n = await zh();
+    final api = await studentApi({
+      _path: (o) async => json(entryJson(monitor: true, cover: true, watermark: true)),
+      'GET /me': (o) async => json({
+        ...meJson(id: 's1', role: 'student'),
+        'exam_session': {'activity_id': 'q1', 'course_id': 'c1', 'ends_at': _now + 3600000},
+      }),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/',
+      settle: false,
+      size: const Size(600, 1800),
+      extra: [examBrowserProvider.overrideWithValue(FakeExamBrowser())],
+    );
+    await connectLive(tester, api, activities: [liveExam()]);
+    await tester.pumpAndSettle();
+    expect(find.text('• ${l10n.examMonitorGateWatermark}'), findsOneWidget);
+    expect(find.text('• ${l10n.examMonitorGateCover}'), findsNothing);
+    await _done(tester);
+  });
+
+  testWidgets('limits lifted while I am on this page: the notice follows quietly, and Start asks for no full screen', (tester) async {
+    final l10n = await zh();
+    final browser = FakeExamBrowser();
+    var answer = json(entryJson(monitor: true, fullscreen: true, cover: true, watermark: true));
+    Completer<void>? slow;
+    final api = await studentApi({
+      _path: (o) async {
+        await slow?.future;
+        return answer;
+      },
+      'POST /activities/q1/monitor-events': (o) async => json({'accepted': 1}),
+    });
+    await _open(tester, api, size: const Size(600, 500), extra: [examBrowserProvider.overrideWithValue(browser)]);
+    int looks() => api.calls('GET', '/activities/q1/exam-entry').length;
+    Finder line(String text) => find.text('• $text');
+    Future<void> hint(String id) async {
+      api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'exam_limits', 'id': id});
+      await tester.pumpAndSettle();
+    }
+
+    final scroll = tester.state<ScrollableState>(find.descendant(of: _entry, matching: find.byType(Scrollable)).first).position;
+    scroll.jumpTo(120);
+    await tester.pumpAndSettle();
+    final before = looks();
+    await hint('other');
+    expect(looks(), before);
+
+    // A look that fails leaves the page as it is.
+    answer = FakeResponse.error(503, 'common.errUnavailable');
+    await hint('q1');
+    expect(looks(), before + 1);
+    expect(line(l10n.examMonitorGateFullscreen), findsOneWidget);
+
+    answer = json(entryJson(monitor: true));
+    slow = Completer();
+    await hint('q1');
+    expect(looks(), before + 2);
+    expect(line(l10n.examMonitorGateFullscreen), findsOneWidget, reason: 'the page stays while it is read again');
+    slow.complete();
+    await tester.pumpAndSettle();
+    for (final gone in [l10n.examMonitorGateFullscreen, l10n.examMonitorGateCover, l10n.examMonitorGateWatermark]) {
+      expect(line(gone), findsNothing, reason: gone);
+    }
+    expect(scroll.pixels, 120);
+    expect(_papers(api), 0);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-entry-start')));
+    await tapKey(tester, 'exam-entry-start');
+    expect(browser.asked, 0);
+    expect(_paper, findsOneWidget);
+    // From here the paper reads itself.
+    final papers = _papers(api);
+    await hint('q1');
+    expect((looks(), _papers(api)), (before + 2, papers + 1));
+    await _done(tester);
+  });
+
+  testWidgets('started elsewhere: the paper’s own notice names the cover and the watermark too', (tester) async {
+    final l10n = await zh();
+    const monitored = {'multi_scoring': 'all_or_nothing', 'monitor': true, 'cover_on_blur': true, 'watermark': true};
+    final api = await studentApi({
+      _path: (o) async => json(entryJson(state: 'started', monitor: true)),
+    }, exam: examJson(student: true, exam: monitored, endsAt: _now + 600000, mySubmission: submissionJson()));
+    await _open(tester, api, extra: [examBrowserProvider.overrideWithValue(FakeExamBrowser())]);
+    expect(find.byKey(const ValueKey('exam-monitor-gate')), findsOneWidget);
+    expect(find.text('• ${l10n.examMonitorGateCover}'), findsOneWidget);
+    expect(find.text('• ${l10n.examMonitorGateWatermark}'), findsOneWidget);
     await _done(tester);
   });
 

@@ -15,8 +15,7 @@
 #            Google Cloud service account that Play Console lets release this app to testing tracks)
 #   iOS:     GOOGLE_SERVICE_INFO_PLIST_BASE64, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (App Store Connect API key,
 #            role Admin: App Manager cannot sign in the cloud; signing is automatic through it, no certificate files to keep)
-#   macOS:   the same three ASC_ secrets. UniCou in App Store Connect needs the macOS platform first (docs/runbook-launch.md
-#            §13), or the upload is refused.
+#   macOS:   the same three ASC_ secrets, for the .pkg installer too (docs/runbook-launch.md §13).
 # Keep the symbols artifact of every build you upload: it is the only way to read that build's crash stacks.
 name: release-native
 

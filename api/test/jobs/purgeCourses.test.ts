@@ -32,21 +32,43 @@ interface Seeded {
   ids: Record<string, string[]>;
 }
 
+/** One per-question activity row and one rule of a student in an exam. */
+async function examPageRows(activityId: string, userId: string) {
+  await db
+    .prepare(
+      `INSERT INTO exam_item_activity (activity_id, run_no, user_id, device_id, totals, total_ms, total_changes, received_at)
+       VALUES (?, 1, ?, 'd', '{}', 0, 0, now())`,
+    )
+    .bind(activityId, userId)
+    .run();
+  await db
+    .prepare(`INSERT INTO exam_student_rules (activity_id, user_id, no_limits, set_by) VALUES (?, ?, true, ?)`)
+    .bind(activityId, userId, userId)
+    .run();
+}
+
 it('the monitoring data state goes with its activity or user, for a release whose purge does not name the table', async () => {
   const lc = await liveCourse(2);
   const [a = lc.teacher, b = lc.teacher] = lc.students;
   const q = await createQuestion(lc);
-  const put = (uid: string) =>
-    db.prepare(`INSERT INTO exam_monitor_beats (activity_id, run_no, user_id) VALUES (?, 1, ?)`).bind(q.id, uid).run();
+  const put = async (uid: string) => {
+    await db.prepare(`INSERT INTO exam_monitor_beats (activity_id, run_no, user_id) VALUES (?, 1, ?)`).bind(q.id, uid).run();
+    await examPageRows(q.id, uid);
+  };
   const left = async () =>
-    (await db.prepare(`SELECT user_id FROM exam_monitor_beats WHERE activity_id = ?`).bind(q.id).all<{ user_id: string }>()).results.length;
+    Promise.all(
+      ['exam_monitor_beats', 'exam_item_activity', 'exam_student_rules'].map(
+        async (t) =>
+          (await db.prepare(`SELECT user_id FROM ${t} WHERE activity_id = ?`).bind(q.id).all<{ user_id: string }>()).results.length,
+      ),
+    );
   const guest = await createUser();
   for (const uid of [a.id, b.id, guest.id]) await put(uid);
   await db.prepare(`DELETE FROM user_consents WHERE user_id = ?`).bind(guest.id).run();
   await db.prepare(`DELETE FROM users WHERE id = ?`).bind(guest.id).run();
-  expect(await left()).toBe(2);
+  expect(await left()).toEqual([2, 2, 2]);
   await db.prepare(`DELETE FROM activities WHERE id = ?`).bind(q.id).run();
-  expect(await left()).toBe(0);
+  expect(await left()).toEqual([0, 0, 0]);
 });
 
 /** One of everything a teacher and students can leave in a course. */
@@ -67,6 +89,7 @@ async function seed(lc: LiveCourse): Promise<Seeded> {
     .bind(t + 3650 * 86_400_000, answerImage.id)
     .run();
   await db.prepare(`UPDATE activity_items SET media_file_id = ? WHERE activity_id = ?`).bind(media.id, q.id).run();
+  await examPageRows(q.id, student.id);
   // Attendance with a record.
   const sheet = await openSheet(lc);
   // Homework: a brief, a submission with two files (one is only listed in the files table: the 0004 JSON lists them all), a pending upload.

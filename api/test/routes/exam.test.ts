@@ -117,6 +117,8 @@ describe('creating exams (T-EXAM-01/02/04)', () => {
       multi_scoring: 'all_or_nothing',
       monitor: false,
       monitor_fullscreen: false,
+      cover_on_blur: false,
+      watermark: false,
       draw_groups: [],
       page_size: null,
       review: 'full',
@@ -157,6 +159,20 @@ describe('creating exams (T-EXAM-01/02/04)', () => {
     const dup = await (await call('POST', `/activities/${q.id}/duplicate`, { headers: lc.staffHeaders })).json<Exam>();
     expect(dup).toMatchObject({ kind: 'exam', total_points: 10, exam: { multi_scoring: 'all_or_nothing' } });
     expect(dup.items.map((i) => i.points)).toEqual([2.5, 4, 3.5]);
+  });
+
+  it('cover and watermark: off when missing, kept when an older App leaves them out', async () => {
+    const lc = await liveCourse(0);
+    const q = await createExam(lc, { exam: { monitor: true } });
+    expect(q.exam).toMatchObject({ cover_on_blur: false, watermark: false });
+    const save = async (rev: number, exam: Record<string, unknown>) => {
+      const res = await call('PUT', `/activities/${q.id}`, { body: { rev, exam }, headers: lc.staffHeaders });
+      expect(res.status).toBe(200);
+      return res.json<Exam>();
+    };
+    const on = await save(q.rev, { monitor: true, cover_on_blur: true, watermark: true });
+    expect(on.exam).toMatchObject({ cover_on_blur: true, watermark: true });
+    expect((await save(on.rev, { monitor: true })).exam).toMatchObject({ cover_on_blur: true, watermark: true });
   });
 });
 

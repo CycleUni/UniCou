@@ -732,9 +732,10 @@ class SessionService {
       if (!keepExamDrafts) await (uid != null && uid.isNotEmpty ? drafts.clearForUser(uid) : drafts.clearAll());
       if (!keepExamDrafts) {
         // The exam's own marks go with its drafts (a session that ended mid-exam keeps both): the proctoring-notice
-        // acknowledgement and the started-run record would otherwise pile up for good.
+        // acknowledgement, the time per question and the started-run record would otherwise pile up for good.
         final local = _ref.read(localStoreProvider);
         await local.clearPrefix(LocalScope.global, 'exam_monitor_ack.');
+        await local.clearPrefix(LocalScope.global, 'exam_items.');
         if (uid != null && uid.isNotEmpty) await local.clearPrefix(LocalScope.user, 'exam_started.', userId: uid);
       }
     } on Object {

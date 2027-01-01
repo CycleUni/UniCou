@@ -159,6 +159,8 @@ export const COURSE_CHANGED_SCOPES = [
   'slides',
   'alerts',
   'stats',
+  // An exam's page limits lifted: for the student who hears it, or the cover for all.
+  'exam_limits',
 ] as const;
 export type CourseChangedScope = (typeof COURSE_CHANGED_SCOPES)[number];
 

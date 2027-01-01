@@ -37,6 +37,7 @@ const bigTables = (cid: string) =>
     ['exam_monitor_events', sql`activity_id IN ${acts(cid)}`],
     ['exam_monitor_signals', sql`activity_id IN ${acts(cid)}`],
     ['exam_monitor_beats', sql`activity_id IN ${acts(cid)}`],
+    ['exam_item_activity', sql`activity_id IN ${acts(cid)}`],
     ['seb_events', sql`activity_id IN ${acts(cid)}`],
     ['attendance_records', sql`attendance_id IN (SELECT id FROM attendance_sessions WHERE course_id = ${cid})`],
   ] as const;
@@ -64,6 +65,7 @@ function rowStatements(cid: string) {
     del('exam_item_assignments', sql`activity_id IN ${a}`),
     del('seb_logins', sql`activity_id IN ${a}`),
     del('seb_exemptions', sql`activity_id IN ${a}`),
+    del('exam_student_rules', sql`activity_id IN ${a}`),
     del('seb_settings', sql`activity_id IN ${a}`),
     del('activity_image_retention', sql`activity_id IN ${a}`),
     del('live_activity_devices', sql`activity_id IN ${a}`),

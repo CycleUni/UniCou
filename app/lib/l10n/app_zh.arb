@@ -2842,6 +2842,17 @@
   },
   "gradingTheirsCleared": "未評分",
   "gradingTheirsUse": "改用對方的分數",
+  "gradeItemActivity": "約 {duration}，修改 {count} 次",
+  "@gradeItemActivity": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "gradingTheirsAnnounce": "{n} 題的分數已被其他教師修改，你的修改保留中",
   "@gradingTheirsAnnounce": {
     "placeholders": {
@@ -4339,7 +4350,7 @@
     }
   },
   "examMonitorTitle": "作答監控",
-  "examMonitorRecordOnly": "離開作答畫面超過 {seconds} 秒記為可疑。僅記錄供教師參考，不會自動處置。",
+  "examMonitorRecordOnly": "離開作答畫面超過 {seconds} 秒記為可疑。不會自動扣分或交卷。",
   "@examMonitorRecordOnly": {
     "placeholders": {
       "seconds": {
@@ -4382,7 +4393,7 @@
   "examMonitorSuspicious": "可疑",
   "examMonitorEmpty": "目前尚無離開作答畫面或多裝置開啟的紀錄",
   "examMonitorSetting": "作答監控（防作弊）",
-  "examMonitorSettingHint": "預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟、裝置類型（僅記錄平台與瀏覽器種類）與監控資料中斷。網頁版另記錄複製、貼上、剪下（不含內容）與視窗失焦；Android 與 iOS App 另記錄分割畫面、截圖與螢幕錄影（依系統支援）；Windows 與 macOS App 另記錄視窗失焦。透過 UniCou 的相機、相簿或檔案視窗上傳作答會記錄次數與時間，不計為離開。網頁版與電腦版 App 無法偵測截圖。紀錄僅供教師參考，不會自動處置。",
+  "examMonitorSettingHint": "預設關閉。開啟後，學生作答前會先看到告知。開啟時會一併開啟「失去焦點時遮住題目」與「浮水印」，可在考試防護設定中變更。不會自動扣分或交卷。系統將記錄離開作答畫面、多裝置開啟、每題大約的作答時間與修改次數、裝置類型（僅記錄平台與瀏覽器種類）與監控資料中斷。網頁版另記錄複製、貼上、剪下（不含內容）、視窗失焦、列印、拖放文字與使用多個螢幕；Android 與 iOS App 另記錄分割畫面、截圖與螢幕錄影（依系統支援）；Windows 與 macOS App 另記錄視窗失焦。透過 UniCou 的相機、相簿或檔案視窗上傳作答會記錄次數與時間，不計為離開。網頁版與電腦版 App 無法偵測截圖。",
   "examMonitorSettingLocked": "考卷已開放，無法變更作答監控設定；結束並重設為新一輪後可修改。",
   "examMonitorGateTitle": "本考卷開啟作答監控",
   "examMonitorGateIntro": "開始作答後，教師可查看以下紀錄：",
@@ -4392,15 +4403,15 @@
   "examMonitorGateNoAction": "以上紀錄僅供教師參考，不會因此自動交卷或扣分。",
   "examMonitorGateAccept": "我已了解，開始作答",
   "examMonitorGateClipboard": "網頁版：在作答頁面貼上、複製或剪下的次數（不記錄內容）；貼上本考卷內複製的文字時會另行註明，不列為可疑",
-  "examMonitorGateBlur": "網頁版：瀏覽器視窗失去焦點的次數與時間長度（僅記錄，不列為可疑）",
+  "examMonitorGateBlur": "網頁版：瀏覽器視窗失去焦點的次數與時間長度（不列為可疑）",
   "examMonitorGateFullscreen": "網頁版：本次考試要求全螢幕作答。未處於全螢幕時，題目會被遮蔽，計時仍會持續；離開全螢幕及未處於全螢幕的時間會列入紀錄。",
-  "examMonitorGateDesktop": "電腦版 App：視窗失去焦點的次數與時間長度（僅記錄，不列為可疑）",
+  "examMonitorGateDesktop": "電腦版 App：視窗失去焦點的次數與時間長度（不列為可疑）",
   "examMonitorGatePicker": "使用 UniCou 的相機、相簿或檔案視窗上傳作答的次數與時間：不視為離開，也不列為可疑；單次超過 2 分鐘時，會記錄為離開或視窗失焦",
   "examMonitorFullscreenSetting": "網頁作答時要求全螢幕",
   "examMonitorFullscreenSettingHint": "預設關閉，僅適用網頁版。未處於全螢幕時，題目會被遮蔽，計時與答案儲存持續進行，相關時間會列入紀錄。瀏覽器不支援全螢幕（例如 iPhone 的 Safari）或兩次未能進入時，題目仍會正常顯示，並留下紀錄。不適用於 App、Safe Exam Browser 與 Take a Test。",
   "sebMonitorTitle": "作答監控",
-  "sebMonitorHelp": "與考試設定中的「作答監控」為同一設定。僅記錄供教師參考，不會自動處置。",
-  "sebMonitorLocked": "考卷已開放，無法變更作答監控與全螢幕設定；其他設定仍可儲存。",
+  "sebMonitorHelp": "與考試設定中的「作答監控」為同一設定。不會自動扣分或交卷。",
+  "sebMonitorLocked": "考卷已開放，無法變更作答監控、全螢幕與浮水印設定；其他設定仍可儲存。",
   "examFullscreenEnter": "進入全螢幕",
   "examMonitorSignalPaste": "貼上",
   "examMonitorSignalCopy": "複製",
@@ -5050,7 +5061,7 @@
   "secLevelFull": "完整",
   "secLevelStrict": "嚴格",
   "secLevelOffHelp": "不限制考生作答時使用的瀏覽器或裝置環境。",
-  "secLevelStandardHelp": "使用 UniCou 內建的作答監控，適用於網頁版與各平台 App，無須安裝其他程式。記錄離開作答畫面、多裝置開啟與監控資料中斷；網頁版另記錄複製貼上與視窗失焦，Android 與 iOS App 另記錄分割畫面、截圖與錄影（依系統支援），電腦版 App 另記錄視窗失焦。供教師事後查閱，不會自動處置。無法防範使用第二台裝置或以手機拍攝螢幕。",
+  "secLevelStandardHelp": "使用 UniCou 內建的作答監控，適用於網頁版與各平台 App，無須安裝其他程式。記錄離開作答畫面、多裝置開啟、每題大約的作答時間與修改次數，以及監控資料中斷；網頁版另記錄複製貼上、視窗失焦、列印、拖放文字與使用多個螢幕，Android 與 iOS App 另記錄分割畫面、截圖與錄影（依系統支援），電腦版 App 另記錄視窗失焦。不會自動扣分或交卷。無法防範使用第二台裝置或以手機拍攝螢幕。",
   "secLevelFullHelp": "要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。未附相符金鑰的請求會被拒絕並留下紀錄。金鑰仍可能遭偽造，因此僅能提高作弊難度，無法完全防止。同時保留作答監控，並停用拼字檢查與文字建議等輔助功能。",
   "secLevelStrictHelp": "在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。",
   "secPresetNote": "所選等級會套用對應的預設設定，細項仍可於下方調整。",
@@ -5138,9 +5149,9 @@
   },
   "sebGateOutsideNetwork": "目前未連線至考場網路。請連線後點選「重新檢查」。",
   "sebExemptTitle": "豁免名單",
-  "sebExemptHelp": "名單內的學生不受考試防護限制，例如補考，或無法安裝所需程式的學生。",
+  "sebExemptHelp": "名單內的學生不需使用 SEB 或 Take a Test 作答，例如補考，或無法安裝所需程式的學生。",
+  "sebExemptLimits": "全螢幕、遮住題目與浮水印仍適用；要解除，請加入「不受限制的學生」。",
   "sebExemptAdd": "新增豁免",
-  "sebExemptRemove": "移除豁免",
   "sebExemptNone": "沒有學生可以新增",
   "sebGateTitle": "這份考試需要 Safe Exam Browser",
   "sebGateBody": "請先安裝 SEB，再用下方按鈕開啟考試。",
@@ -8698,13 +8709,14 @@
   "examMonitorGateAndroid": "Android App：分割畫面、截圖（Android 14 以上）與螢幕錄影（Android 15 以上）",
   "examMonitorGateIos": "iOS App：與其他 App 並排（iPad）、截圖、螢幕錄影或鏡像投放",
   "examMonitorGateBeat": "監控是否持續運作：約每分鐘回報一次；中斷的時間僅顯示為沒有資料，不列為可疑",
-  "examMonitorNotRecordedWeb": "不會記錄：貼上或複製的內容、截圖、螢幕錄影，以及在其他分頁或程式中的操作。",
+  "examMonitorNotRecordedWeb": "不會記錄：貼上、複製或拖放的內容、截圖、螢幕錄影，以及在其他分頁或程式中的操作。",
   "examMonitorNotRecordedApp": "不會記錄：複製貼上，以及在其他 App 中的操作。",
   "examMonitorNotRecordedDesktop": "不會記錄：複製貼上、截圖、螢幕錄影，以及在其他程式中的操作。",
   "examMonitorCaptureAndroid": "作答期間，系統會封鎖此畫面的截圖與錄影。",
   "examMonitorCaptureWindows": "作答期間，UniCou 會要求 Windows 在截圖、錄影、螢幕分享與遠端協助中隱藏此視窗；實際效果依系統而定。",
   "examFullscreenCovered": "本次考試須以全螢幕作答，進入全螢幕後才會顯示題目",
   "examFullscreenRefused": "瀏覽器未進入全螢幕，題目仍會正常顯示；未處於全螢幕的時間會列入紀錄",
+  "examFocusCovered": "回到這個視窗以繼續作答",
   "examMonitorSignalPasteInternal": "貼上在本考卷複製的文字",
   "examMonitorSignalNoFullscreen": "不在全螢幕",
   "examMonitorSignalOther": "其他紀錄",
@@ -8774,11 +8786,17 @@
   "examMonitorWhyLeave": "作答畫面有一段時間未在最前方。也可能是來電、系統通知或誤觸切換。",
   "examMonitorWhyNoReturn": "離開後未再收到此裝置的返回紀錄。也可能是電力耗盡、連線中斷、關閉分頁或改用其他裝置。",
   "examMonitorWhyMultiDevice": "同一份考卷曾在其他裝置或瀏覽器開啟。也可能是更換裝置，或清除過瀏覽器資料。",
-  "examMonitorWhyPaste": "貼上的文字並非在本考卷複製。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。",
+  "examMonitorWhyPaste": "貼上或拖放的文字並非來自本考卷。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。",
   "examMonitorWhyFullscreenExit": "已離開考試要求的全螢幕。也可能是誤按 Esc、系統通知，或瀏覽器自動結束全螢幕。",
   "examMonitorWhyMultiWindow": "考卷與其他 App 並排顯示。也可能是誤觸系統手勢，或裝置原本已處於分割畫面。",
   "examMonitorWhyScreenshot": "系統回報有截圖。也可能是誤觸按鍵。",
   "examMonitorWhyRecording": "系統回報畫面正在錄影或投放。也可能是裝置原本已投放至其他螢幕。",
+  "examPrintBlank": "考試頁面無法列印",
+  "examMonitorSignalDrop": "拖放文字",
+  "examMonitorSignalDropInternal": "拖放本考卷的文字",
+  "examMonitorSignalPrint": "列印",
+  "examMonitorSignalMultiScreen": "使用多個螢幕",
+  "examMonitorWhyPrint": "曾在作答時開啟列印。也可能是誤按 Ctrl+P。",
   "examMonitorSignalPicker": "開啟相機、相簿或檔案視窗上傳作答",
   "examMonitorPickerTotal": "上傳用的相機或檔案視窗共 {duration}",
   "@examMonitorPickerTotal": {
@@ -9055,5 +9073,19 @@
   "tatUnlockedIt": "給資訊人員",
   "tatUnlockedItPolicies": "任一鎖定步驟失敗時，Take a Test 不會套用任何鎖定。依 Microsoft 文件，請勿設定下列群組原則：",
   "tatUnlockedItUac": "User Account Control: Run all administrators in Admin Approval Mode（不可停用）",
-  "tatUnlockedItLog": "記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational"
+  "tatUnlockedItLog": "記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational",
+  "examCoverSetting": "失去焦點時遮住題目",
+  "examWatermarkSetting": "浮水印",
+  "sebUncoverConfirm": "關閉後，考試期間無法再開啟。",
+  "examNoLimitsTitle": "不受限制的學生",
+  "examNoLimitsAdd": "新增學生",
+  "sebStudentRemove": "移除「{name}」",
+  "@sebStudentRemove": {"placeholders": {"name": {"type": "String"}}},
+  "sebUncoverOk": "關閉",
+  "examMonitorNoLimits": "不受限制",
+  "examMonitorGateCover": "視窗失去焦點時題目會被遮住，計時與儲存照常進行",
+  "examMonitorGateWatermark": "考卷上會顯示學號；沒有學號時顯示姓名",
+  "examMonitorGatePrint": "列印與拖放文字；列印只會印出空白頁",
+  "examMonitorGateScreens": "是否使用多個螢幕（限 Chrome、Edge）",
+  "examMonitorGateItems": "每題大約的作答時間與修改次數"
 }

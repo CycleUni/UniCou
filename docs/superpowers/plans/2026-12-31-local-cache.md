@@ -193,7 +193,7 @@ Editing needs the server's `rev`: settings, setup and the banners' buttons keep 
 ### Task 7: Documents and the full check
 
 **Files:**
-- Modify: `docs/02-SDD.md` (§16.6, §16.8, a new §22.114 or the next free number, in Chinese), `docs/security-privacy.md` (what the App keeps on the device, shared computers, in Chinese)
+- Modify: `docs/02-SDD.md` (§16.6, §16.8, a new §22.115, in Chinese), `docs/security-privacy.md` (what the App keeps on the device, shared computers, in Chinese)
 
 - [ ] **Step 1:** §16.8 replaces 「不做持久化離線快取」 with the rules of the spec; the new section describes the behaviour, the gate and the limits; the privacy document lists what is kept, for how long, unencrypted, and when it goes
 - [ ] **Step 2: Run** every `app/` command under "Before pushing" in `CLAUDE.md` — Expected: PASS

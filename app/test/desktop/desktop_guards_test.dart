@@ -140,8 +140,9 @@ void main() {
     for (final locale in const [Locale('zh', 'TW'), Locale('en')]) {
       final l10n = await AppLocalizations.delegate.load(locale);
       expect(monitorDeviceLabel(l10n, client: 'other', os: os), _onWindows ? 'Windows App' : 'macOS App');
-      final lines = examMonitorLines(l10n, fullscreen: true);
+      final lines = examMonitorLines(l10n, fullscreen: true, cover: true, watermark: true);
       expect(lines, contains(l10n.examMonitorGateDesktop));
+      expect(lines, containsAll([l10n.examMonitorGateCover, l10n.examMonitorGateWatermark, l10n.examMonitorGateItems]));
       for (final phone in [l10n.examMonitorGateAndroid, l10n.examMonitorGateIos, l10n.examMonitorGateFullscreen]) {
         expect(lines, isNot(contains(phone)));
       }

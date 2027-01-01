@@ -19,6 +19,7 @@ import type { UiLocale } from '../../lib/localeText';
 import { activityRead, found, isLive, localeOf, type ActivityRow } from '../activities/activities';
 import { viewerTitle } from '../activities/titles';
 import { myPaperUnopened } from './exams';
+import { effectiveExamSettings, noLimitsRead } from './limits';
 import { makeupToOpen, myWindowRead } from './windows';
 
 /** `ready`: the student may start now and has not; `unavailable`: not their time (the paper's own page says why). */
@@ -43,7 +44,10 @@ export interface ExamEntry {
   /** `personal`: the latest end for this student: the class end plus their extension, in a make-up its end (null = none). */
   latest_end_at: number | null;
   monitor: boolean;
+  /** The page's limits as they apply to this student (services/exams/limits.ts). */
   monitor_fullscreen: boolean;
+  cover_on_blur: boolean;
+  watermark: boolean;
 }
 
 /** The exam's length as stored, time added in this run included. */
@@ -76,6 +80,7 @@ export const examEntryRead = (db: Database, id: string, userId: string) =>
     activity: activityRead(db, id),
     window: myWindowRead(db, id, userId),
     who: whoRead(db, id, userId),
+    noLimits: noLimitsRead(db, id, userId),
   });
 
 export type ExamEntryLoaded = ReturnType<ReturnType<typeof examEntryRead>['of']>;
@@ -106,7 +111,7 @@ export async function examEntry(
     who.deleted_at === null &&
     !(handedIn && r.allow_revise !== 1);
   const canStart = due || (paper.open && r.status === 'open');
-  const settings = examSettingsOf(r.settings_json);
+  const settings = effectiveExamSettings(examSettingsOf(r.settings_json), got.noLimits);
   const personal = settings.timing === 'personal';
   const length = paper.time?.duration_sec ?? ownLength(r);
   const extra = window === null ? null : extraMsOf(window, r.duration_sec);
@@ -141,6 +146,8 @@ export async function examEntry(
     duration_sec: length === null ? null : length + Math.round((extra ?? 0) / 1000),
     latest_end_at: personal ? latestEnd : null,
     monitor: settings.monitor,
-    monitor_fullscreen: settings.monitor && settings.monitor_fullscreen,
+    monitor_fullscreen: settings.monitor_fullscreen,
+    cover_on_blur: settings.cover_on_blur,
+    watermark: settings.watermark,
   };
 }

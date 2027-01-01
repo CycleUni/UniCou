@@ -187,12 +187,18 @@ export function jsonField(column: SQLWrapper, path: string): SQL {
 }
 
 /**
- * `jsonField` for JSON that holds text people typed: JSON can spell a NUL (`\u0000`) and half a surrogate pair, Postgres refuses the whole
- * value for either, and one such answer must not fail the statement. They are read as U+FFFD; the replacement is as long as what it
- * replaces, so an escaped backslash before it stays one.
+ * A JSON text column that holds text people typed, as text that can be cast to jsonb: JSON can spell a NUL (`\u0000`) and half a
+ * surrogate pair, Postgres refuses the whole value for either, and one such text must not fail the statement. They become U+FFFD.
+ * `JSON.stringify` escapes a surrogate only when it is half a pair; a backslash someone typed is stored as two, and what follows
+ * it is no escape.
  */
+export function typedJson(column: SQLWrapper): SQL {
+  return sql`regexp_replace(${column}, '(?<!\\\\)((?:\\\\\\\\)*)\\\\u(?:0000|d[89a-f][0-9a-f]{2})', '\\1\\\\ufffd', 'gi')`;
+}
+
+/** `jsonField` for JSON that holds text people typed (see typedJson). */
 export function jsonFieldOfTyped(column: SQLWrapper, path: string): SQL {
-  return jsonField(sql`regexp_replace(${column}, '\\\\u(0000|d[89a-f][0-9a-f]{2})', '\\\\ufffd', 'gi')`, path);
+  return jsonField(typedJson(column), path);
 }
 
 /** Whether the JSON array at `column.path` holds the text `value`. */

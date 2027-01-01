@@ -6,6 +6,15 @@
  */
 import { bigint, customType, doublePrecision } from 'drizzle-orm/pg-core';
 
+/**
+ * A real BOOLEAN column (docs/database.md, new columns). The client reads Postgres booleans back as 1 / 0 (`asFlag`) and drizzle's
+ * own `boolean` passes that through, so this maps it back.
+ */
+export const boolean = customType<{ data: boolean; driverData: boolean | number }>({
+  dataType: () => 'boolean',
+  fromDriver: (value) => Boolean(value),
+});
+
 const flag = customType<{ data: boolean; driverData: number }>({
   dataType: () => 'bigint',
   toDriver: (value) => (value ? 1 : 0),

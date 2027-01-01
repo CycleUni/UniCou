@@ -26,9 +26,11 @@ import {
   deviceTokens,
   discussionReplies,
   discussionTopics,
+  examItemActivity,
   examMonitorBeats,
   examMonitorEvents,
   examMonitorSignals,
+  examStudentRules,
   activityItems,
   exportLayouts,
   files,
@@ -398,7 +400,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
   // 0154: the monitor's other signals, and what the SEB page kept (blocked attempts, ways in, the old browser reports).
-  const [monitorData, signals, seb] = await runBatch(db, [
+  const [monitorData, signals, seb, itemActivity, studentRules] = await runBatch(db, [
     db
       .select({
         activity_id: examMonitorBeats.activityId,
@@ -453,6 +455,34 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .innerJoin(sebEvents, and(eq(sebEvents.activityId, activities.id), eq(sebEvents.userId, userId)))
       .where(and(inList(activities.courseId, courseIds), exportable))
       .orderBy(asc(sebEvents.createdAt)),
+    db
+      .select({
+        activity_id: examItemActivity.activityId,
+        totals: examItemActivity.totals,
+        total_ms: examItemActivity.totalMs,
+        total_changes: examItemActivity.totalChanges,
+        received_at: examItemActivity.receivedAt,
+      })
+      .from(activities)
+      .innerJoin(
+        examItemActivity,
+        and(
+          eq(examItemActivity.activityId, activities.id),
+          eq(examItemActivity.runNo, activities.runNo),
+          eq(examItemActivity.userId, userId),
+        ),
+      )
+      .where(and(inList(activities.courseId, courseIds), exportable)),
+    // The limits a teacher lifted for them, of the same exams as the rest: an exam not yet closed is not given away.
+    db
+      .select({
+        activity_id: examStudentRules.activityId,
+        no_limits: examStudentRules.noLimits,
+        set_at: examStudentRules.setAt,
+      })
+      .from(activities)
+      .innerJoin(examStudentRules, and(eq(examStudentRules.activityId, activities.id), eq(examStudentRules.userId, userId)))
+      .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
 
   // Review progress (§22.52). Never for an anonymous activity, and not before the answer is revealed.
@@ -658,6 +688,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     exam_monitor_events: monitor,
     exam_monitor_signals: signals,
     exam_monitor_data: monitorData,
+    exam_item_activity: itemActivity.map((r) => ({ ...r, received_at: r.received_at.getTime() })),
+    exam_student_rules: studentRules.map((r) => ({ ...r, set_at: r.set_at.getTime() })),
     seb_events: seb,
   };
 

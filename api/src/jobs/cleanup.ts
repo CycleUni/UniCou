@@ -18,6 +18,8 @@ import {
   createDb,
   deviceTokens,
   examMonitorBeats,
+  examItemActivity,
+  examStudentRules,
   examMonitorEvents,
   examMonitorSignals,
   exportJobs,
@@ -121,6 +123,10 @@ export interface CleanupReport {
   monitorSignalsDeleted: number;
   /** Exam monitor data state (exam_monitor_beats) of deleted activities / courses. */
   monitorBeatsDeleted: number;
+  /** Per-question activity (exam_item_activity) of deleted activities / courses. */
+  itemActivityDeleted: number;
+  /** Students' lifted limits (exam_student_rules) of deleted activities / courses. */
+  studentRulesDeleted: number;
   /** SEB page events (blocked attempts, ways in, the retired browser reports) of deleted activities / courses. */
   sebEventsDeleted: number;
   /** Public-play guests of deleted activities / courses, answered or not. */
@@ -413,6 +419,8 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
   const monitorBeats = await purge('monitorBeats', examMonitorBeats, inArray(examMonitorBeats.activityId, deletedActivityIds(db)));
+  const itemActivity = await purge('itemActivity', examItemActivity, inArray(examItemActivity.activityId, deletedActivityIds(db)));
+  const studentRules = await purge('studentRules', examStudentRules, inArray(examStudentRules.activityId, deletedActivityIds(db)));
   const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) unfinished.add('deletedGuests');
@@ -462,6 +470,8 @@ async function cleanupRound(env: Env, only?: ReadonlySet<string>): Promise<{ rep
     monitorEventsDeleted: monitorEvents,
     monitorSignalsDeleted: monitorSignals,
     monitorBeatsDeleted: monitorBeats,
+    itemActivityDeleted: itemActivity,
+    studentRulesDeleted: studentRules,
     sebEventsDeleted: sebEventsN,
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
