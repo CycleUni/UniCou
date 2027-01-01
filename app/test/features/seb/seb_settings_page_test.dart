@@ -369,7 +369,7 @@ void main() {
       tester,
       () => withMonitor(cover: true, watermark: true, locked: true, canUncover: true),
       answerAfter: const Duration(milliseconds: 100),
-      size: const Size(1292, 840),
+      size: const Size(1292, 900),
     );
     await tap(tester, find.byKey(const ValueKey('seb-monitor-cover')));
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
