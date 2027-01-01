@@ -81,7 +81,10 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
     });
     try {
       final cid = await ref.read(coursesRepositoryProvider).join(_code.text.trim().toUpperCase(), studentNo: _studentNo.text.trim());
-      container.invalidate(coursesProvider);
+      container
+        ..invalidate(coursesProvider)
+        // Someone who was in it before: what was read then (another role, a refusal) is over.
+        ..invalidate(courseProvider(cid));
       if (mounted) context.go(Routes.course(cid));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);

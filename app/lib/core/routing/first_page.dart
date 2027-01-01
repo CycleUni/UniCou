@@ -7,7 +7,7 @@ import 'routes.dart';
 /// Start-up shows one thing at a time (SDD §22.85): the launch screen, then the page that was asked for, in place.
 ///
 /// - [holdLaunchScreen] keeps the browser's launch screen up while the session is checked, so the splash route's spinner
-///   does not flash between the two. An error or [_longest] lets it go.
+///   does not flash between the two. An error lets it go, and so does the time it may take at most.
 /// - The first page after the splash route does not slide in ([entersInPlace]); every later one does.
 class FirstPage extends NavigatorObserver {
   static final _first = Expando<bool>();
@@ -16,10 +16,10 @@ class FirstPage extends NavigatorObserver {
 
   bool _onSplash = false;
 
-  static void holdLaunchScreen() {
+  static void holdLaunchScreen({Duration longest = _longest}) {
     if (_limit != null) return;
     WidgetsBinding.instance.deferFirstFrame();
-    _limit = Timer(_longest, releaseLaunchScreen);
+    _limit = Timer(longest, releaseLaunchScreen);
   }
 
   static void releaseLaunchScreen() {

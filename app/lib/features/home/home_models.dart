@@ -236,6 +236,7 @@ class HomeSummary {
     this.liveTicket,
     this.study = const HomeStudy(),
     this.courses,
+    this.todayKnown = true,
   });
 
   /// [receivedAt] = local ms when the answer arrived; the difference to `server_now` drives countdowns.
@@ -330,23 +331,33 @@ class HomeSummary {
   }
 
   /// The same summary with some lists replaced (a live hint applied in place).
-  HomeSummary copyWith({List<HomeToday>? today, List<HomeTodo>? todo, List<HomeAnnouncement>? announcements, int? unreadCount}) =>
-      HomeSummary(
-        serverNow: serverNow,
-        offsetMs: offsetMs,
-        live: live,
-        today: today ?? this.today,
-        todo: todo ?? this.todo,
-        announcements: announcements ?? this.announcements,
-        unreadCount: unreadCount ?? this.unreadCount,
-        courseUnread: courseUnread,
-        friendRequests: friendRequests,
-        hasUnread: hasUnread,
-        liveTicket: liveTicket,
-        study: study,
-      );
+  HomeSummary copyWith({
+    List<HomeToday>? today,
+    List<HomeTodo>? todo,
+    List<HomeAnnouncement>? announcements,
+    int? unreadCount,
+    bool? todayKnown,
+  }) => HomeSummary(
+    serverNow: serverNow,
+    offsetMs: offsetMs,
+    live: live,
+    today: today ?? this.today,
+    todo: todo ?? this.todo,
+    announcements: announcements ?? this.announcements,
+    unreadCount: unreadCount ?? this.unreadCount,
+    courseUnread: courseUnread,
+    friendRequests: friendRequests,
+    hasUnread: hasUnread,
+    liveTicket: liveTicket,
+    study: study,
+    todayKnown: todayKnown ?? this.todayKnown,
+  );
 
   final HomeStudy study;
+
+  /// Whether [today] is all of today's classes. False only for a copy on a device without the whole timetable: an empty list then
+  /// does not say there are none, and no count is given.
+  final bool todayKnown;
   final int serverNow;
 
   /// server − local clock (ms), C-SYS-03.

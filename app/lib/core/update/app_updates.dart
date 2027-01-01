@@ -69,8 +69,12 @@ class AppUpdates extends Notifier<AppUpdateStatus> {
   RouteMemory? _memory;
   bool _asked = false;
 
+  /// Kept past a new router (another account took over): Play says only once that the download is done.
+  bool _ready = false;
+
   @override
   AppUpdateStatus build() {
+    listenSelf((_, next) => _ready = next.ready);
     final router = ref.watch(routerProvider);
     if (keepsLastRoute(ref.watch(platformCapabilitiesProvider))) {
       final memory = _memory = RouteMemory(ref, router);
@@ -86,7 +90,12 @@ class AppUpdates extends Notifier<AppUpdateStatus> {
         play?.onDownloaded = null;
       });
     }
-    return (required: isBelowMinVersion(ref.watch(appHeaderProvider), ref.watch(appConfigProvider).minAppVersion), ready: false);
+    // Listened to, not watched: the fresh config replaces the saved one on every start, and a rebuild would lose the page
+    // [RouteMemory] holds.
+    final header = ref.watch(appHeaderProvider);
+    final minVersion = appConfigProvider.select((c) => c.minAppVersion);
+    ref.listen(minVersion, (_, min) => state = (required: isBelowMinVersion(header, min), ready: state.ready));
+    return (required: isBelowMinVersion(header, ref.read(minVersion)), ready: _ready);
   }
 
   static const _calm = {Routes.home, Routes.courses, Routes.questions, Routes.timetable};
@@ -145,8 +154,8 @@ class AppUpdates extends Notifier<AppUpdateStatus> {
   }
 }
 
-/// iOS: the newer version the App Store has, shown as a notice; null = none. Apart from [appUpdatesProvider], whose
-/// state starts over when settings arrive after the start: this one is kept for the whole run.
+/// iOS: the newer version the App Store has, shown as a notice; null = none. Apart from [appUpdatesProvider], which
+/// holds Google Play's state: this one is kept for the whole run.
 final appStoreNoticeProvider = NotifierProvider<AppStoreNotice, String?>(AppStoreNotice.new);
 
 class AppStoreNotice extends Notifier<String?> {

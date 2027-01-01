@@ -51,8 +51,11 @@ class _CreateSampleCourseButtonState extends ConsumerState<CreateSampleCourseBut
 
 /// At the top of a sample course, for its primary teacher: what it is, and one tap to remove it.
 class SampleCourseBanner extends ConsumerStatefulWidget {
-  const SampleCourseBanner({super.key, required this.course});
+  const SampleCourseBanner({super.key, required this.course, this.enabled = true});
   final CourseDetail course;
+
+  /// False: [course] is the saved copy, so the button waits.
+  final bool enabled;
 
   @override
   ConsumerState<SampleCourseBanner> createState() => _SampleCourseBannerState();
@@ -73,10 +76,11 @@ class _SampleCourseBannerState extends ConsumerState<SampleCourseBanner> {
     if (!ok || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(coursesRepositoryProvider).deleteSample(widget.course.id);
+      final container = ProviderScope.containerOf(context, listen: false);
+      await container.read(coursesRepositoryProvider).deleteSample(widget.course.id);
+      forgetSavedCourse(container.read, widget.course.id);
       if (!mounted) return;
       final toast = UToaster.of(context);
-      final container = ProviderScope.containerOf(context);
       context.go(Routes.courses);
       container.invalidate(coursesProvider);
       toast.show(l10n.sampleDeleted);
@@ -95,7 +99,13 @@ class _SampleCourseBannerState extends ConsumerState<SampleCourseBanner> {
       atPageTop: true,
       icon: AppIcons.info,
       message: Text(l10n.sampleBanner),
-      actions: [UButton.quiet(key: const ValueKey('delete-sample'), onPressed: _busy ? null : _delete, label: Text(l10n.sampleDelete))],
+      actions: [
+        UButton.quiet(
+          key: const ValueKey('delete-sample'),
+          onPressed: _busy || !widget.enabled ? null : _delete,
+          label: Text(l10n.sampleDelete),
+        ),
+      ],
     );
   }
 }

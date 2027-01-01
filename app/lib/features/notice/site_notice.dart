@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
+import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/theme/app_icons.dart';
@@ -47,7 +48,8 @@ const siteStatusMaxAge = Duration(minutes: 10);
 final siteStatusProvider = FutureProvider<SiteStatus>((ref) async {
   try {
     // read, not watch: a new client (the app header or the token store changing) must not ask again.
-    final res = await ref.read(apiClientProvider).dio.get<Map<String, dynamic>>('/status');
+    // The same for everybody, and needed most when the session cannot be checked: it does not wait for that.
+    final res = await ref.read(apiClientProvider).dio.get<Map<String, dynamic>>('/status', options: ownRequest());
     final n = res.data?['notice'];
     return SiteStatus(
       notice: n is Map ? Map<String, dynamic>.from(n) : null,
@@ -69,7 +71,7 @@ class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
       final auth = ref.watch(authStateProvider);
       final heard = ref.watch(accountNoticeProvider);
       // The session is being restored: its account says the notice, unless that fails.
-      if (auth is AuthUnknown && heard?.said != false) return null;
+      if ((auth is AuthUnknown || ref.read(sessionGateProvider).held) && heard?.said != false) return null;
       final j = auth is SignedIn && heard != null && heard.said ? heard.notice : (await ref.watch(siteStatusProvider.future)).notice;
       if (j == null) return null;
       final notice = SiteNotice.fromJson(j);

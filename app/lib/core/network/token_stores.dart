@@ -5,7 +5,7 @@ import 'token_store.dart';
 
 /// Cookie mode (default on Web, SDD §6.4): the API sets HttpOnly cookies; Dart never sees a token.
 /// Same-origin builds can read the non-secret `uc_session` hint; cross-origin builds cannot and simply ask `/me`.
-class WebTokenStore implements TokenStore {
+class WebTokenStore with LateRefresh implements TokenStore {
   WebTokenStore({required this.sameOrigin, required this.readCookieHints});
 
   final bool sameOrigin;
@@ -25,24 +25,26 @@ class WebTokenStore implements TokenStore {
   DateTime? get accessExpiresAt => _expires;
 
   @override
-  Future<void> save(SessionTokens tokens) async => _expires = tokens.accessExpiresAt;
+  Future<void> save(SessionTokens tokens) async {
+    changing();
+    _expires = tokens.accessExpiresAt;
+  }
 
   @override
-  Future<SessionTokens?> refresh(Dio raw) async {
-    final t = await postRefresh(raw);
-    if (t != null) await save(t);
-    return t;
-  }
+  Future<SessionTokens?> refresh(Dio raw) => storeRefreshed(() => postRefresh(raw));
 
   @override
   Future<bool> mayHaveSession() async => !sameOrigin || readCookieHints().split(';').any((c) => c.trim().startsWith('uc_session='));
 
   @override
-  Future<void> clear() async => _expires = null;
+  Future<void> clear() async {
+    changing();
+    _expires = null;
+  }
 }
 
 /// Tokens in memory only: the demo, whose backend lives in the page, and tests.
-class MemoryTokenStore implements TokenStore {
+class MemoryTokenStore with LateRefresh implements TokenStore {
   String? _access;
   String? _refresh;
   DateTime? _expires;
@@ -58,6 +60,7 @@ class MemoryTokenStore implements TokenStore {
 
   @override
   Future<void> save(SessionTokens t) async {
+    changing();
     _access = t.accessToken ?? _access;
     _refresh = t.refreshToken ?? _refresh;
     _expires = t.accessExpiresAt ?? _expires;
@@ -66,16 +69,17 @@ class MemoryTokenStore implements TokenStore {
   @override
   Future<SessionTokens?> refresh(Dio raw) async {
     if (_refresh == null) return null;
-    final t = await postRefresh(raw, refreshToken: _refresh);
-    if (t != null) await save(t);
-    return t;
+    return storeRefreshed(() => postRefresh(raw, refreshToken: _refresh));
   }
 
   @override
   Future<bool> mayHaveSession() async => _refresh != null;
 
   @override
-  Future<void> clear() async => _access = _refresh = _expires = null;
+  Future<void> clear() async {
+    changing();
+    _access = _refresh = _expires = null;
+  }
 }
 
 /// Minimal key-value contract over flutter_secure_storage, so tests can run without a keystore.
@@ -108,7 +112,7 @@ class FlutterSecureKeyValue implements SecureKeyValue {
 /// this Windows user can decrypt, DPAPI). The access token is kept too, so opening the
 /// App within its hour (ACCESS_TTL_NATIVE) goes straight to the API instead of refreshing first; an expired one is
 /// dropped on load. The server still checks the account and this device's session on every request.
-class NativeTokenStore implements TokenStore {
+class NativeTokenStore with LateRefresh implements TokenStore {
   NativeTokenStore(this._kv, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   static const refreshKey = 'uc_refresh';
@@ -134,9 +138,12 @@ class NativeTokenStore implements TokenStore {
 
   @override
   Future<void> save(SessionTokens t) async {
+    final latest = changing();
     _access = t.accessToken ?? _access;
     _expires = t.accessExpiresAt ?? _expires;
     if (t.refreshToken != null) await _kv.write(refreshKey, t.refreshToken!);
+    // Signed out meanwhile: the keystore has just been emptied.
+    if (!latest()) return;
     if (t.accessToken != null && t.accessExpiresAt != null) {
       await _kv.write(accessKey, t.accessToken!);
       await _kv.write(accessExpiresKey, '${t.accessExpiresAt!.millisecondsSinceEpoch}');
@@ -144,13 +151,10 @@ class NativeTokenStore implements TokenStore {
   }
 
   @override
-  Future<SessionTokens?> refresh(Dio raw) async {
+  Future<SessionTokens?> refresh(Dio raw) => storeRefreshed(() async {
     final stored = await _kv.read(refreshKey);
-    if (stored == null) return null;
-    final t = await postRefresh(raw, refreshToken: stored);
-    if (t != null) await save(t);
-    return t;
-  }
+    return stored == null ? null : postRefresh(raw, refreshToken: stored);
+  });
 
   /// Also loads a stored access token that is still good (app start calls this first).
   @override
@@ -172,6 +176,7 @@ class NativeTokenStore implements TokenStore {
 
   @override
   Future<void> clear() async {
+    changing();
     _access = null;
     _expires = null;
     await _kv.delete(refreshKey);

@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../../core/auth/account_provider.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
 import '../../core/realtime/course_changed.dart';
+import '../../core/storage/page_cache.dart';
 import '../../core/time/clock.dart';
 import '../../core/time/course_zone.dart';
 import '../activities/activity_models.dart';
@@ -17,6 +20,11 @@ import 'course_badges.dart';
 import 'course_copy.dart';
 import 'course_models.dart';
 import 'course_terms.dart';
+
+/// The rows of a `GET /courses` answer, or of the copy kept of one.
+List<CourseSummary> coursesFromJson(Map<String, dynamic>? body) => [
+  for (final r in (body?['results'] as List<dynamic>? ?? const [])) CourseSummary.fromJson(Map<String, dynamic>.from(r as Map)),
+];
 
 class CoursesRepository {
   CoursesRepository(this._api, [this._clock = DateTime.now]);
@@ -27,26 +35,31 @@ class CoursesRepository {
     for (final r in (body?['results'] as List<dynamic>? ?? const [])) Map<String, dynamic>.from(r as Map),
   ];
 
-  /// Active courses only (the server's default), which also feed the timetable.
-  Future<List<CourseSummary>> list() => apiCall(() async {
+  /// Active courses only (the server's default), which also feed the timetable. [onAnswer] gets the answer as it was sent, once
+  /// it is known to be readable.
+  Future<List<CourseSummary>> list({void Function(Map<String, dynamic> json)? onAnswer}) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/courses');
-    return _results(res.data).map(CourseSummary.fromJson).toList();
+    final list = coursesFromJson(res.data);
+    if (res.data case final json?) onAnswer?.call(json);
+    return list;
   });
 
   /// Archived courses, newest archived first (no pagination).
   Future<List<CourseSummary>> listArchived() => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/courses', queryParameters: {'archived': 'true'});
-    return _results(res.data).map(CourseSummary.fromJson).toList();
+    return coursesFromJson(res.data);
   });
 
   /// [open]: the course page is opening, so its tab counts, a socket ticket and a student's exams of today come along (one
-  /// request, not five).
-  Future<CourseDetail> get(String cid, {bool open = false}) => apiCall(() async {
+  /// request, not five). [onAnswer]: the answer as it came, once it was read as a course.
+  Future<CourseDetail> get(String cid, {bool open = false, void Function(Map<String, dynamic> json)? onAnswer}) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>(
       '/courses/$cid',
       queryParameters: open ? {'open': 'true', 'exams_since': startOfToday()} : null,
     );
-    return CourseDetail.fromJson(res.data!, receivedAt: _clock().millisecondsSinceEpoch);
+    final course = CourseDetail.fromJson(res.data!, receivedAt: _clock().millisecondsSinceEpoch);
+    onAnswer?.call(res.data!);
+    return course;
   });
 
   /// SDD §22.62: the preset term calendars and the one a new course starts in.
@@ -351,7 +364,7 @@ class KnownCourses extends Notifier<List<CourseSummary>?> {
 }
 
 /// My courses; refetched when the signed-in account changes (another account's list is never reused).
-final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
+final coursesProvider = AccountFutureProvider<List<CourseSummary>>((ref) async {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   // Signed out (or the session not yet restored): nothing to ask for; asking would only end in a 401.
   if (userId == null) return const <CourseSummary>[];
@@ -359,10 +372,16 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
   final clock = ref.read(clockProvider);
   final freshness = ref.read(coursesFreshnessProvider);
   final brought = ref.read(broughtCoursesProvider);
+  final cache = ref.read(pageCacheProvider);
+  // For the next start (`shownCoursesProvider`). A list that comes with Home is kept by Home. Not for a read that a newer one overtook.
+  void keep(Map<String, dynamic> json) {
+    if (ref.mounted) unawaited(cache.write(userId, CacheEntry.courses, json));
+  }
+
   final coming = brought._take(userId);
   if (coming == null) {
     final at = clock();
-    final list = await repo.list();
+    final list = await repo.list(onAnswer: keep);
     if (ref.mounted) {
       freshness.recordRead(at);
       ref.read(knownCoursesProvider.notifier).read(list);
@@ -396,7 +415,7 @@ final coursesProvider = FutureProvider<List<CourseSummary>>((ref) async {
     return list;
   }
   final readAt = clock();
-  final fetched = await repo.list();
+  final fetched = await repo.list(onAnswer: keep);
   if (ref.mounted) {
     freshness.recordRead(readAt);
     ref.read(knownCoursesProvider.notifier).read(fetched);
@@ -414,7 +433,7 @@ final marksStudentRoleProvider = Provider.autoDispose<bool>((ref) {
 });
 
 /// Archived ones, asked for by the archive page and a past term of the timetable; per account like [coursesProvider].
-final archivedCoursesProvider = FutureProvider<List<CourseSummary>>((ref) {
+final archivedCoursesProvider = AccountFutureProvider<List<CourseSummary>>((ref) {
   final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   if (userId == null) return const <CourseSummary>[];
   return ref.watch(coursesRepositoryProvider).listArchived();
@@ -426,19 +445,63 @@ int startOfToday() {
   return DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
 }
 
+/// When each course was last read, for a return to the App while it is open (the course frame). Per person, and kept: signing out
+/// and in again as the same one does not read [courseProvider] again, so what is recorded here must stay.
+final courseFreshnessProvider = Provider.family<PageFreshness<CourseDetail>, (String?, String)>((ref, _) => PageFreshness());
+
 /// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
 /// ticket along; a reload while the page is open (after an edit) is the detail alone.
-final courseProvider = FutureProvider.family<CourseDetail, String>((ref, cid) {
-  // Read again for another account: the role, the socket ticket and a student's own exam times are the person's. Until that answers,
-  // `value` is still the copy before it (`future` waits). Signing out alone asks for nothing.
+final courseProvider = AccountFutureProvider.family<CourseDetail, String>((ref, cid) {
+  // Read again for another account: the role, the socket ticket and a student's own exam times are the person's. Until that answers
+  // there is no `value` ([AccountFutureProvider]). Signing out alone asks for nothing.
   final auth = ref.read(authStateProvider);
   final me = auth is SignedIn ? auth.userId : null;
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : me));
   final repo = ref.watch(coursesRepositoryProvider);
   // ignore: deprecated_member_use
   final open = !ref.exists(courseBadgesProvider(cid));
-  return ref.read(hintLedgerProvider((cid, 'course'))).during(() => repo.get(cid, open: open));
+  final cache = ref.read(pageCacheProvider);
+  final forgotten = ref.read(_forgottenProvider);
+  final before = forgotten[(me, cid)];
+  // For the next start (`shownCourseProvider`). Not for a read that a newer one overtook, nor for one asked before this person was
+  // out of the course.
+  void keep(Map<String, dynamic> json) {
+    if (me != null && ref.mounted && forgotten[(me, cid)] == before) unawaited(cache.write(me, CacheEntry.course(cid), json));
+  }
+
+  // Removed from the course, or it is gone.
+  bool refused(Object e) => e is AppError && (e.status == 403 || e.status == 404);
+  return ref
+      .read(courseFreshnessProvider((me, cid)))
+      .read(
+        ref,
+        ref.read(clockProvider)(),
+        () => ref.read(hintLedgerProvider((cid, 'course'))).during(() async {
+          try {
+            return await repo.get(cid, open: open, onAnswer: keep);
+          } on AppError catch (e) {
+            // Nothing of it stays on this device.
+            if (refused(e) && me != null && ref.mounted) unawaited(cache.remove(me, CacheEntry.course(cid)));
+            rethrow;
+          }
+        }),
+        // A refusal is about the page itself and shows.
+        keeps: (e) => !refused(e),
+      );
 }, retry: noRetry);
+
+/// The signed-in person is no longer in [cid] (left, removed, deleted): its copy goes without waiting for a refused read. [read]:
+/// of a ref or a container.
+void forgetSavedCourse(T Function<T>(ProviderListenable<T> provider) read, String cid) {
+  final auth = read(authStateProvider);
+  if (auth is! SignedIn) return;
+  read(_forgottenProvider).update((auth.userId, cid), (n) => n + 1, ifAbsent: () => 1);
+  unawaited(read(pageCacheProvider).remove(auth.userId, CacheEntry.course(cid)));
+}
+
+/// How often [forgetSavedCourse] ran, per user and course: an answer on its way from before does not bring the copy back, while a
+/// read after joining again is kept.
+final _forgottenProvider = Provider<Map<(String?, String), int>>((ref) => {});
 
 /// The clock of a course (its region's); Taiwan's until the course is read, or when it cannot be.
 final courseZoneProvider = Provider.family<CourseZone, String>(
@@ -467,7 +530,7 @@ class QuestionSource {
   final bool archived;
 }
 
-final foldersProvider = FutureProvider.family<List<Folder>, String>((ref, cid) {
+final foldersProvider = AccountFutureProvider.family<List<Folder>, String>((ref, cid) {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   final repo = ref.watch(coursesRepositoryProvider);
   return ref.read(hintLedgerProvider((cid, 'folders'))).during(() => repo.folders(cid));

@@ -12,13 +12,13 @@ import '../token_store.dart';
 /// once cost one refresh instead of one 401 and one replay each. Cookie web cannot see its expiry and keeps the 401 path.
 /// Must sit before AuthInterceptor, which then sends the new token.
 class RefreshInterceptor extends Interceptor {
-  RefreshInterceptor({required this.store, required this.raw, required this.retry, this.onSessionEnded, DateTime Function()? clock})
+  RefreshInterceptor({required this.store, required this.refresh, required this.retry, this.onSessionEnded, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
   final TokenStore store;
 
-  /// Dio without this interceptor, used for the refresh call itself.
-  final Dio raw;
+  /// The refresh call itself, on a Dio without this interceptor. Shared with the session's own check (`ApiClient.refreshSession`).
+  final Future<SessionTokens?> Function() refresh;
 
   /// Replays the original request (the full client, so auth headers are re-applied).
   final Future<Response<dynamic>> Function(RequestOptions) retry;
@@ -41,7 +41,8 @@ class RefreshInterceptor extends Interceptor {
   ///  - A new token (a refresh succeeded, or a sign-in) resets this by being a different string.
   String? _earlyFor;
 
-  static const _retried = 'refreshRetried';
+  /// Set on a request that must not start a refresh here: a replay, or the session's own check, which does its own.
+  static const noRefresh = 'refreshRetried';
 
   /// Expiries before this are placeholders (a missing or fake expiry), not a real token's.
   static final _plausible = DateTime.utc(2024);
@@ -49,7 +50,7 @@ class RefreshInterceptor extends Interceptor {
   Future<bool> _refreshOnce() {
     return _inflight ??= () async {
       try {
-        final ok = await store.refresh(raw) != null;
+        final ok = await refresh() != null;
         if (!ok) {
           await store.clear();
           onSessionEnded?.call();
@@ -72,7 +73,7 @@ class RefreshInterceptor extends Interceptor {
         exp.isAfter(_plausible) &&
         !exp.isAfter(_clock()) &&
         options.path != '/auth/refresh' &&
-        options.extra[_retried] != true) {
+        options.extra[noRefresh] != true) {
       try {
         if (token != _earlyFor) {
           _earlyFor = token;
@@ -100,12 +101,12 @@ class RefreshInterceptor extends Interceptor {
     // who never signed in (no accessExpiresAt) is not told their session ended.
     final rejected = code == 'common.errUnauthorized' && (store.accessExpiresAt != null || store.accessToken != null);
     final expired = res?.statusCode == 401 && (code == 'auth.errTokenExpired' || rejected);
-    if (!expired || err.requestOptions.extra[_retried] == true || err.requestOptions.path == '/auth/refresh') {
+    if (!expired || err.requestOptions.extra[noRefresh] == true || err.requestOptions.path == '/auth/refresh') {
       return handler.next(err);
     }
     try {
       if (!await _refreshOnce()) return handler.next(err);
-      err.requestOptions.extra[_retried] = true;
+      err.requestOptions.extra[noRefresh] = true;
       handler.resolve(await retry(err.requestOptions));
     } on DioException catch (e) {
       handler.next(e);

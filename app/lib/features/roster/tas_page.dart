@@ -47,12 +47,16 @@ class TasPage extends ConsumerWidget {
         ? l10n.teacherRemoveConfirm(m.displayName)
         : l10n.taRemoveConfirm(m.displayName);
     if (!await confirm(context, title: title, message: message, confirmLabel: title, destructive: true)) return;
+    if (!context.mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       if (teacher) {
         await ref.read(staffRepositoryProvider).removeTeacher(courseId, m.userId);
       } else {
         await ref.read(tasRepositoryProvider).remove(courseId, m.userId);
       }
+      // The course frame under this page does not listen now.
+      if (self) forgetSavedCourse(container.read, courseId);
       if (!context.mounted) return;
       if (self) {
         ref.invalidate(coursesProvider);

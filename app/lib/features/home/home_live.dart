@@ -16,6 +16,7 @@ import '../../core/realtime/course_changed.dart' show spreadChanged;
 import '../../core/realtime/home_relay.dart';
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider, liveLinger;
 import '../../core/realtime/live_socket.dart';
+import '../../core/storage/page_cache.dart' show mayRefreshOnReturn;
 import '../../core/time/clock.dart';
 import '../courses/courses_repository.dart' show coursesFreshnessProvider;
 import '../friends/friends_repository.dart' show friendsProvider;
@@ -143,6 +144,9 @@ class HomeLive {
           unawaited(_ref.read(notificationsCacheProvider(_userId).notifier).refreshAfterReconnect());
           // ignore: deprecated_member_use
           if (_ref.exists(coursesFreshnessProvider)) _ref.read(coursesFreshnessProvider).markSignal();
+        } else if (_homeMissing) {
+          // Started without a connection, and here it is: nothing else would read Home until the person asks.
+          _refresh(spread: true, unlessRead: true);
         }
         _connectedOnce = true;
       case 'home.changed':
@@ -196,10 +200,29 @@ class HomeLive {
 
   final _random = Random();
 
-  void _refresh({bool spread = false}) {
+  /// Home could not be read, and nothing is reading it now.
+  bool get _homeMissing {
+    final home = _ref.read(homeProvider);
+    return !home.isLoading && (home.hasError || !home.hasValue);
+  }
+
+  /// [wait]: on top of the debounce. [unlessRead]: only if Home is still missing by then.
+  void _refresh({bool spread = false, Duration wait = Duration.zero, bool unlessRead = false}) {
     _debounce?.cancel();
-    final extra = spread ? Duration(milliseconds: _random.nextInt(homeNudgeSpread.inMilliseconds + 1)) : Duration.zero;
-    _debounce = Timer(homeNudgeDebounce + extra, () => _ref.invalidate(homeProvider));
+    final extra = spread ? Duration(milliseconds: _random.nextInt(homeNudgeSpread.inMilliseconds + 1)) : wait;
+    _debounce = Timer(homeNudgeDebounce + extra, () {
+      if (!unlessRead || _homeMissing) _ref.invalidate(homeProvider);
+    });
+  }
+
+  /// Back in the App: Home is read again once it is old. Through [_refresh], whose debounce makes one request of this and of
+  /// the re-read a reconnecting socket asks for. A socket that is not open yet gets the time to ask, spread included; without a
+  /// connection the read happens all the same.
+  void _refreshOnReturn() {
+    if (!mayRefreshOnReturn(_ref.read(authStateProvider))) return;
+    if (_ref.read(homeFreshnessProvider).takeReturn(_ref.read(clockProvider)())) {
+      _refresh(wait: _socket.status.value == LiveStatus.open ? Duration.zero : homeNudgeSpread);
+    }
   }
 
   void _onActivity() {
@@ -211,6 +234,7 @@ class HomeLive {
       case AppLifecycleState.resumed:
         _background?.cancel();
         _background = null;
+        _refreshOnReturn();
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         if (PlatformCapabilities.current().keepsSocketInBackground) return;
         _background ??= Timer(liveBackgroundGrace, () {

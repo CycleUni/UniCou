@@ -1649,6 +1649,7 @@
   "homeToSubmit": "To submit",
   "homeToReview": "Submissions to review",
   "homeRefreshFailed": "Refresh failed. Showing previous data. Try again later.",
+  "savedCopyAt": "Last updated: {time}",
   "weekdayFull": "{day}",
   "timetableTitle": "Timetable",
   "friendsTitle": "Friends",

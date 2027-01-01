@@ -12,6 +12,7 @@ import 'package:unicou_app/app.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/network/api_client.dart';
+import 'package:unicou_app/core/network/interceptors/session_gate.dart';
 import 'package:unicou_app/core/network/providers.dart';
 import 'package:unicou_app/core/network/token_store.dart';
 import 'package:unicou_app/core/network/token_stores.dart';
@@ -76,11 +77,13 @@ class FakeApi {
       onReauthRequired: () => onReauthRequired?.call() ?? Future.value(false),
       onTermsRequired: () => onTermsRequired?.call(),
       appHeader: 'ios/0.1.0+1',
+      gate: gate,
     );
   }
 
   final Routes routes;
   final TokenStore store;
+  final gate = SessionGate();
   late final FakeAdapter adapter;
   late final ApiClient client;
   void Function()? onSessionEnded;
@@ -98,6 +101,7 @@ class FakeApi {
 
   List<Override> overrides({AppConfig config = testConfig, Future<AppConfig>? lateConfig}) => [
     tokenStoreProvider.overrideWithValue(store),
+    sessionGateProvider.overrideWithValue(gate),
     apiClientProvider.overrideWith((ref) {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
       onReauthRequired = () => ref.read(reauthPromptProvider)();

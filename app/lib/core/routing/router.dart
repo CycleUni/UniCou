@@ -31,11 +31,29 @@ import 'routes.dart';
 @visibleForTesting
 Future<void> preloadDeferredRoutes() => preloadActivityRoutes();
 
+/// How often one account took over from another without a sign-out between them: the App opened on a saved account, and the server
+/// says that somebody else is signed in on this browser.
+final accountSwitchesProvider = NotifierProvider<AccountSwitches, int>(AccountSwitches.new);
+
+class AccountSwitches extends Notifier<int> {
+  @override
+  int build() {
+    ref.listen(authStateProvider, (prev, next) {
+      if (prev is SignedIn && next is SignedIn && prev.userId != next.userId) state++;
+    });
+    return 0;
+  }
+}
+
 /// The app's router: redirects and the top-level shell live here; every route itself is declared by its feature
 /// (`features/<name>/*_routes.dart`) and only composed below. Paths are pinned by `test/core/routing/route_paths_test.dart`.
+///
+/// Made anew when one account takes over from another ([accountSwitchesProvider]). Its navigator keys are new then, so nothing of
+/// the first person's pages stays: not what was typed, no dialog, and no tab kept behind the one in front.
 final routerProvider = Provider<GoRouter>((ref) {
   // Root navigator: course pages sit above the top-level shell, full-screen pages (projector) above the
   // course shell.
+  final switched = ref.watch(accountSwitchesProvider) > 0;
   final rootNavigatorKey = GlobalKey<NavigatorState>();
   final refresh = ValueNotifier<int>(0);
   ref.listen(authStateProvider, (_, _) => refresh.value++);
@@ -44,7 +62,9 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(refresh.dispose);
   final router = GoRouter(
     navigatorKey: rootNavigatorKey,
-    initialLocation: Routes.splash,
+    initialLocation: switched ? Routes.home : Routes.splash,
+    // Not the address the App was opened at, which was the first person's.
+    overridePlatformDefaultLocation: switched,
     observers: [FirstPage()],
     refreshListenable: refresh,
     // Inside Safe Exam Browser the App stays on its exam first (seb_lock.dart), then the usual sign-in rules apply.

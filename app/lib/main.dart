@@ -53,8 +53,10 @@ Future<void> main() async {
   systemLanguageOnly = caps.isMobileApp;
   final languageStore = SharedPrefsLanguageStore();
   final appearanceStore = SharedPrefsAppearanceStore();
+  // Asked for at once; with the answer of an earlier start at hand, the first frame does not wait for it.
+  final pendingConfig = loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base));
   final ((config, lateConfig), language, appearance, deviceId, appHeader) = (
-    await configForStart(loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)), ios: caps.isIos),
+    await configForStart(pendingConfig, ios: caps.isIos, saved: await savedConfig()),
     await languageStore.load(),
     await appearanceStore.load(),
     await loadDeviceId(),

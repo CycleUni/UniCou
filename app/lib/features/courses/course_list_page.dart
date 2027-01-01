@@ -17,6 +17,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/saved_copy.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel;
 import '../onboarding/onboarding_card.dart';
@@ -26,6 +27,7 @@ import 'course_models.dart';
 import 'course_new_badge.dart';
 import 'courses_repository.dart';
 import 'meetings_editor.dart' show meetingPeriods;
+import 'shown_courses.dart';
 
 String courseRoleLabel(AppLocalizations l10n, CourseRole r) => switch (r) {
   CourseRole.owner => l10n.courseRoleOwner,
@@ -103,6 +105,15 @@ class _CourseListPageState extends ConsumerState<CourseListPage> {
     super.dispose();
   }
 
+  Future<void> _pull() async {
+    try {
+      final done = ref.refresh(coursesProvider.future);
+      await done;
+    } on Object {
+      // Shown by the page (the error view or the note above the copy).
+    }
+  }
+
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final created = await showCourseFormDialog(context);
     if (created == null || !context.mounted) return;
@@ -124,7 +135,7 @@ class _CourseListPageState extends ConsumerState<CourseListPage> {
     final user = me is SignedIn ? me : null;
     final canCreate = user?.canCreateCourses ?? false;
     final canJoin = user?.canJoinCourses ?? false;
-    final courses = ref.watch(coursesProvider);
+    final (value: courses, :savedAt, :offline) = ref.watch(shownCoursesProvider);
     // No courses yet: the empty state's button is the one way in, not a second copy in the FAB.
     final empty = courses.hasValue && courses.requireValue.isEmpty;
     // One "+" in the head; what it adds depends on what this account may do: a menu when it can both create
@@ -177,65 +188,73 @@ class _CourseListPageState extends ConsumerState<CourseListPage> {
         ?add,
       ],
       body: URefresh(
-        onRefresh: () => ref.refresh(coursesProvider.future),
-        child: AsyncView(
-          value: courses,
-          loading: const SkeletonList(),
-          onRetry: () => ref.invalidate(coursesProvider),
-          describeError: ErrorCodeMapper.describe,
-          isEmpty: (list) => list.isEmpty,
-          empty: _withGuide(
-            canCreate,
-            EmptyView(
-              key: const ValueKey('courses-empty'),
-              icon: AppIcons.graduationCap,
-              message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
-              // Both ways in as two large buttons (create is the main one); with data the head's "+" takes over.
-              action: canCreate || canJoin
-                  ? ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 320),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (canCreate)
-                            SizedBox(
-                              height: 52,
-                              child: UButton(
-                                key: const ValueKey('empty-create-course'),
-                                onPressed: () => _create(context, ref),
-                                icon: AppIcons.plus,
-                                label: Text(l10n.courseCreateFirst),
-                              ),
-                            ),
-                          if (canCreate && canJoin) const SizedBox(height: 12),
-                          if (canJoin)
-                            SizedBox(
-                              height: 52,
-                              child: canCreate
-                                  ? UButton.secondary(
-                                      key: const ValueKey('empty-join-course'),
-                                      onPressed: () => context.go(Routes.joinCourse),
-                                      icon: AppIcons.keyRound,
-                                      label: Text(l10n.courseJoin),
-                                    )
-                                  : UButton(
-                                      key: const ValueKey('empty-join-course'),
-                                      onPressed: () => context.go(Routes.joinCourse),
-                                      icon: AppIcons.keyRound,
-                                      label: Text(l10n.courseJoin),
+        onRefresh: _pull,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (offline && savedAt != null) SavedCopyNote(savedAt),
+            Expanded(
+              child: AsyncView(
+                value: courses,
+                loading: const SkeletonList(),
+                onRetry: () => ref.invalidate(coursesProvider),
+                describeError: ErrorCodeMapper.describe,
+                isEmpty: (list) => list.isEmpty,
+                empty: _withGuide(
+                  canCreate,
+                  EmptyView(
+                    key: const ValueKey('courses-empty'),
+                    icon: AppIcons.graduationCap,
+                    message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
+                    // Both ways in as two large buttons (create is the main one); with data the head's "+" takes over.
+                    action: canCreate || canJoin
+                        ? ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 320),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (canCreate)
+                                  SizedBox(
+                                    height: 52,
+                                    child: UButton(
+                                      key: const ValueKey('empty-create-course'),
+                                      onPressed: () => _create(context, ref),
+                                      icon: AppIcons.plus,
+                                      label: Text(l10n.courseCreateFirst),
                                     ),
+                                  ),
+                                if (canCreate && canJoin) const SizedBox(height: 12),
+                                if (canJoin)
+                                  SizedBox(
+                                    height: 52,
+                                    child: canCreate
+                                        ? UButton.secondary(
+                                            key: const ValueKey('empty-join-course'),
+                                            onPressed: () => context.go(Routes.joinCourse),
+                                            icon: AppIcons.keyRound,
+                                            label: Text(l10n.courseJoin),
+                                          )
+                                        : UButton(
+                                            key: const ValueKey('empty-join-course'),
+                                            onPressed: () => context.go(Routes.joinCourse),
+                                            icon: AppIcons.keyRound,
+                                            label: Text(l10n.courseJoin),
+                                          ),
+                                  ),
+                              ],
                             ),
-                        ],
-                      ),
-                    )
-                  : null,
+                          )
+                        : null,
+                  ),
+                ),
+                data: (list) => CourseRuledList(
+                  courses: list,
+                  header: canCreate ? OnboardingCard(courses: list, onCreateCourse: () => _create(context, ref)) : null,
+                ),
+              ),
             ),
-          ),
-          data: (list) => CourseRuledList(
-            courses: list,
-            header: canCreate ? OnboardingCard(courses: list, onCreateCourse: () => _create(context, ref)) : null,
-          ),
+          ],
         ),
       ),
     );

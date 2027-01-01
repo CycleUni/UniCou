@@ -2985,6 +2985,15 @@
   "homeToSubmit": "待繳交",
   "homeToReview": "待查看繳交",
   "homeRefreshFailed": "更新失敗，目前顯示先前資料。請稍後再試。",
+  "savedCopyAt": "上次更新：{time}",
+  "@savedCopyAt": {
+    "description": "Above the content kept on this device, while the server cannot be reached",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "weekdayFull": "週{day}",
   "@weekdayFull": {
     "description": "Weekday name from a one-character day (attWeekdayN)",
