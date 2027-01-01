@@ -125,7 +125,11 @@ String monitorEventText(AppLocalizations l10n, MonitorEvent e) {
     ('clipboard', 'paste') when e.internal => l10n.examMonitorSignalPasteInternal,
     ('clipboard', 'paste') => l10n.examMonitorSignalPaste,
     ('clipboard', 'copy') => l10n.examMonitorSignalCopy,
-    ('clipboard', _) => l10n.examMonitorSignalCut,
+    ('clipboard', 'cut') => l10n.examMonitorSignalCut,
+    ('clipboard', 'drop') when e.internal => l10n.examMonitorSignalDropInternal,
+    ('clipboard', 'drop') => l10n.examMonitorSignalDrop,
+    ('print', _) => l10n.examMonitorSignalPrint,
+    ('multi_screen', _) => l10n.examMonitorSignalMultiScreen,
     ('fullscreen_exit', _) => l10n.examMonitorSignalFullscreenExit,
     ('blur', _) => l10n.examMonitorSignalBlur,
     ('multi_window', _) => l10n.examMonitorSignalMultiWindow,
@@ -145,6 +149,7 @@ String? monitorEventWhy(AppLocalizations l10n, MonitorEvent e) {
   return switch (e.kind) {
     'leave' => e.noReturn ? l10n.examMonitorWhyNoReturn : l10n.examMonitorWhyLeave,
     'clipboard' => l10n.examMonitorWhyPaste,
+    'print' => l10n.examMonitorWhyPrint,
     'fullscreen_exit' => l10n.examMonitorWhyFullscreenExit,
     'multi_window' => l10n.examMonitorWhyMultiWindow,
     'screenshot' => l10n.examMonitorWhyScreenshot,
@@ -721,6 +726,12 @@ class _StateCell extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: c.danger, fontWeight: FontWeight.w600),
           ),
         if (student.removed) Text(l10n.examMonitorRemoved, style: theme.textTheme.bodySmall),
+        if (student.noLimits)
+          Text(
+            l10n.examMonitorNoLimits,
+            key: ValueKey('exam-monitor-student-${student.userId}-no-limits'),
+            style: theme.textTheme.bodySmall,
+          ),
         if (examWindowStateLabel(l10n, student.window?.state) case final w?)
           Text(w, key: ValueKey('exam-monitor-student-${student.userId}-window'), style: theme.textTheme.bodySmall),
         if (student.capped)

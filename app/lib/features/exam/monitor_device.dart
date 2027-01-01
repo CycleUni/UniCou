@@ -7,6 +7,9 @@ import 'monitor_device_stub.dart' if (dart.library.js_interop) 'monitor_device_w
 /// Only these enum values leave the device — never the user agent, model or version.
 typedef MonitorDeviceType = ({String client, String os, String? browser});
 
+/// The macOS or Windows App, whose window can lose the focus and stay in view, as a browser's can.
+bool monitorDesktopApp(MonitorDeviceType d) => d.client == 'other' && const {'macos', 'windows'}.contains(d.os);
+
 /// OS family out of a browser user agent. iPadOS 13+ reports itself as a Mac; touch points tell them apart.
 String monitorOsOf(String ua, {int maxTouchPoints = 0}) {
   final u = ua.toLowerCase();

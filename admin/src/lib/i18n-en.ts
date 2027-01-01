@@ -822,6 +822,8 @@ export const EN = {
   記錄學習關懷: 'Log learning care action',
   設定隨機抽題: 'Configure random question pick',
   調整考試作答時段: 'Update exam window',
+  調整學生的考試頁面限制: 'Update exam page limits for a student',
+  關閉考試的題目遮住功能: 'Turn off hiding exam questions',
   手動批改試題: 'Grade exam response',
   批次批改試題: 'Bulk grade exam responses',
   更新試題參考答案: 'Update exam answer key',

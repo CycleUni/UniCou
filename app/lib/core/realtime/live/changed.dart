@@ -23,6 +23,8 @@ const courseChangedScopes = {
   'slides',
   'alerts',
   'stats',
+  // An exam's page limits lifted: for this student, or the cover for all.
+  'exam_limits',
 };
 
 /// Folds `course.changed {course_id, scope, id?, rev?}` into [LiveState.changedRevision] (one counter per scope, bumped on each

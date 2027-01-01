@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/storage/local_store.dart';
@@ -59,6 +60,8 @@ class ExamEntry {
     this.latestEndAt,
     this.monitor = false,
     this.fullscreen = false,
+    this.cover = false,
+    this.watermark = false,
   });
 
   factory ExamEntry.fromJson(Map<String, dynamic> j) => ExamEntry(
@@ -76,6 +79,8 @@ class ExamEntry {
     latestEndAt: (j['latest_end_at'] as num?)?.toInt(),
     monitor: j['monitor'] == true,
     fullscreen: j['monitor_fullscreen'] == true,
+    cover: j['cover_on_blur'] == true,
+    watermark: j['watermark'] == true,
   );
 
   final ExamEntryState state;
@@ -100,6 +105,10 @@ class ExamEntry {
   final int? latestEndAt;
   final bool monitor;
   final bool fullscreen;
+
+  /// The questions are hidden while the window is not in use, and the student's number stands over the paper.
+  final bool cover;
+  final bool watermark;
 }
 
 /// The run a student started, as far as this device knows, so losing the network afterwards does not keep them out.
@@ -248,7 +257,10 @@ class _ExamEntryGateState extends ConsumerState<ExamEntryGate> {
           // Pressed here, but the paper could not be read then.
           final before = await const ExamEntryStore().startedRun(_userId, widget.activityId);
           if (stale()) return;
-          if (before == e.runNo) return _toChild(opened: true, run: e.runNo);
+          if (before == e.runNo) {
+            _entry = e; // the paper shows who is writing
+            return _toChild(opened: true, run: e.runNo);
+          }
           setState(() {
             _entry = e;
             _show = _Show.entry;
@@ -323,6 +335,15 @@ class _ExamEntryGateState extends ConsumerState<ExamEntryGate> {
   @override
   Widget build(BuildContext context) {
     ref.listen<_LiveView>(liveProvider(widget.courseId).select((s) => _viewOf(s, widget.activityId)), _onLive);
+    // The limits were lifted, for me or the cover for all: the notice here and what Start asks for follow. The paper reads itself.
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'exam_limits',
+      () => unawaited(_read(quiet: true)),
+      active: () => mounted && _show == _Show.entry,
+      onlyId: widget.activityId,
+    );
     switch (_show) {
       case _Show.loading:
         return const ULoading();
@@ -503,7 +524,7 @@ class _EntryPage extends StatelessWidget {
                       key: const ValueKey('exam-entry-monitor'),
                       margin: const EdgeInsets.only(top: 16),
                       padding: const EdgeInsets.all(16),
-                      child: ExamMonitorNotice(fullscreen: entry.fullscreen),
+                      child: ExamMonitorNotice(fullscreen: entry.fullscreen, cover: entry.cover, watermark: entry.watermark),
                     ),
                   const SizedBox(height: 16),
                   if (over)

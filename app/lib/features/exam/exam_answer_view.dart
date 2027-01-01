@@ -12,6 +12,7 @@ import '../../core/layout/selection_gate.dart';
 import '../../core/network/retry_policy.dart' show withJitter;
 import '../../core/platform/desktop_shell.dart';
 import '../../core/platform/device_id.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -30,6 +31,7 @@ import '../activities/activity_models.dart';
 import '../activities/image_upload_field.dart';
 import '../activities/item_sections.dart';
 import '../activities/media_image.dart';
+import '../activities/paper_watermark.dart';
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../courses/courses_repository.dart' show courseZoneProvider;
 import '../outbox/outbox.dart';
@@ -44,7 +46,9 @@ import 'draft_controller.dart';
 import 'early_score.dart';
 import 'exam_draft_store.dart';
 import 'exam_entry.dart';
+import 'exam_focus.dart';
 import 'exam_fullscreen.dart';
+import 'exam_item_activity.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
 import 'exam_native_protection.dart';
@@ -53,6 +57,7 @@ import 'exam_review.dart';
 import 'exam_room.dart';
 import 'exam_rules.dart';
 import 'explanation_field.dart';
+import 'monitor_browser.dart';
 import 'my_corrections_card.dart';
 
 /// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
@@ -68,6 +73,9 @@ const _lastSeconds = 5000;
 
 /// How long before the end of the time what is unsent goes to the server once more: 8 to 12 s, so a class is spread.
 Duration _endSyncLead() => withJitter(const Duration(seconds: 8));
+
+/// Puts a blank page in place of a paper that is printed ([blankPrint]). Tests give one of their own.
+final examPrintProvider = Provider<void Function() Function(String text)>((ref) => blankPrint);
 
 class _Input {
   final Set<String> chosen = {};
@@ -223,14 +231,35 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// S-EXAM-03: reports leaving the paper while it can be answered (one per run).
   ExamMonitorReporter? _monitor;
 
+  /// Time and changes per question for [_monitor], one each. Nothing here waits for it or shows it.
+  ExamItemActivity? _activity;
+
+  /// The question last touched or jumped to, and the one the student is at: the only one on the page, else [_touched]
+  /// if it is there.
+  String? _touched;
+  String? _at;
+
+  /// The App or the tab is in view, also while its window is not in use; and whether [_activity] runs.
+  late bool _visible = _inView(WidgetsBinding.instance.lifecycleState);
+  bool _counting = false;
+
+  static bool _inView(AppLifecycleState? s) => s == null || s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+
   /// What the last build wanted of [_monitor]; [_syncMonitor] follows after the frame.
   ({bool on, int runNo, bool fullscreen, int? endsAt, String? window})? _monitorWant;
+
+  /// The line a print of this paper shows in its place now, and what ends that.
+  String? _blankText;
+  void Function()? _endBlank;
 
   /// The server said the paper is closed while it can be answered here: asked again a while later.
   Timer? _monitorAgain;
 
   /// Web, an exam that asks for full screen: whether the paper is covered (exam_fullscreen.dart).
   late final ExamFullscreenControl _full;
+
+  /// An exam that asks for it: whether the paper is covered because its window is not in use (exam_focus.dart).
+  late final ExamFocusControl _focus;
 
   /// T-EXAM-11: `<user>:<run>` whose proctoring notice was accepted on this device (null: not yet).
   String? _acked;
@@ -347,6 +376,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _draftUser = _userId;
     _desktop = ref.read(desktopShellProvider);
     _full = ExamFullscreenControl(ref.read(examBrowserProvider))..addListener(_onFullscreen);
+    _focus = ref.read(examFocusProvider)()..addListener(_onFocus);
     final repo = ref.read(examRepositoryProvider);
     final session = ProviderScope.containerOf(context, listen: false);
     // A draft also goes out as the page goes, and the page can go because the account did: these answers are not the next
@@ -399,7 +429,13 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       held: true,
     )..startUpload();
     // Back from another device, perhaps: this page may be older than what was written there.
-    _resumed = AppLifecycleListener(onResume: () => unawaited(_readDraft()));
+    _resumed = AppLifecycleListener(
+      onResume: () => unawaited(_readDraft()),
+      onStateChange: (s) {
+        _visible = _inView(s);
+        _runActivity();
+      },
+    );
     _load(initial: true);
   }
 
@@ -415,8 +451,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _draftRetry?.cancel();
     _resumed.dispose();
     _full.dispose();
+    _focus.dispose();
     _monitorAgain?.cancel();
     _monitor?.dispose();
+    _blankPrint(null);
     _desktop?.answering(this, false);
     for (final i in _inputs.values) {
       i.dispose();
@@ -433,6 +471,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// macOS and Windows: no writing help and no menu commands while the paper can be answered.
   DesktopShell? _desktop;
 
+  /// Printing the page gives [text] alone; null: it prints as it is.
+  void _blankPrint(String? text) {
+    if (text == _blankText) return;
+    _endBlank?.call();
+    _blankText = text;
+    _endBlank = text == null ? null : ref.read(examPrintProvider)(text);
+  }
+
   /// Proctoring runs exactly while the paper can be answered; a new run gets a new reporter,
   /// and so does a paper the server had closed and that is open again (more time, a make-up, a reopened exam).
   void _syncMonitor() {
@@ -442,6 +488,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (m != null && (!want.on || m.runNo != want.runNo || m.refused)) {
       m.dispose();
       m = _monitor = null;
+      _activity = null;
     }
     if (!want.on) return;
     final fresh = m == null;
@@ -462,10 +509,29 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       m.offerBeat = () {
         if (mounted) _drafts.turn();
       };
+      m.track(_activity = ref.read(examItemActivityProvider)());
+      _counting = false;
+      _runActivity();
       ref.read(examMonitorsProvider).add(m);
     }
     _tellFullscreen();
     if (fresh) unawaited(m.start());
+  }
+
+  /// The time per question runs while the paper is monitored, in view and not covered. Coming back to it is a sign of the
+  /// student, as a touch is.
+  void _runActivity() {
+    final on = (_monitorWant?.on ?? false) && _visible && !_full.covered && !_focus.covered;
+    if (on == _counting) return;
+    _counting = on;
+    _activity?.running = on;
+    if (on) _activity?.active(_at);
+  }
+
+  /// The student is at this question: pressed or focused something of it, or went there.
+  void _touch(String itemId) {
+    _touched = _at = itemId;
+    _activity?.active(itemId);
   }
 
   void _tellFullscreen() {
@@ -479,6 +545,13 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   void _onFullscreen() {
     if (!mounted) return;
     _tellFullscreen();
+    _runActivity();
+    setState(() {});
+  }
+
+  void _onFocus() {
+    if (!mounted) return;
+    _runActivity();
     setState(() {});
   }
 
@@ -756,8 +829,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   }
 
   /// The hand-in that went without them did not go through: the pictures are answers now. Inside a [setState].
-  void _takeLate() {
-    if (_late.isEmpty) return;
+  /// Their questions, for [_activity] once the paper has them.
+  List<String> _takeLate() {
+    if (_late.isEmpty) return const [];
+    final taken = _late.keys.toList();
     for (final e in _late.entries) {
       _input(e.key).fileId = e.value;
     }
@@ -765,16 +840,27 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _dirty = _written = true;
     _key = null;
     _drafts.changed();
+    return taken;
+  }
+
+  /// [_takeLate] for a hand-in settled in the background, counted once the paper has them.
+  void _keepLate() {
+    var late = const <String>[];
+    setState(() => late = _takeLate());
+    for (final i in late) {
+      _activity?.arrived(i);
+    }
   }
 
   /// A picture finished uploading, or ([fileId] null) was taken away.
   void _picture(String itemId, String? fileId) {
-    if (!_paperItems.any((i) => i.id == itemId)) return; // the questions are gone
+    final item = _paperItems.where((i) => i.id == itemId).firstOrNull;
+    if (item == null) return; // the questions are gone
     if (fileId != null && (_busy || (_pending && _sentWithout.contains(itemId)))) {
       setState(() => _late[itemId] = fileId);
       return;
     }
-    _changed(() => _input(itemId).fileId = fileId);
+    _changed(item, () => _input(itemId).fileId = fileId, arrived: fileId != null);
   }
 
   /// A draft of this student and run, while the paper can still be answered.
@@ -842,6 +928,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _marks = {};
     _page = 0;
     _placed = false;
+    _touched = null;
     _reviewing = false;
   }
 
@@ -895,6 +982,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final items = _paperItems;
     if (index >= items.length) return;
     final id = items[index].id!;
+    _touch(id);
     _goTo(_pages.pages.indexWhere((p) => p.any((i) => i.id == id)), itemId: id);
   }
 
@@ -908,15 +996,22 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     });
   }
 
-  void _changed(VoidCallback f) {
+  /// The student changed the answer to [item] in [f], or by typing it ([typed]: the field has it already).
+  /// [arrived]: a picture finished uploading, wherever the student is by now.
+  void _changed(ActivityItem item, VoidCallback f, {bool typed = false, bool arrived = false}) {
     // In the frame the paper went out: too late for it, and it must not withdraw it.
     if (_busy) {
       _typedLate = true;
       return;
     }
+    final id = item.id!, input = _input(id);
+    var late = const <String>[];
+    var same = false;
     setState(() {
-      _takeLate();
+      late = _takeLate();
+      final before = input.answerFor(item);
       f();
+      same = sameAnswer(before, input.answerFor(item));
       _dirty = _written = true;
       _key = null; // a different paper is a different request (body hash)
       _error = null;
@@ -924,6 +1019,21 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     // What was waiting to be sent is no longer what the paper says: it takes another hand-in.
     unawaited(_outbox.discard(_aid));
     _drafts.changed();
+    // Last: whatever goes wrong in the counting, the answer is on the paper.
+    for (final i in late) {
+      _activity?.arrived(i);
+    }
+    if (arrived) {
+      _activity?.arrived(id);
+      return;
+    }
+    _touch(id);
+    if (typed) {
+      _activity?.typed(id);
+    } else if (!same) {
+      // The same choice once more is none.
+      _activity?.changed(id);
+    }
   }
 
   void _onLive(LiveActivity? prev, LiveActivity? next) {
@@ -1173,6 +1283,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     // [_busy] ends below.
     if (accepted) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _withhold() : null);
     final again = _ranOut && !accepted && !_pending && forNow;
+    var late = const <String>[];
     setState(() {
       _busy = false;
       if (_ranOut && !again) _autoTried = true;
@@ -1192,7 +1303,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           _key = null;
           _drafts.changed();
         }
-        _takeLate();
+        late = _takeLate();
         _takeDraft();
       }
       _toHandedIn();
@@ -1201,6 +1312,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _revWhileBusy = 0;
     if (rev > _rev) _heardRev(rev);
     if (again) _timeUp();
+    for (final i in late) {
+      _activity?.arrived(i);
+    }
   }
 
   /// T-EXAM-14: a pending make-up opens at [startsAt] (server time); the paper is read again then.
@@ -1287,11 +1401,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       // The new time is mine to use: it hands itself in again when it runs out.
       _key = null;
       _autoTried = _ranOut = false;
-      setState(_takeLate);
+      _keepLate();
       _load();
     } else if (next == SendState.refused || next == SendState.reset) {
       _key = null;
-      setState(_takeLate);
+      _keepLate();
       _load();
     } else if (next == null && !_busy && (prev == SendState.waiting || prev == SendState.sending)) {
       // Given up without a word: a newer hand-in of mine is at the server, from another device. (Or withdrawn here.)
@@ -1325,10 +1439,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final child = Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (focused) {
-        if (!focused) _drafts.syncRemote();
-      },
-      child: _question(context, index, item, heading: heading, canEdit: canEdit, showScore: showScore, showKey: showKey),
+      onFocusChange: (focused) => focused ? _touch(item.id!) : _drafts.syncRemote(),
+      child: Listener(
+        onPointerDown: (_) => _touch(item.id!),
+        child: _question(context, index, item, heading: heading, canEdit: canEdit, showScore: showScore, showKey: showKey),
+      ),
     );
     return Visibility(
       key: ValueKey('exam-slot-${item.id}'),
@@ -1428,7 +1543,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               controller: input.text,
               enabled: canEdit && !_busy,
               expected: showKey ? item.expected : null,
-              onChanged: () => _changed(() {}),
+              onChanged: () => _changed(item, () {}, typed: true),
             )
           else if (item.isHotspot && item.mediaFileId != null) ...[
             if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
@@ -1437,7 +1552,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               fileId: item.mediaFileId!,
               mine: canEdit ? input.point : (mine?.answer.point ?? input.point),
               regions: showKey ? item.hotspot?.regions ?? const [] : const [],
-              onTap: canEdit && !_busy ? (p, _) => _changed(() => input.point = p) : null,
+              onTap: canEdit && !_busy ? (p, _) => _changed(item, () => input.point = p) : null,
             ),
           ] else if (item.isChoice) ...[
             for (var i = 0; i < item.options.length; i++)
@@ -1449,7 +1564,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 selected: input.chosen.contains(item.options[i].id),
                 showCorrect: showKey,
                 onTap: canEdit && !_busy
-                    ? () => _changed(() {
+                    ? () => _changed(item, () {
                         final id = item.options[i].id!;
                         if (item.type == 'single') {
                           input.other = false;
@@ -1472,7 +1587,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 selected: input.other,
                 showCorrect: false,
                 onTap: canEdit && !_busy
-                    ? () => _changed(() {
+                    ? () => _changed(item, () {
                         input.chosen.clear();
                         input.other = true;
                       })
@@ -1488,7 +1603,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                           enabled: !_busy,
                           maxLength: 200,
                           hint: l10n.liveOtherHint,
-                          onChanged: (_) => _changed(() {}),
+                          onChanged: (_) => _changed(item, () {}, typed: true),
                         )
                       : Text(input.otherText.text, key: ValueKey(_k(index, 'exam-my-other'))),
                 ),
@@ -1527,7 +1642,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     if (!_busy)
                       UButton.quiet(
                         key: ValueKey(_k(index, 'exam-image-late-add')),
-                        onPressed: () => _changed(() {}),
+                        onPressed: () => _changed(item, () {}),
                         label: Text(l10n.examPictureLateAdd),
                       ),
                   ],
@@ -1541,7 +1656,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 enabled: !_busy,
                 maxLength: item.maxChars ?? 1000,
                 label: l10n.liveImageNote,
-                onChanged: (_) => _changed(() {}),
+                onChanged: (_) => _changed(item, () {}, typed: true),
               )
             else if (input.note.text.trim().isNotEmpty)
               ReadOnlyAnswer(input.note.text, key: ValueKey(_k(index, 'exam-my-note'))),
@@ -1554,7 +1669,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               maxLines: 10,
               maxLength: item.maxChars ?? 1000,
               hint: l10n.liveTextHint,
-              onChanged: (_) => _changed(() {}),
+              onChanged: (_) => _changed(item, () {}, typed: true),
             )
           else
             ReadOnlyAnswer(input.text.text, key: ValueKey(_k(index, 'exam-my-text'))),
@@ -1602,6 +1717,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       final named = ref.read(liveProvider(widget.courseId)).changedId['grades'] ?? '';
       if (named.isEmpty || named == _aid) spreadFetch(_loadIfMounted);
     });
+    // The page's limits were lifted, for me or the cover for all: maybe while the paper is covered.
+    listenCourseChanged(ref, widget.courseId, 'exam_limits', _load, active: () => mounted, onlyId: _aid);
     // T-EXAM-14: my window changed or my make-up began (a student only gets their own).
     ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.examWindows[_aid]?.serial), (_, n) {
       if (n != null) _load();
@@ -1650,6 +1767,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final showResult = revealed && phase == 'closed';
     final review = _reviewOf(a, live);
     final showKey = showResult && review == 'full';
+    // What the watermark and the blank print go by: open, or only my own time over, and no results yet. A make-up still
+    // to come reads time over too, with no question shown.
+    final onPaper = (open || endedForMe) && !pendingMakeup && !showResult;
     // Not while it is written on: then the questions are neither shown nor, once it is handed in, held here ([_withhold]).
     final withheld = review == 'score' && !canEdit && !pendingMakeup;
     final online = ref.watch(onlineProvider).value ?? true;
@@ -1681,8 +1801,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _desktop?.answering(this, canEdit);
     // SDD §22.28: on the Web the paper is covered while it can be answered and is not in full screen.
     final fullscreen = monitorOn && a.exam?.monitorFullscreen == true;
-    _full.asked = fullscreen && canEdit && acked && !ref.watch(examOnlySessionProvider);
-    final covered = _full.covered;
+    final examOnly = ref.watch(examOnlySessionProvider);
+    _full.asked = fullscreen && canEdit && acked && !examOnly;
+    // Also while its window is not in use, in the desktop Apps too.
+    _focus.asked = monitoring && a.exam?.coverOnBlur == true && !examOnly;
+    final covered = _full.covered || _focus.covered;
     final want = (on: monitoring, runNo: runNo, fullscreen: _full.asked, endsAt: endsAt, window: myState);
     if (want != _monitorWant) {
       _monitorWant = want;
@@ -1700,6 +1823,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       if (!reviewing)
         for (final i in paged ? pages[page] : items) i.id!,
     };
+    final at = here.length == 1
+        ? here.single
+        : here.contains(_touched)
+        ? _touched
+        : null;
+    if (at != _at) {
+      _at = at;
+      _activity?.active(at);
+    }
+    _runActivity();
     final questions = [
       for (final i in items) (answered: _input(i.id!).touched(i), marked: _marks.contains(i.id), onPage: here.contains(i.id)),
     ];
@@ -1717,6 +1850,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         : account is SignedIn
         ? (account.displayName.trim().isEmpty ? account.email : account.displayName.trim())
         : '';
+    final studentNo = entry?.studentNo?.trim() ?? '';
+    // A monitored paper whose questions show, also once handed in, does not print while [onPaper].
+    final mine = account is SignedIn && account.userId == _draftUser;
+    _blankPrint(monitorOn && onPaper && !gate && mine ? l10n.examPrintBlank : null);
 
     final outbox = Semantics(
       // Heard when it changes: pressing "hand in" without a connection is answered here.
@@ -1735,9 +1872,17 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           key: _room,
           active: answering,
           title: a.title,
-          who: [name, entry?.studentNo?.trim() ?? ''].where((t) => t.isNotEmpty).join(' '),
+          who: [name, studentNo].where((t) => t.isNotEmpty).join(' '),
           time: endsAt == null ? null : ExamTime(endsAt: endsAt, offsetMs: liveState.offsetMs, onDone: _timeUp),
-          protection: gate ? null : (short) => ExamProtectionRow(monitorOn: monitorOn, fullscreen: fullscreen, short: short),
+          protection: gate
+              ? null
+              : (short) => ExamProtectionRow(
+                  monitorOn: monitorOn,
+                  fullscreen: fullscreen,
+                  cover: a.exam?.coverOnBlur == true,
+                  watermark: a.exam?.watermark == true,
+                  short: short,
+                ),
           draft: gate ? null : _drafts.status,
           questions: gate || covered ? null : questions,
           sections: sections,
@@ -1777,187 +1922,192 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             monitorOn,
             ExamFullscreenCover(
               control: _full,
+              focus: _focus,
               notice: owed ? outbox : null,
-              child: SingleChildScrollView(
-                controller: _scroll,
-                padding: const EdgeInsets.all(16),
-                // The whole width scrolls, not only the paper in its middle.
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // SDD §22.68: FLAG_SECURE, the app-switcher cover and the native reports, only on a monitored paper
-                        // while it can be answered (after the notice).
-                        NativeExamGuard(active: monitoring),
-                        // Waiting on this device comes before a receipt: that one is of another device's hand-in.
-                        if (pending) outbox,
-                        if (handedIn)
-                          _receipt(
-                            context,
-                            zone: zone,
-                            review: review,
-                            open: open,
-                            results: !showResult && !endedForMe && !pendingMakeup,
-                            early: !showResult || sub?.totalScore == null,
-                          ),
-                        if (!answering && !handedIn) ...[
-                          Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-                          const SizedBox(height: 8),
-                        ],
-                        if (!handedIn)
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              // Turning pages it would only be read again.
-                              if (!reviewing && (!paged || page == 0))
-                                PaperTag(
-                                  [
-                                    // How many there were, also where none is shown any more.
-                                    if (a.itemsPerStudent ?? a.itemCount ?? items.length case final n when n > 0) l10n.examKindCount(n),
-                                    l10n.examTotalPoints(formatScore(a.totalPoints)),
-                                  ].join(' · '),
-                                  key: const ValueKey('exam-chip'),
-                                ),
-                              if (open && myState == 'makeup') PaperTag(l10n.examMakeupTag, key: const ValueKey('exam-makeup-tag')),
-                            ],
-                          ),
-                        // T-EXAM-14: the extension-included note, or on an untimed exam how long I may go on after the teacher ends it.
-                        if (open && !handedIn && extraSec != null && extraSec > 0 && (myState == 'class' || myState == 'extended'))
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              endsAt == null ? l10n.examExtraAfterEnd(_minutes(extraSec)) : l10n.examExtraIncluded(_minutes(extraSec)),
-                              key: const ValueKey('exam-extra-note'),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium,
+              // Over the view, not in it: it covers what is in sight and stays put as the paper scrolls.
+              child: PaperWatermark(
+                text: onPaper && a.exam?.watermark == true ? (studentNo.isNotEmpty ? studentNo : name) : null,
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.all(16),
+                  // The whole width scrolls, not only the paper in its middle.
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // SDD §22.68: FLAG_SECURE, the app-switcher cover and the native reports, only on a monitored paper
+                          // while it can be answered (after the notice).
+                          NativeExamGuard(active: monitoring),
+                          // Waiting on this device comes before a receipt: that one is of another device's hand-in.
+                          if (pending) outbox,
+                          if (handedIn)
+                            _receipt(
+                              context,
+                              zone: zone,
+                              review: review,
+                              open: open,
+                              results: !showResult && !endedForMe && !pendingMakeup,
+                              early: !showResult || sub?.totalScore == null,
                             ),
-                          ),
-                        if (!pending) outbox,
-                        // The button that shows it is gone with the end of the time.
-                        if (_busy && !canEdit)
-                          Semantics(
-                            container: true,
-                            liveRegion: true,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Text(l10n.outboxSending, key: const ValueKey('exam-sending'), textAlign: TextAlign.center),
-                            ),
-                          ),
-                        if (pendingMakeup) _makeupCard(context, zone, makeupStartsAt),
-                        if (endedForMe && !_busy && !pending) _timeUpCard(context, handedIn: handedIn, review: review),
-                        if (_restored && canEdit && !reviewing)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              l10n.examDraftRestored,
-                              key: const ValueKey('exam-draft-restored'),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ),
-                        if (showResult && sub?.totalScore != null)
-                          _resultCard(context, a: a, sub: sub!, review: review, handedIn: handedIn),
-                        // SDD §22.58: what a correction did to my score, question by question.
-                        if (showResult && review != 'score')
-                          MyCorrectionsCard(courseId: widget.courseId, activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
-                        if (gate)
-                          _monitorGate(context, runNo, fullscreen: fullscreen)
-                        else ...[
-                          if (!withheld) const SizedBox(height: 16),
-                          if (paged && !reviewing)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: ExamLanding(
-                                focus: _pageFocus,
-                                child: Text(
-                                  l10n.examPageOf(page + 1, pages.length),
-                                  key: const ValueKey('exam-page-label'),
-                                  style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.inkSoft),
-                                ),
-                              ),
-                            ),
-                          if (withheld) ...[
-                            // The receipt says so itself.
-                            if (!handedIn)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 16, bottom: 12),
-                                child: Text(
-                                  l10n.examMyNoQuestions,
-                                  key: const ValueKey('exam-no-questions'),
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                              ),
-                          ] else ...[
-                            if (!canEdit && handedIn && items.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              SectionHeading(l10n.examReceiptMyAnswers),
-                              const SizedBox(height: 12),
-                            ],
-                            for (var i = 0; i < items.length; i++)
-                              _item(
-                                context,
-                                i,
-                                items[i],
-                                heading: PartHeading.above(items, i, pageStart: paged && items[i].id == pages[page].first.id),
-                                shown: here.contains(items[i].id),
-                                canEdit: canEdit,
-                                showScore: showResult,
-                                showKey: showKey,
-                              ),
+                          if (!answering && !handedIn) ...[
+                            Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                            const SizedBox(height: 8),
                           ],
-                          // On its way, or waiting here: what is said at the top holds, not "not handed in".
-                          if (_busy || pending)
-                            const SizedBox.shrink()
-                          else if (!open && !handedIn && !showResult && !endedForMe && !pendingMakeup)
-                            Text(
-                              phase == 'closed' || settlingStatuses.contains(phase) ? l10n.examNotHandedIn : actStatusLabel(l10n, phase),
-                              key: const ValueKey('exam-closed'),
-                              textAlign: TextAlign.center,
-                            )
-                          else if (open && timeUp && !handedIn)
-                            Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-time-up'), textAlign: TextAlign.center),
-                          if (reviewing)
-                            ExamReview(
-                              focus: _reviewFocus,
-                              questions: questions,
-                              sections: sections,
-                              uploading: [
-                                for (final (i, item) in items.indexed)
-                                  if (_uploads.contains(item.id)) i,
+                          if (!handedIn)
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                // Turning pages it would only be read again.
+                                if (!reviewing && (!paged || page == 0))
+                                  PaperTag(
+                                    [
+                                      // How many there were, also where none is shown any more.
+                                      if (a.itemsPerStudent ?? a.itemCount ?? items.length case final n when n > 0) l10n.examKindCount(n),
+                                      l10n.examTotalPoints(formatScore(a.totalPoints)),
+                                    ].join(' · '),
+                                    key: const ValueKey('exam-chip'),
+                                  ),
+                                if (open && myState == 'makeup') PaperTag(l10n.examMakeupTag, key: const ValueKey('exam-makeup-tag')),
                               ],
-                              onQuestion: _busy ? null : _goToQuestion,
-                              message: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [notice, ?offline]),
-                              handIn: UKeepClear(
-                                child: UWidePrimary(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: UButton(
-                                    key: const ValueKey('exam-hand-in'),
-                                    busy: sending,
-                                    // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
-                                    onPressed: _submit,
-                                    label: Text(
-                                      sending
-                                          ? l10n.outboxSending
-                                          : pending
-                                          ? l10n.outboxRetryNow
-                                          : l10n.examSubmit,
-                                    ),
+                            ),
+                          // T-EXAM-14: the extension-included note, or on an untimed exam how long I may go on after the teacher ends it.
+                          if (open && !handedIn && extraSec != null && extraSec > 0 && (myState == 'class' || myState == 'extended'))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                endsAt == null ? l10n.examExtraAfterEnd(_minutes(extraSec)) : l10n.examExtraIncluded(_minutes(extraSec)),
+                                key: const ValueKey('exam-extra-note'),
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          if (!pending) outbox,
+                          // The button that shows it is gone with the end of the time.
+                          if (_busy && !canEdit)
+                            Semantics(
+                              container: true,
+                              liveRegion: true,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(l10n.outboxSending, key: const ValueKey('exam-sending'), textAlign: TextAlign.center),
+                              ),
+                            ),
+                          if (pendingMakeup) _makeupCard(context, zone, makeupStartsAt),
+                          if (endedForMe && !_busy && !pending) _timeUpCard(context, handedIn: handedIn, review: review),
+                          if (_restored && canEdit && !reviewing)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                l10n.examDraftRestored,
+                                key: const ValueKey('exam-draft-restored'),
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          if (showResult && sub?.totalScore != null)
+                            _resultCard(context, a: a, sub: sub!, review: review, handedIn: handedIn),
+                          // SDD §22.58: what a correction did to my score, question by question.
+                          if (showResult && review != 'score')
+                            MyCorrectionsCard(courseId: widget.courseId, activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
+                          if (gate)
+                            _monitorGate(context, runNo, fullscreen: fullscreen)
+                          else ...[
+                            if (!withheld) const SizedBox(height: 16),
+                            if (paged && !reviewing)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: ExamLanding(
+                                  focus: _pageFocus,
+                                  child: Text(
+                                    l10n.examPageOf(page + 1, pages.length),
+                                    key: const ValueKey('exam-page-label'),
+                                    style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.inkSoft),
                                   ),
                                 ),
                               ),
-                            )
-                          else
-                            notice,
-                          if (canEdit && !reviewing) ?offline,
+                            if (withheld) ...[
+                              // The receipt says so itself.
+                              if (!handedIn)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 16, bottom: 12),
+                                  child: Text(
+                                    l10n.examMyNoQuestions,
+                                    key: const ValueKey('exam-no-questions'),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
+                            ] else ...[
+                              if (!canEdit && handedIn && items.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                SectionHeading(l10n.examReceiptMyAnswers),
+                                const SizedBox(height: 12),
+                              ],
+                              for (var i = 0; i < items.length; i++)
+                                _item(
+                                  context,
+                                  i,
+                                  items[i],
+                                  heading: PartHeading.above(items, i, pageStart: paged && items[i].id == pages[page].first.id),
+                                  shown: here.contains(items[i].id),
+                                  canEdit: canEdit,
+                                  showScore: showResult,
+                                  showKey: showKey,
+                                ),
+                            ],
+                            // On its way, or waiting here: what is said at the top holds, not "not handed in".
+                            if (_busy || pending)
+                              const SizedBox.shrink()
+                            else if (!open && !handedIn && !showResult && !endedForMe && !pendingMakeup)
+                              Text(
+                                phase == 'closed' || settlingStatuses.contains(phase) ? l10n.examNotHandedIn : actStatusLabel(l10n, phase),
+                                key: const ValueKey('exam-closed'),
+                                textAlign: TextAlign.center,
+                              )
+                            else if (open && timeUp && !handedIn)
+                              Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-time-up'), textAlign: TextAlign.center),
+                            if (reviewing)
+                              ExamReview(
+                                focus: _reviewFocus,
+                                questions: questions,
+                                sections: sections,
+                                uploading: [
+                                  for (final (i, item) in items.indexed)
+                                    if (_uploads.contains(item.id)) i,
+                                ],
+                                onQuestion: _busy ? null : _goToQuestion,
+                                message: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [notice, ?offline]),
+                                handIn: UKeepClear(
+                                  child: UWidePrimary(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: UButton(
+                                      key: const ValueKey('exam-hand-in'),
+                                      busy: sending,
+                                      // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
+                                      onPressed: _submit,
+                                      label: Text(
+                                        sending
+                                            ? l10n.outboxSending
+                                            : pending
+                                            ? l10n.outboxRetryNow
+                                            : l10n.examSubmit,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              notice,
+                            if (canEdit && !reviewing) ?offline,
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -2131,7 +2281,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ExamMonitorNotice(fullscreen: fullscreen),
+          ExamMonitorNotice(fullscreen: fullscreen, cover: _exam?.exam?.coverOnBlur == true, watermark: _exam?.exam?.watermark == true),
           const SizedBox(height: 12),
           UWidePrimary(
             alignment: AlignmentDirectional.centerStart,

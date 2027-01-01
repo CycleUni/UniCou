@@ -8,6 +8,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/decode_size.dart';
 import '../activities/media_image.dart';
 import '../activities/media_viewer.dart';
+import '../activities/paper_watermark.dart';
 import 'hotspot.dart';
 
 /// The picture of a hotspot item with what is drawn on it: the student's tap, the class's taps, the correct regions.
@@ -79,12 +80,14 @@ class HotspotImage extends ConsumerWidget {
           // The Stack takes the picture's own size, so fractions of the Stack are fractions of the picture.
           child: Stack(
             children: [
-              Image.memory(
-                data,
-                cacheWidth: decodePixels(context, MediaQuery.sizeOf(context).width),
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => const SizedBox(height: 160),
+              MarkedPicture(
+                child: Image.memory(
+                  data,
+                  cacheWidth: decodePixels(context, MediaQuery.sizeOf(context).width),
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => const SizedBox(height: 160),
+                ),
               ),
               Positioned.fill(
                 child: LayoutBuilder(

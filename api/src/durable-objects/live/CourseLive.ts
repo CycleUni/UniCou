@@ -570,6 +570,8 @@ export type ExamWindowFor =
       duration_sec: number | null;
       /** Their own deadline, also once it has passed; for a paper not started, the last moment to start. */
       last_moment: number | null;
+      /** When the run ended for everybody (null = it has not). */
+      closed_at: number | null;
     };
 
 /** T-EXAM-14 `exam.window` (staff and the student): a window changed. */
@@ -4788,6 +4790,7 @@ export class CourseLive extends DurableObject<Env> {
       started_at: sub?.started_at ?? null,
       duration_sec: lengthSec(c),
       last_moment: lastMoment(timing, personal) ?? null,
+      closed_at: u.phase === 'open' ? null : u.effective_end_at,
     };
   }
 

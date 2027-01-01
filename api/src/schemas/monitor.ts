@@ -22,6 +22,26 @@ const awayEvent = z.strictObject({ id: clientId, kind: z.literal('away'), at: ms
 /** Happened after the hand-in, while the paper can still be revised; honoured only if the paper is handed in. */
 const afterSubmit = z.literal(true, V).optional();
 /**
+ * Per-question activity: the device's totals so far for the questions it has touched (services/exams/itemActivity.ts).
+ */
+const itemsEvent = z.strictObject({
+  id: clientId,
+  kind: z.literal('items'),
+  at: ms,
+  items: z
+    .array(
+      z.strictObject({
+        item_id: clientId,
+        ms: z.number(V).int(V).min(0, V).max(86_400_000, V),
+        changes: z.number(V).int(V).min(0, V).max(100_000, V),
+      }),
+      V,
+    )
+    .min(1, V)
+    .max(POLICY.ITEMS_PER_ACTIVITY_MAX, V)
+    .refine((list) => new Set(list.map((i) => i.item_id)).size === list.length, V),
+});
+/**
  * Back on the paper: one stored interval. `picker`: it began while UniCou's own camera / photo / file picker was open and
  * lasted longer than the App lets such a leave go unreported.
  */
@@ -38,9 +58,9 @@ const leaveEvent = z
   .refine((e) => e.returned_at >= e.left_at, V);
 /**
  * Something other than a leave (migration 0001_init.sql): clipboard use on the paper's page (with its action), leaving the full
- * screen the exam asked for, time spent outside it (or `unsupported`: this browser has none), time in UniCou's own picker, a blurred window, and the native App's split screen / screenshot / recording. `count`: the
+ * screen the exam asked for, time spent outside it (or `unsupported`: this browser has none), time in UniCou's own picker, a blurred window, printing, several screens, and the native App's split screen / screenshot / recording. `count`: the
  * App folds the repeats of one kind and action within five minutes into one event; `duration_ms` is their total length.
- * `internal`: what was pasted had been copied on this paper (compared on the device, never sent).
+ * `internal`: what was pasted or dropped had been copied on this paper (compared on the device, never sent).
  */
 const unsupportedOnly = (e: { action?: string | undefined; duration_ms?: number | undefined }) =>
   e.action === 'unsupported' && e.duration_ms === undefined;
@@ -57,7 +77,7 @@ const signalEvent = z
   })
   .strict()
   .refine((e) => {
-    if (e.internal === true && e.action !== 'paste') return false;
+    if (e.internal === true && e.action !== 'paste' && e.action !== 'drop') return false;
     if (e.kind === 'clipboard') return e.action !== undefined && e.action !== 'unsupported' && e.duration_ms === undefined;
     if (e.kind === 'no_fullscreen') return e.action === undefined ? e.duration_ms !== undefined : unsupportedOnly(e);
     if (e.kind === 'picker') return e.action === undefined && e.duration_ms !== undefined;
@@ -74,7 +94,7 @@ export const monitorEventsBody = z
     /** The run the events belong to: another one than the present is refused. */
     run_no: z.number(V).int(V).min(1, V).optional(),
     events: z
-      .array(z.discriminatedUnion('kind', [openEvent, beatEvent, awayEvent, leaveEvent, signalEvent], V), V)
+      .array(z.discriminatedUnion('kind', [openEvent, beatEvent, awayEvent, itemsEvent, leaveEvent, signalEvent], V), V)
       .min(1, V)
       .max(POLICY.EXAM_MONITOR_BATCH_MAX, V),
   })

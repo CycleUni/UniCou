@@ -994,20 +994,26 @@ class DemoWorld {
         'not_entered': 3,
         'entered': 28,
         'submitted': 28,
-        'suspicious': 1,
+        'suspicious': 2,
         'windows': {'active': 0, 'pending': 0},
       },
       'students': [
         for (final (i, s) in scores.indexed)
           {
             ..._who(s),
+            'no_limits': _examDesk.noLimits(aid, s['user_id']),
             'state': s['submission_id'] == null ? 'not_entered' : 'submitted',
             'devices': [
               if (s['submission_id'] != null)
                 {'client': 'web', 'os': i.isEven ? 'iOS' : 'Android', 'browser': i.isEven ? 'Safari' : 'Chrome'},
             ],
             'leave_count': i == 4 ? 1 : 0,
-            'suspicious_count': i == 4 ? 1 : 0,
+            'suspicious_count': i == 4 ? 2 : 0,
+            'signal_count': switch (i) {
+              2 => 2,
+              4 || 5 || 6 => 1,
+              _ => 0,
+            },
             'away_ms': i == 4 ? 12000 : 0,
             'device_count': s['submission_id'] == null ? 0 : 1,
             'last_event_at': s['submitted_at'],
@@ -1022,6 +1028,17 @@ class DemoWorld {
           },
       ],
       'events': [
+        {'id': 'demo-print', 'kind': 'print', ..._who(scores[4]), 'received_at': _t0 - 3 * _hour + 120000, 'count': 1, 'suspicious': true},
+        {
+          'id': 'demo-drop',
+          'kind': 'clipboard',
+          'action': 'drop',
+          ..._who(scores[6]),
+          'received_at': _t0 - 3 * _hour + 90000,
+          'count': 1,
+          'internal': true,
+          'suspicious': false,
+        },
         {
           'id': 'demo-paste',
           'kind': 'clipboard',
@@ -1050,6 +1067,14 @@ class DemoWorld {
           'returned_at': _t0 - 3 * _hour,
           'duration_ms': 12000,
           'suspicious': true,
+        },
+        {
+          'id': 'demo-screens',
+          'kind': 'multi_screen',
+          ..._who(scores[5]),
+          'received_at': _t0 - 3 * _hour - 60000,
+          'count': 1,
+          'suspicious': false,
         },
       ],
     };
@@ -1830,7 +1855,14 @@ class DemoWorld {
         'config_key': null,
         'start_url': 'https://demo.invalid/courses/$cid/exam/${r.p[0]}',
         'take_a_test': {'mode': 'off'},
-        'monitor': {'enabled': true, 'fullscreen': false, 'locked': false},
+        'monitor': {
+          'enabled': true,
+          'fullscreen': false,
+          'cover_on_blur': false,
+          'watermark': false,
+          'locked': false,
+          'can_uncover': false,
+        },
         'take_a_test_url': null,
         'strict_nonce': false,
         'ip_allow': <Object>[],

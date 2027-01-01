@@ -78,6 +78,14 @@ npx wrangler secret put SECRET_KEY
 - **不可退回 2026-12-23 之前的版本**：課堂作答在 Durable Object 裡的主鍵改了（SDD §22.77），舊程式讀不了轉換後的資料，只能往前修
 - [ ] 新增的 migration 檔案若被文件引用，檔名必須真的存在：`test/lib/docMigrationRefs.test.ts` 在 CI 檢查
 
+### 4.4 考試頁面防護（SDD §22.114）的發布順序
+
+- [ ] SDD §22.114 的瀏覽器檢查表已填完；沒填完不發布
+- [ ] **先部署 API（含 migration 0042、0043），再發布 Android、iOS、Windows、macOS App。** 舊版 API 不認得新的考卷設定，新版 App 儲存考卷會全部被拒（400）
+- [ ] App 發布後若要 `wrangler rollback` 到這次之前的版本，新版 App 的老師會無法儲存考卷：網頁版會一起退回，已安裝的 App 不會。這種情況優先往前修。資料庫不需要退回
+- 老師還在用舊版 App 時：監控頁把「拖放文字」顯示為「剪下」（仍標為可疑，說明文字是貼上的），把「列印」與「使用多個螢幕」顯示為「其他紀錄」。資料不受影響，更新後即正常顯示，不需要先更新老師的 App
+- 學生還在用舊版 App 時：不會遮住題目、沒有浮水印，也不記錄每題時間。要讓所有學生都套用，發布後再調高 `MIN_APP_VERSION`（這批變更沒有調高）
+
 ## 5. 部署後驗證
 
 - [ ] `curl -fsS $API_URL/api/v1/health` 回 `status: ok`

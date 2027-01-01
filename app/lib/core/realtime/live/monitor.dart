@@ -50,7 +50,7 @@ class MonitorEvent {
   final String id;
 
   /// `leave`, `multi_device`, or a signal (migration 0154): `clipboard`, `fullscreen_exit`, `blur`, `multi_window`,
-  /// `screenshot`, `recording`, `no_fullscreen`.
+  /// `screenshot`, `recording`, `no_fullscreen`, `picker`, `print`, `multi_screen`.
   final String kind;
   final String userId;
   final String displayName;
@@ -65,7 +65,7 @@ class MonitorEvent {
   final bool suspicious;
   final int? deviceCount;
 
-  /// clipboard: `paste` / `copy` / `cut`. no_fullscreen: `unsupported` when the browser has none.
+  /// clipboard: `paste` / `copy` / `cut` / `drop`. no_fullscreen: `unsupported` when the browser has none.
   final String? action;
 
   /// A signal: how many the device folded into it.

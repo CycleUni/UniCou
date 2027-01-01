@@ -7,17 +7,22 @@ import 'package:web/web.dart' as web;
 
 import 'monitor_signals.dart';
 
-/// Listens to the page for copy, cut and paste and for leaving the full screen it had entered, and calls [report].
-/// Returns the function that stops listening. Record only: nothing is prevented. The text itself goes no further than
-/// [PaperClipboard], which tells whether a paste is of what was copied here. A full screen that ends for UniCou's own
-/// picker is not left.
-void Function() listenBrowserSignals(void Function(MonitorSignal) report) {
+/// The papers already said to be on several screens.
+final _severalScreens = <String>{};
+
+/// Listens to the page for copy, cut, paste and drop, for printing, for a desktop of several screens and for leaving the
+/// full screen it had entered, and calls [report]. Returns the function that stops listening. Record only: nothing is
+/// prevented. The text itself goes no further than [PaperClipboard], which tells whether a paste or a drop is of what was
+/// copied or dragged here. A full screen that ends for UniCou's own picker is not left. Listening again for the same
+/// [paper] does not say once more that there are several screens already.
+void Function() listenBrowserSignals(void Function(MonitorSignal) report, {required String paper}) {
   final stops = <void Function()>[];
   final copied = PaperClipboard();
-  void on(String type, void Function(web.Event) fn) {
+  void on(String type, void Function(web.Event) fn, [web.EventTarget? target]) {
+    final at = target ?? web.document;
     final js = ((web.Event e) => fn(e)).toJS;
-    web.document.addEventListener(type, js);
-    stops.add(() => web.document.removeEventListener(type, js));
+    at.addEventListener(type, js);
+    stops.add(() => at.removeEventListener(type, js));
   }
 
   on('copy', (e) {
@@ -32,6 +37,39 @@ void Function() listenBrowserSignals(void Function(MonitorSignal) report) {
     final text = e.isA<web.ClipboardEvent>() ? (e as web.ClipboardEvent).clipboardData?.getData('text/plain') : null;
     report(copied.holds(text ?? '') ? MonitorSignal.pasteInternal : MonitorSignal.paste);
   });
+  on('dragstart', (e) => copied.copied(_selected(e)));
+  on('drop', (e) {
+    final path = e.composedPath().toDart;
+    final into = path.isEmpty ? null : path.first;
+    if (into == null || !(into.isA<web.HTMLTextAreaElement>() || into.isA<web.HTMLInputElement>())) return;
+    // Only into the field in use, told before the drop moves the focus: with the accessibility tree on every field is in
+    // the page, and one without the focus takes nothing. With another window in front Flutter has given up its focus, so
+    // a drop from there goes into no answer and is not recorded.
+    if (!into.strictEquals((into as web.Node).getRootNode().getProperty<JSAny?>('activeElement'.toJS)).toDart) return;
+    final text = e.isA<web.DragEvent>() ? (e as web.DragEvent).dataTransfer?.getData('text/plain') ?? '' : '';
+    if (text.isEmpty) return;
+    report(copied.holds(text) ? MonitorSignal.dropInternal : MonitorSignal.drop);
+  });
+  on('beforeprint', (_) => report(MonitorSignal.print), web.window);
+  // Chromium alone tells of it, and only in a secure context; no permission is asked for.
+  try {
+    final screen = web.window.screen;
+    if (screen.has('isExtended')) {
+      bool extended() => screen.getProperty<JSAny?>('isExtended'.toJS).dartify() == true;
+      var several = extended();
+      if (several && _severalScreens.add(paper)) report(MonitorSignal.multiScreen);
+      on('change', (_) {
+        final now = extended();
+        if (now && !several) {
+          _severalScreens.add(paper);
+          report(MonitorSignal.multiScreen);
+        }
+        several = now;
+      }, screen as web.EventTarget);
+    }
+  } on Object {
+    // An odd `screen`: everything else is listened to all the same.
+  }
   // Entering fires the same event: only a change from full screen to none is leaving it.
   var full = web.document.fullscreenElement != null;
   on('fullscreenchange', (_) {
@@ -62,6 +100,17 @@ String _selected(web.Event e) {
     }
   }
   return web.document.getSelection()?.toString() ?? '';
+}
+
+/// Makes a print of the page show [text] alone; nothing on screen changes. Returns the function that ends it.
+void Function() blankPrint(String text) {
+  final style = web.HTMLStyleElement()
+    ..textContent =
+        '@media print { html, body { background: #fff !important; } body > * { display: none !important; } '
+        'body::before { content: ${cssString(text)}; display: block !important; visibility: visible !important; '
+        'white-space: pre-wrap; padding: 2em; font: 16pt sans-serif; color: #000; background: #fff; } }';
+  web.document.head?.appendChild(style);
+  return () => style.remove();
 }
 
 /// Whether the page has the focus: it can be in view while another window is in use.

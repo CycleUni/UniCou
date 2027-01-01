@@ -34,7 +34,10 @@ raiser.queryWithCache = async function (this: Raiser, query, params, run) {
 /** BIGINT (OID 20) and NUMERIC (1700) come back as JS numbers, like D1's integers did: every value here is far below 2^53. */
 export const asNumber = { to: 20, from: [20, 1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) };
 
-/** A boolean read back as 1 / 0, as SQLite gave the result of `x IS NOT NULL`, `EXISTS (…)`: every flag of this schema is a 0/1 BIGINT. */
+/**
+ * A boolean read back as 1 / 0, as SQLite gave the result of `x IS NOT NULL`, `EXISTS (…)`. The flags of this schema are 0/1 BIGINT;
+ * only exam_student_rules.no_limits is a real BOOLEAN (`columns.ts`).
+ */
 export const asFlag = { to: 16, from: [16], serialize: (x: unknown) => (x ? 't' : 'f'), parse: (x: string) => (x === 't' ? 1 : 0) };
 
 /** Postgres' own name for "not typed yet" (OID 705). */
