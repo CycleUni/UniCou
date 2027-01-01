@@ -4704,6 +4704,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gradingTheirsUse => 'Use their score';
 
   @override
+  String gradeItemActivity(String duration, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count changes', one: '1 change');
+    return 'About $duration, $_temp0';
+  }
+
+  @override
   String gradingTheirsAnnounce(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
@@ -7027,7 +7033,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examMonitorRecordOnly(int seconds) {
-    return 'Leaving the paper for more than $seconds s is marked suspicious. Recorded for the teacher\'s reference only; nothing happens automatically.';
+    return 'Leaving the paper for more than $seconds s is marked suspicious. It never takes off points or hands in.';
   }
 
   @override
@@ -7061,7 +7067,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start, and leaving the paper, using more than one device and the like are recorded. For reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start, and leaving the paper, using more than one device and the like are recorded for you to review. It never takes off points or hands in. Turning it on also turns on “Hide questions when the window is not in use” and “Watermark”; both can be changed under Exam environment security.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -7094,14 +7100,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Web: how often you paste, copy or cut on the paper (never what); pasting text you copied on this paper is marked as such and not suspicious';
 
   @override
-  String get examMonitorGateBlur => 'Web: how often and how long the browser window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateBlur => 'Web: how often and how long the browser window loses focus (not suspicious)';
 
   @override
   String get examMonitorGateFullscreen =>
       'Web: this exam asks for full screen. While you are not in it the questions are covered and the time runs; leaving it and the time outside it are recorded';
 
   @override
-  String get examMonitorGateDesktop => 'Desktop app: how often and how long the window loses focus (recorded only, not suspicious)';
+  String get examMonitorGateDesktop => 'Desktop app: how often and how long the window loses focus (not suspicious)';
 
   @override
   String get examMonitorGatePicker =>
@@ -7118,12 +7124,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebMonitorTitle => 'Proctoring';
 
   @override
-  String get sebMonitorHelp =>
-      'Same switch as the exam\'s Proctoring setting. Recorded for teacher reference only; nothing happens automatically.';
+  String get sebMonitorHelp => 'Same switch as the exam\'s Proctoring setting. It never takes off points or hands in.';
 
   @override
   String get sebMonitorLocked =>
-      'The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.';
+      'The exam has been opened, so proctoring, full screen and the watermark cannot be changed; the other settings still save.';
 
   @override
   String get examFullscreenEnter => 'Enter full screen';
@@ -8190,7 +8195,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'UniCou\'s own proctoring; nothing to install. It only records, for you to review, and cannot stop a second device or a photo of the screen.';
+      'UniCou\'s own proctoring; nothing to install. It keeps records for you to review and never takes off points or hands in. It cannot stop a second device or a photo of the screen.';
 
   @override
   String get secLevelFullHelp =>
@@ -8450,13 +8455,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebExemptHelp =>
-      'Students on this list are not subject to the security mechanism, for example makeup exams or students who cannot install the required software.';
+      'Students on this list do not have to use SEB or Take a Test, for example for a makeup exam or when they cannot install the required software.';
+
+  @override
+  String get sebExemptLimits =>
+      'Full screen, hidden questions and the watermark still apply; to lift them, add the student to \"Students without limits\".';
 
   @override
   String get sebExemptAdd => 'Add an exemption';
-
-  @override
-  String get sebExemptRemove => 'Remove the exemption';
 
   @override
   String get sebExemptNone => 'No students to add';
@@ -13251,7 +13257,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorNotRecordedWeb =>
-      'Not recorded: what you paste or copy, screenshots, screen recording, and what you do in other tabs or programs.';
+      'Not recorded: what you paste, copy or drop, screenshots, screen recording, and what you do in other tabs or programs.';
 
   @override
   String get examMonitorNotRecordedApp => 'Not recorded: copying and pasting, and what you do in other apps.';
@@ -13273,6 +13279,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get examFullscreenRefused =>
       'The browser did not enter full screen, so the questions show as usual; the time outside it is recorded';
+
+  @override
+  String get examFocusCovered => 'Return to this window to continue';
 
   @override
   String get examMonitorSignalPasteInternal => 'Paste of text copied on this paper';
@@ -13354,7 +13363,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorWhyPaste =>
-      'Text that was not copied on this paper was pasted. It can also be the student\'s own draft from elsewhere, or text copied here before the page was reloaded.';
+      'Text that did not come from this paper was pasted or dropped. It can also be the student\'s own draft from elsewhere, or text copied here before the page was reloaded.';
 
   @override
   String get examMonitorWhyFullscreenExit =>
@@ -13370,6 +13379,24 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get examMonitorWhyRecording =>
       'The system reported that the screen was being recorded or mirrored. It can also be a device that was already connected to another screen.';
+
+  @override
+  String get examPrintBlank => 'Exam pages cannot be printed';
+
+  @override
+  String get examMonitorSignalDrop => 'Dropped text';
+
+  @override
+  String get examMonitorSignalDropInternal => 'Dropped text of this paper';
+
+  @override
+  String get examMonitorSignalPrint => 'Printing';
+
+  @override
+  String get examMonitorSignalMultiScreen => 'Several screens';
+
+  @override
+  String get examMonitorWhyPrint => 'Printing was opened during the exam. It may also be an accidental Ctrl+P.';
 
   @override
   String get examMonitorSignalPicker => 'Camera, photo or file picker for an answer';
@@ -13875,4 +13902,45 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tatUnlockedItLog =>
       'Log (enable it first): Event Viewer > Applications and Services Logs > Microsoft > Windows > Management-SecureAssessment > Operational';
+
+  @override
+  String get examCoverSetting => 'Hide questions when the window is not in use';
+
+  @override
+  String get examWatermarkSetting => 'Watermark';
+
+  @override
+  String get sebUncoverConfirm => 'It cannot be turned on again during this exam.';
+
+  @override
+  String get examNoLimitsTitle => 'Students without limits';
+
+  @override
+  String get examNoLimitsAdd => 'Add a student';
+
+  @override
+  String sebStudentRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get sebUncoverOk => 'Turn off';
+
+  @override
+  String get examMonitorNoLimits => 'No limits';
+
+  @override
+  String get examMonitorGateCover => 'Questions are hidden while the window is not in use; time and saving go on';
+
+  @override
+  String get examMonitorGateWatermark => 'Your student number is shown over the paper, or your name if you have none';
+
+  @override
+  String get examMonitorGatePrint => 'Printing and dropped text; prints come out blank';
+
+  @override
+  String get examMonitorGateScreens => 'Whether several screens are in use (Chrome and Edge only)';
+
+  @override
+  String get examMonitorGateItems => 'Roughly how long you spend on each question and how often you change it';
 }

@@ -14,9 +14,11 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/disabled_reason.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activity_page_nav.dart';
+import '../exam/exam_repository.dart';
 import '../roster/roster_repository.dart';
 import 'seb_repository.dart';
 
@@ -60,6 +62,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   SebSettings? _settings;
   Object? _error;
   bool _busy = false;
+  bool _lifting = false;
 
   _Method _method = _Method.none;
 
@@ -101,13 +104,17 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   List<SebEvent> _events = const [];
   String? _eventsCursor;
 
-  /// The form as last loaded or saved; any difference from it is an unsaved edit (D5).
+  /// The form as last loaded or saved; any difference from it is an unsaved edit (D5). The monitor is apart: locked, it is
+  /// not sent, and what is lifted or read again meanwhile is no edit.
   String _baseline = '';
+  String _monitorBaseline = '';
+
+  /// The monitor as saving would send it.
+  String _monitorSent() => jsonEncode(_monitor.copyWith(enabled: _level != _Level.off).toJson());
 
   String _snapshot() => jsonEncode([
     _method.name,
     _level.name,
-    _monitor.toJson(),
     _verify.name,
     _options().toJson(),
     _tat.toJson(),
@@ -123,7 +130,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _proctor.text,
   ]);
 
-  bool get _dirty => _settings != null && _snapshot() != _baseline;
+  bool get _dirty => _settings != null && (_snapshot() != _baseline || (!_monitor.locked && _monitorSent() != _monitorBaseline));
 
   /// Every text the form edits; the guard below rebuilds on any of them.
   Listenable get _edits => Listenable.merge([_bek, _hosts, _prohibited, _permitted, _quit, _ipAllow, _proctor]);
@@ -168,6 +175,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _method = _Method.none;
       _level = s.monitor.enabled ? _Level.standard : _Level.off;
     }
+    // Saving turns on a monitor the level asks for: its options start on, as when the level is picked.
+    if (_level != _Level.off && !_monitor.enabled && !_monitor.locked) _monitor = _monitor.copyWith(coverOnBlur: true, watermark: true);
     _verify = s.verify;
     _bek.text = s.bek.join('\n');
     _hosts.text = s.options.allowedHosts.join('\n');
@@ -193,6 +202,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _proctorError = null;
     _proctor.clear();
     _baseline = _snapshot();
+    _monitorBaseline = _monitorSent();
   }
 
   StoreKey get _previousKey => switch (ref.read(authStateProvider)) {
@@ -255,7 +265,12 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _openBook = options.openBook;
       _narrowFilter = options.narrowUrlFilter;
       _tat = TatSettings.fromJson(Map<String, dynamic>.from(p['tat'] as Map? ?? const {}));
-      final monitor = SebMonitor.fromJson(Map<String, dynamic>.from(p['monitor'] as Map? ?? const {}));
+      final stored = Map<String, dynamic>.from(p['monitor'] as Map? ?? const {});
+      var monitor = SebMonitor.fromJson(stored);
+      // Kept by an App without the two options: they start as when the level is picked.
+      if (_level != _Level.off && !stored.containsKey('cover_on_blur') && !stored.containsKey('watermark')) {
+        monitor = monitor.copyWith(coverOnBlur: true, watermark: true);
+      }
       _monitor = _monitor.locked ? _monitor : monitor;
       _strictNonce = p['strict_nonce'] == true;
       _ipAllow.text = [for (final r in (p['ip_allow'] as List<dynamic>? ?? const [])) r as String].join('\n');
@@ -290,7 +305,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   }
 
   void _setLevel(_Level l) => setState(() {
+    final changed = l != _level;
     _level = l;
+    // A level other than Off, when picked, starts with the cover and the watermark on.
+    if (changed && l != _Level.off && !_monitor.locked) _monitor = _monitor.copyWith(coverOnBlur: true, watermark: true);
     if (l == _Level.off || l == _Level.standard) {
       _method = _Method.none;
       _applyPreset();
@@ -513,6 +531,16 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     }
   }
 
+  /// Read again after a change to a list: what the teacher has typed and not saved stays. A monitor locked by now is the
+  /// server's: the exam has opened, and the cover may have been lifted elsewhere. So is one locked no longer (the exam was
+  /// reset): what is on screen would be neither counted nor sent.
+  void _applyReread(SebSettings s) {
+    _settings = s;
+    final reset = _monitor.locked && !s.monitor.locked;
+    if (s.monitor.locked || reset) _monitor = s.monitor;
+    if (reset) _monitorBaseline = _monitorSent();
+  }
+
   Future<void> _setExempt(String userId, {required bool exempt}) async {
     final toast = UToaster.of(context);
     final l10n = AppLocalizations.of(context);
@@ -521,16 +549,57 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       await repo.setExempt(_aid, userId, exempt: exempt);
       final s = await repo.settings(_aid);
       if (!mounted) return;
-      // Only the list changes: what the teacher has typed and not saved stays.
-      setState(() => _settings = s);
+      setState(() => _applyReread(s));
     } on Object catch (e) {
       toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
     }
   }
 
   Future<void> _addExempt() async {
+    final picked = await _pickStudent(_settings?.exempt ?? const [], 'seb-exempt-pick');
+    if (picked != null) await _setExempt(picked.userId, exempt: true);
+  }
+
+  Future<void> _setNoLimits(String userId, {required bool noLimits}) async {
+    final toast = UToaster.of(context);
     final l10n = AppLocalizations.of(context);
-    final already = {for (final e in _settings?.exempt ?? const <SebExempt>[]) e.userId};
+    try {
+      await ref.read(examRepositoryProvider).setNoLimits(_aid, userId, noLimits: noLimits);
+      final s = await ref.read(sebRepositoryProvider).settings(_aid);
+      if (mounted) setState(() => _applyReread(s));
+    } on Object catch (e) {
+      toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
+    }
+  }
+
+  Future<void> _addNoLimits() async {
+    final picked = await _pickStudent(_settings?.noLimits ?? const [], 'exam-no-limits-pick');
+    if (picked != null) await _setNoLimits(picked.userId, noLimits: true);
+  }
+
+  /// Takes the cover off for the running exam: at once, outside the page's save. Only its own row waits ([_lifting]):
+  /// locking the whole page under the closing dialog makes Flutter's flushSemantics read a stale ancestor and throw.
+  Future<void> _liftCover() async {
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final sure = await confirm(context, title: l10n.examCoverSetting, message: l10n.sebUncoverConfirm, confirmLabel: l10n.sebUncoverOk);
+    if (!sure || !mounted) return;
+    setState(() => _lifting = true);
+    try {
+      await ref.read(examRepositoryProvider).liftCover(_aid);
+      if (mounted) setState(() => _monitor = _monitor.copyWith(coverOnBlur: false));
+    } on Object catch (e) {
+      toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
+    } finally {
+      if (mounted) setState(() => _lifting = false);
+    }
+  }
+
+  /// A student of the course who is not in [listed] yet; null: none picked.
+  Future<Member?> _pickStudent(List<SebExempt> listed, String keyPrefix) async {
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final already = {for (final e in listed) e.userId};
     final students = <Member>[];
     try {
       final roster = ref.read(rosterRepositoryProvider);
@@ -541,15 +610,15 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         cursor = page.nextCursor;
       } while (cursor != null);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-      return;
+      toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
+      return null;
     }
-    if (!mounted) return;
+    if (!mounted) return null;
     final choices = [
       for (final m in students)
         if (!already.contains(m.userId)) m,
     ];
-    final picked = await showUSheet<Member>(
+    return showUSheet<Member>(
       context: context,
       builder: (ctx) => SafeArea(
         child: choices.isEmpty
@@ -564,7 +633,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: UObjectRow(
-                          key: ValueKey('seb-exempt-pick-${m.userId}'),
+                          key: ValueKey('$keyPrefix-${m.userId}'),
                           title: Text(m.displayName),
                           subtitle: m.studentNo == null ? null : Text(m.studentNo!),
                           onTap: () => Navigator.of(ctx).pop(m),
@@ -575,7 +644,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
               ),
       ),
     );
-    if (picked != null) await _setExempt(picked.userId, exempt: true);
   }
 
   Widget _section(BuildContext context, String title, List<Widget> children, {Key? key}) {
@@ -774,6 +842,23 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         subtitle: Text(l10n.examMonitorFullscreenSettingHint),
         value: _monitor.fullscreen,
         onChanged: s.monitor.locked ? null : (v) => setState(() => _monitor = _monitor.copyWith(fullscreen: v)),
+      ),
+      USwitchRow(
+        key: const ValueKey('seb-monitor-cover'),
+        title: Text(l10n.examCoverSetting),
+        value: _monitor.coverOnBlur,
+        // Once played it can only be taken off, and only while the server says so.
+        onChanged: !s.monitor.locked
+            ? (v) => setState(() => _monitor = _monitor.copyWith(coverOnBlur: v))
+            : s.monitor.canUncover && _monitor.coverOnBlur && !_busy && !_lifting
+            ? (_) => unawaited(_liftCover())
+            : null,
+      ),
+      USwitchRow(
+        key: const ValueKey('seb-monitor-watermark'),
+        title: Text(l10n.examWatermarkSetting),
+        value: _monitor.watermark,
+        onChanged: s.monitor.locked ? null : (v) => setState(() => _monitor = _monitor.copyWith(watermark: v)),
       ),
       const LearnMore(HelpPage.examSecurity, key: ValueKey('seb-monitor-help'), anchor: 'monitoring'),
       if (s.monitor.locked) Text(l10n.sebMonitorLocked, key: const ValueKey('seb-monitor-locked'), style: theme.textTheme.bodyMedium),
@@ -975,29 +1060,60 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     );
   }
 
+  /// A list of students with a way to take each off and to add one, keyed by [keyPrefix].
+  List<Widget> _studentList(
+    AppLocalizations l10n,
+    List<SebExempt> students,
+    String keyPrefix, {
+    required String addLabel,
+    required VoidCallback onAdd,
+    required ValueChanged<String> onRemove,
+  }) => [
+    for (final e in students)
+      URow(
+        key: ValueKey('$keyPrefix-${e.userId}'),
+        title: Text(e.displayName),
+        padding: EdgeInsets.zero,
+        trailing: UIconButton(
+          key: ValueKey('$keyPrefix-remove-${e.userId}'),
+          tooltip: l10n.sebStudentRemove(e.displayName),
+          onPressed: () => onRemove(e.userId),
+          icon: AppIcons.x,
+        ),
+      ),
+    Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: UButton.secondary(key: ValueKey('$keyPrefix-add'), onPressed: onAdd, icon: AppIcons.userPlus, label: Text(addLabel)),
+    ),
+  ];
+
+  Widget _noLimitsSection(BuildContext context, AppLocalizations l10n, SebSettings s) {
+    return _section(
+      context,
+      l10n.examNoLimitsTitle,
+      _studentList(
+        l10n,
+        s.noLimits,
+        'exam-no-limits',
+        addLabel: l10n.examNoLimitsAdd,
+        onAdd: _addNoLimits,
+        onRemove: (id) => _setNoLimits(id, noLimits: false),
+      ),
+    );
+  }
+
   Widget _exemptSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.sebExemptTitle, [
       Text(l10n.sebExemptHelp, style: theme.textTheme.bodyMedium),
-      for (final e in s.exempt)
-        URow(
-          key: ValueKey('seb-exempt-${e.userId}'),
-          title: Text(e.displayName),
-          padding: EdgeInsets.zero,
-          trailing: UIconButton(
-            key: ValueKey('seb-exempt-remove-${e.userId}'),
-            tooltip: l10n.sebExemptRemove,
-            onPressed: () => _setExempt(e.userId, exempt: false),
-            icon: AppIcons.x,
-          ),
-        ),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: UButton.secondary(
-          key: const ValueKey('seb-exempt-add'),
-          onPressed: _addExempt,
-          icon: AppIcons.userPlus,
-          label: Text(l10n.sebExemptAdd),
-        ),
+      // Off has neither those limits nor the list this names.
+      if (_level != _Level.off) Text(l10n.sebExemptLimits, style: theme.textTheme.bodyMedium),
+      ..._studentList(
+        l10n,
+        s.exempt,
+        'seb-exempt',
+        addLabel: l10n.sebExemptAdd,
+        onAdd: _addExempt,
+        onRemove: (id) => _setExempt(id, exempt: false),
       ),
     ]);
   }
@@ -1083,6 +1199,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodyMedium),
                       ),
+                    if (_level != _Level.off) _noLimitsSection(context, l10n, s),
                     _exemptSection(context, l10n, theme, s),
                     _eventsSection(context, l10n, theme, s),
                   ],

@@ -67,6 +67,10 @@ export const examSettingsInput = z
     latest_end_at: classEnd.nullable().optional(),
     /** The score marked so far with the hand-in. */
     score_on_submit: z.boolean('exam.validation.scoreOnSubmit').optional(),
+    /** With the monitor on: the questions are hidden while the window is not in use. */
+    cover_on_blur: z.boolean('exam.validation.monitor').optional(),
+    /** With the monitor on: the student's number faintly over the paper. */
+    watermark: z.boolean('exam.validation.monitor').optional(),
   })
   .strict();
 export type ExamSettingsInput = z.output<typeof examSettingsInput>;

@@ -150,6 +150,8 @@ export const AUDIT_ACTIONS: Record<string, Msg> = {
 
   'exam.questions_pick': '設定隨機抽題',
   'exam.window': '調整考試作答時段',
+  'exam.student_rule': '調整學生的考試頁面限制',
+  'exam.limits': '關閉考試的題目遮住功能',
   'exam.grade': '手動批改試題',
   'exam.grade_bulk': '批次批改試題',
   'exam.key_update': '更新試題參考答案',

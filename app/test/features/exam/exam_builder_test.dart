@@ -106,6 +106,9 @@ void main() {
     expect(find.byKey(const ValueKey('exam-monitor-fullscreen-setting')), findsNothing);
     await tapKey(tester, 'exam-monitor-setting');
     expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-fullscreen-setting'))).value, isFalse);
+    // The cover and the watermark come on with the monitor, with no switch here.
+    expect(find.text('失去焦點時遮住題目'), findsNothing);
+    expect(find.text('浮水印'), findsNothing);
     await tapKey(tester, 'exam-monitor-fullscreen-setting');
     expect(find.byKey(const ValueKey('exam-monitor-help')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('exam-multi-scoring')));
@@ -123,6 +126,8 @@ void main() {
       'multi_scoring': 'per_option',
       'monitor': true,
       'monitor_fullscreen': true,
+      'cover_on_blur': true,
+      'watermark': true,
       'page_size': null,
       'review': 'full',
       'timing': 'personal',
@@ -230,6 +235,8 @@ void main() {
       'multi_scoring': 'all_or_nothing',
       'monitor': false,
       'monitor_fullscreen': false,
+      'cover_on_blur': false,
+      'watermark': false,
       'page_size': null,
       'review': 'full',
       'timing': 'class',

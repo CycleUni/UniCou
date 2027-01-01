@@ -320,6 +320,7 @@ void main() {
           'uc.v1.s.outbox.q1': '{}',
           'uc.v1.g.exam_monitor.q1': '{}',
           'uc.v1.g.exam_monitor_ack.q1': 's1:1',
+          'uc.v1.g.exam_items.q1': '{}',
           'uc.v1.s.other_session_value': 'wiped',
           'uc_exam_draft_u1_q1': '{}',
           'uc.v1.g.device_id': 'd',
@@ -345,6 +346,7 @@ void main() {
           'uc.v1.u.u1.class_reminders',
           'uc.v1.g.exam_monitor.q1',
           'uc.v1.g.exam_monitor_ack.q1',
+          'uc.v1.g.exam_items.q1',
         });
       },
     );
@@ -352,6 +354,7 @@ void main() {
     test('an explicit logout drops the exam acknowledgement and started-run marks; a session end keeps them', () async {
       SharedPreferences.setMockInitialValues({
         'uc.v1.g.exam_monitor_ack.q1': 'u1:1',
+        'uc.v1.g.exam_items.q1': '{}',
         'uc.v1.g.exam_monitor.q1': '{}',
         'uc.v1.u.u1.exam_started.q1': '1',
         'uc.v1.u.u1.class_reminders': '{}',

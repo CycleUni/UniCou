@@ -1068,6 +1068,8 @@ class ExamSettings {
     this.multiScoring = 'all_or_nothing',
     this.monitor = false,
     this.monitorFullscreen = false,
+    this.coverOnBlur = false,
+    this.watermark = false,
     this.pageSize,
     this.drawGroups = const [],
     this.review = 'full',
@@ -1086,6 +1088,8 @@ class ExamSettings {
     multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
     monitor: j['monitor'] == true,
     monitorFullscreen: j['monitor_fullscreen'] == true,
+    coverOnBlur: j['cover_on_blur'] == true,
+    watermark: j['watermark'] == true,
     pageSize: switch (j['page_size']) {
       final int n when validPageSize(n) => n,
       _ => null,
@@ -1112,6 +1116,12 @@ class ExamSettings {
   /// SDD §22.28: with [monitor] on, the Web asks for full screen when the paper starts and records leaving it. Off by
   /// default; fixed like [monitor].
   final bool monitorFullscreen;
+
+  /// With [monitor] on, the questions are hidden while the window is not in use, and the student's number stands faintly
+  /// over the paper. A student gets these two and [monitorFullscreen] as they apply to them; staff what is stored, also
+  /// with the monitor off. Off by default; fixed like [monitor], but the cover can be lifted while the exam is open.
+  final bool coverOnBlur;
+  final bool watermark;
 
   /// SDD §22.93: questions on one page of the student's paper; null = all on one page. The editor also keeps a number
   /// here that is not a [validPageSize] yet, and does not save then.
@@ -1145,6 +1155,8 @@ class ExamSettings {
     String? multiScoring,
     bool? monitor,
     bool? monitorFullscreen,
+    bool? coverOnBlur,
+    bool? watermark,
     int? Function()? pageSize,
     List<DrawGroup>? drawGroups,
     String? review,
@@ -1157,6 +1169,8 @@ class ExamSettings {
     multiScoring: multiScoring ?? this.multiScoring,
     monitor: monitor ?? this.monitor,
     monitorFullscreen: monitorFullscreen ?? this.monitorFullscreen,
+    coverOnBlur: coverOnBlur ?? this.coverOnBlur,
+    watermark: watermark ?? this.watermark,
     pageSize: pageSize == null ? this.pageSize : pageSize(),
     drawGroups: drawGroups ?? this.drawGroups,
     review: review ?? this.review,
@@ -1172,6 +1186,8 @@ class ExamSettings {
     'multi_scoring': multiScoring,
     'monitor': monitor,
     'monitor_fullscreen': monitor && monitorFullscreen,
+    'cover_on_blur': coverOnBlur,
+    'watermark': watermark,
     'page_size': pageSize,
     'draw_groups': [for (final g in drawGroups) g.toJson()],
     'review': review,

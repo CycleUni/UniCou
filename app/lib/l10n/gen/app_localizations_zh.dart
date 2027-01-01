@@ -4573,6 +4573,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gradingTheirsUse => '改用對方的分數';
 
   @override
+  String gradeItemActivity(String duration, int count) {
+    return '約 $duration，修改 $count 次';
+  }
+
+  @override
   String gradingTheirsAnnounce(int n) {
     return '$n 題的分數已被其他教師修改，你的修改保留中';
   }
@@ -6847,7 +6852,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String examMonitorRecordOnly(int seconds) {
-    return '離開作答畫面超過 $seconds 秒記為可疑。僅記錄供教師參考，不會自動處置。';
+    return '離開作答畫面超過 $seconds 秒記為可疑。不會自動扣分或交卷。';
   }
 
   @override
@@ -6880,7 +6885,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorSetting => '作答監控（防作弊）';
 
   @override
-  String get examMonitorSettingHint => '預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟等情形，僅供教師參考，不會自動處置。';
+  String get examMonitorSettingHint => '預設關閉。開啟後，學生作答前會先看到告知，系統將記錄離開作答畫面、多裝置開啟等情形，供教師參考，不會自動扣分或交卷。開啟時會一併開啟「失去焦點時遮住題目」與「浮水印」，可在考試防護設定中變更。';
 
   @override
   String get examMonitorSettingLocked => '考卷已開放，無法變更作答監控設定；結束並重設為新一輪後可修改。';
@@ -6910,13 +6915,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorGateClipboard => '網頁版：在作答頁面貼上、複製或剪下的次數（不記錄內容）；貼上本考卷內複製的文字時會另行註明，不列為可疑';
 
   @override
-  String get examMonitorGateBlur => '網頁版：瀏覽器視窗失去焦點的次數與時間長度（僅記錄，不列為可疑）';
+  String get examMonitorGateBlur => '網頁版：瀏覽器視窗失去焦點的次數與時間長度（不列為可疑）';
 
   @override
   String get examMonitorGateFullscreen => '網頁版：本次考試要求全螢幕作答。未處於全螢幕時，題目會被遮蔽，計時仍會持續；離開全螢幕及未處於全螢幕的時間會列入紀錄。';
 
   @override
-  String get examMonitorGateDesktop => '電腦版 App：視窗失去焦點的次數與時間長度（僅記錄，不列為可疑）';
+  String get examMonitorGateDesktop => '電腦版 App：視窗失去焦點的次數與時間長度（不列為可疑）';
 
   @override
   String get examMonitorGatePicker => '使用 UniCou 的相機、相簿或檔案視窗上傳作答的次數與時間：不視為離開，也不列為可疑；單次超過 2 分鐘時，會記錄為離開或視窗失焦';
@@ -6931,10 +6936,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebMonitorTitle => '作答監控';
 
   @override
-  String get sebMonitorHelp => '與考試設定中的「作答監控」為同一設定。僅記錄供教師參考，不會自動處置。';
+  String get sebMonitorHelp => '與考試設定中的「作答監控」為同一設定。不會自動扣分或交卷。';
 
   @override
-  String get sebMonitorLocked => '考卷已開放，無法變更作答監控與全螢幕設定；其他設定仍可儲存。';
+  String get sebMonitorLocked => '考卷已開放，無法變更作答監控、全螢幕與浮水印設定；其他設定仍可儲存。';
 
   @override
   String get examFullscreenEnter => '進入全螢幕';
@@ -7969,7 +7974,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secLevelOffHelp => '不限制考生作答時使用的瀏覽器或裝置環境。';
 
   @override
-  String get secLevelStandardHelp => '使用 UniCou 內建的作答監控，無須安裝其他程式。僅記錄供事後查閱，無法防範使用第二台裝置或以手機拍攝螢幕。';
+  String get secLevelStandardHelp => '使用 UniCou 內建的作答監控，無須安裝其他程式。記錄作答情形供事後查閱，不會自動扣分或交卷，也無法防範使用第二台裝置或以手機拍攝螢幕。';
 
   @override
   String get secLevelFullHelp => '要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。金鑰仍可能遭偽造，因此僅能提高作弊難度，無法完全防止。';
@@ -8214,13 +8219,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebExemptTitle => '豁免名單';
 
   @override
-  String get sebExemptHelp => '名單內的學生不受考試防護限制，例如補考，或無法安裝所需程式的學生。';
+  String get sebExemptHelp => '名單內的學生不需使用 SEB 或 Take a Test 作答，例如補考，或無法安裝所需程式的學生。';
+
+  @override
+  String get sebExemptLimits => '全螢幕、遮住題目與浮水印仍適用；要解除，請加入「不受限制的學生」。';
 
   @override
   String get sebExemptAdd => '新增豁免';
-
-  @override
-  String get sebExemptRemove => '移除豁免';
 
   @override
   String get sebExemptNone => '沒有學生可以新增';
@@ -12818,7 +12823,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorGateBeat => '監控是否持續運作：約每分鐘回報一次；中斷的時間僅顯示為沒有資料，不列為可疑';
 
   @override
-  String get examMonitorNotRecordedWeb => '不會記錄：貼上或複製的內容、截圖、螢幕錄影，以及在其他分頁或程式中的操作。';
+  String get examMonitorNotRecordedWeb => '不會記錄：貼上、複製或拖放的內容、截圖、螢幕錄影，以及在其他分頁或程式中的操作。';
 
   @override
   String get examMonitorNotRecordedApp => '不會記錄：複製貼上，以及在其他 App 中的操作。';
@@ -12837,6 +12842,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examFullscreenRefused => '瀏覽器未進入全螢幕，題目仍會正常顯示；未處於全螢幕的時間會列入紀錄';
+
+  @override
+  String get examFocusCovered => '回到這個視窗以繼續作答';
 
   @override
   String get examMonitorSignalPasteInternal => '貼上在本考卷複製的文字';
@@ -12913,7 +12921,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorWhyMultiDevice => '同一份考卷曾在其他裝置或瀏覽器開啟。也可能是更換裝置，或清除過瀏覽器資料。';
 
   @override
-  String get examMonitorWhyPaste => '貼上的文字並非在本考卷複製。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。';
+  String get examMonitorWhyPaste => '貼上或拖放的文字並非來自本考卷。也可能是在他處撰寫的草稿，或重新整理前在本考卷複製的內容。';
 
   @override
   String get examMonitorWhyFullscreenExit => '已離開考試要求的全螢幕。也可能是誤按 Esc、系統通知，或瀏覽器自動結束全螢幕。';
@@ -12926,6 +12934,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMonitorWhyRecording => '系統回報畫面正在錄影或投放。也可能是裝置原本已投放至其他螢幕。';
+
+  @override
+  String get examPrintBlank => '考試頁面無法列印';
+
+  @override
+  String get examMonitorSignalDrop => '拖放文字';
+
+  @override
+  String get examMonitorSignalDropInternal => '拖放本考卷的文字';
+
+  @override
+  String get examMonitorSignalPrint => '列印';
+
+  @override
+  String get examMonitorSignalMultiScreen => '使用多個螢幕';
+
+  @override
+  String get examMonitorWhyPrint => '曾在作答時開啟列印。也可能是誤按 Ctrl+P。';
 
   @override
   String get examMonitorSignalPicker => '開啟相機、相簿或檔案視窗上傳作答';
@@ -13398,6 +13424,47 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tatUnlockedItLog => '記錄檔位置（請先啟用記錄）：事件檢視器 > 應用程式及服務記錄檔 > Microsoft > Windows > Management-SecureAssessment > Operational';
+
+  @override
+  String get examCoverSetting => '失去焦點時遮住題目';
+
+  @override
+  String get examWatermarkSetting => '浮水印';
+
+  @override
+  String get sebUncoverConfirm => '關閉後，考試期間無法再開啟。';
+
+  @override
+  String get examNoLimitsTitle => '不受限制的學生';
+
+  @override
+  String get examNoLimitsAdd => '新增學生';
+
+  @override
+  String sebStudentRemove(String name) {
+    return '移除「$name」';
+  }
+
+  @override
+  String get sebUncoverOk => '關閉';
+
+  @override
+  String get examMonitorNoLimits => '不受限制';
+
+  @override
+  String get examMonitorGateCover => '視窗失去焦點時題目會被遮住，計時與儲存照常進行';
+
+  @override
+  String get examMonitorGateWatermark => '考卷上會顯示學號；沒有學號時顯示姓名';
+
+  @override
+  String get examMonitorGatePrint => '列印與拖放文字；列印只會印出空白頁';
+
+  @override
+  String get examMonitorGateScreens => '是否使用多個螢幕（限 Chrome、Edge）';
+
+  @override
+  String get examMonitorGateItems => '每題大約的作答時間與修改次數';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

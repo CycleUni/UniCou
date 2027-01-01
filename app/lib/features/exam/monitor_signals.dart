@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 /// Things the device noticed during an exam besides leaving the page (SDD §22.28 / §22.68), as the exam monitor sends
-/// them (`kind`, and `action` for the clipboard): paste / copy / cut and leaving the full screen the exam asked for on
-/// the Web, a blurred browser window, and in the App the paper shown beside another app (split screen, Split View,
-/// Slide Over, Stage Manager), a screenshot, a screen recording or mirroring. The browser checks and the native
-/// protections call [report]; the exam monitor listens to [monitorSignals] and folds what it hears into a few events,
-/// record only (D-07).
+/// them (`kind`, and `action` for the clipboard): paste / copy / cut / drop, printing, several screens and leaving the
+/// full screen the exam asked for on the Web, a blurred browser window, and in the App the paper shown beside another app
+/// (split screen, Split View, Slide Over, Stage Manager), a screenshot, a screen recording or mirroring. The browser
+/// checks and the native protections call [report]; the exam monitor listens to [monitorSignals] and folds what it hears
+/// into a few events, record only (D-07).
 enum MonitorSignal {
   paste('clipboard', 'paste'),
 
@@ -15,6 +15,14 @@ enum MonitorSignal {
   pasteInternal('clipboard', 'paste', true),
   copy('clipboard', 'copy'),
   cut('clipboard', 'cut'),
+
+  /// Text dragged into a field and dropped there; [dropInternal] is the paper's own.
+  drop('clipboard', 'drop'),
+  dropInternal('clipboard', 'drop', true),
+  print('print'),
+
+  /// The browser says the desktop spans several screens.
+  multiScreen('multi_screen'),
   fullscreenExit('fullscreen_exit'),
   blur('blur'),
   multiWindow('multi_window'),
@@ -39,8 +47,8 @@ enum MonitorSignal {
   final bool internal;
 }
 
-/// Tells a paste of the paper's own text from one of something else. What was copied is kept in memory only, while the
-/// paper is open: it is never stored, sent or logged.
+/// Tells a paste or a drop of the paper's own text from one of something else. What was copied or dragged is kept in
+/// memory only, while the paper is open: it is never stored, sent or logged.
 class PaperClipboard {
   /// The clipboard's history can bring back more than the last one.
   static const _most = 50;
@@ -57,9 +65,14 @@ class PaperClipboard {
     if (_texts.length > _most) _texts.remove(_texts.first);
   }
 
-  /// [text] is what is being pasted (empty: a picture, or nothing that can be read).
+  /// [text] is what is being pasted or dropped (empty: a picture, or nothing that can be read).
   bool holds(String text) => _texts.contains(_plain(text));
 }
+
+/// [text] as a CSS string, quotes included, for a `content` rule: whatever could end the string, the rule or the style
+/// element is written as its code.
+String cssString(String text) =>
+    '"${text.replaceAllMapped(RegExp(r'[\x00-\x1f\x7f"\\<>]'), (m) => '\\${m[0]!.codeUnitAt(0).toRadixString(16)} ')}"';
 
 final StreamController<MonitorSignal> _signals = StreamController<MonitorSignal>.broadcast();
 

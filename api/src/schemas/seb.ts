@@ -23,7 +23,18 @@ export const sebSettingsBody = z.object({
    * The SEB page's standard level is the exam monitor (SDD §22.28): its switch and its full-screen option, kept in the exam's
    * own settings (migration 0001_init.sql). Absent leaves them as they are.
    */
-  monitor: z.strictObject({ enabled: z.boolean(V), fullscreen: z.boolean(V).default(false) }, V).optional(),
+  monitor: z
+    .strictObject(
+      {
+        enabled: z.boolean(V),
+        fullscreen: z.boolean(V).default(false),
+        /** Absent keeps what is stored. */
+        cover_on_blur: z.boolean(V).optional(),
+        watermark: z.boolean(V).optional(),
+      },
+      V,
+    )
+    .optional(),
   /**
    * A fresh server-issued nonce under the SEB hash on every protected request (docs/05-seb-api.md §2.7). Off unless
    * asked for: after a minute's pause the next request is refused once and resent (one more paid request), Take a Test

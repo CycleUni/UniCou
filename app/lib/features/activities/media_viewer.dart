@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/overlay_depth.dart';
 import '../../shared/ui/ui.dart';
+import 'paper_watermark.dart';
 
 /// A picture that opens over the whole window. [builder] draws it in the page and gets what opens it: null while there is
 /// no [data].
@@ -61,13 +62,20 @@ class _ZoomableState extends State<Zoomable> {
     final themes = InheritedTheme.capture(from: context, to: navigator.context);
     final overlay = widget.overlay;
     final label = widget.label;
+    // The route is outside the page, and so outside its mark.
+    final mark = PaperWatermark.textOf(context);
     final route = RawDialogRoute<void>(
       // Esc closes it; there is no barrier to tap, the viewer fills the window.
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       transitionDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
       pageBuilder: (_, _, _) => SelectionContainer.disabled(
-        child: themes.wrap(MediaViewer(data: data, label: label, overlay: overlay)),
+        child: themes.wrap(
+          PaperWatermark.overPicture(
+            text: mark,
+            child: MediaViewer(data: data, label: label, overlay: overlay),
+          ),
+        ),
       ),
       transitionBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
     );

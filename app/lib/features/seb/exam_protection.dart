@@ -20,10 +20,18 @@ class ExamProtectionScope extends InheritedWidget {
   bool updateShouldNotify(ExamProtectionScope old) => old.status != status;
 }
 
-/// What the exam monitor records on this device (SDD §22.28 / §22.68), as the notice before the paper and the protection
-/// dialog list it: the Web's clipboard, blurred window and (when the exam asks for it) full screen, the App's split screen,
-/// screenshots and recording, the desktop apps' blurred window. [fullscreenSupported]: this browser has a full screen.
-List<String> examMonitorLines(AppLocalizations l10n, {required bool fullscreen, bool fullscreenSupported = true, bool? web}) {
+/// What the exam monitor records and does on this device (SDD §22.28 / §22.68), as the notice before the paper and the
+/// protection dialog list it: the Web's clipboard, blurred window, printing, several screens and (when the exam asks for it)
+/// full screen, the App's split screen, screenshots and recording, the desktop apps' blurred window. [cover] is only on the
+/// Web and in the desktop apps. [fullscreenSupported]: this browser has a full screen.
+List<String> examMonitorLines(
+  AppLocalizations l10n, {
+  required bool fullscreen,
+  required bool cover,
+  required bool watermark,
+  bool fullscreenSupported = true,
+  bool? web,
+}) {
   final onWeb = web ?? kIsWeb;
   final onDesktop = !onWeb && PlatformCapabilities.current().isDesktop;
   return [
@@ -34,12 +42,17 @@ List<String> examMonitorLines(AppLocalizations l10n, {required bool fullscreen, 
       l10n.examMonitorGateClipboard,
       l10n.examMonitorGateBlur,
       if (fullscreen) fullscreenSupported ? l10n.examMonitorGateFullscreen : l10n.examMonitorGateNoFullscreen,
+      l10n.examMonitorGatePrint,
+      l10n.examMonitorGateScreens,
     ],
+    if (cover && (onWeb || onDesktop)) l10n.examMonitorGateCover,
+    if (watermark) l10n.examMonitorGateWatermark,
     if (onDesktop)
       l10n.examMonitorGateDesktop
     else if (!onWeb)
       defaultTargetPlatform == TargetPlatform.iOS ? l10n.examMonitorGateIos : l10n.examMonitorGateAndroid,
     l10n.examMonitorGatePicker,
+    l10n.examMonitorGateItems,
     l10n.examMonitorGateBeat,
   ];
 }
@@ -55,19 +68,26 @@ List<String> examMonitorNotes(AppLocalizations l10n, {bool? web}) {
   };
 }
 
-/// [examMonitorLines] on this device: an exam-only session is not asked for full screen.
-List<String> _linesHere(WidgetRef ref, AppLocalizations l10n, {required bool fullscreen}) => examMonitorLines(
-  l10n,
-  fullscreen: fullscreen && !ref.watch(examOnlySessionProvider),
-  fullscreenSupported: ref.watch(examBrowserProvider)?.supported ?? false,
-  web: ref.watch(examBrowserProvider) != null,
-);
+/// [examMonitorLines] on this device: an exam-only session is not asked for full screen and has no cover.
+List<String> _linesHere(WidgetRef ref, AppLocalizations l10n, {required bool fullscreen, required bool cover, required bool watermark}) {
+  final examOnly = ref.watch(examOnlySessionProvider);
+  return examMonitorLines(
+    l10n,
+    fullscreen: fullscreen && !examOnly,
+    cover: cover && !examOnly,
+    watermark: watermark,
+    fullscreenSupported: ref.watch(examBrowserProvider)?.supported ?? false,
+    web: ref.watch(examBrowserProvider) != null,
+  );
+}
 
 /// What the exam monitor records and that it decides nothing, for the student to read before the paper: on the entry page,
 /// or on the paper of a student who started on another device.
 class ExamMonitorNotice extends ConsumerWidget {
-  const ExamMonitorNotice({super.key, required this.fullscreen});
+  const ExamMonitorNotice({super.key, required this.fullscreen, required this.cover, required this.watermark});
   final bool fullscreen;
+  final bool cover;
+  final bool watermark;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -86,7 +106,7 @@ class ExamMonitorNotice extends ConsumerWidget {
         const SizedBox(height: 8),
         Text(l10n.examMonitorGateIntro),
         const SizedBox(height: 8),
-        for (final line in _linesHere(ref, l10n, fullscreen: fullscreen))
+        for (final line in _linesHere(ref, l10n, fullscreen: fullscreen, cover: cover, watermark: watermark))
           Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $line')),
         const SizedBox(height: 4),
         for (final note in examMonitorNotes(l10n, web: ref.watch(examBrowserProvider) != null))
@@ -103,13 +123,24 @@ class ExamMonitorNotice extends ConsumerWidget {
 /// Beside the exam's title, "Exam protection: Standard" and a help button that explains what is recorded; [short], a button
 /// with a shield alone, named the same. Nothing when the exam has no protection on.
 class ExamProtectionRow extends StatelessWidget {
-  const ExamProtectionRow({super.key, required this.monitorOn, this.fullscreen = false, this.short = false});
+  const ExamProtectionRow({
+    super.key,
+    required this.monitorOn,
+    this.fullscreen = false,
+    this.cover = false,
+    this.watermark = false,
+    this.short = false,
+  });
 
   /// The exam's own monitor (the Standard level, SDD §22.28).
   final bool monitorOn;
 
   /// The monitor asks for full screen on the Web.
   final bool fullscreen;
+
+  /// The monitor's cover over a window not in use, and its watermark.
+  final bool cover;
+  final bool watermark;
   final bool short;
 
   @override
@@ -139,7 +170,8 @@ class ExamProtectionRow extends StatelessWidget {
           tooltip: short ? label : l10n.examProtectionHelp,
           onPressed: () => showUDialog<void>(
             context: context,
-            builder: (ctx) => _ProtectionDialog(full: full, monitorOn: monitorOn, fullscreen: fullscreen),
+            builder: (ctx) =>
+                _ProtectionDialog(full: full, monitorOn: monitorOn, fullscreen: fullscreen, cover: cover, watermark: watermark),
           ),
         ),
       ],
@@ -148,15 +180,23 @@ class ExamProtectionRow extends StatelessWidget {
 }
 
 class _ProtectionDialog extends ConsumerWidget {
-  const _ProtectionDialog({required this.full, required this.monitorOn, required this.fullscreen});
+  const _ProtectionDialog({
+    required this.full,
+    required this.monitorOn,
+    required this.fullscreen,
+    required this.cover,
+    required this.watermark,
+  });
   final bool full;
   final bool monitorOn;
   final bool fullscreen;
+  final bool cover;
+  final bool watermark;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final records = monitorOn ? _linesHere(ref, l10n, fullscreen: fullscreen) : const <String>[];
+    final records = monitorOn ? _linesHere(ref, l10n, fullscreen: fullscreen, cover: cover, watermark: watermark) : const <String>[];
     return UDialog(
       key: const ValueKey('exam-protection-dialog'),
       title: Text(l10n.examProtectionLabel(full ? l10n.secLevelFull : l10n.secLevelStandard)),

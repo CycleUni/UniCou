@@ -324,7 +324,7 @@ function assertExam(row: ActivityRow): void {
   if (row.kind !== 'exam') throw new AppError('exam.errNotExam');
 }
 
-const activeStudentIdsStmt = (db: Database, courseId: string, ids: readonly string[]) =>
+export const activeStudentIdsStmt = (db: Database, courseId: string, ids: readonly string[]) =>
   db
     .select({ id: courseMembers.userId })
     .from(courseMembers)

@@ -17,13 +17,14 @@ import { AppError } from '../lib/errors';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
 import { monitorEventsBody } from '../schemas/monitor';
-import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
+import { examLimitsBody, examStudentBody, examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
 import { bulkWindows, deleteWindow, listWindows, putWindow, windowListRead } from '../services/exams/windows';
 import { setTextKey } from '../services/exams/answerKey';
 import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
 import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
 import { bulkGrade, gradeResponse, gradeTargetRead, readGrade } from '../services/exams/grading';
+import { liftCover, putStudentRule } from '../services/exams/limits';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { itemAnalysis } from '../services/stats/itemAnalysis';
@@ -123,7 +124,8 @@ export const examActivityRoutes = new Hono<AppEnv>()
     return c.json(await answerPatterns(c.env, activityOf(c)));
   })
   // T-EXAM-09 / S-EXAM-03 (SDD §22.28): the student's App reports leaving the paper and the devices that
-  // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
+  // opened it, only while the exam is open; just after the end a refused report still leaves its per-question activity.
+  // Batched (weak network) and idempotent per client event id.
   .post(
     '/:aid/monitor-events',
     signedInActivityRow.guard,
@@ -205,6 +207,28 @@ export const examActivityRoutes = new Hono<AppEnv>()
       await deleteWindow(c.env, activityRowOf(c), p.uid, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+  // The exam page's limits: lifted for one student, or the cover for everyone while the exam is open.
+  .put(
+    '/:aid/exam-students/:uid',
+    signedInActivityRow.guard,
+    validate('param', windowParam),
+    byActivity,
+    platformRateLimit('exam-students', '60/min'),
+    validate('json', examStudentBody),
+    async (c) => {
+      const { uid } = c.req.valid('param');
+      return c.json(await putStudentRule(c.env, activityRowOf(c), uid, c.req.valid('json').no_limits, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+  .patch(
+    '/:aid/exam-limits',
+    signedInActivityRow.guard,
+    validate('param', aidParam),
+    byActivity,
+    platformRateLimit('exam-limits', '60/min'),
+    validate('json', examLimitsBody),
+    async (c) => c.json(await liftCover(c.env, activityRowOf(c), getAuth(c).userId, requestMeta(c))),
   )
   // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
   .get('/:aid/monitor', signedInActivityRow.guard, validate('param', aidParam), byActivity, async (c) => {

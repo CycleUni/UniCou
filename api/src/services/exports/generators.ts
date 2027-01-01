@@ -127,6 +127,10 @@ const TEXT = {
     signals: {
       'clipboard:paste': '貼上',
       'clipboard:paste:internal': '貼上本卷內複製的內容',
+      'clipboard:drop': '拖放文字',
+      'clipboard:drop:internal': '拖放本考卷的文字',
+      print: '列印',
+      multi_screen: '多個螢幕',
       'clipboard:copy': '複製',
       'clipboard:cut': '剪下',
       fullscreen_exit: '離開全螢幕',
@@ -222,6 +226,10 @@ const TEXT = {
     signals: {
       'clipboard:paste': 'Paste',
       'clipboard:paste:internal': 'Paste of text copied on this paper',
+      'clipboard:drop': 'Dropped text',
+      'clipboard:drop:internal': 'Dropped text of this paper',
+      print: 'Printing',
+      multi_screen: 'Several screens',
       'clipboard:copy': 'Copy',
       'clipboard:cut': 'Cut',
       fullscreen_exit: 'Left full screen',

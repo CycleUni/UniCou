@@ -13,6 +13,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
 import '../../shared/widgets/decode_size.dart';
 import 'media_viewer.dart';
+import 'paper_watermark.dart';
 
 /// Container-scoped LRU cache for signed URL hints and downloaded media bytes, cleared on user change.
 class _MediaMemoryCache {
@@ -267,12 +268,14 @@ class MediaImage extends ConsumerWidget {
         ? placeholder
         : ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: Image.memory(
-              data,
-              height: height,
-              cacheHeight: decodePixels(context, height),
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => placeholder,
+            child: MarkedPicture(
+              child: Image.memory(
+                data,
+                height: height,
+                cacheHeight: decodePixels(context, height),
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => placeholder,
+              ),
             ),
           );
     return Zoomable(

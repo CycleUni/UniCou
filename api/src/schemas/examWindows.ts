@@ -50,3 +50,9 @@ export const examWindowsBulkBody = examWindowFields
 export type ExamWindowsBulkInput = z.output<typeof examWindowsBulkBody>;
 
 export const windowParam = z.object({ aid: uuid, uid: uuid });
+
+/** PUT /activities/{aid}/exam-students/{uid}: the exam page's limits lifted for one student. */
+export const examStudentBody = z.strictObject({ no_limits: z.boolean('exam.validation.monitor') });
+
+/** PATCH /activities/{aid}/exam-limits: the cover can only be taken off. */
+export const examLimitsBody = z.strictObject({ cover_on_blur: z.literal(false, 'exam.validation.monitor') });
