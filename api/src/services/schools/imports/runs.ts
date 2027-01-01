@@ -4,7 +4,7 @@
  * its WHERE what it needs, so two people, or one person twice, cannot do a thing twice; only when it wrote nothing is a second read made to
  * say why.
  */
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { createDb, rowsOf, type ImportRunStatus } from '../../../db';
 import type { Env } from '../../../env';
 import { AppError } from '../../../lib/errors';
@@ -38,11 +38,17 @@ interface RunRow {
   any_teacher: number;
 }
 
+/** A run nobody came back to is over before the daily job says so: it can no longer be applied. */
+const statusOf = (r: RunRow): ImportRunStatus =>
+  (r.status === 'collecting' || r.status === 'ready' || r.status === 'held') && r.updated_at <= now() - POLICY.SCHOOL_IMPORT_UNFINISHED_TTL
+    ? 'cancelled'
+    : r.status;
+
 const toRun = (r: RunRow) => ({
   id: r.id,
   term: r.term,
   file_name: r.file_name,
-  status: r.status,
+  status: statusOf(r),
   expected_rows: r.expected_rows,
   held: r.held_json === null ? [] : (JSON.parse(r.held_json) as string[]),
   counts: r.counts_json === null ? null : (JSON.parse(r.counts_json) as Record<string, number>),
@@ -324,5 +330,63 @@ export async function getRunCourse(env: Env, schoolId: string, runId: string, co
       error: r.error,
     })),
     next_cursor: listed.length > PEOPLE_PAGE ? (page.at(-1)?.n ?? null) : null,
+  };
+}
+
+const PROBLEMS_PAGE = 500;
+
+interface ProblemRow {
+  n: number | null;
+  code: string | null;
+  role: string | null;
+  email: string | null;
+  name: string | null;
+  student_no: string | null;
+  error: string | null;
+  state: string | null;
+  over_share: number | null;
+}
+
+/**
+ * A page of everything wrong in a run, for the console's CSV: first the courses with a problem of their own, then the rows with one.
+ * One statement; the staged rows are gone 14 days after the run ended, its courses stay.
+ */
+export async function getRunProblems(env: Env, schoolId: string, runId: string, part: 'courses' | 'people', cursor: number | undefined) {
+  const after = (column: SQL) => (cursor === undefined ? sql`TRUE` : sql`${column} > ${cursor}`);
+  // The run stands even when nothing is wrong; its row then carries no number.
+  const rows = await rowsOf<ProblemRow>(
+    createDb(env.UNICOU_DB),
+    part === 'courses'
+      ? sql`SELECT c.pos AS n, c.code, NULL AS role, NULL AS email, NULL AS name, NULL AS student_no, c.errors_json AS error, c.state,
+          c.over_share
+        FROM import_runs r LEFT JOIN import_courses c ON c.run_id = r.id AND c.pos IS NOT NULL AND ${after(sql`c.pos`)}
+          AND (c.state IN ('missing', 'refused') OR c.errors_json <> '[]' OR c.over_share = 1)
+        WHERE r.id = ${runId} AND r.school_id = ${schoolId}
+        ORDER BY c.pos LIMIT ${PROBLEMS_PAGE + 1}`
+      : sql`SELECT w.n, w.course_code AS code, w.role, w.email, w.name, w.student_no, w.error, NULL AS state, NULL AS over_share
+        FROM import_runs r LEFT JOIN import_rows w ON w.run_id = r.id AND w.action = 'error' AND ${after(sql`w.n`)}
+        WHERE r.id = ${runId} AND r.school_id = ${schoolId}
+        ORDER BY w.n LIMIT ${PROBLEMS_PAGE + 1}`,
+  );
+  if (rows.length === 0) throw new AppError('common.errNotFound');
+  const listed = rows.filter((r) => r.n !== null);
+  const page = listed.slice(0, PROBLEMS_PAGE);
+  return {
+    problems: page.map((r) => ({
+      course_code: r.code,
+      role: r.role,
+      email: r.email,
+      name: r.name,
+      student_no: r.student_no,
+      errors:
+        part === 'people'
+          ? [r.error ?? 'common.errInternal']
+          : [
+              ...(r.state === 'missing' ? ['missing'] : []),
+              ...(r.over_share === 1 ? ['over_share'] : []),
+              ...(JSON.parse(r.error ?? '[]') as string[]),
+            ],
+    })),
+    next_cursor: listed.length > PROBLEMS_PAGE ? (page.at(-1)?.n ?? null) : null,
   };
 }

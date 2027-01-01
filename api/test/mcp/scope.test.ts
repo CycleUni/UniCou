@@ -138,7 +138,8 @@ describe('the allowlist', () => {
      POST /me/teacher-invite/open
      PUT /admin/schools/{id}/uniauth
      POST /admin/schools/registry-sync
-     POST /admin/schools/{id}/roster-sync
+     POST /admin/schools/{id}/imports
+     POST /admin/schools/{id}/imports/{id}/apply
      POST /admin/schools/{id}/roster-source/run
      DELETE /admin/schools/{id}/sso
      POST /admin/sso/discover

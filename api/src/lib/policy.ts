@@ -732,6 +732,8 @@ export const POLICY = {
   /** School roster syncs: the summary of one names the e-mail address of every row it could not place (SDD §22.76). */
   ROSTER_SYNC_RETENTION: 90 * DAY,
   // ── School import (SDD §22.116) ──────────────────────────────────
+  /** Terms a school may list (SDD §22.117). */
+  SCHOOL_TERMS_MAX: 100,
   /** Rows in one upload request, and its body. */
   SCHOOL_IMPORT_CHUNK_ROWS: 500,
   SCHOOL_IMPORT_BODY_MAX: 256 * KB,

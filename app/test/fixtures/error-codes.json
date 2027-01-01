@@ -66,6 +66,14 @@
       "status": 422
     },
     {
+      "code": "admin.errTermExists",
+      "status": 409
+    },
+    {
+      "code": "admin.errTermOverlap",
+      "status": 409
+    },
+    {
       "code": "aiChanges.errAlreadyUndone",
       "status": 409
     },

@@ -4,6 +4,7 @@ import type { Env } from '../../src/env';
 import { stepRun } from '../../src/services/schools/imports/runner';
 import type { SyncRow } from '../../src/services/schools/rosterSync';
 import { call, testEnv } from './app';
+import { bearer, createUser } from './fixtures';
 
 /** A runner that only remembers whom it was woken for. */
 export function quietRunner(overrides: Partial<Env> = {}) {
@@ -61,6 +62,12 @@ export interface CourseJson {
   result_added: number | null;
   result_removed: number | null;
   result_errors: number | null;
+}
+
+/** A new administrator of [schoolId], importing with a runner that only remembers. */
+export async function importer(schoolId: string): Promise<Who> {
+  const admin = await createUser({ role: 'admin', adminScope: 'school', schoolId });
+  return { env: quietRunner().env, schoolId, h: await bearer(admin) };
 }
 
 export const at = (w: Who, tail = '') => `/admin/schools/${w.schoolId}/imports${tail}`;

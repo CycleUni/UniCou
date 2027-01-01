@@ -276,6 +276,8 @@
     "schools.validation.nameRequired",
     "schools.validation.nameTooLong",
     "schools.validation.unknown",
+    "schools.validation.termDates",
+    "schools.validation.termName",
     "timetable.validation.periodRange",
     "timetable.validation.teacherTooLong",
     "timetable.validation.titleRequired",

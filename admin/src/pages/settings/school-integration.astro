@@ -3,13 +3,32 @@ import Layout from '../../layouts/Layout.astro';
 ---
 
 <Layout title="校務系統串接">
-  <p class="muted">讓師生用學校帳號登入，並依學校的選課資料自動建立課程、帶入授課教師與修課學生。</p>
+  <div class="tabs" role="tablist" aria-label="校務系統串接">
+    <button type="button" role="tab" id="tab-import" data-tab="import" aria-controls="panel-import">匯入</button>
+    <button type="button" role="tab" id="tab-sources" data-tab="sources" aria-controls="panel-sources">來源</button>
+    <button type="button" role="tab" id="tab-terms" data-tab="terms" aria-controls="panel-terms">學期</button>
+  </div>
   <div id="page">
     <div id="load-failed" class="alert bad row" hidden>
       <span>無法載入此學校的部分資料，載入失敗的區塊暫時無法修改。</span>
       <button id="retry" class="btn small" type="button">重試</button>
     </div>
 
+    <div id="panel-import" role="tabpanel" aria-labelledby="tab-import">
+      <div class="row end mb-8"><button id="import-start" class="btn primary" type="button">匯入檔案</button></div>
+      <div id="import-screen" class="section" hidden></div>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">匯入紀錄</caption>
+          <thead><tr><th scope="col">時間</th><th scope="col">來源</th><th scope="col">學期</th><th scope="col">結果</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+        <div id="history-empty" class="empty" hidden>尚無匯入紀錄</div>
+      </div>
+    </div>
+
+    <div id="panel-sources" role="tabpanel" aria-labelledby="tab-sources">
+      <p class="muted">讓師生用學校帳號登入，並依學校的選課資料自動建立課程、帶入授課教師與修課學生。</p>
     <section id="sso-shared" class="card section" hidden>
       <h2>校務帳號登入</h2>
       <div id="shared-setup">
@@ -62,26 +81,6 @@ import Layout from '../../layouts/Layout.astro';
       </form>
     </section>
 
-    <section id="upload-section" class="card section">
-      <h2>上傳選課資料</h2>
-      <p class="muted">從校務系統匯出選課名單（CSV，UTF-8 或 Big5），每列為一人一門課。同一學期再次上傳時，將新增加選的學生，並移出退選的學生；以加課碼或由教師手動加入的學生不受影響。</p>
-      <div class="row">
-        <label class="f">學期代碼<input id="term" maxlength="20" placeholder="1151" /></label>
-        <label class="f grow">選課檔<input id="file" type="file" accept=".csv,text/csv" /></label>
-        <button id="template" class="btn" type="button">下載範本</button>
-      </div>
-      <p id="parsed" class="muted"></p>
-      <div class="row end"><button id="upload" class="btn primary" type="button" disabled>開始同步</button></div>
-      <p id="progress" class="muted" aria-live="polite"></p>
-      <div class="table-wrap" id="problems-wrap" hidden>
-        <table>
-          <caption class="sr-only">匯入問題清單</caption>
-          <thead><tr><th scope="col">課號／列</th><th scope="col">Email</th><th scope="col">問題</th></tr></thead>
-          <tbody id="problems"></tbody>
-        </table>
-      </div>
-    </section>
-
     <section id="source-section" class="card section">
       <h2>校務 API 自動同步</h2>
       <p class="muted">若學校提供選課資料 API，UniCou 每天自動同步一次。介面格式請洽平台管理員。</p>
@@ -98,17 +97,19 @@ import Layout from '../../layouts/Layout.astro';
       </form>
     </section>
 
-    <section class="card section">
-      <h2>同步紀錄</h2>
+    </div>
+
+    <div id="panel-terms" role="tabpanel" aria-labelledby="tab-terms">
+      <div class="row end mb-8"><button id="term-add" class="btn primary" type="button" disabled>新增學期</button></div>
       <div class="table-wrap">
         <table>
-          <caption class="sr-only">同步紀錄清單</caption>
-          <thead><tr><th scope="col">時間</th><th scope="col">來源</th><th scope="col">學期</th><th scope="col">結果</th></tr></thead>
-          <tbody id="history"></tbody>
+          <caption class="sr-only">學期清單</caption>
+          <thead><tr><th scope="col">代碼</th><th scope="col">名稱</th><th scope="col">開始日</th><th scope="col">結束日</th><th scope="col"><span class="sr-only">動作</span></th></tr></thead>
+          <tbody id="terms"></tbody>
         </table>
-        <div id="history-empty" class="empty" hidden>尚無同步紀錄</div>
+        <div id="terms-empty" class="empty" hidden>尚未設定學期</div>
       </div>
-    </section>
+    </div>
   </div>
 </Layout>
 
@@ -131,14 +132,15 @@ import Layout from '../../layouts/Layout.astro';
 <script>
   import { signInHref } from '../../lib/access';
   import { api } from '../../lib/api';
-  import { TEMPLATE } from '../../lib/enrolments';
-  import { t, tr } from '../../lib/i18n';
+  import { t } from '../../lib/i18n';
+  import { importScreen } from '../../lib/importScreen';
+  import { type OldSync, type Run, runRows } from '../../lib/importRuns';
   import { accountCenter, bootstrap } from '../../lib/shell';
-  import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
+  import { $, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
   import { ApiError } from '../../lib/api';
-  import { messageFor } from '../../lib/errors';
   import { schoolView } from '../../lib/perSchool';
-  import { chosenFile, uploadRoster } from '../../lib/rosterUpload';
+  import { tabs } from '../../lib/tabs';
+  import { type SchoolTerm, termDialog, termRows } from '../../lib/terms';
 
   interface SsoClaims { subject: string; email: string; name: string; student_no?: string; role?: string; teacher_values?: string[] }
   interface Sso {
@@ -147,32 +149,34 @@ import Layout from '../../layouts/Layout.astro';
     claims: SsoClaims; email_domains: string[];
   }
   interface Source { enabled: boolean; url: string; has_token: boolean; term: string; in_progress: boolean; last_run_at: number | null }
-  interface Summary { courses: number; added: number; removed: number; errors: number }
-  interface SyncRun { source: 'upload' | 'api'; term: string; status: 'done' | 'failed'; summary: Partial<Summary> & { error?: string }; created_at: number }
-
   const { access, school: chosen, schools, may } = await bootstrap();
   const platform = access.platform;
   /** bootstrap lets this page run for one school only. */
   const school = chosen!;
   const sources = may('unicou.school.sources');
+  // A tab shows only with its capability; the page itself takes `unicou.school.import`.
+  $('#tab-sources').hidden = !sources;
+  if (!sources) $('#panel-sources').remove();
+  tabs($('[role=tablist]'));
 
-  const ssoForm = $<HTMLFormElement>('#sso');
-  const sourceForm = $<HTMLFormElement>('#source');
-  const discoverBtn = $<HTMLButtonElement>('#discover');
-  const ssoDelete = $<HTMLButtonElement>('#sso-delete');
-  const runBtn = $<HTMLButtonElement>('#run');
+  // Without the capability the whole panel is gone, forms and all.
+  const ssoForm = document.querySelector<HTMLFormElement>('#sso')!;
+  const sourceForm = document.querySelector<HTMLFormElement>('#source')!;
+  const discoverBtn = document.querySelector<HTMLButtonElement>('#discover')!;
+  const ssoDelete = document.querySelector<HTMLButtonElement>('#sso-delete')!;
+  const runBtn = document.querySelector<HTMLButtonElement>('#run')!;
   const field = (form: HTMLFormElement, name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const val = (form: HTMLFormElement, name: string) => field(form, name).value.trim();
   const opt = (form: HTMLFormElement, name: string) => val(form, name) || null;
   const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
   const notFound = (e: unknown) => e instanceof ApiError && e.status === 404;
 
-  $('#callback').textContent = `${location.origin}/api/v1/auth/sso/callback`;
+  if (sources) $('#callback').textContent = `${location.origin}/api/v1/auth/sso/callback`;
   // Shared CycleUni accounts (SDD §22.42): the provider is configured there; a link to that page for the school.
   const center = await accountCenter();
-  if (center !== '') {
+  if (sources && center !== '') {
     $('#sso-local').hidden = true;
-    $('#sso-shared').hidden = !sources;
+    $('#sso-shared').hidden = false;
     $('#shared-setup').hidden = !platform;
     $('#shared-callback').textContent = `${center}api/sso/callback`;
     const uniauthId = schools?.find((s) => s.id === school)?.uniauth_id;
@@ -181,12 +185,9 @@ import Layout from '../../layouts/Layout.astro';
       $('#sign-in-link').hidden = false;
     } else $('#unlinked').hidden = platform;
   }
-  if (!sources) {
-    $('#sso-local').remove();
-    $('#source-section').remove();
-  } else if (!platform && center === '') {
+  if (sources && !platform && center === '') {
     $('#sso-readonly').hidden = false;
-    // School admins cannot edit sign-in settings: put enrolment upload first and fold sign-in into a closed <details>.
+    // School admins cannot edit sign-in settings: put the enrolment API first and fold sign-in into a closed <details>.
     const sec = $('#sso-local');
     $('#source-section').before(sec);
     sec.querySelector('h2')?.remove();
@@ -220,7 +221,7 @@ import Layout from '../../layouts/Layout.astro';
     field(ssoForm, 'enabled').checked = s.enabled;
   }
 
-  discoverBtn.addEventListener('click', (e) =>
+  discoverBtn?.addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
       const id = sso.shown;
       const found = await api<Record<string, string | null>>('POST', '/admin/sso/discover', { url: $<HTMLInputElement>('#discovery', ssoForm).value.trim() });
@@ -231,7 +232,7 @@ import Layout from '../../layouts/Layout.astro';
     }).then(() => sso.sync()),
   );
 
-  ssoForm.addEventListener('submit', (e) => {
+  ssoForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     void guarded(ssoForm.querySelector<HTMLButtonElement>('button[type=submit]'), async () => {
       const secret = field(ssoForm, 'client_secret').value;
@@ -262,7 +263,7 @@ import Layout from '../../layouts/Layout.astro';
     }).then(() => sso.sync());
   });
 
-  ssoDelete.addEventListener('click', async (e) => {
+  ssoDelete?.addEventListener('click', async (e) => {
     const button = e.currentTarget as HTMLButtonElement;
     if (!(await confirmDialog(t('移除後，已連結的帳號仍可使用其他方式登入。確定要移除此學校的校務帳號登入設定嗎？'), t('移除')))) return;
     await guarded(button, async () => {
@@ -273,74 +274,6 @@ import Layout from '../../layouts/Layout.astro';
       if (removed) toast(t('已移除'));
     });
     sso.sync();
-  });
-
-  // ── file upload ──
-  const choice = chosenFile();
-  const uploadBtn = $<HTMLButtonElement>('#upload');
-  const fileInput = $<HTMLInputElement>('#file');
-  const termInput = $<HTMLInputElement>('#term');
-  const problems = $('#problems');
-
-  function showProblems(items: { where: string; email: string; problem: string }[]) {
-    clear(problems);
-    $('#problems-wrap').hidden = items.length === 0;
-    for (const p of items.slice(0, 500)) problems.append(h('tr', {}, h('td', {}, p.where), h('td', {}, p.email), h('td', {}, p.problem)));
-  }
-
-  $('#template').addEventListener('click', () => {
-    const a = h('a', { href: URL.createObjectURL(new Blob([TEMPLATE], { type: 'text/csv' })), download: 'unicou-enrolments.csv' });
-    a.click();
-    URL.revokeObjectURL(a.href);
-  });
-
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    choice.clear();
-    uploadBtn.disabled = true;
-    $('#progress').textContent = '';
-    if (file === undefined) return;
-    const parsed = await choice.pick(file);
-    if (parsed === null) return;
-    $('#parsed').textContent =
-      parsed.problems.length === 0
-        ? t('已讀取 {courses} 門課、{rows} 列，未發現問題。', {
-            courses: String(parsed.courses),
-            rows: String(parsed.rows.length),
-          })
-        : t('已讀取 {courses} 門課、{rows} 列；其中 {bad} 列有問題，將不會送出。', {
-            courses: String(parsed.courses),
-            rows: String(parsed.rows.length),
-            bad: String(parsed.problems.length),
-          });
-    showProblems(parsed.problems.map((p) => ({ where: t('第 {line} 列', { line: String(p.line) }), email: '', problem: tr(p.problem) })));
-    uploadBtn.disabled = choice.rows.length === 0;
-  });
-
-  uploadBtn.addEventListener('click', async () => {
-    const target = schools?.find((s) => s.id === school);
-    if (target === undefined) return;
-    const { id, name } = target;
-    await guarded(uploadBtn, async () => {
-      const total = await uploadRoster({
-        school: { id, name },
-        term: termInput.value.trim(),
-        rows: choice.rows,
-        controls: [...document.querySelectorAll<HTMLSelectElement>('#school-pick'), termInput, fileInput],
-        progress: (text) => ($('#progress').textContent = text),
-      });
-      if (total === null) return;
-      $('#progress').textContent = t('「{name}」完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。', {
-        name,
-        courses: String(total.courses),
-        created: String(total.created),
-        added: String(total.added),
-        removed: String(total.removed),
-      });
-      showProblems(total.issues);
-      await runs.load(id);
-    });
-    uploadBtn.disabled = choice.rows.length === 0;
   });
 
   // ── enrolment API ──
@@ -359,7 +292,7 @@ import Layout from '../../layouts/Layout.astro';
         : t('尚未同步');
   }
 
-  sourceForm.addEventListener('submit', (e) => {
+  sourceForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     void guarded(sourceForm.querySelector<HTMLButtonElement>('button[type=submit]'), async () => {
       const token = field(sourceForm, 'token').value;
@@ -375,7 +308,7 @@ import Layout from '../../layouts/Layout.astro';
     }).then(() => source.sync());
   });
 
-  runBtn.addEventListener('click', (e) =>
+  runBtn?.addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
       const id = source.shown;
       if (id === null) return;
@@ -384,26 +317,6 @@ import Layout from '../../layouts/Layout.astro';
       await Promise.all([source.load(id), runs.load(id)]);
     }).then(() => source.sync()),
   );
-
-  // ── history ──
-  function showHistory(results: SyncRun[]) {
-    const body = $('#history');
-    clear(body);
-    $('#history-empty').hidden = results.length > 0;
-    for (const r of results) {
-      const s = r.summary;
-      const result =
-        r.status === 'failed'
-          ? badge(messageFor(s.error ?? 'common.errInternal'), 'danger')
-          : t('{courses} 門課，加入 {added}、移出 {removed}，{errors} 個問題', {
-              courses: String(s.courses ?? 0),
-              added: String(s.added ?? 0),
-              removed: String(s.removed ?? 0),
-              errors: String(s.errors ?? 0),
-            });
-      body.append(h('tr', {}, h('td', {}, fmtTime(r.created_at)), h('td', {}, r.source === 'api' ? t('校務 API') : t('上傳')), h('td', {}, r.term), h('td', {}, result)));
-    }
-  }
 
   // ── what is shown of the chosen school ──
   function failed(e: unknown) {
@@ -434,15 +347,66 @@ import Layout from '../../layouts/Layout.astro';
       for (const el of controls(sourceForm)) el.disabled = !on;
     },
   });
-  const runs = schoolView<SyncRun[]>({
-    read: async (id) => (await api<{ results: SyncRun[] }>('GET', `/admin/schools/${id}/roster-syncs`)).results,
+  // ── imports ──
+  const screen = $('#import-screen');
+  const startImport = $<HTMLButtonElement>('#import-start');
+  function closeImport() {
+    clear(screen);
+    screen.hidden = true;
+    startImport.hidden = false;
+    startImport.focus();
+  }
+  startImport.addEventListener('click', () => {
+    screen.hidden = false;
+    startImport.hidden = true;
+    importScreen(screen, { school, terms: terms.data, close: closeImport });
+    screen.querySelector<HTMLInputElement>('input[type=file]')?.focus();
+  });
+
+  const runs = schoolView<[Run[], OldSync[]]>({
+    read: async (id) =>
+      Promise.all([
+        api<{ results: Run[] }>('GET', `/admin/schools/${id}/imports`).then((r) => r.results),
+        api<{ results: OldSync[] }>('GET', `/admin/schools/${id}/roster-syncs`).then((r) => r.results),
+      ]),
     blank() {
       clear($('#history'));
       $('#history-empty').hidden = true;
     },
-    show: showHistory,
+    show([list, old]) {
+      const rows = runRows(school, list, old);
+      $('#history').replaceChildren(...rows);
+      $('#history-empty').hidden = rows.length > 0;
+    },
     failed,
   });
+
+  // ── terms ──
+  const addTerm = $<HTMLButtonElement>('#term-add');
+  function showTerms(list: SchoolTerm[]) {
+    terms.data = list;
+    addTerm.disabled = false;
+    $('#terms').replaceChildren(...termRows(list, (term) => void editTerm(term)));
+    $('#terms-empty').hidden = list.length > 0;
+  }
+  async function editTerm(term: SchoolTerm | null) {
+    const saved = await termDialog(school, term);
+    if (saved !== null) showTerms(saved);
+  }
+  addTerm.addEventListener('click', () => void editTerm(null));
+  /** The terms also name the term of an import; kept as read. */
+  const terms = Object.assign(
+    schoolView<SchoolTerm[]>({
+      read: async (id) => (await api<{ results: SchoolTerm[] }>('GET', `/admin/schools/${id}/terms`)).results,
+      blank() {
+        clear($('#terms'));
+        $('#terms-empty').hidden = true;
+      },
+      show: showTerms,
+      failed,
+    }),
+    { data: [] as SchoolTerm[] },
+  );
 
   function load() {
     $('#load-failed').hidden = true;
@@ -451,11 +415,12 @@ import Layout from '../../layouts/Layout.astro';
       void source.load(school);
     }
     void runs.load(school);
+    void terms.load(school);
   }
   // Only what failed: a form that did load may hold edits not yet saved.
   $('#retry').addEventListener('click', () => {
     $('#load-failed').hidden = true;
-    const views = [runs, ...(sources ? [source, ...(center === '' ? [sso] : [])] : [])];
+    const views = [runs, terms, ...(sources ? [source, ...(center === '' ? [sso] : [])] : [])];
     for (const view of views) if (view.shown === null) void view.load(school);
   });
   load();

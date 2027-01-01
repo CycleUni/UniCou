@@ -227,6 +227,18 @@ abstract class AppLocalizations {
   /// **'這筆匯入需由平台管理員套用'**
   String get err_admin_errImportPlatformOnly;
 
+  /// No description provided for @err_admin_errTermExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有相同代碼的學期。'**
+  String get err_admin_errTermExists;
+
+  /// No description provided for @err_admin_errTermOverlap.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期與另一個學期重疊。'**
+  String get err_admin_errTermOverlap;
+
   /// No description provided for @err_admin_errForbiddenTarget.
   ///
   /// In zh, this message translates to:
@@ -5368,6 +5380,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'找不到這間學校'**
   String get v_schools_validation_unknown;
+
+  /// No description provided for @v_schools_validation_termDates.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入正確的起訖日，結束日不可早於開始日。'**
+  String get v_schools_validation_termDates;
+
+  /// No description provided for @v_schools_validation_termName.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入 40 字以內的學期名稱。'**
+  String get v_schools_validation_termName;
 
   /// No description provided for @err_live_errKindMismatch.
   ///

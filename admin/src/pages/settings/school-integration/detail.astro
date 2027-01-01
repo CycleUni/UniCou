@@ -1,0 +1,23 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Layout title="匯入內容">
+  <p><a id="back" href={`${base}/settings/school-integration/`}>← 回校務系統串接</a></p>
+  <div id="run"></div>
+</Layout>
+
+<script>
+  import { withSchool } from '../../../lib/access';
+  import { runPage } from '../../../lib/importRuns';
+  import { bootstrap } from '../../../lib/shell';
+  import { $ } from '../../../lib/ui';
+
+  const { school: chosen } = await bootstrap();
+  /** bootstrap lets this page run for one school only. */
+  const school = chosen!;
+  const back = $<HTMLAnchorElement>('#back');
+  back.href = withSchool(back.getAttribute('href')!, school);
+  await runPage($('#run'), school, new URLSearchParams(location.search).get('id') ?? '').load();
+</script>

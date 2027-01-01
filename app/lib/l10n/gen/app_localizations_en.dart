@@ -79,6 +79,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_admin_errImportPlatformOnly => 'A platform administrator checked this import, so one has to apply it.';
 
   @override
+  String get err_admin_errTermExists => 'That term code is already used.';
+
+  @override
+  String get err_admin_errTermOverlap => 'These dates overlap another term.';
+
+  @override
   String get err_admin_errForbiddenTarget => 'School admins cannot modify admin accounts or grant admin roles';
 
   @override
@@ -2889,6 +2895,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_schools_validation_unknown => 'School not found';
+
+  @override
+  String get v_schools_validation_termDates => 'Enter two real dates, the last day not before the first.';
+
+  @override
+  String get v_schools_validation_termName => 'Enter a term name of up to 40 characters.';
 
   @override
   String get err_live_errKindMismatch => 'This action does not apply to this kind of question';

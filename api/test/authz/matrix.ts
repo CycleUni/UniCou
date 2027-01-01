@@ -92,6 +92,12 @@ const staff = { ...member, cstudent: 403 } as const;
 // The platform default class periods are the super admin's; the admin persona is a platform admin.
 const superOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
 const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
+/** A term no other call of the run has: its code and its days are its own. */
+let termYear = 3000;
+const newTerm = () => {
+  termYear++;
+  return { code: `M${termYear}`, name: 'M', first_day: `${termYear}-01-01`, last_day: `${termYear}-06-30` };
+};
 const GRADEBOOK = xlsxBase64([['學號', '成績'], ['B001']]);
 const MAPPING = { sheet: 'Sheet1', header_row: 1, id_column: 'A', fills: [{ column: 'B', source: 'total' }] };
 const SSO_SETTINGS = {
@@ -1050,15 +1056,6 @@ export const ROUTES: Row[] = [
     expect: { ...adminOnly, admin: 400 },
     body: () => ({ url: 'http://idp.example.edu' }),
   },
-  {
-    method: 'POST',
-    path: '/api/v1/admin/schools/:schoolId/roster-sync',
-    expect: adminOnly,
-    body: () => ({
-      term: '1151',
-      rows: [{ course_code: `M${uuidv7()}`, course_title: 'M', role: 'teacher', email: `m${uuidv7()}@example.edu` }],
-    }),
-  },
   { method: 'GET', path: '/api/v1/admin/schools/:schoolId/roster-syncs', expect: adminOnly },
   {
     method: 'PUT',
@@ -1092,6 +1089,12 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/admin/schools/:schoolId/imports/:runId/check', expect: { ...adminOnly, admin: 404 } },
   { method: 'POST', path: '/api/v1/admin/schools/:schoolId/imports/:runId/apply', expect: { ...adminOnly, admin: 404 } },
   { method: 'POST', path: '/api/v1/admin/schools/:schoolId/imports/:runId/cancel', expect: { ...adminOnly, admin: 404 } },
+  // Without ?part= the request gets past authorisation and is refused by validation.
+  { method: 'GET', path: '/api/v1/admin/schools/:schoolId/imports/:runId/problems', expect: { ...adminOnly, admin: 400 } },
+  // A school's terms (SDD §22.117); the rules: test/routes/admin.terms.test.ts. No term has that code: 404.
+  { method: 'GET', path: '/api/v1/admin/schools/:schoolId/terms', expect: adminOnly },
+  { method: 'POST', path: '/api/v1/admin/schools/:schoolId/terms', expect: adminOnly, body: () => newTerm() },
+  { method: 'PUT', path: '/api/v1/admin/schools/:schoolId/terms/:code', expect: { ...adminOnly, admin: 404 }, body: () => newTerm() },
   { method: 'GET', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
   { method: 'PUT', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },

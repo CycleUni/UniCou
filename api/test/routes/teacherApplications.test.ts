@@ -6,8 +6,10 @@ import { handleUniAuthEvents } from '../../src/queues/uniauthEvents';
 import { resolveProviderAccount } from '../../src/services/accounts/auth';
 import { mergeData } from '../../src/services/accounts/linking';
 import { pushContent } from '../../src/services/notify/push';
+import type { SyncRole } from '../../src/services/schools/rosterSync';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
+import { applied, checked, importer } from '../helpers/imports';
 
 interface State {
   status: 'none' | 'pending' | 'approved' | 'rejected';
@@ -356,13 +358,9 @@ describe('trusted sources and account changes close the pending application', ()
 
   it('the school roster naming them a teacher (roster)', async () => {
     const school = await createSchool();
-    const sa = await bearer(await createUser({ role: 'admin', adminScope: 'school', schoolId: school }));
+    const w = await importer(school);
     const { u, appId } = await applicant(school);
-    const res = await call('POST', `/admin/schools/${school}/roster-sync`, {
-      headers: sa,
-      body: { term: '1151', rows: [{ course_code: 'CS101', course_title: '程式設計', role: 'teacher', email: u.email }] },
-    });
-    expect(res.status, await res.clone().text()).toBe(200);
+    await applied(w, await checked(w, '1151', [{ course_code: 'CS101', course_title: '程式設計', role: 'teacher', email: u.email }]));
     expect(await role(u.id)).toBe('teacher');
     expect(await appRow(appId)).toMatchObject({ status: 'approved', closed_via: 'roster' });
   });
@@ -579,18 +577,12 @@ describe('self-made teachers who are not proven yet (SDD §22.108)', () => {
 
   it('the school roster confirms them as a teacher, not as an assistant', async () => {
     const school = await createSchool();
-    const sa = await bearer(await createUser({ role: 'admin', adminScope: 'school', schoolId: school }));
+    const w = await importer(school);
     const [teacher, ta, student] = [await selfMade(), await selfMade(), await createUser()];
-    const row = (r: string, email: string) => ({ course_code: 'CS1', course_title: 'X', role: r, email });
+    const row = (r: SyncRole, email: string) => ({ course_code: 'CS1', course_title: 'X', role: r, email });
     const lead = await createUser({ role: 'teacher' });
-    const res = await call('POST', `/admin/schools/${school}/roster-sync`, {
-      headers: sa,
-      body: {
-        term: '1151',
-        rows: [row('teacher', lead.email), row('teacher', teacher.email), row('teacher', student.email), row('ta', ta.email)],
-      },
-    });
-    expect(res.status, await res.clone().text()).toBe(200);
+    const rows = [row('teacher', lead.email), row('teacher', teacher.email), row('teacher', student.email), row('ta', ta.email)];
+    await applied(w, await checked(w, '1151', rows));
     expect([await role(student.id), await unproven(teacher.id), await unproven(student.id)]).toEqual(['teacher', null, null]);
     expect(await unproven(ta.id)).not.toBeNull();
   });

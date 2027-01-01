@@ -79,6 +79,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_admin_errImportPlatformOnly => '這筆匯入需由平台管理員套用';
 
   @override
+  String get err_admin_errTermExists => '已有相同代碼的學期。';
+
+  @override
+  String get err_admin_errTermOverlap => '日期與另一個學期重疊。';
+
+  @override
   String get err_admin_errForbiddenTarget => '校方帳號無法修改管理員帳號，亦無法授予管理員身分';
 
   @override
@@ -2822,6 +2828,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_schools_validation_unknown => '找不到這間學校';
+
+  @override
+  String get v_schools_validation_termDates => '請輸入正確的起訖日，結束日不可早於開始日。';
+
+  @override
+  String get v_schools_validation_termName => '請輸入 40 字以內的學期名稱。';
 
   @override
   String get err_live_errKindMismatch => '這個操作不適用於此題型';

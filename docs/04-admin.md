@@ -55,7 +55,7 @@
 |---|---|---|---|---|
 | `view` | ✓ | ✓ | ✓ | GET `overview`、`stats/{active-users,timeseries,engagement,retention,alerts}`、`courses`、`courses/{cid}`、`schools`、`schools/{id}/periods`、`trust-pack` |
 | `sources` | ✓ | ✓ | | GET／PUT `schools/{id}/roster-source`、GET `schools/{id}/sso` |
-| `import` | ✓ | ✓ | ✓ | POST `schools/{id}/roster-sync`、GET `schools/{id}/roster-syncs`、POST `schools/{id}/roster-source/run`、`schools/{id}/imports*`（分段匯入，SDD 22.116；後台頁面尚未提供） |
+| `import` | ✓ | ✓ | ✓ | GET `schools/{id}/roster-syncs`、POST `schools/{id}/roster-source/run`、`schools/{id}/imports*`（分段匯入，SDD 22.116）、GET／POST／PUT `schools/{id}/terms*`（SDD 22.117） |
 | `teaching` | ✓ | | ✓ | GET `stats/alerts/export`、GET `users`、GET／PATCH `users/{uid}`、GET `teacher-applications`、GET `teacher-applications/{appId}`、POST `…/approve`、`…/reject`、PATCH `courses/{cid}`、POST `courses/{cid}/teacher`、PUT `schools/{id}/teacher-rules`、PUT／DELETE `schools/{id}/periods` |
 | `audit` | ✓ | ✓ | | GET `audit` |
 
@@ -102,7 +102,7 @@
 |---|---|---|
 | 總覽、課程、統計、學習預警、節次表、資料審查包 | `view` | 自己學校；學習預警匯出、課程封存與指派教師、節次表編輯另需 `teaching`（沒有就不顯示）；沒有 `teaching` 的課程列表沒有教師信箱 |
 | 教師審核、使用者 | `teaching` | 自己學校 |
-| 校務系統串接 | `import` | 上傳與同步紀錄；`sources` 另有校務 API 與登入設定（`local` 後端唯讀；共用帳號時是一個通往帳號中心 `admin/school-sign-in?school=<uniauth id>` 的連結，學校未對應主檔時只顯示一行說明；平台管理員另看得到回呼網址） |
+| 校務系統串接 | `import` | 「匯入」（檔案匯入、匯入紀錄與單筆頁）與「學期」分頁；`sources` 另有「來源」分頁：校務 API 與登入設定（`local` 後端唯讀；共用帳號時是一個通往帳號中心 `admin/school-sign-in?school=<uniauth id>` 的連結，學校未對應主檔時只顯示一行說明；平台管理員另看得到回呼網址） |
 | 稽核 | `audit` | 自己學校的紀錄 |
 | 學校、檢舉、全站公告 | 平台 | 不顯示 |
 
@@ -182,6 +182,9 @@
 | POST | `…/imports/{runId}/check` | 同上，僅開始者 | 列數不足 409 `admin.errImportIncomplete`；之後由 `ImportRunner` 檢查 |
 | GET | `…/imports`、`…/imports/{runId}?cursor=`、`…/imports/{runId}/courses/{code}?cursor=` | A、校方（`import`） | 列表、結果（計數與課程，每頁 50）、一門課的加入、移除與問題（每頁 200） |
 | POST | `…/imports/{runId}/apply`、`…/cancel` | 同上＋近期登入 | 套用 `{accept_held?}`（被攔下而未接受 409 `admin.errImportHeld`；平台管理員檢查的只能由平台管理員套用 403 `admin.errImportPlatformOnly`）；套用開始後不能取消 |
+| GET | `…/imports/{runId}/problems?part=courses｜people&cursor=` | A、校方（`import`） | 問題清單，每頁 500，供 CSV 匯出（SDD 22.117） |
+| GET／POST | `/admin/schools/{schoolId}/terms` | 同上；POST＋近期登入 | 學期清單 `{results:[{code,name,first_day,last_day,current}]}`；新增（201）：代碼重複 409 `admin.errTermExists`、日期重疊 409 `admin.errTermOverlap`、超過上限 409 `common.errLimitReached` |
+| PUT | `/admin/schools/{schoolId}/terms/{code}` | 同上＋近期登入 | 修改一個學期，回同樣的清單；沒有該學期 404 |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校）；PUT、DELETE＋近期登入 | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
@@ -199,11 +202,12 @@
   "open_reports": 0,
   "courses": { "active": 0, "archived": 0 },
   "last_7d": { "activities": 0, "attendance_sessions": 0, "new_users": 0 },
-  "generated_at": 0
+  "generated_at": 0,
+  "import_run": { "id": "…", "status": "held" }
 }
 ```
 
-全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依課程的學校），與 §4.4 統計同一套歸校與計數規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。`open_reports` 是未處理的檢舉數，SA 為 `null`。
+`import_run` 是所選學校最近一筆匯入在 `held` 或 `failed` 時的 `{id, status}`，否則 `null`（需要 `unicou.school.import`，SDD 22.117）。全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依課程的學校），與 §4.4 統計同一套歸校與計數規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。`open_reports` 是未處理的檢舉數，SA 為 `null`。
 
 ### 4.4 統計（參照 UniBooks 的後台統計）
 
@@ -250,7 +254,7 @@
 
 封存／取消封存沿用 `course.archive`／`course.unarchive`（actor 為管理者，與擁有者操作同一個服務函式，行為一致）；既有 `admin.user_update`、`settings.periods` 不變；教師審核見 §4.5。`details` 不放 Email、密碼、權杖。
 
-校務資料匯入記 `school.import_start`、`school.import_apply`、`school.import_cancel`、`school.import_finished`、`school.import_failed`（目標 `import_run`，只有計數與代碼，SDD 22.116）。
+學期的新增與修改記 `school.term_add`、`school.term_update`。校務資料匯入記 `school.import_start`、`school.import_apply`、`school.import_cancel`、`school.import_finished`、`school.import_failed`（目標 `import_run`，只有計數與代碼，SDD 22.116）。
 
 管理者對某校、其課程與其人員的操作另記 `audit_events.school_id`（migration 0041；目標是學校的舊紀錄已回填），校方的稽核頁只讀這些。
 

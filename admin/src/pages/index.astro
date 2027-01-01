@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 ---
 
 <Layout title="總覽">
+  <div id="import-alert"></div>
   <section class="todo-section" aria-labelledby="todo-title">
     <h2 id="todo-title" class="section">待處理事項</h2>
     <ul id="todo-list" class="ruled-list card" hidden></ul>
@@ -19,6 +20,7 @@ import Layout from '../layouts/Layout.astro';
   import { withSchool } from '../lib/access';
   import { api, BASE, remember, type Overview } from '../lib/api';
   import { numLocale, t } from '../lib/i18n';
+  import { importAlert } from '../lib/importAlert';
   import { bootstrap, showCounts } from '../lib/shell';
   import { $, fmtTime, h, toast, errText } from '../lib/ui';
 
@@ -43,6 +45,7 @@ import Layout from '../layouts/Layout.astro';
     const o = await api<Overview>('GET', '/admin/overview');
     remember('/admin/overview', o);
     showCounts(o);
+    if (o.import_run && school !== null) $('#import-alert').append(importAlert(school, o.import_run));
     const todos: HTMLLIElement[] = [];
     // open_reports is null for one school: reports are the platform's.
     if (may('unicou.school.teaching') && o.pending_teachers > 0) todos.push(todoRow(o.pending_teachers, t('筆待審教師申請'), t('前往審核'), withSchool(`${BASE}/teachers/`, school)));

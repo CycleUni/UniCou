@@ -378,6 +378,8 @@ export interface TeacherInvite {
 
 /** `GET /admin/overview` (docs/04-admin.md §3). */
 export interface Overview {
+  /** The school's last import while it is held or failed; absent without `unicou.school.import` or a school. */
+  import_run?: { id: string; status: 'held' | 'failed' } | null;
   users: { total: number; student: number; ta: number; teacher: number; school_admin: number; admin: number; banned: number };
   courses: { active: number; archived: number };
   last_7d: { activities: number; attendance_sessions: number; new_users: number };

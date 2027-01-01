@@ -35,7 +35,6 @@ import {
   discoverSsoBody,
   putRosterSourceBody,
   putSchoolSsoBody,
-  rosterSyncBody,
   updateSchoolBody,
   linkSchoolBody,
   teacherRulesBody,
@@ -68,9 +67,28 @@ import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, updateSch
 import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
-import { listRosterSyncs, previewRosterSync, syncRoster } from '../services/schools/rosterSync';
-import { applyRun, cancelRun, createRun, getRun, getRunCourse, listRuns, putRows, startCheck } from '../services/schools/imports/runs';
-import { applyImportBody, createImportBody, importCursorQuery, importParams, putImportRowsBody } from '../schemas/imports';
+import { listRosterSyncs } from '../services/schools/rosterSync';
+import {
+  applyRun,
+  cancelRun,
+  createRun,
+  getRun,
+  getRunCourse,
+  getRunProblems,
+  listRuns,
+  putRows,
+  startCheck,
+} from '../services/schools/imports/runs';
+import { listTerms, saveTerm } from '../services/schools/terms';
+import {
+  applyImportBody,
+  createImportBody,
+  importCursorQuery,
+  importParams,
+  problemsQuery,
+  putImportRowsBody,
+  termBody,
+} from '../schemas/imports';
 import { secondFactorGate } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 import { getAdminReport, listAdminReports, stopReportedShare } from '../services/safety/adminReports';
@@ -91,7 +109,8 @@ export const adminRoutes = new Hono<AppEnv>()
   })
   .get('/overview', adminRoute('unicou.school.view'), validate('query', overviewQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await adminOverview(c.env, schoolOf(c) ?? c.req.valid('query').school_id ?? null));
+    const school = schoolOf(c) ?? c.req.valid('query').school_id ?? null;
+    return c.json(await adminOverview(c.env, school, adminMay(c, 'unicou.school.import')));
   })
   // Statistics (docs/04-admin.md §4.4; modelled on UniBooks' admin stats). Aggregates only.
   .get('/stats/active-users', adminRoute('unicou.school.view'), validate('query', activeUsersQuery), async (c) => {
@@ -550,29 +569,6 @@ export const adminRoutes = new Hono<AppEnv>()
     validate('json', discoverSsoBody),
     async (c) => c.json(await discoverSso(c.req.valid('json').url)),
   )
-  // Course-roster sync (SDD §22.20): a school's own admins (and platform admins) run it for that school.
-  .post(
-    '/schools/:schoolId/roster-sync',
-    adminRoute('unicou.school.import'),
-    validate('param', params.schoolId),
-    requireRecentSignIn(),
-    // Every batch comes twice: the preview (dry_run), then the sync.
-    platformRateLimit('admin-roster-sync', '120/min'),
-    validate('json', rosterSyncBody, { limit: 'rosterImport' }),
-    async (c) => {
-      const { schoolId } = c.req.valid('param');
-      const body = c.req.valid('json');
-      const anyTeacher = accessOf(c).platform;
-      if (body.dry_run) return c.json(await previewRosterSync(c.env, { schoolId, term: body.term, rows: body.rows, anyTeacher }));
-      return c.json(
-        await syncRoster(
-          c.env,
-          { schoolId, term: body.term, rows: body.rows, source: 'upload', actorId: getAuth(c).userId, anyTeacher },
-          requestMeta(c),
-        ),
-      );
-    },
-  )
   .get('/schools/:schoolId/roster-syncs', adminRoute('unicou.school.import'), validate('param', params.schoolId), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const { schoolId } = c.req.valid('param');
@@ -672,6 +668,18 @@ export const adminRoutes = new Hono<AppEnv>()
       return c.json(await getRunCourse(c.env, schoolId, runId, code, c.req.valid('query').cursor));
     },
   )
+  .get(
+    '/schools/:schoolId/imports/:runId/problems',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.run),
+    validate('query', problemsQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { schoolId, runId } = c.req.valid('param');
+      const q = c.req.valid('query');
+      return c.json(await getRunProblems(c.env, schoolId, runId, q.part, q.cursor));
+    },
+  )
   .post(
     '/schools/:schoolId/imports/:runId/apply',
     adminRoute('unicou.school.import'),
@@ -695,6 +703,36 @@ export const adminRoutes = new Hono<AppEnv>()
     async (c) => {
       const { schoolId, runId } = c.req.valid('param');
       return c.json(await cancelRun(c.env, schoolId, runId, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+  // A school's terms (SDD §22.117).
+  .get('/schools/:schoolId/terms', adminRoute('unicou.school.import'), validate('param', params.schoolId), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ results: await listTerms(c.env, c.req.valid('param').schoolId) });
+  })
+  .post(
+    '/schools/:schoolId/terms',
+    adminRoute('unicou.school.import'),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', termBody),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      const terms = await saveTerm(c.env, schoolId, getAuth(c).userId, null, c.req.valid('json'), requestMeta(c));
+      return c.json({ results: terms }, 201);
+    },
+  )
+  .put(
+    '/schools/:schoolId/terms/:code',
+    adminRoute('unicou.school.import'),
+    validate('param', importParams.term),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', termBody),
+    async (c) => {
+      const { schoolId, code } = c.req.valid('param');
+      return c.json({ results: await saveTerm(c.env, schoolId, getAuth(c).userId, code, c.req.valid('json'), requestMeta(c)) });
     },
   )
   // One school's class-period table; DELETE falls back to the platform default.

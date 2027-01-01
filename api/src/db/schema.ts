@@ -764,7 +764,7 @@ export const importCourses = pgTable(
   (t) => [primaryKey({ columns: [t.runId, t.code] })],
 );
 
-/** A school's terms (migration 0046); the console that edits them comes with step 2 of the import design. */
+/** A school's terms (migration 0046, SDD §22.117). Their days never overlap (services/schools/terms.ts). */
 export const schoolTerms = pgTable(
   'school_terms',
   {

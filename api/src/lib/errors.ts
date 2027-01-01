@@ -219,6 +219,9 @@ export const ERROR_CODES = {
   'admin.errImportIncomplete': 409,
   /** A platform admin checked this import, so only a platform admin applies it. */
   'admin.errImportPlatformOnly': 403,
+  /** SDD §22.117: a term of the school has this code already, or some of these days. */
+  'admin.errTermExists': 409,
+  'admin.errTermOverlap': 409,
 
   'attendance.errClosed': 409,
   'attendance.errAnotherOpen': 409,

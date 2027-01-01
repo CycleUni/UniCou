@@ -54,6 +54,7 @@ export const PAGES: Record<string, PageRule> = {
   alerts: { need: 'unicou.school.view', school: 'any' },
   'settings/periods': { need: 'unicou.school.view', school: 'one' },
   'settings/school-integration': { need: 'unicou.school.import', school: 'one' },
+  'settings/school-integration/detail': { need: 'unicou.school.import', school: 'one' },
   'review-pack': { need: 'unicou.school.view', school: 'own' },
   audit: { need: 'unicou.school.audit', school: 'any' },
   schools: { need: 'platform', school: 'none' },

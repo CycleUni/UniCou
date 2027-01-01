@@ -209,6 +209,7 @@ describe('a file run', () => {
       .prepare(`UPDATE import_runs SET updated_at = updated_at - ? WHERE id = ?`)
       .bind(POLICY.SCHOOL_IMPORT_UNFINISHED_TTL, run.id)
       .run();
+    expect((await ok<RunJson>(w, 'GET', at(w, `/${run.id}`))).status).toBe('cancelled');
     expect(await code(w, 'POST', at(w, `/${run.id}/apply`))).toBe('409 admin.errImportState');
     await start(w, 1);
     expect((await ok<RunJson>(w, 'GET', at(w, `/${run.id}`))).status).toBe('cancelled');

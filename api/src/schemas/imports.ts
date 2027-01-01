@@ -2,7 +2,7 @@
 import * as z from 'zod';
 import { CANONICAL_LIMITS, MAPPING_LIMITS as L, type MappingConfig } from '../lib/importMapping';
 import { POLICY } from '../lib/policy';
-import { uuid } from './common';
+import { isoDate, uuid } from './common';
 import { term } from './schools';
 
 /** Text Postgres can hold: neither U+0000 nor half of a surrogate pair. */
@@ -119,6 +119,26 @@ export const putImportRowsBody = z.strictObject({
     .refine((rows) => new Set(rows.map((r) => r.n)).size === rows.length, { error: INVALID }),
 });
 
+export const problemsQuery = z.object({
+  /** `courses`: the courses with a problem of their own; `people`: the rows that have one. */
+  part: z.enum(['courses', 'people']),
+  cursor: z.coerce.number().int().min(-10_000_000).max(10_000_000).optional(),
+});
+
+// ── terms (SDD §22.117) ─────────────────────────────────
+
+const DATES = 'schools.validation.termDates';
+
+export const termBody = z
+  .strictObject({
+    code: term,
+    name: stored(1, 40, 'schools.validation.termName'),
+    first_day: isoDate(DATES),
+    last_day: isoDate(DATES),
+  })
+  .refine((t) => t.first_day <= t.last_day, { error: DATES, path: ['last_day'] });
+export type TermInput = z.infer<typeof termBody>;
+
 export const applyImportBody = z.strictObject({
   /** The person has seen why the run is held and applies it all the same. */
   accept_held: z.boolean().default(false),
@@ -127,6 +147,7 @@ export const applyImportBody = z.strictObject({
 export const importParams = {
   run: z.object({ schoolId: uuid, runId: uuid }),
   course: z.object({ schoolId: uuid, runId: uuid, code: z.string().min(1).max(CANONICAL_LIMITS.course_code) }),
+  term: z.object({ schoolId: uuid, code: term }),
 };
 
 export const importCursorQuery = z.object({ cursor: z.coerce.number().int().min(-10_000_000).max(10_000_000).optional() });

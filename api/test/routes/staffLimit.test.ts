@@ -4,8 +4,10 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { mergeData } from '../../src/services/accounts/linking';
+import type { SyncRole } from '../../src/services/schools/rosterSync';
 import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
+import { applied, at, checked, importer, ok } from '../helpers/imports';
 
 const MAX = POLICY.COURSE_STAFF_MAX;
 const run = (q: string, ...args: unknown[]) =>
@@ -134,23 +136,30 @@ describe('course staff limit', () => {
     expect(await staffCount(c.cid)).toBe(MAX + 1);
   });
 
-  it('the school roster sync reports the staff that do not fit and still syncs the rest, teachers first', async () => {
+  it('the school import reports the staff that do not fit and still imports the rest, teachers first', async () => {
     const schoolId = await createSchool();
-    const h = await bearer(await createUser({ role: 'admin', adminScope: 'school', schoolId }));
+    const w = await importer(schoolId);
     const tag = crypto.randomUUID().slice(0, 8);
-    const row = (role: string, name: string) => ({ course_code: 'S1', course_title: 'S1', role, email: `${name}-${tag}@example.edu` });
+    const row = (role: SyncRole, name: string) => ({
+      course_code: 'S1',
+      course_title: 'S1',
+      role,
+      email: `${name}-${tag}@example.edu`,
+    });
     const rows = [
       row('teacher', 'lead'),
       ...Array.from({ length: MAX }, (_, i) => row('ta', `ta${i}`)),
       row('teacher', 'late'),
       row('student', 'pupil'),
     ];
-    const res = await call('POST', `/admin/schools/${schoolId}/roster-sync`, { headers: h, body: { term: '1151', rows } });
-    const body = await res.json<{ added: number; results: { course_id: string; errors: { email: string; error: string }[] }[] }>();
-    expect(body.added).toBe(1);
-    const [course] = body.results;
-    expect(course?.errors).toEqual([MAX - 2, MAX - 1].map((i) => ({ email: `ta${i}-${tag}@example.edu`, error: 'courses.errStaffLimit' })));
-    expect(await staffCount(course?.course_id ?? '')).toBe(MAX);
+    const run = await checked(w, '1151', rows);
+    const listed = await ok<{ people: { email: string; error: string | null }[] }>(w, 'GET', at(w, `/${run.id}/courses/S1`));
+    expect(listed.people.filter((p) => p.error !== null).map(({ email, error }) => ({ email, error }))).toEqual(
+      [MAX - 2, MAX - 1].map((i) => ({ email: `ta${i}-${tag}@example.edu`, error: 'courses.errStaffLimit' })),
+    );
+    const done = await applied(w, run);
+    expect(done.counts).toMatchObject({ applied_added: 1 });
+    expect(await staffCount(done.courses?.[0]?.course_id ?? '')).toBe(MAX);
   });
 
   it('merging two staff accounts of a full course is never refused and frees a seat', async () => {

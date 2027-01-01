@@ -4,12 +4,18 @@ import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { freezeRoster } from '../../src/services/roster/enrolment';
 import { MAX_PAGE_BYTES, rosterSourceJob } from '../../src/services/schools/rosterSource';
-import { chunkByCourse, SYNC_MAX_COURSES, type SyncRow } from '../../src/services/schools/rosterSync';
+import {
+  chunkByCourse,
+  previewRosterSync,
+  SYNC_MAX_COURSES,
+  syncRoster,
+  type SyncRow,
+  type SyncSummary,
+} from '../../src/services/schools/rosterSync';
 import { uuidv7 } from '../../src/lib/ids';
+import type { Env } from '../../src/env';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
-import { bumpVersion } from '../../src/lib/cache';
-import { SCHOOL_LINKS_NS, SCHOOL_PERMISSIONS } from '../../src/services/admin/staff';
-import { call, errCode, testEnv } from '../helpers/app';
+import { call, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
 import { mockOutbound } from '../helpers/outbound';
 
@@ -31,32 +37,22 @@ const row = (code: string, role: SyncRow['role'], email: string, extra: Partial<
 async function schoolAdmin() {
   const schoolId = await createSchool();
   const admin = await createUser({ role: 'admin', adminScope: 'school', schoolId });
-  return { schoolId, h: await bearer(admin) };
+  return { schoolId, adminId: admin.id, h: await bearer(admin) };
 }
 
-interface Summary {
-  courses: number;
-  courses_created: number;
-  added: number;
-  removed: number;
-  errors: number;
-  results: {
-    course_code: string;
-    course_id: string | null;
-    created: boolean;
-    added: number;
-    removed: number;
-    errors: { email: string; error: string }[];
-  }[];
-}
-
-async function sync(schoolId: string, h: Record<string, string>, rows: SyncRow[], dryRun = false): Promise<Summary> {
-  const res = await call('POST', `/admin/schools/${schoolId}/roster-sync`, {
-    headers: h,
-    body: { term: TERM, rows, ...(dryRun ? { dry_run: true } : {}) },
-  });
-  expect(res.status, await res.clone().text()).toBe(200);
-  return res.json<Summary>();
+/**
+ * A batch through the course rules themselves (rosterSync.ts), which the school's API and every import apply; [dryRun]: the preview the
+ * import's check is held against (services/importCheck.test.ts). The routes of imports: routes/admin.imports.test.ts.
+ */
+function sync(
+  who: { schoolId: string; adminId: string },
+  rows: SyncRow[],
+  dryRun = false,
+  as: { env?: Env; anyTeacher?: boolean } = {},
+): Promise<SyncSummary> {
+  const at = as.env ?? testEnv();
+  const input = { schoolId: who.schoolId, term: TERM, rows, anyTeacher: as.anyTeacher ?? false };
+  return dryRun ? previewRosterSync(at, input) : syncRoster(at, { ...input, source: 'upload', actorId: who.adminId }, {});
 }
 
 async function rowCounts() {
@@ -82,9 +78,10 @@ const members = (cid: string) =>
 
 describe('roster sync', () => {
   it('creates the course with its teachers, TA and students; pending invitations for new people', async () => {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
+    const { schoolId } = who;
     const existing = await createUser({ email: 'old.student@example.edu' });
-    const s = await sync(schoolId, h, [
+    const s = await sync(who, [
       row('CS101', 'teacher', 'lee@example.edu', { name: '李老師' }),
       row('CS101', 'teacher', 'wang@example.edu', { name: '王老師' }),
       row('CS101', 'ta', 'ta1@example.edu'),
@@ -118,9 +115,9 @@ describe('roster sync', () => {
   });
 
   it('a dropped student leaves no conflict behind, and letter case makes no other number (SDD §22.69)', async () => {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
     const teacher = row('CN101', 'teacher', 't@example.edu');
-    const cid = (await sync(schoolId, h, [teacher, row('CN101', 'student', 'a@example.edu')])).results[0]?.course_id ?? '';
+    const cid = (await sync(who, [teacher, row('CN101', 'student', 'a@example.edu')])).results[0]?.course_id ?? '';
     const walkIn = await createUser({ email: 'claims@example.edu' });
     await d1
       .prepare(
@@ -137,7 +134,7 @@ describe('roster sync', () => {
           .bind(cid, email)
           .first<{ s: string | null }>()
       )?.s;
-    await sync(schoolId, h, [teacher, row('CN101', 'student', 'n@example.edu', { student_no: 'N1' })]);
+    await sync(who, [teacher, row('CN101', 'student', 'n@example.edu', { student_no: 'N1' })]);
     expect([await state('claims@example.edu'), await state('n@example.edu')]).toEqual(['conflict', 'conflict']);
 
     const next = [
@@ -146,8 +143,8 @@ describe('roster sync', () => {
       row('CN101', 'student', 'y@example.edu', { student_no: 'M2' }),
     ];
     const twice = [{ email: 'y@example.edu', error: 'roster.validation.duplicateStudentNo' }];
-    expect((await sync(schoolId, h, next, true)).results[0]?.errors).toEqual(twice);
-    const done = await sync(schoolId, h, next);
+    expect((await sync(who, next, true)).results[0]?.errors).toEqual(twice);
+    const done = await sync(who, next);
     expect(done).toMatchObject({ added: 1, removed: 1 });
     expect(done.results[0]?.errors).toEqual(twice);
     expect(await state('claims@example.edu')).toBe('claimed');
@@ -156,10 +153,10 @@ describe('roster sync', () => {
   it.each([true, false])(
     'a number on a member’s row and on a new person’s: the new one fails, dry run and real (member first: %s)',
     async (first) => {
-      const { schoolId, h } = await schoolAdmin();
+      const who = await schoolAdmin();
       const teacher = row('CN102', 'teacher', 't@example.edu');
       const member = (student_no?: string) => row('CN102', 'student', 'm@example.edu', student_no === undefined ? {} : { student_no });
-      const cid = (await sync(schoolId, h, [teacher, member()])).results[0]?.course_id ?? '';
+      const cid = (await sync(who, [teacher, member()])).results[0]?.course_id ?? '';
       await d1
         .prepare(
           `UPDATE course_members SET student_no = 'k1', student_no_state = 'claimed' WHERE course_id = ? AND course_role = 'student'`,
@@ -169,10 +166,10 @@ describe('roster sync', () => {
       const both = [member('K1'), row('CN102', 'student', 'twin@example.edu', { student_no: 'k1' })];
       const next = [teacher, ...(first ? both : both.reverse()), row('CN102', 'student', 'o@example.edu', { student_no: 'K2' })];
       const errors = [{ email: 'twin@example.edu', error: 'roster.validation.duplicateStudentNo' }];
-      const dry = await sync(schoolId, h, next, true);
+      const dry = await sync(who, next, true);
       expect(dry).toMatchObject({ added: 1, removed: 0 });
       expect(dry.results[0]?.errors).toEqual(errors);
-      const real = await sync(schoolId, h, next);
+      const real = await sync(who, next);
       expect(real).toMatchObject({ added: 1, removed: 0 });
       expect(real.results[0]?.errors).toEqual(errors);
       expect((await members(cid)).map((m) => [m.email, m.student_no])).toEqual([
@@ -184,8 +181,8 @@ describe('roster sync', () => {
   );
 
   it('a second run adds the newly enrolled, removes the dropped, and leaves join-code students alone', async () => {
-    const { schoolId, h } = await schoolAdmin();
-    const first = await sync(schoolId, h, [
+    const who = await schoolAdmin();
+    const first = await sync(who, [
       row('MA201', 'teacher', 't@example.edu'),
       row('MA201', 'student', 'a@example.edu'),
       row('MA201', 'student', 'b@example.edu'),
@@ -200,7 +197,7 @@ describe('roster sync', () => {
       .bind(cid, walkIn.id)
       .run();
 
-    const second = await sync(schoolId, h, [
+    const second = await sync(who, [
       row('MA201', 'teacher', 't@example.edu'),
       row('MA201', 'student', 'a@example.edu'),
       row('MA201', 'student', 'c@example.edu'),
@@ -217,8 +214,9 @@ describe('roster sync', () => {
   });
 
   it('reports row problems without stopping the batch', async () => {
-    const { schoolId, h } = await schoolAdmin();
-    const s = await sync(schoolId, h, [
+    const who = await schoolAdmin();
+    const { schoolId, h } = who;
+    const s = await sync(who, [
       row('NOTEACH', 'student', 'x@example.edu'),
       row('OK1', 'teacher', 'ok1@example.edu'),
       row('OK1', 'student', 'dup1@example.edu', { student_no: 'S1' }),
@@ -235,24 +233,16 @@ describe('roster sync', () => {
     expect(history.results[0]?.source).toBe('upload');
   });
 
-  it('is confined to the admin’s own school, and caps a batch', async () => {
-    const { h } = await schoolAdmin();
-    const otherSchool = await createSchool();
-    const res = await call('POST', `/admin/schools/${otherSchool}/roster-sync`, {
-      headers: h,
-      body: { term: TERM, rows: [row('X', 'teacher', 'x@example.edu')] },
-    });
-    expect(res.status).toBe(403);
-
-    const { schoolId, h: own } = await schoolAdmin();
+  it('caps a batch', async () => {
+    const who = await schoolAdmin();
     const many = Array.from({ length: SYNC_MAX_COURSES + 1 }, (_, i) => row(`C${i}`, 'teacher', `t${i}@example.edu`));
-    const tooMany = await call('POST', `/admin/schools/${schoolId}/roster-sync`, { headers: own, body: { term: TERM, rows: many } });
-    expect(await errCode(tooMany)).toBe('admin.errRosterInvalid');
+    await expect(sync(who, many)).rejects.toMatchObject({ code: 'admin.errRosterInvalid' });
+    await expect(sync(who, many, true)).rejects.toMatchObject({ code: 'admin.errRosterInvalid' });
   });
 
   it('dry_run matches the following real run for adds, removals and new courses, and writes nothing', async () => {
-    const { schoolId, h } = await schoolAdmin();
-    const first = await sync(schoolId, h, [
+    const who = await schoolAdmin();
+    const first = await sync(who, [
       row('MA201', 'teacher', 't@example.edu'),
       row('MA201', 'student', 'a@example.edu'),
       row('MA201', 'student', 'b@example.edu'),
@@ -284,11 +274,11 @@ describe('roster sync', () => {
     ];
 
     const before = await rowCounts();
-    const preview = await sync(schoolId, h, batch, true);
+    const preview = await sync(who, batch, true);
     expect(await rowCounts()).toEqual(before);
 
-    const real = await sync(schoolId, h, batch);
-    const comparable = (s: Summary) => ({
+    const real = await sync(who, batch);
+    const comparable = (s: SyncSummary) => ({
       courses: s.courses,
       courses_created: s.courses_created,
       added: s.added,
@@ -304,8 +294,8 @@ describe('roster sync', () => {
   });
 
   it('dry_run on a frozen roster adds and removes 0, reports roster.errFrozen, and writes nothing', async () => {
-    const { schoolId, h } = await schoolAdmin();
-    const first = await sync(schoolId, h, [
+    const who = await schoolAdmin();
+    const first = await sync(who, [
       row('FRZ1', 'teacher', 'tf@example.edu'),
       row('FRZ1', 'student', 'fa@example.edu'),
       row('FRZ1', 'student', 'fb@example.edu'),
@@ -320,31 +310,13 @@ describe('roster sync', () => {
       row('FRZ1', 'student', 'fc@example.edu'),
     ];
     const before = await rowCounts();
-    const preview = await sync(schoolId, h, batch, true);
+    const preview = await sync(who, batch, true);
     expect(await rowCounts()).toEqual(before);
     expect(preview).toMatchObject({ courses: 1, courses_created: 0, added: 0, removed: 0, errors: 1 });
     expect(preview.results[0]?.errors).toEqual([{ email: '', error: 'roster.errFrozen' }]);
 
-    const real = await sync(schoolId, h, batch);
+    const real = await sync(who, batch);
     expect(preview).toEqual(real);
-  });
-
-  it('dry_run still refuses another school and enforces batch limits', async () => {
-    const { h } = await schoolAdmin();
-    const otherSchool = await createSchool();
-    const res = await call('POST', `/admin/schools/${otherSchool}/roster-sync`, {
-      headers: h,
-      body: { term: TERM, rows: [row('X', 'teacher', 'x@example.edu')], dry_run: true },
-    });
-    expect(res.status).toBe(403);
-
-    const { schoolId, h: own } = await schoolAdmin();
-    const many = Array.from({ length: SYNC_MAX_COURSES + 1 }, (_, i) => row(`C${i}`, 'teacher', `t${i}@example.edu`));
-    const tooMany = await call('POST', `/admin/schools/${schoolId}/roster-sync`, {
-      headers: own,
-      body: { term: TERM, rows: many, dry_run: true },
-    });
-    expect(await errCode(tooMany)).toBe('admin.errRosterInvalid');
   });
 
   it('chunkByCourse keeps each course whole within the batch limits', () => {
@@ -354,7 +326,8 @@ describe('roster sync', () => {
   });
 
   it('the school API: pages until next_cursor is null, then not again until a day later', async () => {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
+    const { schoolId, h } = who;
     const URL_ = 'https://registrar.example.edu/unicou/enrolments';
     const put = await call('PUT', `/admin/schools/${schoolId}/roster-source`, {
       headers: h,
@@ -392,10 +365,11 @@ describe('roster sync', () => {
   });
 
   it('a conflict the school API causes reaches every teacher, the first one too; an upload by the school admin does as well (SDD §22.69)', async () => {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
+    const { schoolId, h } = who;
     const URL_ = 'https://registrar.example.edu/unicou/conflicts';
     const teachers = [row('NC1', 'teacher', 'nc.first@example.edu'), row('NC1', 'teacher', 'nc.second@example.edu')];
-    const cid = (await sync(schoolId, h, teachers)).results[0]?.course_id ?? '';
+    const cid = (await sync(who, teachers)).results[0]?.course_id ?? '';
     const claim = async (no: string) => {
       const u = await createUser();
       await d1
@@ -436,7 +410,7 @@ describe('roster sync', () => {
     expect(actor?.email).toBe('nc.first@example.edu');
 
     await claim('NC02');
-    await sync(schoolId, h, [...teachers, listed, row('NC1', 'student', 'nc.b@example.edu', { student_no: 'NC02' })]);
+    await sync(who, [...teachers, listed, row('NC1', 'student', 'nc.b@example.edu', { student_no: 'NC02' })]);
     expect(await told()).toEqual([
       ['nc.first@example.edu', 2],
       ['nc.second@example.edu', 2],
@@ -444,7 +418,8 @@ describe('roster sync', () => {
   });
 
   it('the stored token never follows the URL to another host: it must be entered again (SDD §22.76)', async () => {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
+    const { schoolId, h } = who;
     const save = (body: Record<string, unknown>) =>
       call('PUT', `/admin/schools/${schoolId}/roster-source`, { headers: h, body: { enabled: false, term: TERM, ...body } });
     expect((await save({ url: 'https://registrar.example.edu/a', token: 'school-token' })).status).toBe(200);
@@ -457,7 +432,8 @@ describe('roster sync', () => {
   });
 
   it('a failing school API is recorded and retried', async () => {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
+    const { schoolId, h } = who;
     const URL_ = 'https://registrar.example.edu/broken';
     await call('PUT', `/admin/schools/${schoolId}/roster-source`, { headers: h, body: { enabled: true, url: URL_, term: TERM } });
     const m = mockOutbound({ [URL_]: () => new Response('nope', { status: 500 }) });
@@ -472,7 +448,8 @@ describe('roster sync', () => {
   });
 
   async function failedWith(url: string, respond: () => Response | Promise<Response>) {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
+    const { schoolId, h } = who;
     await call('PUT', `/admin/schools/${schoolId}/roster-source`, { headers: h, body: { enabled: true, url, term: TERM } });
     const m = mockOutbound({ [url]: respond });
     restore = m.restore;
@@ -519,17 +496,9 @@ describe('roster sync', () => {
 
 describe('whom a roster may make a teacher (SDD §22.20)', () => {
   const invited = (email: string) => ({ userId: uuidv7(), created: true, activated: false, email });
-  /** UniAuth's grant for the school admin these tests sign in as: whoever it is administers the school their account is in. */
-  const getStaffScopes = async ({ userId }: { userId: string }) => {
-    const own = await d1.prepare('SELECT school_id FROM users WHERE id = ?').bind(userId).first<{ school_id: string }>();
-    const grant = { global: false, regions: [], schools: [`ua-${own?.school_id}`] };
-    const permissions = Object.fromEntries(SCHOOL_PERMISSIONS.map((p) => [p, grant]));
-    return { ok: true, data: { dormant: false, roles: [], permissions } };
-  };
   const uniauth = testEnv({
     AUTH_BACKEND: 'uniauth',
     UNICOU_AUTH: {
-      getStaffScopes,
       createInvite: (i: { email: string }) => Promise.resolve({ ok: true, data: invited(i.email) }),
       createInvites: (i: { invites: { email: string }[] }) => Promise.resolve({ ok: true, data: i.invites.map((x) => invited(x.email)) }),
     } as unknown as UniAuthRpc,
@@ -541,22 +510,15 @@ describe('whom a roster may make a teacher (SDD §22.20)', () => {
 
   /** A school of the registry on a domain of its own, and what its admin (or a platform admin) gets for some rows. */
   async function registrySchool() {
-    const { schoolId, h } = await schoolAdmin();
+    const who = await schoolAdmin();
+    const { schoolId } = who;
     const domain = `d${schoolId.slice(-12)}.edu`;
     await d1
       .prepare('UPDATE schools SET uniauth_id = ?, uniauth_domains_json = ?, uniauth_student_domain = ?, uniauth_active = 1 WHERE id = ?')
       .bind(`ua-${schoolId}`, JSON.stringify([domain]), `stu.${domain}x`, schoolId)
       .run();
-    await bumpVersion(uniauth, SCHOOL_LINKS_NS);
-    const send = async (rows: SyncRow[], opts: { headers?: Record<string, string>; dry_run?: boolean; local?: boolean } = {}) => {
-      const res = await call('POST', `/admin/schools/${schoolId}/roster-sync`, {
-        headers: opts.headers ?? h,
-        body: { term: TERM, rows, dry_run: opts.dry_run ?? false },
-        ...(opts.local ? {} : { env: uniauth }),
-      });
-      expect(res.status, await res.clone().text()).toBe(200);
-      return (await res.json<Summary>()).results;
-    };
+    const send = async (rows: SyncRow[], opts: { platform?: boolean; dry_run?: boolean; local?: boolean } = {}) =>
+      (await sync(who, rows, opts.dry_run ?? false, { env: opts.local ? testEnv() : uniauth, anyTeacher: opts.platform ?? false })).results;
     /** The preview first: it must say what the run then does. */
     const run = async (rows: SyncRow[]) => {
       const preview = await send(rows, { dry_run: true });
@@ -564,7 +526,7 @@ describe('whom a roster may make a teacher (SDD §22.20)', () => {
       expect(preview.map((r) => ({ ...r, course_id: null }))).toEqual(done.map((r) => ({ ...r, course_id: null })));
       return done;
     };
-    return { schoolId, h, domain, send, run };
+    return { schoolId, domain, send, run };
   }
   const outside = () => `t-${uuidv7().slice(-10)}@elsewhere.test`;
 
@@ -641,8 +603,7 @@ describe('whom a roster may make a teacher (SDD §22.20)', () => {
     expect(await roleOf(viaApi)).toBeNull();
     expect((await members(first?.course_id ?? '')).map((m) => m.email)).toContain(kid);
 
-    const platform = await bearer(await createUser({ role: 'admin' }));
-    expect((await s.send([row('F', 'teacher', viaPlatform)], { headers: platform }))[0]).toMatchObject({ created: true, errors: [] });
+    expect((await s.send([row('F', 'teacher', viaPlatform)], { platform: true }))[0]).toMatchObject({ created: true, errors: [] });
     expect((await s.send([row('G', 'teacher', viaLocal)], { local: true }))[0]).toMatchObject({ created: true, errors: [] });
     expect([await roleOf(viaPlatform), await roleOf(viaLocal)]).toEqual(['teacher', 'teacher']);
   });

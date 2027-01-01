@@ -3036,7 +3036,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **資料列**：`{course_code, course_title, role: teacher|ta|student, email, name?, student_no?}`，一列一人一門課。課程以 `external_key = "<學期>|<課號>"` 對應：第一次出現時建立（第一位教師為主授教師，其餘教師為共同教師，助教加入為助教），之後沿用。沒有教師的課程不建立（`schools.validation.rosterNoTeacher`）。名單中尚無帳號的人建立待啟用帳號，之後以學校帳號、Google 或 Apple 登入時認領。
 - **誰能因名單成為教師**（`AUTH_BACKEND=uniauth`）：學校管理員的上傳與學校 API 只能把信箱在本校網域（含學生網域與子網域）的人建立或升為教師；其他人已是教師才加入（但不視為學校確認過，`self_teachers` 不清除），否則該列回 `schools.validation.rosterStaffDomain`，同課其他列照常同步，主授教師改取下一位可用的。平台管理員上傳不受限。本校沒有網域資料時只接受既有教師。
 - **退選**：同步只移出 `joined_via = 'import'` 且不在這次名單上的學生；以加課碼或由老師手動加入的學生、教師與助教不會被移除。
-- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows, dry_run?}`（學校管理員限自己的學校；近期登入）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。帶 `dry_run: true`（預設 `false`）時為唯讀預覽，回傳與實際同步相同的摘要數字但不寫入任何資料（不建帳號、課程、名單預覽、差異報告、同步紀錄或快取失效）。管理後台在確認前先以 `dry_run: true` 檢查全部批次，將學校、學期、課程數（含新建）、加入與移出人數（有移出時說明學生失去課程存取權但保留紀錄並列出受影響課程）請使用者確認，確認後才送出實際批次；按下上傳時的學校用於每一批，上傳中不能切換學校、學期與檔案，切換學校會清掉已選的檔案。分批送出途中若超過近期登入的時限，管理後台會導向重新登入：已送出的批次各自完整，其餘的課程不受影響；重新登入後再上傳同一個檔案即可完成，重複送出不會重複加入。
+- **上傳**：由後台解析檔案後走分段匯入（§22.116、§22.117）。原本的 `POST /admin/schools/{id}/roster-sync` 已於 §22.117 移除；`syncRoster` 的規則仍由學校 API 與匯入套用使用。
 - **學校 API**：`PUT /admin/schools/{id}/roster-source {enabled, url, token?, term}`（權杖密封存放；學期或網址變更時重新開始），`POST …/roster-source/run` 立即執行（近期登入）。每小時的排程對每校每天同步一次，每次最多 20 秒，未完成時記下游標，下一個整點續跑。學校需提供的介面：
 
   ```
@@ -3046,7 +3046,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   ```
 
   同一門課的所有列必須在同一頁（同步會移出該課名單中沒有的學生）。失敗（非 2xx、逾時 15 秒、格式不符）記為 `admin.errRosterSourceFailed`，下一個整點從同一游標重試。
-- **紀錄**：每批寫入 `school_roster_syncs`（來源 upload／api、學期、摘要：課程數、新建、加入、移出、問題數），`GET /admin/schools/{id}/roster-syncs` 供管理後台顯示；摘要裡有問題的列附 Email，保留 90 天；本人刪除帳號時清除該 Email，問題本身保留。設定變更與上傳同步寫稽核 `school.sso_update`、`school.sso_delete`、`school.roster_source_update`、`school.roster_sync`。刪除學校時一併清除這些設定，課程保留但不再受學校管理。
+- **紀錄**：學校 API 每批寫入 `school_roster_syncs`（來源 api，改版前另有 upload；學期；摘要：課程數、新建、加入、移出、問題數），`GET /admin/schools/{id}/roster-syncs` 供管理後台顯示；摘要裡有問題的列附 Email，保留 90 天；本人刪除帳號時清除該 Email，問題本身保留。設定變更與同步寫稽核 `school.sso_update`、`school.sso_delete`、`school.roster_source_update`、`school.roster_sync`。刪除學校時一併清除這些設定，課程保留但不再受學校管理。
 
 ### 22.21 匿名提問牆（T-INT-05、T-INT-06、S-INT-03、S-INT-04，D-22）
 
@@ -6650,9 +6650,9 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 ### 22.116 校務資料匯入：暫存、檢查、逐課套用（migration 0046_school_import.sql）
 
-設計見 `docs/superpowers/specs/2026-12-31-school-import-design.md`。本節是第一步（只有後端）；後台頁面、學校 API 來源與上課時間是之後的步驟。舊的 `POST …/roster-sync` 與每日排程不變。
+設計見 `docs/superpowers/specs/2026-12-31-school-import-design.md`。本節是第一步（只有後端）；後台頁面見 §22.117，學校 API 來源與上課時間是之後的步驟。每日排程不變。
 
-- **資料**：`import_runs`、`import_rows`、`import_courses`、`import_sources`、`school_terms`。`import_sources` 目前是空的：現行設定仍讀寫 `school_roster_sources`，等改用新表的那一版由它的 migration 複製，才不會複製到過期的資料；`school_terms` 尚無編輯介面，匯入建立的課程還不帶學期日期。
+- **資料**：`import_runs`、`import_rows`、`import_courses`、`import_sources`、`school_terms`。`import_sources` 目前是空的：現行設定仍讀寫 `school_roster_sources`，等改用新表的那一版由它的 migration 複製，才不會複製到過期的資料；`school_terms` 的編輯介面與課程學期日期見 §22.117。
 - **對應模組** `api/src/lib/importMapping.ts`：純函式、沒有任何 import，瀏覽器可直接引用同一份。固定的轉換清單；路徑段 `__proto__`、`prototype`、`constructor` 拒絕；設定的上限在 `MAPPING_LIMITS`，zod 版在 `schemas/imports.ts`。
 - **流程**：`collecting → checking → ready｜held → applying → done`，另有 `cancelled`、`failed`。每校同時只有一筆未完成的匯入（部分唯一索引）。`collecting`／`ready`／`held` 24 小時沒有動作即失效（每日清理取消；建立下一筆與套用時也即時判斷）。只有開始者能傳列與要求檢查；開始套用後不能取消。
 - **檢查**：單一交易、約 40 道固定的語句（連同 BEGIN、COMMIT 共 41 道），與資料量無關；用暫存表比對，只讀正式資料表、只鎖自己的 `import_runs` 列。規則與錯誤代碼與 `previewCourse` 相同，`test/services/importCheck.test.ts` 以同一批資料比對兩邊。交易內關閉 JIT。一列資料都不改變的課程標為 `unchanged`，套用時不碰；本學期有而檔案沒有的課程只回報（`missing`）。
@@ -6661,3 +6661,17 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - **權限**：`unicou.school.import`；他校的匯入 404。只有本校網域可指定教師；平台管理員檢查的匯入（不受網域限制）只能由平台管理員套用。
 - **保存**：暫存列在匯入結束 14 天後刪除；本人刪除帳號時立即清空；刪除學校時整批刪除；清除課程時一併刪除該課的匯入結果列。
 - **測試**：`test/routes/admin.imports.test.ts`、`test/services/importCheck.test.ts`、`test/lib/importMapping.test.ts`、`test/perf/imports.test.ts`、授權矩陣。
+
+### 22.117 校務資料匯入：後台介面與學期（migration 0047_import_problems.sql）
+
+設計第二步。「校務系統串接」分為三個分頁：**匯入**與**學期**需要 `unicou.school.import`，**來源**需要 `unicou.school.sources`（目前是原有的登入設定與校務 API 表單，第三步再改寫）。
+
+- **讀檔在瀏覽器**：CSV（UTF-8、含 BOM、Big5）與 XLSX（多工作表）。解析在 Web Worker（60,000 列的 XLSX 約需 1.4 秒）。XLSX 不加新相依套件：ZIP 用瀏覽器的 `DecompressionStream`，工作表沿用 Worker 端的 `api/src/lib/xlsxSheet.ts`（由 `xlsxRead.ts` 拆出、沒有任何 import）。公式只取檔案裡存的值；日期顯示為 `YYYY-MM-DD`，補零格式的學號保留前導零。拒收：巨集、外部連結（儲存格裡可點的超連結除外）、`.xls` 與加密檔、解開超過 200 MB（解壓時實際計數）、超過 30 MB、超過 100,000 列。
+- **欄位對應**：先認已知的中英文欄名；必填欄（課號、課名、身分、Email）沒有對到時按鈕停用並指出哪幾欄。轉換走 `lib/importMapping.ts`；身分詞、代碼、學號、Email 的全形字轉半形，姓名與課名照原樣。無法送出的列在上傳前列出行號（這些列上的學生會視為不在名單上）。
+- **上傳**：每次至多 500 列（且不超過 240 KB）、同時兩個請求；斷線與 5xx 遞增重試，429 依 `Retry-After` 等待，離線時等網路恢復。失敗後「繼續上傳」只送沒到的部分。列上傳完之前離開頁面會先警告；之後可關閉。
+- **匯入列表與單筆頁**（`settings/school-integration/detail?id=`）：四個數字、課程逐一展開看人員、問題 CSV（含公式防護）、套用（列出人數並確認；被攔下的要先勾選）、取消、套用進度。輪詢 2 秒起、沒有變化時放慢到 15 秒，頁面隱藏時停止。列表同時列出改版前的同步紀錄。
+- **總覽**：最近一筆匯入是 `held`（未失效）或 `failed`（14 天內）時顯示一行與連結（`GET /admin/overview` 的 `import_run`，併在原本的語句裡）。
+- **學期**：`GET／POST /admin/schools/{id}/terms`、`PUT …/terms/{code}`（`import`；寫入需近期登入）。起訖日不可顛倒、不可與他學期重疊、代碼不重複，每校上限 100；寫入時鎖住學校列，兩人同時新增重疊的學期只有一筆成功。稽核 `school.term_add`、`school.term_update`。匯入（與學校 API）建立的課程以該學期的起訖日為學期日期，沒有設定時照舊由代碼推算。學期沒有刪除；改代碼不會改已建立課程的對應鍵。
+- **問題匯出**：`GET …/imports/{runId}/problems?part=courses|people`，每頁 500；`import_rows` 的部分索引供它查詢。
+- **移除**：`POST /admin/schools/{id}/roster-sync` 與舊的上傳畫面。
+- **測試**：`test/routes/admin.terms.test.ts`、`test/perf/imports.test.ts`；後台 `test/importFile.test.ts`、`test/importUpload.test.ts`、`test/importPages.test.ts`。

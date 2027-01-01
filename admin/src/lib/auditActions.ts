@@ -60,6 +60,8 @@ export const AUDIT_ACTIONS: Record<string, Msg> = {
   'school.import_cancel': '取消校務資料匯入',
   'school.import_finished': '校務資料匯入完成',
   'school.import_failed': '校務資料匯入失敗',
+  'school.term_add': '新增學校學期',
+  'school.term_update': '更新學校學期',
   'school.periods': '更新學校節次表',
 
   'settings.periods': '更新預設節次表',

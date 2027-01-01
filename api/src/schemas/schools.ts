@@ -134,13 +134,6 @@ export const syncRow = z.object({
   student_no: z.string().trim().max(20).optional(),
 });
 
-/** POST /admin/schools/{id}/roster-sync: one batch of whole courses (the console splits the file). */
-export const rosterSyncBody = z.object({
-  term,
-  rows: z.array(syncRow).min(1, 'schools.validation.rosterEmpty').max(2000),
-  dry_run: z.boolean().default(false),
-});
-
 /** PUT /admin/schools/{id}/roster-source: the school's enrollment API. */
 export const putRosterSourceBody = z.object({
   enabled: z.boolean(),

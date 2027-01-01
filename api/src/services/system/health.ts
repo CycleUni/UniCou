@@ -61,6 +61,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0044_score_versions_appeals.sql',
   '0045_guest_follow.sql',
   '0046_school_import.sql',
+  '0047_import_problems.sql',
 ];
 
 /** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */

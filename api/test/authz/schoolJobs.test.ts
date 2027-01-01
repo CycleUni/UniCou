@@ -56,7 +56,6 @@ const NEEDS: Record<string, Need> = {
   'PUT schools/:schoolId/sso': 'platform',
   'DELETE schools/:schoolId/sso': 'platform',
   'POST sso/discover': 'platform',
-  'POST schools/:schoolId/roster-sync': 'import',
   'GET schools/:schoolId/roster-syncs': 'import',
   'PUT schools/:schoolId/roster-source': 'sources',
   'GET schools/:schoolId/roster-source': 'sources',
@@ -69,6 +68,10 @@ const NEEDS: Record<string, Need> = {
   'POST schools/:schoolId/imports/:runId/check': 'import',
   'POST schools/:schoolId/imports/:runId/apply': 'import',
   'POST schools/:schoolId/imports/:runId/cancel': 'import',
+  'GET schools/:schoolId/imports/:runId/problems': 'import',
+  'GET schools/:schoolId/terms': 'import',
+  'POST schools/:schoolId/terms': 'import',
+  'PUT schools/:schoolId/terms/:code': 'import',
   'GET schools/:schoolId/periods': 'view',
   'PUT schools/:schoolId/periods': 'teaching',
   'DELETE schools/:schoolId/periods': 'teaching',
@@ -88,6 +91,9 @@ const PERMITTED: Record<string, Expect> = {
   'POST schools/:schoolId/imports/:runId/check': 404,
   'POST schools/:schoolId/imports/:runId/apply': 404,
   'POST schools/:schoolId/imports/:runId/cancel': 404,
+  // Without ?part= it gets past authorisation and is refused by validation.
+  'GET schools/:schoolId/imports/:runId/problems': 400,
+  'PUT schools/:schoolId/terms/:code': 404,
   'POST courses/:cid/teacher': 409,
   // The fixture's link is another school's: in this one there is no such link.
   'DELETE schools/:schoolId/teacher-invites/:inviteId': 404,

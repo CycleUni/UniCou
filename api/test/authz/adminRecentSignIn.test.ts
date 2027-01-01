@@ -38,7 +38,8 @@ async function answers(route: string): Promise<string[]> {
   const admin = await createUser({ role: 'admin', adminScope: 'super' });
   const headers = await bearer(admin, { authTime: nowSeconds() - 3600 });
   const school = await createSchool();
-  const url = path.replace(/:(\w+)/g, (_, name: string) => (name === 'schoolId' ? school : uuidv7()));
+  // A term's code is shorter than an id, and one that cannot be a code is not found before the sign-in is looked at.
+  const url = path.replace(/:(\w+)/g, (_, name: string) => (name === 'schoolId' ? school : name === 'code' ? '1151' : uuidv7()));
   const got: string[] = [];
   for (const env of Object.values(envs)) {
     const res = await call(method, url, { headers, env: env(), body: {} });

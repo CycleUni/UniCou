@@ -1,6 +1,6 @@
 /** Courses, join codes and folders (T-CRS-01～04, S-CRS-01～02). */
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, raw, runBatch } from '../../db';
+import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, raw, rowsOf, runBatch } from '../../db';
 import { read, readTogether, runRead, type Read } from '../../db/read';
 import type { Env } from '../../env';
 import { cached } from '../../lib/cache';
@@ -543,15 +543,22 @@ export const termColumns = (region: RegionId | null, term: Term | null) => ({
 export const rememberRegion = (db: Database, userId: string, region: RegionId) =>
   db.update(users).set({ termRegion: region }).where(eq(users.id, userId));
 
-/** A school-managed course's term: the school's string as given, its bounds when the school's region reads it. */
-const managedTermColumns = (region: RegionId, semester: string | undefined) => {
-  const term = termOf(region, semester);
-  return { ...termColumns(region, term), semester: semester ?? null };
-};
-
-async function schoolRegionOf(env: Env, schoolId: string): Promise<RegionId | null> {
-  const [row] = await createDb(env.UNICOU_DB).select({ r: schools.termRegion }).from(schools).where(eq(schools.id, schoolId)).limit(1);
-  return isRegion(row?.r) ? row.r : null;
+/**
+ * A school-managed course's term: the school's string as given. Its bounds are those of the school's own term of that code
+ * (`school_terms`), else what the school's region reads in the string.
+ */
+async function managedTermColumns(env: Env, schoolId: string, semester: string | undefined) {
+  const [row] = await rowsOf<{ region: string | null; first_day: string | null; last_day: string | null }>(
+    createDb(env.UNICOU_DB),
+    sql`SELECT s.term_region AS region, t.first_day, t.last_day FROM schools s
+      LEFT JOIN school_terms t ON t.school_id = s.id AND t.code = ${semester ?? null} WHERE s.id = ${schoolId}`,
+  );
+  const region = isRegion(row?.region) ? row.region : DEFAULT_REGION;
+  const own =
+    semester === undefined || row?.first_day == null || row.last_day == null
+      ? null
+      : { code: semester, starts_at: dayStart(region, row.first_day), ends_at: dayStart(region, row.last_day, 1) };
+  return { ...termColumns(region, own ?? termOf(region, semester)), semester: semester ?? null };
 }
 
 // ── create (T-CRS-01) ───────────────────────────────────
@@ -569,8 +576,7 @@ export async function createCourse(
   // School-managed courses keep the school's term string, read in the school's region, and are not counted against the
   // teacher; a string the region doesn't read names no term (never hidden, never archived).
   const picked = managed === undefined ? await newCourseDates(env, ownerId, input, t) : null;
-  const schoolRegion = managed === undefined ? null : await schoolRegionOf(env, managed.schoolId);
-  const dates = picked?.columns ?? managedTermColumns(schoolRegion ?? DEFAULT_REGION, input.semester);
+  const dates = picked?.columns ?? (await managedTermColumns(env, managed?.schoolId ?? '', input.semester));
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {

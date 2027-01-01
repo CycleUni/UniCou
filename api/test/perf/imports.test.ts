@@ -43,7 +43,11 @@ describe('statements per request', () => {
     seen.get = await counted(w, 'GET', at(w, `/${ready.id}`));
     seen.course = await counted(w, 'GET', at(w, `/${ready.id}/courses/C1`));
     seen.apply = await counted(w, 'POST', at(w, `/${ready.id}/apply`));
+    seen.problems = await counted(w, 'GET', at(w, `/${ready.id}/problems?part=people`));
+    seen.overview = await counted(w, 'GET', '/admin/overview');
+    seen.terms = await counted(w, 'GET', `/admin/schools/${schoolId}/terms`);
     console.log(`statements school imports: ${JSON.stringify(seen)}`);
-    expect(seen).toEqual({ start: 2, rows: 2, check: 2, cancel: 2, list: 2, get: 2, course: 2, apply: 2 });
+    expect(seen).toMatchObject({ start: 2, rows: 2, check: 2, cancel: 2, list: 2, get: 2, course: 2, apply: 2 });
+    expect({ problems: seen.problems, overview: seen.overview, terms: seen.terms }).toEqual({ problems: 2, overview: 2, terms: 2 });
   });
 });

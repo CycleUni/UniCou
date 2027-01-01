@@ -6,13 +6,27 @@
 import { and, type Column, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { activities, attendanceSessions, contentReports, courses, createDb, guests, teacherApplications, users, runBatch } from '../../db';
 import type { Env } from '../../env';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { countedCourse } from './courseScope';
 
 const DAY = 86_400_000;
 
-export async function adminOverview(env: Env, schoolId: string | null) {
-  const since = now() - 7 * DAY;
+/**
+ * [imports]: the person may import for [schoolId], so its last import is named when a person has to look at it (held, or failed).
+ */
+export async function adminOverview(env: Env, schoolId: string | null, imports = false) {
+  const t = now();
+  const since = t - 7 * DAY;
+  // Read along with the applications, so the page costs no statement more.
+  const importRun =
+    imports && schoolId !== null
+      ? sql<string | null>`(SELECT jsonb_build_object('id', x.id, 'status', x.status)::text
+          FROM (SELECT id, status, updated_at, ended_at FROM import_runs WHERE school_id = ${schoolId}
+            ORDER BY created_at DESC, id DESC LIMIT 1) x
+          WHERE (x.status = 'held' AND x.updated_at > ${t - POLICY.SCHOOL_IMPORT_UNFINISHED_TTL})
+            OR (x.status = 'failed' AND x.ended_at > ${t - POLICY.SCHOOL_IMPORT_ROWS_RETENTION}))`
+      : sql<string | null>`NULL`;
   const db = createDb(env.UNICOU_DB);
   const count = sql<number>`COUNT(*)`;
   // Public-play guests are not accounts.
@@ -54,7 +68,7 @@ export async function adminOverview(env: Env, schoolId: string | null) {
       .where(and(realUser, gte(users.createdAt, since))),
     // Teacher applications waiting for review (SDD §22.33): a school admin's are those naming their school.
     db
-      .select({ n: count })
+      .select({ n: count, run: importRun })
       .from(teacherApplications)
       .where(and(eq(teacherApplications.status, 'pending'), schoolId === null ? undefined : eq(teacherApplications.schoolId, schoolId))),
     // Reports waiting (SDD §22.63): platform admins only, so a school admin's query reads none.
@@ -74,6 +88,7 @@ export async function adminOverview(env: Env, schoolId: string | null) {
   return {
     users: out,
     pending_teachers: n(pending),
+    import_run: JSON.parse(pending[0]?.run ?? 'null') as { id: string; status: 'held' | 'failed' } | null,
     /** Null for a school admin: reports are not theirs to see. */
     open_reports: schoolId === null ? n(reports) : null,
     courses: { active: c.active ?? 0, archived: c.archived ?? 0 },
