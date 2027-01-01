@@ -12,6 +12,7 @@ import '../../core/platform/file_saver.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/legal/legal_links.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/disabled_reason.dart';
@@ -723,10 +724,9 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       UFieldFrame(
         help: switch (_level) {
           _Level.off => Text(l10n.secLevelOffHelp),
-          _Level.standard => UHelpText(l10n.secLevelStandardHelp),
-          // In full: it says what the level cannot prevent.
+          _Level.standard => Text(l10n.secLevelStandardHelp),
           _Level.full => Text(l10n.secLevelFullHelp),
-          _Level.strict => UHelpText(l10n.secLevelStrictHelp),
+          _Level.strict => Text(l10n.secLevelStrictHelp),
         },
         child: USegmented<_Level>(
           key: const ValueKey('sec-level'),
@@ -761,6 +761,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         ),
         Text(l10n.secPresetNote, style: theme.textTheme.bodyMedium),
       ],
+      const LearnMore(HelpPage.examSecurity, key: ValueKey('sec-level-help'), anchor: 'levels'),
     ]);
   }
 
@@ -806,6 +807,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           value: _narrowFilter,
           onChanged: (v) => setState(() => _narrowFilter = v),
         ),
+        const LearnMore(HelpPage.examSecurity, key: ValueKey('sec-extra-help'), anchor: 'extra'),
         UFieldFrame(
           helper: l10n.sebProctorPasswordHelp,
           child: UTextField(
@@ -858,6 +860,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         value: _monitor.watermark,
         onChanged: s.monitor.locked ? null : (v) => setState(() => _monitor = _monitor.copyWith(watermark: v)),
       ),
+      const LearnMore(HelpPage.examSecurity, key: ValueKey('seb-monitor-help'), anchor: 'monitoring'),
       if (s.monitor.locked) Text(l10n.sebMonitorLocked, key: const ValueKey('seb-monitor-locked'), style: theme.textTheme.bodyMedium),
     ]);
   }
@@ -879,6 +882,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         if (_verify == SebVerify.both) ...[
           Text(l10n.sebVerifyBothHelp, key: const ValueKey('seb-verify-both-help'), style: theme.textTheme.bodyMedium),
         ],
+        const LearnMore(HelpPage.examSecurity, key: ValueKey('seb-verify-help'), anchor: 'verification'),
         UFieldFrame(
           label: l10n.sebConfigKeyLabel,
           child: Padding(

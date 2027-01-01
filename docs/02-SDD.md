@@ -4067,7 +4067,7 @@ App：
 - **命中未認領邀請**（同課程、學號相同不分大小寫、尚未到期）：409 `courses.errClaimInvitation`，不建立成員，只回 `email_domain`（不回信箱），並計入加課碼失敗限流，避免拿學號探名單。學生登出後以學校信箱登入即認領。
 - **學號已被已啟用成員使用**：照舊以空學號加入，想用的學號記在成員列的 `student_no_taken`，教職員在名單上看得到（22.69）；個人預設學號原本是空的才存入輸入值（不覆蓋已有的），供下面比對。
 - **疑似重複**（僅教職員的 `GET /courses/{cid}/members?role=student`）：每列 `duplicates: [{user_id, display_name, email, activated, reason}]`；`reason` 為 `student_no`（學號相同）或 `name`（同姓名且至少一方沒有學號）。比對全課程。
-- **合併**：一律由學生本人在 UniAuth 帳號中心進行，UniCou 不提供合併。`GET /config` 的 `account_center_url`（`ACCOUNT_CENTER_URL`，僅 `uniauth` 模式）供 App 連結。兩帳號在同一門課也能合併，規則見 22.40。
+- **合併**：一律由學生本人在 UniAuth 帳號中心進行，UniCou 不提供合併。`GET /config` 的 `account_center_url`（`ACCOUNT_CENTER_URL`，僅 `uniauth` 模式）供 App 連結。兩帳號在同一門課也能合併，規則見 22.40。UniAuth 目前只有合併的 API，帳號中心還沒有操作畫面，所以 App 的重複帳號說明寫「尚未提供合併功能」，也不提供帳號中心連結；畫面上線後再改回。
 - **合併被拒**：UniCou 回覆 `ackMerge(ok:false)` 的原因寫入 `merge_refusals`（保留 90 天，成功合併即清除），名單每列 `merge_refused: {reason, at} | null`。UniAuth 自己擋下的（跨產品、逾時）UniCou 收不到。
 
 **測試**：`api/test/routes/duplicates.test.ts`。
@@ -4277,8 +4277,8 @@ App：
 
 - 課程列表的三步驟引導（匯入名單 → 開第一堂課 → 匯出成績），只給能開課、且自己的非範例課程少於兩門的人；可關閉，記在本機（`uc_onboarding_hidden`）。引導內有「建立範例課程」；教師常見問題頁頂端也一直有這顆按鈕（引導關閉後仍可建立）。
 - 範例課程頁頂端橫幅可一鍵刪除（主授教師）。
-- 教師常見問題 `/help/teacher`（引導與帳號頁可進入）。客服信箱取 `GET /config` 的 `support_email`（`SUPPORT_EMAIL`），空值顯示尚未提供。
-- 課程設定頁的「不使用第三方 AI 模型」徽章：點開說明資料去向；該建置有使用 GA 時一併列出。
+- 教師常見問題 `/help/teacher`（引導與帳號頁可進入）：上方是建立範例課程，下方內嵌說明中心的 `faq-teachers`（含客服信箱）；無法內嵌時改為開啟該頁的按鈕。學生常見問題開啟 `faq-students`。
+- 課程設定頁的「不使用第三方 AI 模型」徽章：開啟說明中心的 `student-data`。
 
 **公開介紹頁**
 
@@ -6414,6 +6414,11 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 **間距**：以距離表示關係，不靠全面加大。同一組內的文字 4、標題到內容 8、並排或相鄰的控制項 8、欄位之間 16、不同組之間 24、有標題的新區塊上方至少 24（主要清單 32）。卡片內距 16；清單卡片之間 12，設定卡片之間 16。課表、表格、即時控制台、投影、考試作答與名單列維持原本密度。
 
 **長說明**（`UHelpText`）：操作與功能的說明超過三行時只顯示兩行，點一下展開；螢幕報讀一次讀出全文。隱私、後果、限制與不能復原的提醒一律顯示全文。
+
+**放在說明中心的長文**（`HelpPage`、`LearnMore`，`app/lib/shared/legal/legal_links.dart`）：教師與學生常見問題、學生資料處理方式、匯入題目的檔案格式、作答監控與考試防護的細節只寫在 UniCou-About，App 以 `?embed` 內嵌，改文字不必更新 App。App 畫面只留一句說明與「了解更多」；該層級做不到什麼（例如無法完全防止作弊）留在這一句裡。學生考前看到的監控告知、操作確認與錯誤訊息仍在 App 內，離線也看得到。
+
+- 頁面檔名與標題錨點是兩個 repo 之間的約定，列在 UniCou-About 的 README；新頁面要先在那邊上線，App 才能連過去。
+- 沒有 `ABOUT_BASE` 的建置不顯示「了解更多」；Windows App 與示範站在瀏覽器分頁開啟。
 
 **首頁的複習卡片**（`app/lib/features/study/study_home_card.dart`）由「今天」那一列最右邊的箭頭收合與展開，兩種狀態箭頭都在同一個位置；預設展開，選擇依使用者記在裝置上（`home_review_folded`）。
 

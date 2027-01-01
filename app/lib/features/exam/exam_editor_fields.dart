@@ -5,6 +5,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/time/course_zone.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/legal/legal_links.dart';
 import '../../shared/ui/ui.dart';
 import '../activities/activity_models.dart';
 import 'exam_models.dart';
@@ -166,6 +167,7 @@ class ExamSettingsFields extends StatelessWidget {
             value: settings.monitorFullscreen,
             onChanged: enabled ? (v) => onChanged(settings.copyWith(monitorFullscreen: v)) : null,
           ),
+        const LearnMore(HelpPage.examSecurity, key: ValueKey('exam-monitor-help'), anchor: 'monitoring'),
         UFieldFrame(
           helper: switch (settings.review) {
             'paper' => l10n.examSetReviewPaperHint,

@@ -1,8 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n/date_text.dart';
-import '../../core/platform/safe_launch.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -170,21 +168,20 @@ class _Line extends StatelessWidget {
   }
 }
 
-/// Explains why [member] looks like a duplicate and what staff can actually do. Merging is the student's own action
-/// (SDD §22.37, rules in §22.40), so nothing here offers to. True = remove [member] (offered only for a self-joined account
-/// whose twin is an invitation still waiting to be claimed).
-Future<bool> showDuplicatesDialog(BuildContext context, {required Member member, required String accountCenterUrl}) async {
+/// Explains why [member] looks like a duplicate and what staff can actually do. Merging is UniAuth's, whose account
+/// centre has no page for it yet (SDD §22.37, rules in §22.40), so nothing here offers to. True = remove [member] (offered
+/// only for a self-joined account whose twin is an invitation still waiting to be claimed).
+Future<bool> showDuplicatesDialog(BuildContext context, {required Member member}) async {
   final remove = await showUDialog<bool>(
     context: context,
-    builder: (context) => _DuplicatesDialog(member: member, accountCenterUrl: accountCenterUrl),
+    builder: (context) => _DuplicatesDialog(member: member),
   );
   return remove ?? false;
 }
 
 class _DuplicatesDialog extends StatelessWidget {
-  const _DuplicatesDialog({required this.member, required this.accountCenterUrl});
+  const _DuplicatesDialog({required this.member});
   final Member member;
-  final String accountCenterUrl;
 
   bool _selfJoinedTwinOfInvite(DuplicateAccount d) => member.activated && member.joinedVia == 'join_code' && !d.activated;
 
@@ -200,7 +197,6 @@ class _DuplicatesDialog extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final m = member;
-    final center = allowedUri(accountCenterUrl, schemes: const {'https'});
     return UDialog(
       key: const ValueKey('duplicates-dialog'),
       title: Text(l10n.dupTitle),
@@ -221,19 +217,6 @@ class _DuplicatesDialog extends StatelessWidget {
             Text(_advice(l10n, d)),
           ],
           if (m.mergeRefused != null) ...[const SizedBox(height: 16), Text(mergeRefusalText(l10n, m.mergeRefused!))],
-          if (center != null) ...[
-            const SizedBox(height: 16),
-            Text(l10n.dupAccountCenter, style: text.bodyMedium),
-            UButton.quiet(
-              key: const ValueKey('copy-account-center'),
-              icon: AppIcons.copy,
-              label: Text(l10n.dupCopyAccountCenter),
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: '$center'));
-                showToast(context, l10n.copied);
-              },
-            ),
-          ],
         ],
       ),
       actions: [

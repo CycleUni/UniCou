@@ -11,6 +11,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/legal/legal_links.dart';
 import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -209,7 +210,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       builder: (context, padding) => ListView(
         padding: padding,
         children: [
-          UHelpText(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
+          Text(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
           const SizedBox(height: 12),
           Text(
             _own
@@ -217,14 +218,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                 : l10n.qimpLimits(questionImportMaxRows),
             style: theme.textTheme.bodyMedium,
           ),
-          const SizedBox(height: 12),
-          UHelpText(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 12),
-          UHelpText(
-            _own ? l10n.qsetImportQtiHint : l10n.qimpQtiHint,
-            key: const ValueKey('qimp-qti-hint'),
-            style: theme.textTheme.bodyMedium,
-          ),
+          LearnMore(HelpPage.questionImport, key: const ValueKey('qimp-format-help'), label: l10n.qimpFormatHelp),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
@@ -266,9 +260,6 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                 : UButton(key: const ValueKey('qimp-pick'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.qimpPick)),
           ),
           const FileDropHint(textAlign: TextAlign.start),
-          // Below the button, so that it stays on screen on a phone.
-          const SizedBox(height: 16),
-          UHelpText(l10n.qimpZuvioHint, key: const ValueKey('qimp-zuvio-hint'), style: theme.textTheme.bodyMedium),
         ],
       ),
     );

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/config/env.dart';
 import 'package:unicou_app/features/activities/question_import.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -101,7 +102,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('import-questions')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('qimp-intro')), findsOneWidget);
-    expect(find.textContaining('欄位已設為文字格式'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('qimp-format-help')), matching: find.byType(UButton)));
+    expect(api.opened, [('${Env.aboutBase}/guide/teacher/question-import?embed&theme=light', '匯入題目的檔案格式')]);
 
     await tester.tap(find.byKey(const ValueKey('qimp-template-xlsx')));
     await tester.pumpAndSettle();
@@ -382,7 +384,7 @@ void main() {
       size: const Size(1280, 900),
       extra: [questionFilePickerProvider.overrideWithValue(() async => picked)],
     );
-    expect(find.byKey(const ValueKey('qimp-zuvio-hint')), findsOneWidget);
+    expect(find.textContaining('Zuvio'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();

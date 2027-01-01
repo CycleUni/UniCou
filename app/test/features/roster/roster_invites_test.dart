@@ -1,7 +1,5 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/l10n/date_text.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 
@@ -67,8 +65,6 @@ Map<String, dynamic> renewal({int renewed = 1, int activated = 0, int notRenewed
   'not_renewed': notRenewed,
   'invite_expires_at': expires,
 };
-
-const centerConfig = AppConfig(accountCenterUrl: 'https://account.example.com/');
 
 Future<void> openMenu(WidgetTester tester, String key) async {
   await tester.tap(find.byKey(ValueKey(key)));
@@ -171,8 +167,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('請學生以 school@school.edu.tw 登入認領'), findsOneWidget);
     expect(find.textContaining('學號相同'), findsOneWidget);
-    // No account center configured: no entry to it.
-    expect(find.byKey(const ValueKey('copy-account-center')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('duplicate-remove')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
@@ -180,13 +174,7 @@ void main() {
     expect(api.calls('DELETE', '/courses/c1/members/self'), hasLength(1));
   });
 
-  testWidgets('two signed-in accounts: says they cannot be merged and offers no removal; account center link when set', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+  testWidgets('two signed-in accounts: says nobody can merge them yet and offers no removal', (tester) async {
     final api = await signedInApi(
       routes([
         row(
@@ -196,17 +184,13 @@ void main() {
         ),
       ]),
     );
-    await bootApp(tester, api, location: '/courses/c1/roster', config: centerConfig);
+    await bootApp(tester, api, location: '/courses/c1/roster');
     await tester.tap(find.byKey(const ValueKey('duplicate-1')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('請學生自行合併帳號'), findsOneWidget);
-    expect(find.textContaining('保留學校信箱帳號的紀錄'), findsOneWidget);
+    expect(find.textContaining('帳號中心目前尚未提供合併功能'), findsOneWidget);
+    expect(find.textContaining('自行合併'), findsNothing);
     expect(find.textContaining('也可能為同名的不同人'), findsOneWidget);
     expect(find.byKey(const ValueKey('duplicate-remove')), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('copy-account-center')));
-    await tester.tap(find.byKey(const ValueKey('copy-account-center')));
-    await tester.pumpAndSettle();
-    expect(copied, 'https://account.example.com/');
   });
 
   testWidgets('a refused merge is explained in plain words', (tester) async {
@@ -243,7 +227,7 @@ void main() {
           row('school', activated: false, expires: inDays(5), duplicates: [twin('self', activated: true)]),
         ], soon: 1),
       );
-      await bootApp(tester, api, location: '/courses/c1/roster', size: size, config: centerConfig);
+      await bootApp(tester, api, location: '/courses/c1/roster', size: size);
       expect(tester.takeException(), isNull);
       final list = find.byType(Scrollable).last;
       await tester.scrollUntilVisible(find.byKey(const ValueKey('duplicate-self')), 100, scrollable: list);

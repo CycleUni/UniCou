@@ -37,41 +37,6 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.admin => l10n.roleAdmin,
 };
 
-/// D16: the student FAQ, in a scrollable dialog (the teacher FAQ is its own page, SDD §22.44).
-/// Every answer describes what the app does today.
-Future<void> _showStudentFaq(BuildContext context) {
-  final l10n = AppLocalizations.of(context);
-  final questions = [
-    (l10n.faqStudentJoinQ, l10n.faqStudentJoinA),
-    (l10n.faqStudentNoQ, l10n.faqStudentNoA),
-    (l10n.faqStudentSebQ, l10n.faqStudentSebA),
-    (l10n.faqStudentMissingQ, l10n.faqStudentMissingA),
-  ];
-  return showUDialog<void>(
-    context: context,
-    builder: (context) {
-      final theme = Theme.of(context);
-      return UDialog(
-        key: const ValueKey('student-faq'),
-        title: Text(l10n.faqStudentTitle),
-        scrollable: true,
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (q, a) in questions) ...[
-              Semantics(header: true, child: Text(q, style: theme.textTheme.titleMedium)),
-              const SizedBox(height: 4),
-              Text(a, style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 16),
-            ],
-          ],
-        ),
-        actions: [UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.close))],
-      );
-    },
-  );
-}
-
 /// The pages of `/me`, grouped as UniBooks groups its account menu: each group answers one question
 /// (who I am and how I sign in / how my classes reach me / how the app looks).
 enum AccountSection {
@@ -272,7 +237,7 @@ class _AccountMenu extends ConsumerWidget {
               key: const ValueKey('account-student-faq'),
               leading: const Icon(AppIcons.info),
               title: Text(l10n.faqStudentTitle),
-              onTap: () => _showStudentFaq(context),
+              onTap: () => HelpPage.studentFaq.open(context, ref),
             ),
           for (final d in LegalDocument.values)
             URow(

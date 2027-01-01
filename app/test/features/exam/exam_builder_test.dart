@@ -110,6 +110,7 @@ void main() {
     expect(find.text('失去焦點時遮住題目'), findsNothing);
     expect(find.text('浮水印'), findsNothing);
     await tapKey(tester, 'exam-monitor-fullscreen-setting');
+    expect(find.byKey(const ValueKey('exam-monitor-help')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('exam-multi-scoring')));
     await tester.tap(find.text('各選項獨立計分'));
     await tester.pumpAndSettle();

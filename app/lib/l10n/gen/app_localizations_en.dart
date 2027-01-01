@@ -1918,6 +1918,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get helpLess => 'Show less';
 
   @override
+  String get learnMore => 'Learn more';
+
+  @override
+  String get qimpFormatHelp => 'File formats';
+
+  @override
+  String get qimpFormatTitle => 'File formats for importing questions';
+
+  @override
+  String get examSecurityHelpTitle => 'Exam monitoring & security';
+
+  @override
+  String get dataPageTitle => 'How student data is handled';
+
+  @override
   String get actDelete => 'Delete question';
 
   @override
@@ -6730,16 +6745,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
+      'One question per row. Import Excel, CSV or QTI question banks, or the question files downloaded from Zuvio (several at once). The template is the easiest start.';
 
   @override
   String qimpLimits(int max) {
     return 'Up to $max questions and 1 MB per file; save CSV files as UTF-8. Missing chapters are created.';
   }
-
-  @override
-  String get qimpFormats =>
-      'Excel turns entries like 1/2 or 3-4 into dates, 50% into 0.5 and fractions into decimals, and the import reads the converted value. The template\'s columns are already formatted as text; in your own file, format the columns as Text before typing, or use CSV.';
 
   @override
   String get qimpTemplateXlsx => 'Download Excel template';
@@ -6865,10 +6876,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpFieldFile => 'File';
-
-  @override
-  String get qimpZuvioHint =>
-      'Moving from Zuvio: on each question choose More → Download data, then select all the files here at once (up to 200, 1 MB each and 20 MB together). Only the questions are imported, never the students\' answers. Only single choice, multiple choice and open-answer questions can be imported.';
 
   @override
   String qimpFilesPicked(int n) {
@@ -7060,7 +7067,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start. Turning it on also turns on “Hide questions when the window is not in use” and “Watermark”; both can be changed under Exam environment security. It never takes off points or hands in. Recorded everywhere: leaving the paper, opening it on more than one device, the device type (platform and browser family only), roughly how long is spent on each question and how often it is changed, and whether monitoring data is missing. The Web adds paste, copy and cut (never what), the window losing focus, printing, dropped text and the use of several screens; the Android and iOS apps add split screen, and screenshots and screen recording where the system reports them; the Windows and macOS apps add the window losing focus. Using UniCou\'s own camera, photo or file picker for an answer is recorded with its count and time and is not leaving. Screenshots cannot be detected on the Web or in the desktop apps.';
+      'Off by default. When on, students see a notice before they start, and leaving the paper, using more than one device and the like are recorded for you to review. It never takes off points or hands in. Turning it on also turns on “Hide questions when the window is not in use” and “Watermark”; both can be changed under Exam environment security.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -7111,7 +7118,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorFullscreenSettingHint =>
-      'Off by default; Web only. While a student is not in full screen the questions are covered; the time runs and answers are kept. Leaving full screen and the time outside it are recorded. If the browser has no full screen (such as Safari on iPhone) or does not enter it twice, the questions show as usual and this is recorded. Does not apply to the apps, Safe Exam Browser or Take a Test.';
+      'Off by default; Web only. While a student is not in full screen the questions are covered, the time runs, and the time outside it is recorded.';
 
   @override
   String get sebMonitorTitle => 'Proctoring';
@@ -8188,15 +8195,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'UniCou\'s own proctoring on the Web and in the apps; nothing to install. It records leaving the paper, more than one device, roughly how long is spent on each question and how often it is changed, and whether monitoring data is missing. The Web adds clipboard use, the window losing focus, printing, dropped text and the use of several screens, the Android and iOS apps split screen, screenshots and recording (where the system reports them), the desktop apps the window losing focus. It never takes off points or hands in. It cannot stop a second device or a photo of the screen.';
+      'UniCou\'s own proctoring; nothing to install. It keeps records for you to review and never takes off points or hands in. It cannot stop a second device or a photo of the screen.';
 
   @override
   String get secLevelFullHelp =>
-      'Students must use Safe Exam Browser or Windows Take a Test. Requests without a matching key are blocked and recorded, but a technically able student may still forge one, so this makes cheating harder rather than impossible. Proctoring stays on, and aids such as spell check and text suggestions are disabled.';
+      'Students must use Safe Exam Browser or Windows Take a Test. A technically able student may still forge a key, so this makes cheating harder rather than impossible.';
 
   @override
   String get secLevelStrictHelp =>
-      'In addition to Full, quitting, back and forward, and reload are disabled, cookies are cleared at each launch, and full screen is required. Available with Safe Exam Browser only.';
+      'In addition to Full, quitting, reloading and similar actions are limited, and full screen is required. Available with Safe Exam Browser only.';
 
   @override
   String get secPresetNote => 'The selected level applies a matching preset. Individual options can still be adjusted below.';
@@ -8212,11 +8219,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secSebHelp =>
-      'Students must open the exam in Safe Exam Browser (SEB). The system checks the configuration key sent with each request; requests without it, or with a key that does not match, are blocked and recorded. The key is a fixed value the student\'s computer computes, so a capable student can forge it in an ordinary browser: SEB makes cheating harder, it does not guarantee that the student is in SEB. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
+      'Students install Safe Exam Browser (SEB) beforehand. Requests without a matching key are blocked, but this does not guarantee that the student is in SEB.';
 
   @override
   String get secTatHelp =>
-      'Students must open the exam in Take a Test, the lockdown app built into Windows; it is available on Windows only. The server cannot verify the lockdown state and relies on what the page reports, so this setting serves as a reminder and a record and is not enforced. Select Safe Exam Browser when server-side verification is required.';
+      'Windows only. The server cannot verify the lockdown state, so this setting serves as a reminder and a record and is not enforced.';
 
   @override
   String get sebVerifyLabel => 'Verification';
@@ -8234,8 +8241,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebVerifyBoth => 'Both must match (high-stakes exams)';
 
   @override
-  String get sebVerifyBothHelp =>
-      'For high-stakes exams. The settings file cannot sign students in, so they type an exam sign-in code in SEB (from another signed-in device, or taken from the exam page before opening SEB). For most exams, use Config Key.';
+  String get sebVerifyBothHelp => 'For high-stakes exams. Students are not signed in automatically and type an exam sign-in code in SEB.';
 
   @override
   String get sebConfigKeyLabel => 'Config Key (generated from the settings below)';
@@ -8429,7 +8435,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebStrictNonceHelp =>
-      'Stops fixed or long-replayed SEB headers (for example faked by a browser extension). The value is good for about a minute and can still be replayed within it. Not yet fully tested with a real SEB: try the exam in SEB yourself first.';
+      'Stops fixed or long-replayed SEB headers. Not yet fully tested with a real SEB: try the exam in SEB yourself first.';
 
   @override
   String get sebStrictNonceTatOff =>
@@ -8578,7 +8584,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secEitherHelp =>
-      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. This is only as strong as Take a Test, which relies on a single header the page reports: an ordinary browser that adds that header can open the exam. The extra restrictions of the strict level apply to SEB only.';
+      'Passing either one is enough. This is only as strong as Take a Test, whose state an ordinary browser can fake.';
 
   @override
   String get tatGateNeedWindows => 'This exam cannot be opened on this device. Use a Windows computer instead.';
@@ -8623,7 +8629,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebOptNarrowFilterHelp =>
-      'By default every address on this site is allowed. With this on, only the exam page, sign-in, this site\'s API and the app\'s own files (plus the course announcements for an open-book exam) are allowed, along with the other sites listed above. This option has not been verified on a real SEB yet; take the exam yourself in SEB on Windows and macOS before relying on it.';
+      'Only the addresses the exam needs and those listed above are allowed. Not yet verified on a real SEB: take the exam yourself in SEB on Windows and macOS first.';
 
   @override
   String get sebProctorPasswordLabel => 'Proctor password (encrypts the settings file)';
@@ -9240,7 +9246,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String dupAdviceRemoveSelfJoined(String email) {
-    return 'This one joined with the join code; $email is a roster invitation nobody has claimed yet. After confirming with the student that both are theirs, ask them to sign in with $email to claim it, then merge the two accounts themselves. You can also just remove this self-joined account, but without a merge its records in this course do not move over.';
+    return 'This one joined with the join code; $email is a roster invitation nobody has claimed yet. After confirming with the student that both are theirs, ask them to sign in with $email to claim it, and agree on which account to use from now on. The account center cannot merge accounts yet; if you remove this one, its records in this course do not move over.';
   }
 
   @override
@@ -9250,21 +9256,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dupAdviceBothActivated =>
-      'Both accounts have signed in. After confirming with the student that both are theirs, ask them to merge the two accounts. Removing one does not move its records to the other.';
+      'Both accounts have signed in. After confirming with the student that both are theirs, agree on which account to use from now on. The account center cannot merge accounts yet; removing one does not move its records to the other.';
 
   @override
   String get dupAdviceCheck =>
-      'Ask the student which address they use. If both are theirs, they can merge them once the invitation is claimed; removing an account does not move its records to the other.';
+      'Ask the student which address they use. The account center cannot merge accounts yet; removing an account does not move its records to the other.';
 
   @override
   String get dupRemoveSelfJoined => 'Remove this self-joined account';
-
-  @override
-  String get dupAccountCenter =>
-      'The student merges the accounts themselves in the account center. Attendance and grades are combined; where both have the same record, the school-email account\'s is kept and the other is deleted for good. Accounts that are staff and student in the same course cannot be merged.';
-
-  @override
-  String get dupCopyAccountCenter => 'Copy account center link';
 
   @override
   String mergeRefused(String date, String reason) {
@@ -9865,82 +9864,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get faqTitle => 'Frequently asked questions for teachers';
 
   @override
-  String get faqJoinQ => 'How do students join my course?';
-
-  @override
-  String get faqJoinA =>
-      'Select \"Invite students\" in the course and provide the join code, or import the roster under \"Students & grades\", \"Student roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.';
-
-  @override
-  String get faqZuvioQ => 'Can I import my Zuvio data?';
-
-  @override
-  String get faqZuvioA =>
-      'Questions, yes. Download each question\'s data from its More menu in Zuvio, then open the Question bank under Assessment and select all the files at once in the import. Single choice, multiple choice and open-answer questions are supported; check the correct answers before importing. Rosters can be imported on the web from Excel, CSV or Zuvio\'s attendance file, or pasted. Past answers and attendance cannot be imported, so download them before Zuvio closes.';
-
-  @override
-  String get faqAppQ => 'Do students have to install an app?';
-
-  @override
-  String get faqAppA => 'No. They can check in and answer in their phone\'s browser.';
-
-  @override
-  String get faqProxyQ => 'How do I make it harder to check in for a friend?';
-
-  @override
-  String get faqProxyA =>
-      'A quick roll call can require a code that changes every 10 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
-
-  @override
-  String get faqGpsQ => 'How long are students\' locations kept?';
-
-  @override
-  String get faqGpsA => 'The coordinates of a roll call are cleared 30 days after it ends. The attendance results stay.';
-
-  @override
-  String get faqExportQ => 'How do I export grades?';
-
-  @override
-  String get faqExportA =>
-      'Open Exports from the course\'s Students & grades: attendance, grade summary, answers and course grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
-
-  @override
-  String get faqDeleteQ => 'Is the data gone when I delete a course?';
-
-  @override
-  String get faqDeleteA =>
-      'The primary teacher can delete a course in its Settings, and it cannot be undone. The course disappears from the screen, but students\' answers, grades, attendance and uploaded files remain in the system. UniCou currently has no function that erases them permanently.';
-
-  @override
-  String get faqContactTitle => 'Contact support';
-
-  @override
-  String get faqContactNone => 'No support email has been provided for this service. Contact your school or organization administrator.';
-
-  @override
   String get dataBadge => 'No third-party AI models';
-
-  @override
-  String get dataDialogTitle => 'How student data is handled';
-
-  @override
-  String get dataDialogNoAi =>
-      'UniCou\'s software does not send answers, rosters or grades to any AI model service. Data goes to an AI app only when a user connects that app themselves; if a teacher connects one and ticks it, that can include students\' names, student numbers, answers and grades.';
-
-  @override
-  String get dataDialogHosting =>
-      'Text data such as accounts, rosters, answers and grades is stored in a database hosted by Neon, in a data center outside Taiwan. Uploaded files and classes in progress are stored on Cloudflare, which may be inside or outside Taiwan. The CycleUni Account handles sign-in; sign-in, push notifications and error reporting may use third-party services such as Google, Apple and Sentry.';
-
-  @override
-  String dataDialogAnalytics(String names) {
-    return 'UniCou also uses analytics ($names). It receives usage records, handled under that service\'s own terms.';
-  }
-
-  @override
-  String get dataDialogPack => 'For the full list of services and retention periods, ask your school\'s administrator for the review pack.';
-
-  @override
-  String get dataDialogClose => 'Close';
 
   @override
   String get err_courses_errNotSample => 'This is not a sample course';
@@ -11308,10 +11232,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_exam_validation_correctionOverride => 'A selected hand grade no longer applies; preview again';
 
   @override
-  String get qimpQtiHint =>
-      'QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file, with pictures), up to 200 questions and 20 MB. Question banks in the Wisdom Master QTI 1.2 shape can also be imported, and their categories are mapped to chapters and tags. Single choice, multiple choice, true/false, fill-in-the-blank and short answer are supported; other question types are listed in the preview.';
-
-  @override
   String qimpItem(int n) {
     return 'Item $n';
   }
@@ -11955,34 +11875,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get faqStudentTitle => 'Frequently asked questions for students';
 
   @override
-  String get faqStudentJoinQ => 'How do I join a course?';
-
-  @override
-  String get faqStudentJoinA =>
-      'Ask the teacher for the join code, then select \"Join course\" on the home page or under Courses and enter the code. Enter the student ID issued by your school; the teacher uses it to match the roster.';
-
-  @override
-  String get faqStudentNoQ => 'What if my student ID shows as pending or conflicting?';
-
-  @override
-  String get faqStudentNoA =>
-      'Only the teacher can confirm or correct student IDs. Contact the teacher. Until it is confirmed, grades may not be matched to your account.';
-
-  @override
-  String get faqStudentSebQ => 'Why does an exam ask me to install Safe Exam Browser (SEB)?';
-
-  @override
-  String get faqStudentSebA =>
-      'The teacher has enabled exam protection for this exam. SEB limits switching to other apps and websites while you answer. Install it and test opening it before the exam; if you cannot install it, contact the teacher in advance rather than waiting until the exam starts.';
-
-  @override
-  String get faqStudentMissingQ => 'What if I cannot find a course or exam?';
-
-  @override
-  String get faqStudentMissingA =>
-      'First confirm that you joined the correct course with the join code, then check \"Live\" and \"Exams\" in the course. If it still does not appear, contact the teacher to confirm the course and opening time.';
-
-  @override
   String get sebGateWhy =>
       'The teacher has enabled exam protection for this exam. SEB limits switching to other apps and websites while you answer. Install it and test opening it before the exam; if you cannot install it, contact the teacher in advance rather than waiting until the exam starts.';
 
@@ -12216,10 +12108,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String qsetImportLimits(int rows, int max) {
     return 'Up to $rows questions a file and $max a set. Spreadsheets up to 1 MB (save CSV as UTF-8), QTI or .zip up to 20 MB.';
   }
-
-  @override
-  String get qsetImportQtiHint =>
-      'QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are imported too.';
 
   @override
   String get qsetOpen => 'Open the set';
