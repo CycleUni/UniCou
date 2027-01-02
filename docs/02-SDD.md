@@ -6506,6 +6506,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 - 寬度限制只加在捲動區**裡面**（`PageInsets`、`PageColumn`、`UHeadBody.width`），種類只有 `PageWidth` 幾種：列表、紀錄與表格用滿；表單與詳情最寬 992（內容 960）並靠左；帳號設定亦同；只有文章（教師常見問題）與單一任務（登入、簽到、進入考試、投影遙控、一次一題）置中。
 - 課程清單是卡片格，每張至少 420，依寬度決定一列幾張；首頁兩欄用滿寬度。list-detail 的清單在 360 之後取可用寬度的四分之一，最寬 480。`USegmented` 在桌面視窗最寬 720，靠左；表單裡與欄位同寬。
 - 同頁切換的表格，座號與學生欄固定寬度（`UColumn.seatWidth`、`studentWidth`），切換分頁時不移動；欄名與儲存格對齊同一邊。
+- 筆電寬度（1200～1919，例如 MacBook Pro 的瀏覽器與 macOS App 的預設視窗）放不下時，座號與學生欄先讓出多餘的空白，最窄到文字本身，不為了空白切掉右側的欄；統計表 1440 以下縮小欄距。英文介面的成績總表欄名較長，仍可橫向捲動。
 
 **表單欄位**（`app/lib/shared/ui/field.dart`、`form.dart`）
 
@@ -6521,7 +6522,7 @@ App 的換算都在 `app/lib/core/time/course_zone.dart`（`CourseZone`、`cours
 
 **同一個動作只出現一次**：清單是空的時候，「新增」這類按鈕只在空白畫面中央，工具列不再重複（`PagedListView.emptyHead`）；工具列的搜尋、篩選與其他按鈕保留。匯出頁相反，按鈕留在所選種類與格式旁。list-detail 的清單是空的時候只顯示一欄，不再請人選擇（`ListDetail.nothingToPick`）。
 
-**測試**：`app/test/demo/wide_pages_test.dart` 以 1920 寬打開示範模式的每一頁（投影畫面除外），檢查捲動區到右緣，並在左、右、標題列與導覽上轉滾輪；`app/test/shared/ui/page_wheel_test.dart`、`app/test/shared/ui/form_test.dart`、`app/test/features/one_action_test.dart`。
+**測試**：`app/test/demo/wide_pages_test.dart` 以 1920 寬打開示範模式的每一頁（投影畫面除外），檢查捲動區到右緣，並在左、右、標題列與導覽上轉滾輪；`app/test/demo/laptop_pages_test.dart` 以 MacBook 的視窗（1200×772、1440×790、1512×823、1728×950）打開每一頁，檢查沒有溢出、表格沒有被切掉的欄；`app/test/shared/ui/page_wheel_test.dart`、`app/test/shared/ui/form_test.dart`、`app/test/features/one_action_test.dart`。
 
 ### 22.111 教師的課堂頁（2026-12-30；不需 migration）
 

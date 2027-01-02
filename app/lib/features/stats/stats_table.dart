@@ -55,6 +55,7 @@ class _SortableStatsTableState<T> extends State<SortableStatsTable<T>> {
   @override
   Widget build(BuildContext context) {
     final compact = WindowSize.of(context).isCompact;
+    final roomy = MediaQuery.sizeOf(context).width >= WindowSize.roomyTableMinWidth;
     void sort(int i, bool asc) => setState(() {
       _column = i;
       _ascending = asc;
@@ -62,8 +63,8 @@ class _SortableStatsTableState<T> extends State<SortableStatsTable<T>> {
     return UTable(
       sortColumn: _column,
       sortAscending: _ascending,
-      columnSpacing: compact ? 16 : 32,
-      horizontalMargin: compact ? 8 : 24,
+      columnSpacing: roomy ? 32 : 16,
+      horizontalMargin: compact ? 8 : (roomy ? 24 : 12),
       columns: [for (final c in widget.columns) UColumn(label: c.label, numeric: c.numeric, onSort: sort, width: c.width)],
       rows: [
         for (final r in _sorted())

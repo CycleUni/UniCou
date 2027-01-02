@@ -209,4 +209,49 @@ void main() {
     expect(few.first.right, lessThan(120));
     expect(await show(7), few);
   });
+
+  // The seat and student columns ask for more than their text needs. On a laptop's window (1200 to 1728 wide) that room is
+  // the first to go: a table whose text fits is never cut off for the sake of empty space.
+  testWidgets('seat and student give up their spare room before a column is cut off', (tester) async {
+    Future<void> show(double width) async {
+      tester.view.physicalSize = Size(width, 800) * tester.view.devicePixelRatio;
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: UTable(
+              columns: [
+                const UColumn(label: 'Seat', numeric: true, width: UColumn.seatWidth),
+                const UColumn(label: 'Student', width: UColumn.studentWidth),
+                for (var i = 0; i < 6; i++) const UColumn(label: 'Rate', numeric: true),
+              ],
+              rows: [
+                URowData(
+                  cells: [
+                    const Text('12'),
+                    const Text('Lin'),
+                    for (var i = 0; i < 6; i++) SizedBox(width: 120, child: Text('cell $i')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // Six columns of 120 and their spacing leave less than the 368 the two ask for, but more than their text needs.
+    await show(1210);
+    expect(across(tester).maxScrollExtent, lessThanOrEqualTo(1));
+    expect(find.byKey(_bar), findsNothing);
+    expect(tester.getRect(find.byType(Table)).right, lessThanOrEqualTo(1210));
+    expect(tester.getRect(find.text('Lin')).left, tester.getRect(find.text('Student')).left);
+
+    // With room for all they are as wide as in every other table.
+    await show(1512);
+    expect(tester.getRect(find.text('Seat')).right, closeTo(UColumn.seatWidth - 12, 24));
+    expect(find.byKey(_bar), findsNothing);
+  }, variant: _desktop);
 }
